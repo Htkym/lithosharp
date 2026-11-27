@@ -186,6 +186,7 @@ if (installed) {
   assert.equal(await fs.realpath(path.join(developmentPath, 'node_modules')), dependencyTarget);
   testsPath = path.join(developmentPath, 'tests', 'index.js');
   workspace = path.join(owned, 'workspace');
+  await fs.writeFile(path.join(owned, 'global.json'), JSON.stringify({ sdk: { version: '10.0.100', rollForward: 'latestFeature' } }));
   await fs.mkdir(path.join(workspace, 'content'), { recursive: true });
   for (const outside of [owned, isolatedEnv.LITHOSHARP_TEST_LOADED_CORE_RECEIPT]) {
     const relative = path.relative(workspace, outside);
@@ -245,20 +246,22 @@ if (installed) {
     { cwd: workspace, env: { ...process.env, ...isolatedEnv }, windowsHide: true, timeout: 120000, maxBuffer: 8 * 1024 * 1024 });
   const tool = path.join(toolDir, process.platform === 'win32' ? 'lithosharp.exe' : 'lithosharp');
   assert.ok((await fs.stat(tool)).isFile(), 'Candidate tool installation produced no platform shim.');
+  const prefix = 'tools/net10.0/any/';
+  const entryPoint = path.sep + path.join(prefix, 'LithoSharp.Tool.dll');
   async function findDll(dir) {
     const matches = [];
     for (const entry of await fs.readdir(dir, { withFileTypes: true })) {
       const file = path.join(dir, entry.name);
       if (entry.isDirectory()) matches.push(...await findDll(file));
-      else if (entry.name === 'LithoSharp.Tool.dll') matches.push(file);
+      else if (file.endsWith(entryPoint)) matches.push(file);
     }
     return matches;
   }
-  const toolDlls = await findDll(toolDir);
-  assert.equal(toolDlls.length, 1, 'Candidate tool installation must contain one managed entry point.');
-  const installedToolDir = path.dirname(toolDlls[0]);
+  const net10ToolDlls = await findDll(toolDir);
+  assert.equal(net10ToolDlls.length, 1, 'Candidate tool installation must contain one net10.0 managed entry point.');
+  const [toolDll] = net10ToolDlls;
+  const installedToolDir = path.dirname(toolDll);
   const toolPayloadHashes = {};
-  const prefix = 'tools/net10.0/any/';
   for (const [name, entry] of Object.entries(toolZip.files)) {
     if (entry.dir || !name.startsWith(prefix)) continue;
     const relative = name.slice(prefix.length);
@@ -285,7 +288,7 @@ if (installed) {
   settings['lithosharp.cliPath'] = tool;
   await fs.writeFile(path.join(userData, 'User', 'settings.json'), JSON.stringify(settings));
   packageProvenance = { version: packageVersion, feed, packageHashes, tool, shimHash: await fileHash(tool),
-    toolDll: toolDlls[0], toolPayloadHashes, expectedSiteCoreAssemblyHash: coreAssemblyHash,
+    toolDll, toolPayloadHashes, expectedSiteCoreAssemblyHash: coreAssemblyHash,
     nugetPackages: isolatedEnv.NUGET_PACKAGES, markdownComponentFeed: componentFeed, markdownComponent: pair.artifacts.runtime,
     sourceMapping: 'LithoSharp* from exact candidate feed; Syntamark from verified fixed component feed' };
   await fs.writeFile(path.join(owned, 'package-provenance.json'), JSON.stringify(packageProvenance, null, 2));
