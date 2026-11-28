@@ -232,11 +232,18 @@ jobs:
           if-no-files-found: ignore
 
       - name: Test
-        env:
-          LITHOSHARP_T06_OUTPUT: ${{ github.workspace }}/artifacts/test-diagnostics/workspace-resource-series.json
-          LITHOSHARP_WORKSPACE_CANCELLATION_OUTPUT: ${{ github.workspace }}/artifacts/test-diagnostics/workspace-cancellation.json
-          LITHOSHARP_CACHE_WAIT_OBSERVATIONS: ${{ github.workspace }}/artifacts/test-diagnostics/cache-wait
-        run: dotnet test --solution LithoSharp.slnx --no-build --configuration Release --verbosity minimal --report-trx --results-directory artifacts/test-diagnostics/solution-trx
+        shell: pwsh
+        run: |
+          $failed = 0
+          foreach ($framework in @('net10.0', 'net11.0')) {
+            $diagnostics = Join-Path $env:GITHUB_WORKSPACE "artifacts/test-diagnostics/$framework"
+            $env:LITHOSHARP_T06_OUTPUT = Join-Path $diagnostics 'workspace-resource-series.json'
+            $env:LITHOSHARP_WORKSPACE_CANCELLATION_OUTPUT = Join-Path $diagnostics 'workspace-cancellation.json'
+            $env:LITHOSHARP_CACHE_WAIT_OBSERVATIONS = Join-Path $diagnostics 'cache-wait'
+            dotnet test --solution LithoSharp.slnx --no-build --configuration Release --framework $framework --verbosity minimal --report-trx --results-directory (Join-Path $diagnostics 'solution-trx')
+            if ($LASTEXITCODE -ne 0) { $failed = $LASTEXITCODE }
+          }
+          exit $failed
 
       - name: Preserve cache wait diagnostics
         if: always()
@@ -244,8 +251,8 @@ jobs:
         with:
           name: cache-wait-${{ matrix.os }}
           path: |
-            artifacts/test-diagnostics/cache-wait/*.json
-            artifacts/test-diagnostics/cache-wait/*.json.started
+            artifacts/test-diagnostics/*/cache-wait/*.json
+            artifacts/test-diagnostics/*/cache-wait/*.json.started
           if-no-files-found: ignore
 
       - name: Preserve workspace resource diagnostics
@@ -254,8 +261,8 @@ jobs:
         with:
           name: workspace-resources-${{ matrix.os }}
           path: |
-            artifacts/test-diagnostics/workspace-resource-series.json
-            artifacts/test-diagnostics/workspace-cancellation.json
+            artifacts/test-diagnostics/*/workspace-resource-series.json
+            artifacts/test-diagnostics/*/workspace-cancellation.json
           if-no-files-found: ignore
 
       - name: Preserve exact solution test reports
@@ -263,7 +270,7 @@ jobs:
         uses: actions/upload-artifact@v7.0.2
         with:
           name: solution-trx-${{ matrix.os }}
-          path: artifacts/test-diagnostics/solution-trx/*.trx
+          path: artifacts/test-diagnostics/*/solution-trx/*.trx
           if-no-files-found: ignore
 
       - name: Check 1.x compatibility gates
@@ -272,6 +279,8 @@ jobs:
           ./eng/Test-GeneratorHostCompatibility.ps1
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           ./eng/Test-CompatibilityGate.ps1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ./eng/Test-CompatibilityGate.ps1 -Framework net11.0 -SkipApiCompat
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Check extension release guards without publishing
@@ -283,10 +292,15 @@ jobs:
 
       # Separate stages identify a stuck validation script; each has an outer
       # deadline even if an owned process or redirected stream never completes.
-      - name: Check CLI tool
+      - name: Check CLI tool (net10.0)
         timeout-minutes: 10
         shell: pwsh
-        run: ./eng/Test-Tool.ps1
+        run: ./eng/Test-Tool.ps1 -Framework net10.0
+
+      - name: Check CLI tool (net11.0)
+        timeout-minutes: 10
+        shell: pwsh
+        run: ./eng/Test-Tool.ps1 -Framework net11.0
 
       - name: Check development server control
         timeout-minutes: 10
@@ -369,6 +383,14 @@ jobs:
           dotnet pack src/LithoSharp.Testing/LithoSharp.Testing.csproj --configuration Release --output artifacts/packages -p:Version=${{ env.LITHOSHARP_CANDIDATE_VERSION }} -p:RestoreLockedMode=true
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           ./eng/Validate-Package.ps1 -PackageDirectory artifacts/packages -PackageId LithoSharp.Testing
+
+      - name: Check installed package distribution on both frameworks
+        shell: pwsh
+        run: |
+          $output = Join-Path $env:RUNNER_TEMP 'ls-distribution'
+          $feed = New-Item -ItemType Directory -Path (Join-Path $output 'feed')
+          Get-ChildItem artifacts/packages -File | Copy-Item -Destination $feed.FullName
+          ./eng/Test-PackageDistribution.ps1 -SkipPack -Output $output -CandidatePackageVersion $env:LITHOSHARP_CANDIDATE_VERSION
 
       - name: Check bilingual site from candidate packages
         if: matrix.check-name == 'windows-latest'

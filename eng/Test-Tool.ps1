@@ -3,15 +3,22 @@ param(
     [string] $ToolPath,
     [ValidateRange(30, 600)] [int] $TimeoutSeconds = 180,
     [switch] $KeepFixture,
-    [switch] $SkipCancellation
+    [switch] $SkipCancellation,
+    [ValidateSet('net10.0', 'net11.0')] [string] $Framework
 )
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 $repo = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
-if (!$ToolPath) { $ToolPath = Join-Path $repo 'src/LithoSharp.Tool/bin/Release/net10.0/LithoSharp.Tool.dll' }
+if (!$ToolPath) {
+    if (!$Framework) { $Framework = 'net10.0' }
+    $ToolPath = Join-Path $repo "src/LithoSharp.Tool/bin/Release/$Framework/LithoSharp.Tool.dll"
+}
 $ToolPath = [IO.Path]::GetFullPath($ToolPath)
 if (!(Test-Path -LiteralPath $ToolPath -PathType Leaf)) { throw "Build the Release tool first: $ToolPath" }
+$runtimeConfig = Get-Content -LiteralPath ([IO.Path]::ChangeExtension($ToolPath, '.runtimeconfig.json')) -Raw | ConvertFrom-Json
+if (!$Framework) { $Framework = $runtimeConfig.runtimeOptions.tfm }
+if ($runtimeConfig.runtimeOptions.tfm -cne $Framework) { throw "Tool at $ToolPath does not target $Framework." }
 & (Join-Path $PSScriptRoot 'Test-Preflight.ps1') -ToolPath $ToolPath -KeepFixture:$KeepFixture
 $temporaryParent = [IO.Path]::GetFullPath((Join-Path $repo '.tmp'))
 $fixture = Join-Path $temporaryParent ('tool-test-' + [Guid]::NewGuid().ToString('N'))
@@ -217,7 +224,7 @@ try {
     [IO.File]::WriteAllText($project, @"
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType><TargetFramework>$Framework</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup><ProjectReference Include="$reference" /></ItemGroup>
@@ -329,7 +336,7 @@ public static class Program
     Write-Host 'Checking build, direct-library equivalence, and inspection...'
     $build = Invoke-Dotnet -Arguments (@($ToolPath, 'build') + $common + @('--format', 'json')) | ConvertFrom-Json
     Assert-True $build.success 'CLI build did not succeed.'
-    $fixtureDll = Join-Path $site 'bin/Release/net10.0/ToolFixture.dll'
+    $fixtureDll = Join-Path $site "bin/Release/$Framework/ToolFixture.dll"
     $null = Invoke-Dotnet -Arguments @($fixtureDll, $site, $directOutput, $directReportPath)
     Assert-SiteEquivalence $cliOutput $directOutput 'CLI and direct-library'
     $direct = Get-Content -LiteralPath $directReportPath -Raw | ConvertFrom-Json

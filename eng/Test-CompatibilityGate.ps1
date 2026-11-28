@@ -22,7 +22,8 @@ tests/fixtures is built in place and no product code is modified.
 param(
     [string] $GeneratorPath,
     [switch] $SkipApiCompat,
-    [switch] $SkipGenerator
+    [switch] $SkipGenerator,
+    [ValidateSet('net10.0', 'net11.0')] [string] $Framework
 )
 
 $ErrorActionPreference = 'Stop'
@@ -65,12 +66,24 @@ if (!$SkipGenerator) {
         Copy-Item -LiteralPath $source.FullName -Destination $destination
     }
     $tooNewProject = Join-Path $generatorFixture 'TooNewGenerator/TooNewGenerator.csproj'
+    $fixtureXml = [xml](Get-Content -LiteralPath $tooNewProject -Raw)
+    $fixtureFramework = $fixtureXml.Project.PropertyGroup.TargetFramework
+    if (!$Framework) { $Framework = $fixtureFramework }
+    if ($Framework -cne $fixtureFramework) {
+        foreach ($project in Get-ChildItem -LiteralPath $generatorFixture -Filter '*.csproj' -Recurse -File) {
+            $xml = [xml](Get-Content -LiteralPath $project.FullName -Raw)
+            $xml.SelectSingleNode('/Project/PropertyGroup/TargetFramework').InnerText = $Framework
+            $xml.Save($project.FullName)
+        }
+        dotnet restore $tooNewProject --force-evaluate
+        if ($LASTEXITCODE -ne 0) { throw "The $Framework TooNewGenerator fixture did not restore." }
+    }
     $fixtureBuildOutput = & dotnet build $tooNewProject -c Release --nologo -p:RestoreLockedMode=true 2>&1 | Out-String
     if ($LASTEXITCODE -ne 0) {
         Write-Host $fixtureBuildOutput
         throw 'The TooNewGenerator fixture did not build.'
     }
-    $tooNew = Join-Path $generatorFixture 'TooNewGenerator/bin/Release/net10.0/TooNewGenerator.dll'
+    $tooNew = Join-Path $generatorFixture "TooNewGenerator/bin/Release/$Framework/TooNewGenerator.dll"
     $negative = Invoke-Captured $hostCheck @('-GeneratorPath', $tooNew, '-Quiet')
     $detected = $negative.exit -eq 1 -and $negative.output -match 'generator host compatibility: FAILED' -and $negative.output -match 'Microsoft\.CodeAnalysis 65534\.0\.0\.0 > compiler'
     Add-Result 'generator-host/too-new-reference' $detected "exit=$($negative.exit); detected=$($negative.output.Contains('generator host compatibility: FAILED'))"
