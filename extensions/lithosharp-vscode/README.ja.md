@@ -4,7 +4,7 @@
 
 VS CodeからLithoSharpサイトをビルド・プレビューできます。Markdown/MDXの診断、Markdownのスキーマ補完、見出しによる移動、プロジェクト内の参照プレビューにも対応しています。
 
-このガイドは拡張機能0.5.0とCore/Tool 3.0.0を対象にしています。Toolはサイトと同じバージョンを使います。拡張機能とNuGetパッケージはバージョンが別々です。利用できる機能はバージョン名から推測せず、選択したToolのcapabilityで確認してください。
+このガイドは拡張機能 0.6.0 と Core/Tool 5.0.0 を対象とします。Tool はサイトと同じバージョンを使います。拡張機能と NuGet パッケージにはそれぞれ独自のバージョンがあります。利用できる機能は、選択した Tool の capability で確認してください。
 
 ## preflightとcapability
 
@@ -25,7 +25,7 @@ code --install-extension htkym.lithosharp
 必要な環境は次のとおりです。
 
 - VS Code `^1.139.0`。
-- 同梱の言語サーバーには.NET 10ランタイムが必要です。サイトのビルドと配信には、10.0.300以降の.NET 10 SDKと、サイトに対応するLithoSharp.Toolも必要です。3.0.0のサイトには3.0.0を使ってください。SDKには必要なASP.NET Core共有フレームワークが含まれます。
+- 同梱の言語サーバーには .NET 10 または .NET 11 のランタイムが必要です。サイトのビルドと配信には、サイトのターゲット フレームワークに対応する SDK と、サイトと同じバージョンの LithoSharp.Tool が必要です。対応する SDK は .NET 10 SDK 10.0.300 以降と .NET 11 SDK です。SDK には必要な ASP.NET Core 共有フレームワークが含まれます。
 - MDXの解析にはNode.js 24.13.0が必要です。Markdownだけの診断にはNode.jsは不要です。
 
 [Quick Start](https://github.com/Htkym/lithosharp/blob/main/docs/quickstart.ja.md)でサイトを作成し、そのフォルダーをVS Codeで開いてください。コードを信頼できる場合はワークスペースを信頼し、`LithoSharp: Select Project`、`LithoSharp: Build`、`LithoSharp: Open Preview`の順に実行してください。
@@ -103,9 +103,9 @@ MDX preflightでは`lithosharp.nodeExecutable`をCLIの`--node-executable`へ渡
 
 ## 問題が起きたとき
 
-- 診断が出ない場合は、LithoSharpの出力チャネル、ワークスペースの信頼、PATH上の.NET 10ランタイムを確認してください。サーバーやワーカーの設定変更後は`LithoSharp: Restart Language Server`を実行してください。
+- 診断が出ない場合は、LithoSharp の出力チャネルとワークスペースの信頼設定を確認してください。PATH 上の `dotnet` が .NET 10 または .NET 11 のランタイムを認識していることも確認してください。サーバーやワーカーの設定を変更した後は、`LithoSharp: Restart Language Server` を実行してください。
 - MDXの診断が使えない場合はNode.js 24.13.0を確認し、`LithoSharp: Restore MDX Worker`を実行してください。復元前でもMarkdownの診断は動作します。
-- サイトのビルドや配信を使えない場合は、.NET 10 SDKとサイトに対応するToolをインストールし、選択されているプロジェクトとCLIのパスを出力チャネルで確認してください。
+- サイトをビルドまたは配信できない場合は、サイトに対応する SDK と Tool をインストールし、選択したプロジェクトと CLI のパスを出力チャネルで確認してください。
 - プレビューを開けない場合は文書をビルドし、経路、下書き設定、サーバーの出力を確認してください。
 
 Markdownの対応範囲、コード実行の境界、対応する環境は[既知の制約](https://github.com/Htkym/lithosharp/blob/main/docs/known-limitations.ja.md)を参照してください。
