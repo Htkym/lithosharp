@@ -1228,11 +1228,11 @@
         },
         {
           "path": "src/LithoSharp.Mdx/DocumentationSite.cs",
-          "sha256": "06f1514d564250564556a7f8304e3868dfd5b4a2aa9d8c91fbd765ec55bc8e4b"
+          "sha256": "e26f66a18f51b256ea89c3547344973434f7bfda4e2d6c8c5ba1c2e0d044f219"
         },
         {
           "path": "src/LithoSharp.Mdx/MdxBlogSite.cs",
-          "sha256": "0ac6c3cf55d2fd9322579d3aa2e5fcca3fd2eb59d82c8d423239288dd369779d"
+          "sha256": "3ce84949ee6fd9537483dd8db45513af03b31701b11a517560814c0c7f1f6c65"
         },
         {
           "path": "src/LithoSharp.Mdx/MdxInspectionSession.cs",
@@ -1300,7 +1300,7 @@
         },
         {
           "path": "src/LithoSharp/Documentation/DocumentOperations.cs",
-          "sha256": "6cc057067d2448099ff0c3929b423de26d19178a25187bc86ea7265f7ad496e0"
+          "sha256": "910cbd4f6327915d5ad71960e9b72dccc5f2ddf54cf557c4c32c2cc652966edd"
         },
         {
           "path": "src/LithoSharp/Documentation/DocumentSemanticRules.cs",
@@ -1316,7 +1316,7 @@
         },
         {
           "path": "src/LithoSharp/Documentation/DocusaurusMigration.cs",
-          "sha256": "1e60aaab96d18c3678fad3360e3c90ad279ba5a03f5a013aea9cff34e859270d"
+          "sha256": "d029c6b93c65a6bc743e33f2b3340861557f6092bc760dc539774fa751c7c85e"
         },
         {
           "path": "src/LithoSharp/Inspection/DocumentInspection.cs",
@@ -1324,7 +1324,7 @@
         },
         {
           "path": "src/LithoSharp/OpenKnowledge/OkfBundle.cs",
-          "sha256": "33a2bdbd5dcfdaa86d87487b80c9482ded51c2de175ffffe4196b1eae8fe60f7"
+          "sha256": "a7fe5f0660d044150477d8eea104008de3e978c4a089b9f8d9aa1ce6163df0ee"
         },
         {
           "path": "src/LithoSharp/OpenKnowledge/OkfDocumentValidation.cs",
@@ -1336,7 +1336,7 @@
         },
         {
           "path": "src/LithoSharp/OpenKnowledge/OkfMetadata.cs",
-          "sha256": "e8d000a80f8e4e598d438f9c2f258c9849eb613325e9892532353f890fd6c72b"
+          "sha256": "39c94d11ea3c7322356e80ceedca65f1f20def9e7c4bcfb42951ab24d7c8bf36"
         },
         {
           "path": "src/LithoSharp/OpenKnowledge/OkfSite.cs",
@@ -1372,7 +1372,7 @@
         },
         {
           "path": "src/LithoSharp/Quality/SiteQualityValidator.cs",
-          "sha256": "f34c029a8806b277e9a1ab773a4138ba8588ea4feb9761e61333430dd4c677fb"
+          "sha256": "7652c463bb84e70cceab62e0ad48d3d74b15912fd6e1ff0e4bc7152a91380ff3"
         },
         {
           "path": "src/LithoSharp/Routing/SiteRouteDiagnosticIds.cs",
@@ -1388,7 +1388,7 @@
         },
         {
           "path": "src/LithoSharp/SiteGenerator.cs",
-          "sha256": "5e398d4e3309b8ffc6883429d848fea711e32c2396a26124e60fb13e658b6a68"
+          "sha256": "7ac24380d1c3e29fb1665900b0a59980ccce6d54745ea41c8d3ba664dcac7991"
         }
       ],
       "guides": {
