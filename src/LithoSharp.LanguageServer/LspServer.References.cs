@@ -85,7 +85,9 @@ public sealed partial class LspServer
     private sealed record ReferenceBuffer(string Uri, DocumentBuffer Buffer, string ProjectPath, bool IsDynamic);
     private sealed record ReferenceCapture(DocumentBuffer Source, ProjectContextEntry Context, long Generation,
         IReadOnlyList<ReferenceBuffer> Buffers, bool CatalogComplete, ProjectInspectionSnapshot Snapshot);
-    private sealed record ReferenceResponse(JsonElement Result, ReferenceCapture? Capture);
+    private union ReferenceResponse(ImmediateReferenceResponse, CapturedReferenceResponse);
+    private sealed record ImmediateReferenceResponse(JsonElement Result);
+    private sealed record CapturedReferenceResponse(JsonElement Result, ReferenceCapture Capture);
     private sealed class ReferenceRequestException(int code, string message) : Exception(message)
     {
         internal int Code { get; } = code;
@@ -190,7 +192,7 @@ public sealed partial class LspServer
         bool hover, CancellationToken cancellationToken)
     {
         if (context is null)
-            return new(hover ? JsonSerializer.SerializeToElement<object?>(null) : EmptySymbols(), null);
+            return new ImmediateReferenceResponse(hover ? JsonSerializer.SerializeToElement<object?>(null) : EmptySymbols());
         ReferenceCapture capture;
         try
         {
@@ -198,7 +200,7 @@ public sealed partial class LspServer
         }
         catch (ReferenceRequestException)
         {
-            return new(hover ? JsonSerializer.SerializeToElement<object?>(null) : EmptySymbols(), null);
+            return new ImmediateReferenceResponse(hover ? JsonSerializer.SerializeToElement<object?>(null) : EmptySymbols());
         }
         if (!ReferenceEquals(capture.Source, buffer) || !ReferenceEquals(capture.Context, context) || capture.Generation != generation)
             throw new OperationCanceledException(cancellationToken);
@@ -239,7 +241,7 @@ public sealed partial class LspServer
         {
             ValidateReferences(capture, cancellationToken);
             PublishReferenceStatus(capture, resolution.State.ToString(), snapshot.ManualScopes, resolution.RelationKind?.ToString());
-            return new(result, capture);
+            return new CapturedReferenceResponse(result, capture);
         }
     }
 
@@ -441,7 +443,7 @@ public sealed partial class LspServer
                 {
                     ValidateReferences(capture, token);
                     PublishReferenceStatus(capture, state, manualScopes, resolution.RelationKind?.ToString());
-                    return new ReferenceResponse(response, capture);
+                    return new CapturedReferenceResponse(response, capture);
                 }
             });
         }
@@ -586,9 +588,7 @@ public sealed partial class LspServer
                 {
                     try
                     {
-                        if (completed.Result.Capture is { } capture)
-                            ValidateReferences(capture, CancellationToken.None);
-                        Reply(rawId, completed.Result.Result);
+                        ReplyReferenceResponse(rawId, completed.Result);
                     }
                     catch (OperationCanceledException)
                     {
@@ -596,5 +596,20 @@ public sealed partial class LspServer
                     }
                 }
         }, TaskScheduler.Default);
+    }
+
+    private void ReplyReferenceResponse(string rawId, ReferenceResponse response)
+    {
+        Reply(rawId, response switch
+        {
+            ImmediateReferenceResponse immediate => immediate.Result,
+            CapturedReferenceResponse captured => Validate(captured),
+        });
+
+        JsonElement Validate(CapturedReferenceResponse captured)
+        {
+            ValidateReferences(captured.Capture, CancellationToken.None);
+            return captured.Result;
+        }
     }
 }
