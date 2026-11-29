@@ -37,9 +37,13 @@ public sealed partial class AnalyzerPackageHostTests
         Check(recommendations.Length == expectedDiagnostics, "Expected actual literal recommendations");
         return (workspace, document, recommendations[0]);
     }
-    private static async Task<Document> AddFixProject(AdhocWorkspace workspace, string name, string source, params string[] otherSources)
+    private static Task<Document> AddFixProject(AdhocWorkspace workspace, string name, string source, params string[] otherSources) =>
+        AddFixProject(workspace, name, source, LanguageVersion.CSharp13, otherSources);
+
+    private static async Task<Document> AddFixProject(AdhocWorkspace workspace, string name, string source,
+        LanguageVersion languageVersion, string[] otherSources, string? markdown = null)
     {
-        var initial = Compile(source, true).AddReferences(((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator)
+        var initial = Compile(source, true, languageVersion: languageVersion).AddReferences(((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator)
             .Where(p => Path.GetFileName(p) == "System.Collections.dll").Select(p => MetadataReference.CreateFromFile(p)));
         var id = ProjectId.CreateNewId();
         var solution = workspace.CurrentSolution.AddProject(ProjectInfo.Create(id, VersionStamp.Create(), name, name, LanguageNames.CSharp,
@@ -49,7 +53,7 @@ public sealed partial class AnalyzerPackageHostTests
         for (var i = 0; i < otherSources.Length; i++)
             solution = solution.AddDocument(DocumentId.CreateNewId(id), $"consumer{i + 1}.cs", SourceText.From(otherSources[i]), filePath: $"D:/site/{name}/consumer{i + 1}.cs");
         var input = new ManifestInput();
-        solution = solution.AddAdditionalDocument(DocumentId.CreateNewId(id), "intro.md", SourceText.From(input.Content!), filePath: input.Path);
+        solution = solution.AddAdditionalDocument(DocumentId.CreateNewId(id), "intro.md", SourceText.From(markdown ?? input.Content!), filePath: input.Path);
         var config = """
             is_global = true
             build_property.MSBuildProjectDirectory = D:/site
@@ -82,7 +86,8 @@ public sealed partial class AnalyzerPackageHostTests
         GeneratorDriver driver = CSharpGeneratorDriver.Create(ManifestGenerators.Value, project.AnalyzerOptions.AdditionalFiles,
             (CSharpParseOptions)project.ParseOptions!, project.AnalyzerOptions.AnalyzerConfigOptionsProvider);
         driver.RunGeneratorsAndUpdateCompilation(compilation, out var output, out var diagnostics);
-        Check(!diagnostics.Any(d => d.Severity == DiagnosticSeverity.Error), "Actual generator binds in workspace: " + string.Join("\n", diagnostics));
+        Check(!diagnostics.Any(d => d.Severity == DiagnosticSeverity.Error || d.Id is "CS8784" or "CS8785"),
+            "Actual generator binds in workspace: " + string.Join("\n", diagnostics));
         solution = workspace.CurrentSolution;
         foreach (var tree in output.SyntaxTrees.Where(t => !compilation.SyntaxTrees.Contains(t)))
             solution = solution.AddDocument(DocumentId.CreateNewId(id), Path.GetFileName(tree.FilePath), tree.GetText(), filePath: tree.FilePath);

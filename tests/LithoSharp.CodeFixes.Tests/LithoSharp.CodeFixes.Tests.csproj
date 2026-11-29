@@ -6,11 +6,24 @@
     <Nullable>enable</Nullable>
     <IsPackable>false</IsPackable>
   </PropertyGroup>
+  <PropertyGroup Condition="'$(TargetFramework)' == 'net11.0'">
+    <TestRoslynDirectory>$(MSBuildSDKsPath)/../DotnetTools/dotnet-format</TestRoslynDirectory>
+  </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" Version="[4.14.0]" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" Version="[4.14.0]" Condition="'$(TargetFramework)' == 'net10.0'" />
     <PackageReference Include="TUnit" Version="1.72.16" />
     <Using Include="TUnit.Core" />
     <Compile Include="../LithoSharp.Analyzers.Tests/PackedHostFixture.cs" Link="PackedHost.cs" />
     <Compile Include="../LithoSharp.Analyzers.Tests/ManifestHostFixture.cs" Link="ManifestHost.cs" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(TargetFramework)' == 'net11.0'">
+    <Reference Include="$(TestRoslynDirectory)/Microsoft.CodeAnalysis.dll" />
+    <Reference Include="$(TestRoslynDirectory)/Microsoft.CodeAnalysis.CSharp.dll" />
+    <Reference Include="$(TestRoslynDirectory)/Microsoft.CodeAnalysis.Workspaces.dll" />
+    <Reference Include="$(TestRoslynDirectory)/Microsoft.CodeAnalysis.CSharp.Workspaces.dll" />
+    <Reference Include="$(TestRoslynDirectory)/System.Composition.*.dll" />
+    <Reference Include="$(TestRoslynDirectory)/Humanizer.dll" />
+    <None Include="../fixtures/generator-host/KeywordConsumer/KeywordConsumer.cs" Link="Fixtures/KeywordConsumer.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../fixtures/generator-host/KeywordConsumer/intro.md" Link="Fixtures/intro.md" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
