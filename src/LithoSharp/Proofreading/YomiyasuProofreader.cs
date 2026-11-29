@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
 using LithoSharp.Diagnostics;
+using LithoSharp.Internal;
 using Syntamark;
 
 namespace LithoSharp.Proofreading;
@@ -129,7 +130,6 @@ public static class YomiyasuProofreader
         var batch = MakeBatch(selection, cancellationToken);
         var start = new ProcessStartInfo(pythonExecutable)
         {
-            UseShellExecute = false,
             CreateNoWindow = true,
             WindowStyle = ProcessWindowStyle.Hidden,
             WorkingDirectory = Path.GetDirectoryName(lintScript)!,
@@ -146,27 +146,40 @@ public static class YomiyasuProofreader
         start.ArgumentList.Add("-");
         start.Environment["PYTHONDONTWRITEBYTECODE"] = "1";
         start.Environment["PYTHONUTF8"] = "1";
+        ChildProcess.Configure(start);
         using var process = Process.Start(start) ?? throw new IOException("Could not start the explicitly selected proofreader.");
-        var output = ReadBounded(process.StandardOutput, 4 * 1024 * 1024);
-        var error = ReadBounded(process.StandardError, 64 * 1024);
+        using var outputDrain = ChildProcess.CreateOutputDrain(cancellationToken);
+        var outputToken = outputDrain?.Token ?? cancellationToken;
+        using var stdout = process.StandardOutput;
+        using var stderrReader = process.StandardError;
+        var output = ReadBounded(stdout, 4 * 1024 * 1024);
+        var error = ReadBounded(stderrReader, 64 * 1024);
         try
         {
             await process.StandardInput.WriteAsync(batch.Text.AsMemory(), cancellationToken).ConfigureAwait(false);
             process.StandardInput.Close();
-            await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
+            await ChildProcess.WaitForExitAsync(process, cancellationToken).ConfigureAwait(false);
+            ChildProcess.LimitOutputDrain(outputDrain);
             var json = await output.ConfigureAwait(false);
             var stderr = await error.ConfigureAwait(false);
+            if (outputDrain is not null)
+                cancellationToken.ThrowIfCancellationRequested();
             if (process.ExitCode != 0)
                 throw new IOException($"Yomiyasu did not complete successfully (exit {process.ExitCode}): {stderr}");
             return ReadReport(selection, batch, json, cancellationToken);
         }
+        catch (OperationCanceledException) when (outputDrain?.IsCancellationRequested == true)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            throw new IOException("The Yomiyasu output pipes did not close after the process exited.");
+        }
         finally
         {
             Stop();
-            await process.WaitForExitAsync(CancellationToken.None).ConfigureAwait(false);
+            await ChildProcess.WaitForExitAsync(process).ConfigureAwait(false);
             try
             {
-                await Task.WhenAll(output, error).ConfigureAwait(false);
+                await ChildProcess.FinishOutputAsync(outputDrain, Task.WhenAll(output, error)).ConfigureAwait(false);
             }
             catch (Exception exception) when (exception is IOException or OperationCanceledException or DecoderFallbackException) { }
         }
@@ -176,7 +189,7 @@ public static class YomiyasuProofreader
             var text = new StringBuilder();
             var buffer = new char[4096];
             int count;
-            while ((count = await reader.ReadAsync(buffer.AsMemory(), cancellationToken).ConfigureAwait(false)) != 0)
+            while ((count = await reader.ReadAsync(buffer.AsMemory(), outputToken).ConfigureAwait(false)) != 0)
             {
                 if (text.Length > limit - count)
                 {

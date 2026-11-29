@@ -4,6 +4,7 @@ using LithoSharp.Content;
 using LithoSharp.Documentation;
 using LithoSharp.HtmlParsing;
 using LithoSharp.Inspection;
+using LithoSharp.Internal;
 using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using LithoSharp.Pages;
@@ -768,25 +769,40 @@ public sealed class DocumentationSite : ISiteBuildExtension, ISiteCatalogPrepara
         var start = new System.Diagnostics.ProcessStartInfo("git")
         {
             WorkingDirectory = root,
-            UseShellExecute = false,
             CreateNoWindow = true,
             RedirectStandardOutput = true,
             RedirectStandardError = true
         };
         foreach (var argument in new[] { "log", "-1", "--format=%aI%n%an", "--", sourcePath })
             start.ArgumentList.Add(argument);
+        ChildProcess.Configure(start);
         using var process = System.Diagnostics.Process.Start(start) ?? throw new InvalidOperationException("Git did not start.");
-        var output = process.StandardOutput.ReadToEndAsync(cancellationToken);
-        var error = process.StandardError.ReadToEndAsync(cancellationToken);
+        using var stdout = process.StandardOutput;
+        using var stderr = process.StandardError;
+        using var outputDrain = ChildProcess.CreateOutputDrain(cancellationToken);
+        var outputToken = outputDrain?.Token ?? cancellationToken;
+        var output = stdout.ReadToEndAsync(outputToken);
+        var error = stderr.ReadToEndAsync(outputToken);
         try
         {
-            await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
+            await ChildProcess.WaitForExitAsync(process, cancellationToken).ConfigureAwait(false);
         }
         catch
         {
             if (!process.HasExited)
                 process.Kill(entireProcessTree: true);
             throw;
+        }
+        finally
+        {
+            if (outputDrain is not null)
+                await ChildProcess.FinishOutputAsync(outputDrain, Task.WhenAll(output, error)).ConfigureAwait(false);
+        }
+        if (outputDrain is not null)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (output.IsCanceled || error.IsCanceled)
+                throw new IOException("The Git metadata pipes did not close after the process exited.");
         }
         if (process.ExitCode != 0)
             throw new InvalidOperationException("Git metadata failed: " + await error.ConfigureAwait(false));

@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using LithoSharp.Build;
 using LithoSharp.Content;
+using LithoSharp.Internal;
 using LithoSharp.Pages;
 using LithoSharp.Routing;
 
@@ -291,7 +292,6 @@ public static partial class DocumentationVerification
         var start = new ProcessStartInfo("dotnet")
         {
             WorkingDirectory = Path.GetDirectoryName(path)!,
-            UseShellExecute = false,
             CreateNoWindow = true,
             WindowStyle = ProcessWindowStyle.Hidden,
             RedirectStandardOutput = true,
@@ -299,35 +299,19 @@ public static partial class DocumentationVerification
         };
         foreach (var argument in arguments)
             start.ArgumentList.Add(argument);
+        ChildProcess.Configure(start);
         using var process = Process.Start(start) ?? throw new IOException("Cannot start dotnet.");
-        async Task<string> Drain(StreamReader reader)
-        {
-            var text = new System.Text.StringBuilder();
-            var buffer = new char[4096];
-            int count;
-            while ((count = await reader.ReadAsync(buffer).ConfigureAwait(false)) > 0)
-            {
-                // Keep bounded failure evidence while draining the child's pipes fully.
-                text.Append(buffer, 0, Math.Min(count, 16384 - text.Length));
-            }
-            return text.ToString();
-        }
-        var output = Drain(process.StandardOutput);
-        var error = Drain(process.StandardError);
+        using var outputDrain = ChildProcess.CreateOutputDrain();
+        var outputToken = outputDrain?.Token ?? CancellationToken.None;
+        var output = ChildProcess.CaptureOutputAsync(process.StandardOutput, outputToken, 16384);
+        var error = ChildProcess.CaptureOutputAsync(process.StandardError, outputToken, 16384);
         try
         {
-            await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
-        }
-        catch (OperationCanceledException)
-        {
-            if (!process.HasExited)
-                process.Kill(entireProcessTree: true);
-            await process.WaitForExitAsync(CancellationToken.None).ConfigureAwait(false);
-            throw;
+            await ChildProcess.WaitForExitOrKillTreeAsync(process, cancellationToken).ConfigureAwait(false);
         }
         finally
         {
-            await Task.WhenAll(output, error).ConfigureAwait(false);
+            await ChildProcess.FinishOutputAsync(outputDrain, Task.WhenAll(output, error)).ConfigureAwait(false);
         }
         return new CommandResult(process.ExitCode, await output.ConfigureAwait(false), await error.ConfigureAwait(false));
     }

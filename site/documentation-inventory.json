@@ -938,7 +938,7 @@
     "cli": {
       "source": {
         "path": "src/LithoSharp.Tool/Cli.cs",
-        "sha256": "59a075017b84f437af38b621c119fee4138b665e22c932d98ad8b44c9e620e7b"
+        "sha256": "6712a184ac2cabc08b7531d20d8b10f566f9ad044e9b61b4f74e71ff9f9eef5d"
       },
       "usage": [
         "capabilities [-f json] (tool, core, contract and capability report; never evaluates a project)",
@@ -1228,7 +1228,7 @@
         },
         {
           "path": "src/LithoSharp.Mdx/DocumentationSite.cs",
-          "sha256": "21fc5183c46495334c71d3083bb6ba34eea11c2665c5a0cdcb549dfdcc69feca"
+          "sha256": "06f1514d564250564556a7f8304e3868dfd5b4a2aa9d8c91fbd765ec55bc8e4b"
         },
         {
           "path": "src/LithoSharp.Mdx/MdxBlogSite.cs",
@@ -1244,7 +1244,7 @@
         },
         {
           "path": "src/LithoSharp.Mdx/MdxWorker.cs",
-          "sha256": "36148522b07b9dbb0c1963cf22eaff5f47efd545a6f38966cd0032af5b880d21"
+          "sha256": "e5b450c3dde53c9ebdceb3a66efb24acf2a6ba40f4d55f5d1729dd6f8609a732"
         },
         {
           "path": "src/LithoSharp.Tool/CheckOutputCommand.cs",
@@ -1348,7 +1348,7 @@
         },
         {
           "path": "src/LithoSharp/Proofreading/YomiyasuProofreader.cs",
-          "sha256": "926467257149bba9ae4120605e1fcc6b5766dd7e7acedb97d5873c433c659014"
+          "sha256": "091a7182c1d06a4a924558e4d4777087f8cba475f4535b6f2e8b5e14121a1df6"
         },
         {
           "path": "src/LithoSharp/Quality/AgentReadyArtifactValidator.cs",
