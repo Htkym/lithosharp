@@ -239,6 +239,37 @@ public sealed class PngCodecTests
     }
 
     [Test]
+    [Arguments(CompressionLevel.Optimal)]
+    [Arguments(CompressionLevel.Fastest)]
+    [Arguments(CompressionLevel.NoCompression)]
+    [Arguments(CompressionLevel.SmallestSize)]
+    public async Task EncoderMatchesStreamCompressionAcrossIdatChunks(CompressionLevel level)
+    {
+        const int width = 4097;
+        const int height = 5;
+        const int stride = width * 4;
+        var pixels = new byte[stride * height];
+        new Random(520).NextBytes(pixels);
+        var image = new RgbaImage(width, height, pixels);
+        var png = PngCodec.Encode(image, level);
+        var chunks = ReadChunks(png).Where(c => c.Type == "IDAT").ToArray();
+
+        using var expected = new MemoryStream();
+        using (var zlib = new ZLibStream(expected, level, leaveOpen: true))
+        {
+            for (var y = 0; y < height; y++)
+            {
+                zlib.WriteByte(0);
+                zlib.Write(image.Pixels.Span.Slice(y * stride, stride));
+            }
+        }
+
+        await Assert.That(chunks.Length).IsEqualTo(2);
+        await BytesEqual(chunks.SelectMany(c => c.Data).ToArray(), expected.ToArray());
+        await BytesEqual(PngCodec.Decode(png).Pixels.ToArray(), image.Pixels.ToArray());
+    }
+
+    [Test]
     public async Task BilinearUsesPixelCentersPremultipliedAlphaAndHalfUpDimensions()
     {
         var image = new RgbaImage(2, 1, [255, 0, 0, 255, 0, 0, 255, 0]);
