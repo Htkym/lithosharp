@@ -83,9 +83,14 @@ try {
         Invoke-Checked { dotnet restore $checks --locked-mode --configfile $config --packages $packages "-p:LithoSharpVersion=$LithoSharpVersion" }
         & (Join-Path $root '../eng/Test-PagesPackageConsumption.ps1') -SiteRoot $root -PackageCache $packages -PublishedPackageDirectory $PublishedPackageDirectory -Version $LithoSharpVersion
     } else {
-        $restoreOptions = @(if ($PackageFeed.Count) { '--force-evaluate' })
-        Invoke-Checked { dotnet restore $project @restoreOptions --configfile $config --packages $packages "-p:LithoSharpVersion=$LithoSharpVersion" }
-        Invoke-Checked { dotnet restore $checks @restoreOptions --configfile $config --packages $packages "-p:LithoSharpVersion=$LithoSharpVersion" }
+        $projectRestoreOptions = @()
+        $checksRestoreOptions = @()
+        if ($PackageFeed.Count) {
+            $projectRestoreOptions = @('--force-evaluate', "-p:NuGetLockFilePath=$(Join-Path $work 'site.packages.lock.json')")
+            $checksRestoreOptions = @('--force-evaluate', "-p:NuGetLockFilePath=$(Join-Path $work 'checks.packages.lock.json')")
+        }
+        Invoke-Checked { dotnet restore $project @projectRestoreOptions --configfile $config --packages $packages "-p:LithoSharpVersion=$LithoSharpVersion" }
+        Invoke-Checked { dotnet restore $checks @checksRestoreOptions --configfile $config --packages $packages "-p:LithoSharpVersion=$LithoSharpVersion" }
     }
     Invoke-Checked { dotnet build $project --configuration Release --no-restore "-p:LithoSharpVersion=$LithoSharpVersion" }
     Invoke-Checked { dotnet build $checks --configuration Release --no-restore "-p:LithoSharpVersion=$LithoSharpVersion" }
