@@ -273,12 +273,31 @@ export async function analyzeMdx(request) {
 
 export async function compileSite(request, workMetrics = {}) {
   const started = performance.now();
+  const rawSuffix = '?raw';
+  const packageScopes = new Map();
+  const moduleManifests = new Map();
+  const virtualInput = name => /^(?:virtual|theme|empty|live-runtime|hooks):/.test(name);
   Object.assign(workMetrics, {schema: 1, complete: false, esbuildInvocations: 0, browserBuildInvocations: 0, browserEntryBuildAttempts: 0, mdxCompileInvocations: 0, renderInvocations: 0, compiledModules: 0, renderedPages: 0, renderMilliseconds: 0, serverBundleMilliseconds: 0, browserBundleMilliseconds: 0, liveRuntimeMilliseconds: 0, pluginBundleMilliseconds: 0, totalMilliseconds: 0});
   async function invokeBuild(settings, phase) {
     workMetrics.esbuildInvocations++;
     if (settings.platform === 'browser') workMetrics.browserBuildInvocations++;
     const begin = performance.now();
-    try { return await build(settings); }
+    try {
+      if (settings.platform !== 'browser' || !settings.splitting) return await build(settings);
+      const result = await build({...settings, absWorkingDir: directory, absPaths: ['log']});
+      const fromWorker = name => virtualInput(name) ? name : relative(settings.absWorkingDir, path.resolve(directory, name));
+      const rebaseImports = imports => imports.map(entry => entry.external ? entry : {...entry, path: fromWorker(entry.path)});
+      const rebase = (entries, update) => Object.fromEntries(Object.entries(entries).map(([name, info]) => [fromWorker(name), update(info)]));
+      const {inputs, outputs} = result.metafile;
+      result.metafile = {
+        inputs: rebase(inputs, info => ({...info, imports: rebaseImports(info.imports)})),
+        outputs: rebase(outputs, info => ({...info, imports: rebaseImports(info.imports),
+          inputs: rebase(info.inputs, value => value),
+          ...(info.entryPoint ? {entryPoint: fromWorker(info.entryPoint)} : {}),
+          ...(info.cssBundle ? {cssBundle: fromWorker(info.cssBundle)} : {})}))
+      };
+      return result;
+    }
     finally { workMetrics[phase] += performance.now() - begin; }
   }
   try {
@@ -302,6 +321,7 @@ export async function compileSite(request, workMetrics = {}) {
   let compiledModules = 0, renderedPages = 0;
   const moduleDependencies = new Map();
   const allowedRoots = [projectRoot, directory];
+  const projectNodeModules = path.join(projectRoot, 'node_modules');
   const comparablePath = value => process.platform === 'win32' ? value.toLowerCase() : value;
   const capturedInputs = new Map();
   if (request.capturedInputs !== undefined) {
@@ -503,9 +523,39 @@ export async function compileSite(request, workMetrics = {}) {
     };
   }
 
-  function plugin(platform, browserExports = new Map(), browserDefaults = new Set(), runtimeInputs = new Map(), defaultOnlyModules = new Set()) {
+  function packageRoot(file) {
+    const parts = file.split(path.sep);
+    const modules = parts.findLastIndex((part, index) => index < parts.length - 1 && comparablePath(part) === 'node_modules');
+    if (modules < 0) return null;
+    const start = modules + 1;
+    const end = start + (parts[start].startsWith('@') ? 2 : 1);
+    return end <= parts.length ? parts.slice(0, end).join(path.sep) : null;
+  }
+
+  function packageManifests(folder, root) {
+    if (!root && !inside(directory, folder)) return [];
+    if (!packageScopes.has(folder)) {
+      packageScopes.set(folder, (async () => {
+        const file = path.join(folder, 'package.json');
+        const manifests = [];
+        try {
+          await readInput(file, false);
+          manifests.push(file);
+        } catch (error) {
+          if (error.code !== 'ENOENT') throw error;
+        }
+        if (root ? comparablePath(folder) !== comparablePath(root) : !manifests.length)
+          manifests.push(...await packageManifests(path.dirname(folder), root));
+        return manifests;
+      })());
+    }
+    return packageScopes.get(folder);
+  }
+
+  function plugin(platform, browserExports = new Map(), browserDefaults = new Set(), runtimeModules = new Set(), defaultOnlyModules = new Set()) {
     const resolvedBrowser = file => browserExports.has(file) ? {path: browserExports.get(file), external: true} : {path: file};
     return {name: 'lithosharp-mdx', setup(builder) {
+      const stableWorkerPaths = platform === 'browser' && builder.initialOptions.splitting;
       if (browserExports.size) builder.onResolve({filter: /.*/}, args => [...browserExports.values()].includes(args.path) ? {path: args.path, external: true} : undefined);
       if (browserExports.size) builder.onResolve({filter: /^(?:\.|\/|[A-Za-z]:[\\/])/}, args => {
         const file = path.resolve(args.resolveDir, args.path);
@@ -514,6 +564,7 @@ export async function compileSite(request, workMetrics = {}) {
         return browserExports.has(file) ? resolvedBrowser(file) : undefined;
       });
       if (browserExports.size) builder.onLoad({filter: /.*/, namespace: 'file'}, async args => {
+        if (args.suffix === rawSuffix) return;
         const file = await realpath(args.path);
         if (browserExports.has(file)) {
           if (defaultOnlyModules.has(file))
@@ -525,7 +576,7 @@ export async function compileSite(request, workMetrics = {}) {
         // Unsupported private runtime entry points would create a second React/provider instance.
         if (/(?:^|[\\/])node_modules[\\/](?:react|react-dom|@mdx-js[\\/]react)[\\/]/.test(file))
           throw new Error('Direct private React or MDX runtime imports are not supported.');
-        if (runtimeInputs.has(file) && sourceLoader(file))
+        if (runtimeModules.has(file) && sourceLoader(file))
           throw Object.assign(new Error('User code shares a runtime implementation module.'), {unifiedBrowserGraph: true});
       });
       builder.onResolve({filter: /^@lithosharp\/live-code$/}, () => resolvedBrowser(path.join(directory, 'runtime', 'live-code.mjs')));
@@ -583,13 +634,21 @@ export async function compileSite(request, workMetrics = {}) {
       builder.onLoad({filter: /.*/, namespace: 'theme'}, args => ({contents:
         `export {${args.path === 'MDXComponents' ? 'components' : args.path} as default} from ${JSON.stringify(path.join(directory, 'runtime', 'components.mjs'))};`, loader: 'js', resolveDir: directory}));
       builder.onResolve({filter: /^@site\//}, async args => ({path: await resolveInputFile(path.resolve(projectRoot, args.path.slice(6)))}));
-      builder.onResolve({filter: /\?raw$/}, args => ({path: path.resolve(args.resolveDir, args.path.slice(0, -4)), namespace: 'raw'}));
-      builder.onLoad({filter: /.*/, namespace: 'raw'}, async args => ({contents: (await readInput(args.path)).toString('utf8'), loader: 'text'}));
+      builder.onResolve({filter: /\?raw$/}, args => {
+        const file = path.resolve(args.resolveDir, args.path.slice(0, -rawSuffix.length));
+        return stableWorkerPaths ? {path: file, namespace: 'file', suffix: rawSuffix} : {path: file, namespace: 'raw'};
+      });
+      const loadRaw = async file => ({contents: (await readInput(file)).toString('utf8'), loader: 'text'});
+      builder.onLoad({filter: /.*/, namespace: 'raw'}, args => loadRaw(args.path));
+      if (stableWorkerPaths) builder.onLoad({filter: /.*/, namespace: 'file'}, args => {
+        if (args.suffix === rawSuffix) return loadRaw(args.path);
+      });
       builder.onResolve({filter: /^(?:react|react-dom)(?:\/|$)/}, async args => {
-        if (args.importer && !args.importer.startsWith('virtual:')) {
+        const importer = args.importer;
+        if (importer && !importer.startsWith('virtual:')) {
           try {
-            const candidate = await realpath(createRequire(args.importer).resolve('react'));
-            if (candidate !== reactFile && !inside(directory, args.importer)) return {errors: [{text: `Multiple React copies imported by ${relative(projectRoot, args.importer)}.`}]};
+            const candidate = await realpath(createRequire(importer).resolve('react'));
+            if (candidate !== reactFile && !inside(directory, importer)) return {errors: [{text: `Multiple React copies imported by ${relative(projectRoot, importer)}.`}]};
           } catch (error) { if (error.code !== 'MODULE_NOT_FOUND') throw error; }
         }
         const resolved = args.path === 'react' ? reactFile : resolvePackage(args.path);
@@ -637,11 +696,17 @@ export async function compileSite(request, workMetrics = {}) {
         return {contents: compiled.get(file), loader: 'js', resolveDir: path.dirname(file)};
       });
       builder.onLoad({filter: /.*/, namespace: 'file'}, async args => {
-        const bytes = await readInput(args.path);
-        const extension = path.extname(args.path).slice(1);
-        const loader = sourceLoader(args.path) ?? (extension === 'css' ? args.path.endsWith('.module.css') ? 'local-css' : 'css' : common.loader['.' + extension]);
-        if (!loader) throw new Error('Unsupported MDX dependency: ' + relative(projectRoot, args.path));
-        return {contents: bytes, loader, resolveDir: path.dirname(args.path)};
+        const file = args.path;
+        const bytes = await readInput(file);
+        const extension = path.extname(file).slice(1);
+        const loader = sourceLoader(file) ?? (extension === 'css' ? file.endsWith('.module.css') ? 'local-css' : 'css' : common.loader['.' + extension]);
+        if (!loader) throw new Error('Unsupported MDX dependency: ' + relative(projectRoot, file));
+        if (stableWorkerPaths && /^(?:js|ts)x?$/.test(loader)) {
+          const folder = path.dirname(file);
+          const manifests = await packageManifests(folder, packageRoot(folder));
+          if (manifests.length) moduleManifests.set(await realpath(file), manifests);
+        }
+        return {contents: bytes, loader, resolveDir: path.dirname(file)};
       });
     }};
   }
@@ -653,7 +718,7 @@ export async function compileSite(request, workMetrics = {}) {
   const publicPath = request.assetBaseUrl.replace(/\/$/, '');
   const common = {
     absWorkingDir: projectRoot, bundle: true, format: 'esm', metafile: true, write: false, jsx: 'automatic', minifyWhitespace: true, minifySyntax: true, minifyIdentifiers: false,
-    logLevel: 'silent', nodePaths: [path.join(projectRoot, 'node_modules'), path.join(directory, 'node_modules')],
+    logLevel: 'silent', nodePaths: [projectNodeModules, path.join(directory, 'node_modules')],
     assetNames: 'assets/[name]-[hash]', chunkNames: 'chunks/[name]-[hash]', entryNames: 'pages/[name]-[hash]',
     publicPath, loader: {'.png': 'file', '.jpg': 'file', '.jpeg': 'file', '.gif': 'file', '.svg': 'file', '.webp': 'file', '.avif': 'file', '.woff': 'file', '.woff2': 'file', '.ttf': 'file', '.docx': 'file', '.pdf': 'file'},
     define: {'process.env.NODE_ENV': '"production"'}
@@ -765,15 +830,98 @@ export async function compileSite(request, workMetrics = {}) {
   const canCacheBrowser = request.cacheable && typeof request.resolutionFingerprint === 'string';
   const previousBrowser = canCacheBrowser ? browserCache : undefined;
   const emptyBrowser = () => ({outputFiles: [], metafile: {inputs: {}, outputs: {}}});
-  const inputFile = name => /^(?:virtual|theme|empty|live-runtime|hooks):/.test(name) ? null
-    : name.startsWith('raw:') ? name.slice(4) : path.resolve(projectRoot, name);
-  const fingerprints = async names => {
-    const values = new Map();
+  const inputFile = name => virtualInput(name) ? null
+    : name.startsWith('raw:') ? name.slice(4) : path.resolve(projectRoot, name.endsWith(rawSuffix) ? name.slice(0, -rawSuffix.length) : name);
+  const resolutionManifestHashes = new Map();
+  function resolutionManifestHash(file) {
+    if (!resolutionManifestHashes.has(file)) resolutionManifestHashes.set(file, readInput(file, false).then(hash, error => {
+      if (error.code !== 'ENOENT') throw error;
+      return null;
+    }));
+    return resolutionManifestHashes.get(file);
+  }
+  let changedResolutions;
+  async function checkResolutions() {
+    const records = [previousBrowser.runtime, ...previousBrowser.records.values()];
+    const edges = new Set(records.flatMap(record => record.resolutions));
+    const pending = [];
+    for (const edge of edges) {
+      for (const file of edge.manifests) {
+        if (await resolutionManifestHash(file) === previousBrowser.resolutionManifests.get(file)) continue;
+        pending.push(edge);
+        break;
+      }
+    }
+    const changed = new Set();
+    if (pending.length) await measureBrowser({...common, absWorkingDir: directory, outdir: browserDir, platform: 'browser',
+      plugins: [{name: 'browser-resolution', setup(builder) {
+        builder.onStart(async () => {
+          await Promise.all(pending.map(async edge => {
+            const result = await builder.resolve(edge.original, {kind: edge.kind, importer: edge.importer,
+              namespace: edge.namespace, resolveDir: edge.resolveDir});
+            if (result.errors.length || result.external || result.namespace !== 'file' || result.suffix
+              || comparablePath(result.path) !== comparablePath(edge.target)) changed.add(edge);
+          }));
+        });
+      }}]});
+    return changed;
+  }
+  async function resolutionsMatch(edges) {
+    if (!edges.length) return true;
+    changedResolutions ??= checkResolutions();
+    const changed = await changedResolutions;
+    return !edges.some(edge => changed.has(edge));
+  }
+  const resolutionEdges = new Map();
+  const fingerprints = async (graph, names = Object.keys(graph)) => {
+    const hashes = new Map(), modules = new Set(), resolutions = [];
     for (const name of names) {
       const file = inputFile(name);
-      if (file !== null) values.set(await realpath(file), hash(await readInput(file)));
+      if (file !== null) {
+        const resolved = await realpath(file);
+        modules.add(resolved);
+        hashes.set(resolved, hash(await readInput(file)));
+        for (const manifest of moduleManifests.get(resolved) ?? []) {
+          if (!hashes.has(manifest)) hashes.set(manifest, hash(await readInput(manifest)));
+        }
+      }
+      for (const {path: target, original, kind, external} of graph[name]?.imports ?? []) {
+        if (external || !original || original.startsWith('@site/') || target.endsWith(rawSuffix)) continue;
+        const resolvedTarget = inputFile(target);
+        if (resolvedTarget === null) continue;
+        const importer = file ?? name.replace(/^virtual:virtual:/, 'virtual:');
+        const resolveDir = file ? path.dirname(file) : projectRoot;
+        const key = JSON.stringify([importer, original, kind, resolvedTarget]);
+        if (!resolutionEdges.has(key)) {
+          const folders = new Set([path.dirname(resolvedTarget), resolveDir]);
+          if (/^(?:\.\.?[\\/]|[\\/]|[A-Za-z]:[\\/])/.test(original))
+            folders.add(path.dirname(path.resolve(resolveDir, original)));
+          else {
+            const packageName = original.match(/^(?:@[^/\\:]+\/)?[^.@#/\\:][^/\\:]*(?=\/|$)/)?.[0];
+            if (packageName) {
+              const nodePaths = createRequire(path.join(resolveDir, 'package.json')).resolve.paths(original) ?? [];
+              for (const nodePath of [...nodePaths, ...common.nodePaths]) folders.add(path.join(nodePath, packageName));
+            }
+          }
+          const trackedManifests = resolvedTarget.endsWith('.json') ? [] : [
+            ...(moduleManifests.get(file) ?? []),
+            ...(moduleManifests.get(resolvedTarget) ?? []),
+          ];
+          const manifests = new Set();
+          for (const folder of folders) {
+            if (!allowedRoots.some(root => inside(root, folder))) continue;
+            const scope = packageRoot(folder) ?? (inside(projectRoot, folder) ? projectRoot : null);
+            for (const manifest of await packageManifests(folder, scope)) {
+              if (!trackedManifests.includes(manifest)) manifests.add(manifest);
+            }
+          }
+          resolutionEdges.set(key, {importer, original, kind, target: resolvedTarget, resolveDir, namespace: file ? 'file' : 'virtual', manifests: [...manifests]});
+        }
+        const edge = resolutionEdges.get(key);
+        if (edge.manifests.length) resolutions.push(edge);
+      }
     }
-    return values;
+    return {hashes, modules, resolutions};
   };
   const relocateBrowser = record => {
     const relocate = file => path.join(browserDir, relative(record.directory, path.resolve(projectRoot, file)));
@@ -831,24 +979,28 @@ export async function compileSite(request, workMetrics = {}) {
   sharedSources.set('virtual:site-links', virtualBrowser.get('virtual:site-links'));
   sharedEntries.links = 'virtual:site-links';
   const runtimeKey = hash(JSON.stringify([3, projectRoot, common, request.resolutionFingerprint, [...sharedSources]]));
-  let runtime, runtimeDependencies, runtimeHit = false;
+  let runtime, runtimeDependencies, runtimeModules, runtimeResolutions, runtimeHit = false;
   const hasBrowserPages = Object.values(browserEntries).some(entry => entry.startsWith('virtual:'));
   if (hasBrowserPages && previousBrowser?.runtime.key === runtimeKey && previousBrowser.runtime.browser.outputFiles.some(file => file.path.endsWith('.js'))) {
     try {
       runtimeHit = (await Promise.all([...previousBrowser.runtime.dependencies].map(async ([file, fingerprint]) =>
-        hash(await readInput(file, false)) === fingerprint))).every(Boolean);
+        hash(await readInput(file, false)) === fingerprint))).every(Boolean) && await resolutionsMatch(previousBrowser.runtime.resolutions);
     } catch { /* Resolve missing or unsafe inputs afresh. */ }
   }
   if (runtimeHit) {
     runtime = relocateBrowser(previousBrowser.runtime);
     runtimeDependencies = previousBrowser.runtime.dependencies;
+    runtimeModules = previousBrowser.runtime.modules;
+    runtimeResolutions = previousBrowser.runtime.resolutions;
     for (const file of runtimeDependencies.keys()) requiredInputs.add(file);
   } else if (hasBrowserPages) {
     runtime = await measureBrowser({...common, entryPoints: sharedEntries, entryNames: 'runtime/[name]-[hash]',
       outdir: browserDir, platform: 'browser', splitting: true, sourcemap: false,
       plugins: [virtualPlugin(sharedSources), plugin('browser')]});
-    runtimeDependencies = await fingerprints(Object.keys(runtime.metafile.inputs));
-  } else { runtime = emptyBrowser(); runtimeDependencies = new Map(); }
+    ({hashes: runtimeDependencies, modules: runtimeModules, resolutions: runtimeResolutions} = await fingerprints(runtime.metafile.inputs));
+  } else {
+    runtime = emptyBrowser(); runtimeDependencies = new Map(); runtimeModules = new Set(); runtimeResolutions = [];
+  }
   const sharedUrls = new Map(Object.entries(runtime.metafile.outputs).filter(([, info]) => info.entryPoint)
     .filter(([file]) => file.endsWith('.js'))
     .map(([file, info]) => [info.entryPoint.replace(/^virtual:virtual:/, 'virtual:'), publicPath + '/' + relative(browserDir, path.resolve(projectRoot, file))]));
@@ -870,7 +1022,8 @@ export async function compileSite(request, workMetrics = {}) {
   for (const name of Object.keys(browserEntries)) {
     const record = cachedPages?.records.get(name);
     if (!record || record.signature !== signature(name, record.dependencies)
-      || [...record.dependencies].some(file => currentHashes.get(file) !== cachedPages.dependencies.get(file))) changed.add(name);
+      || [...record.dependencies].some(file => currentHashes.get(file) !== cachedPages.dependencies.get(file))
+      || !await resolutionsMatch(record.resolutions)) changed.add(name);
     else records.set(name, record);
   }
   // Plain styles have no JS module identity, but their global page closures must update.
@@ -883,14 +1036,14 @@ export async function compileSite(request, workMetrics = {}) {
   const owners = new Map();
   if (cachedPages) for (const [name, record] of cachedPages.records) {
     if (!(name in browserEntries)) continue;
-    for (const file of record.dependencies) if (stateful(file)) {
+    for (const file of record.modules) if (stateful(file)) {
       if (!owners.has(file)) owners.set(file, new Set());
       owners.get(file).add(name);
     }
   }
   const expand = () => {
     const queue = [...changed];
-    for (const name of queue) for (const file of cachedPages?.records.get(name)?.dependencies ?? []) {
+    for (const name of queue) for (const file of cachedPages?.records.get(name)?.modules ?? []) {
       if (!stateful(file)) continue;
       for (const owner of owners.get(file) ?? []) if (!changed.has(owner)) { changed.add(owner); queue.push(owner); }
     }
@@ -911,11 +1064,12 @@ export async function compileSite(request, workMetrics = {}) {
         inputNames.add(input);
         for (const item of built.metafile.inputs[input]?.imports ?? []) if (!item.external) queue.push(item.path);
       }
-      const dependencies = new Set((await fingerprints(inputNames)).keys());
-      for (const file of dependencies) currentHashes.set(file, inputs.get(file));
+      const {hashes, modules, resolutions} = await fingerprints(built.metafile.inputs, inputNames);
+      const dependencies = new Set(hashes.keys());
+      for (const [file, fingerprint] of hashes) currentHashes.set(file, fingerprint);
       const emitted = entryOutputs.get(value) ?? entryOutputs.get(relative(projectRoot, value));
       if (!emitted) throw new Error(`No browser entry was emitted for '${name}'.`);
-      described.set(name, {signature: signature(name, dependencies), dependencies, inputNames,
+      described.set(name, {signature: signature(name, dependencies), dependencies, modules, resolutions, inputNames,
         root: emitted[0], css: emitted[1].cssBundle ? relative(browserDir, path.resolve(projectRoot, emitted[1].cssBundle)) : null});
     }
     return described;
@@ -930,7 +1084,7 @@ export async function compileSite(request, workMetrics = {}) {
     try { built = await measureBrowser({...common, entryPoints: Object.fromEntries(Object.entries(browserEntries).filter(([name]) => changed.has(name))),
       outdir: browserDir, platform: 'browser', splitting: true, sourcemap: false,
       plugins: [...(unifiedBrowser ? [] : [{name: 'shared-links', setup(builder) { builder.onResolve({filter: /^virtual:site-links$/}, () => ({path: sharedUrls.get('virtual:site-links'), external: true})); }}]),
-        virtualPlugin(virtualBrowser), plugin('browser', unifiedBrowser ? new Map() : browserExports, sharedDefaults, runtimeDependencies, sharedDefaultOnly)]});
+        virtualPlugin(virtualBrowser), plugin('browser', unifiedBrowser ? new Map() : browserExports, sharedDefaults, runtimeModules, sharedDefaultOnly)]});
     } catch (error) {
       if (unifiedBrowser || !error.errors?.some(item => item.detail?.unifiedBrowserGraph)) throw error;
       // Preserve supported modules shared with runtime internals in one esbuild scope.
@@ -940,7 +1094,7 @@ export async function compileSite(request, workMetrics = {}) {
     }
     const described = await describe(built);
     const count = changed.size;
-    for (const record of described.values()) for (const file of record.dependencies) if (stateful(file))
+    for (const record of described.values()) for (const file of record.modules) if (stateful(file))
       for (const owner of owners.get(file) ?? []) if (!changed.has(owner)) changed.add(owner);
     expand();
     if (changed.size !== count) {
@@ -983,15 +1137,24 @@ export async function compileSite(request, workMetrics = {}) {
   const browser = mergeBrowsers(publishedRuntime, main);
   const dependencies = new Map([...records.values()].flatMap(record => [...record.dependencies].map(file => [file, currentHashes.get(file)])));
   for (const file of dependencies.keys()) requiredInputs.add(file);
-  const references = [...records.values()].reduce((sum, record) => sum + record.dependencies.size + record.inputNames.size, 0);
+  const resolutions = [...runtimeResolutions, ...[...records.values()].flatMap(record => record.resolutions)];
+  const resolutionManifests = new Map();
+  for (const file of new Set(resolutions.flatMap(edge => edge.manifests))) {
+    resolutionManifests.set(file, await resolutionManifestHash(file));
+    requiredInputs.add(file);
+  }
+  const references = [...records.values()].reduce((sum, record) => sum + record.dependencies.size + record.modules.size + record.inputNames.size,
+    runtimeModules.size + resolutionManifests.size + resolutions.reduce((sum, edge) => sum + 1 + edge.manifests.length, 0));
   const cacheBytes = [...runtime.outputFiles, ...main.outputFiles].reduce((sum, file) => sum + file.contents.byteLength + file.path.length * 2, 0)
-    + (JSON.stringify(runtime.metafile).length + JSON.stringify(main.metafile).length + runtimeKey.length + pageConfigKey.length + browserDir.length * 2) * 2 + [...dependencies, ...runtimeDependencies].reduce((sum, [file, fingerprint]) => sum + (file.length + fingerprint.length) * 2, 0)
+    + (JSON.stringify(runtime.metafile).length + JSON.stringify(main.metafile).length + JSON.stringify(resolutions).length + runtimeKey.length + pageConfigKey.length + browserDir.length * 2) * 2
+    + [...dependencies, ...runtimeDependencies, ...resolutionManifests].reduce((sum, [file, fingerprint]) => sum + (file.length + (fingerprint?.length ?? 0)) * 2, 0)
     + [...records].reduce((sum, [name, record]) => sum + (name.length + record.signature.length + record.root.length + (record.css?.length ?? 0)
-      + [...record.dependencies, ...record.inputNames].reduce((length, value) => length + value.length, 0)) * 2, 0);
+      + [...record.dependencies, ...record.modules, ...record.inputNames].reduce((length, value) => length + value.length, 0)) * 2, 0)
+    + [...runtimeModules].reduce((sum, file) => sum + file.length * 2, 0);
   // Bound data payload/reference counts, not V8 object overhead or the process heap.
   browserCache = canCacheBrowser && dependencies.size + runtimeDependencies.size <= 20000 && references <= 40000 && cacheBytes <= 64 * 1024 * 1024
-    ? {runtime: {key: runtimeKey, browser: runtime, directory: browserDir, dependencies: runtimeDependencies},
-      main, directory: browserDir, pageConfigKey, records, dependencies, unifiedBrowser,
+    ? {runtime: {key: runtimeKey, browser: runtime, directory: browserDir, dependencies: runtimeDependencies, modules: runtimeModules, resolutions: runtimeResolutions},
+      main, directory: browserDir, pageConfigKey, records, dependencies, resolutionManifests, unifiedBrowser,
       estimatedPayloadBytes: cacheBytes, referenceEntries: references} : undefined;
   const browserOutputs = new Map(Object.entries(browser.metafile.outputs).map(([file, info]) => [path.resolve(projectRoot, file), info]));
   const pageEntries = new Map([...browserOutputs].filter(([file, info]) => info.entryPoint && relative(browserDir, file).startsWith('pages/')).map(entry => [entry[1].entryPoint.replace(/^virtual:virtual:/, 'virtual:'), entry]));
@@ -999,7 +1162,7 @@ export async function compileSite(request, workMetrics = {}) {
     const info = browserOutputs.get(file.path);
     return {path: relative(browserDir, file.path), bytes: Buffer.from(file.contents).toString('base64'), hash: hash(file.contents),
       imports: [...(info?.imports ?? []), ...(info?.cssBundle ? [{path: info.cssBundle, external: false}] : [])].filter(item => !item.external || item.path.startsWith(publicPath + '/')).map(item => item.external ? item.path.slice(publicPath.length + 1) : relative(browserDir, path.resolve(projectRoot, item.path))),
-      inputs: Object.keys(info?.inputs ?? {}).filter(file => !file.startsWith('virtual:')).map(file => relative(projectRoot, path.resolve(projectRoot, file)))};
+      inputs: Object.keys(info?.inputs ?? {}).filter(file => !file.startsWith('virtual:')).map(file => relative(projectRoot, inputFile(file) ?? path.resolve(projectRoot, file)))};
   });
   const neededServerCss = new Set(results.filter(page => page.hydration !== 'page').map(page => serverOutputs.get(serverEntries.get(`virtual:${page.id}`))?.cssBundle).filter(Boolean).map(file => path.resolve(projectRoot, file)));
   for (const file of server.outputFiles.filter(file => !/\.(?:js|css)$/.test(file.path) || neededServerCss.has(file.path))) {
@@ -1029,17 +1192,14 @@ export async function compileSite(request, workMetrics = {}) {
   // A validated browser cache hit does no browser bundling work.
   const rebundledPages = results.filter(page => processed.has(page.id)).map(page => page.id);
   for (const input of new Set([...Object.keys(server.metafile.inputs), ...Object.keys(browser.metafile.inputs)])) {
-    if (input.startsWith('virtual:') || input.startsWith('theme:') || input.startsWith('empty:') || input.startsWith('live-runtime:') || input.startsWith('hooks:')) continue;
-    if (input.startsWith('raw:')) await readInput(input.slice(4));
-    else await readInput(await resolveInputFile(path.resolve(projectRoot, input)));
+    const file = inputFile(input);
+    if (file !== null) await readInput(input.startsWith('raw:') ? file : await resolveInputFile(file));
   }
   for (const file of inputs.keys()) if (!requiredInputs.has(file)) inputs.delete(file);
   const packageRoots = new Set();
   for (const file of inputs.keys()) {
-    const marker = path.sep + 'node_modules' + path.sep;
-    const index = file.lastIndexOf(marker); if (index < 0) continue;
-    const suffix = file.slice(index + marker.length).split(path.sep);
-    packageRoots.add(file.slice(0, index + marker.length) + suffix.slice(0, suffix[0].startsWith('@') ? 2 : 1).join(path.sep));
+    const root = packageRoot(file);
+    if (root) packageRoots.add(root);
   }
   const notices = new Map();
   for (const root of packageRoots) {

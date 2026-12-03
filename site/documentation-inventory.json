@@ -1032,31 +1032,39 @@
       "entries": [
         {
           "path": "templates/LithoSharp.ProjectTemplates/content/blog/.template.config/template.json",
-          "sha256": "7e2323506f4fbe602ae5c121e02b2fdbddc920551fdc645b15a87173d80469a3",
+          "sha256": "e179816bec1b284e85a36d6e694632ec92401132a5160906ed147d0acd0f21ae",
           "identity": "LithoSharp.Blog",
           "shortName": "lithosharp-blog",
-          "symbols": []
+          "symbols": [
+            "Framework"
+          ]
         },
         {
           "path": "templates/LithoSharp.ProjectTemplates/content/docs/.template.config/template.json",
-          "sha256": "ee7e4ea55bdf7dad5f1895c798761dfc808c4067e48d5ed632333a91776271ae",
+          "sha256": "c99144d88a4d068618d172617ee48ea70902c10b753a6c6ee638559dde1816ec",
           "identity": "LithoSharp.Docs",
           "shortName": "lithosharp-docs",
-          "symbols": []
+          "symbols": [
+            "Framework"
+          ]
         },
         {
           "path": "templates/LithoSharp.ProjectTemplates/content/empty/.template.config/template.json",
-          "sha256": "aab4a416966a3b5a075d48ed059beae4460c0aa06329c33c7cb0a2b53a37f1f6",
+          "sha256": "1b7b83fa8ee7046a961a48703981cc96c65c6dd889d01b2b824f796310172e75",
           "identity": "LithoSharp.Empty",
           "shortName": "lithosharp-empty",
-          "symbols": []
+          "symbols": [
+            "Framework"
+          ]
         },
         {
           "path": "templates/LithoSharp.ProjectTemplates/content/mdx/.template.config/template.json",
-          "sha256": "a51e5b8b85156568130e091eca8b4880adeacd66c68e2a850dd1545df4b00773",
+          "sha256": "018c74c25e8d293f06ffabe3a8ffb15e7f2b900cba3a61ab73935501907d6496",
           "identity": "LithoSharp.Mdx",
           "shortName": "lithosharp-mdx",
-          "symbols": []
+          "symbols": [
+            "Framework"
+          ]
         }
       ],
       "guides": {
