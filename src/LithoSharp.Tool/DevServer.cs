@@ -408,7 +408,7 @@ internal static class DevServer
     {
         private readonly CancellationTokenSource stopSource;
         private int shutdowns;
-        private readonly object controlGate = new();
+        private readonly Lock controlGate = new();
         private bool controlCompleted;
 
         public ServeController(bool machine, CancellationTokenSource stopSource)

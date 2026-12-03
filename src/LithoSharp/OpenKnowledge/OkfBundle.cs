@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.RegularExpressions;
 using LithoSharp.Build;
 using LithoSharp.Content;
 using LithoSharp.Diagnostics;
@@ -350,9 +351,12 @@ public sealed partial class OkfBundle
         var node = OkfMetadata.Field(yaml.Root, "okf_version");
         return node is not null && node.GetRawText().TrimStart() is ['\'' or '"', ..]
             && OkfMetadata.String(node) is { Length: > 0 } value
-            && System.Text.RegularExpressions.Regex.IsMatch(value, @"\A[0-9]+\.[0-9]+\z", System.Text.RegularExpressions.RegexOptions.CultureInvariant)
+            && VersionNumberRegex().IsMatch(value)
             ? value : null;
     }
+
+    [GeneratedRegex(@"\A[0-9]+\.[0-9]+\z", RegexOptions.CultureInvariant)]
+    private static partial Regex VersionNumberRegex();
 
     private static OkfDocument ReadDocument(OkfFile file, DateTimeOffset asOf, List<SiteDiagnostic> diagnostics, CancellationToken token,
         bool isVersion03 = false, bool validateProfile = true)

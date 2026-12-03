@@ -110,14 +110,17 @@ public sealed class DocumentUpdate
 }
 
 /// <summary>A published document with resolved identity and route.</summary>
-public sealed record DocumentPage(DocumentKey Key, string SourcePath, DocumentFrontMatter FrontMatter, SiteRoute Route)
+public sealed partial record DocumentPage(DocumentKey Key, string SourcePath, DocumentFrontMatter FrontMatter, SiteRoute Route)
 {
     /// <summary>The filename-derived position used when front matter does not set one.</summary>
     public double Position => FrontMatter.SidebarPosition ?? NumericPosition(SourcePath);
     /// <summary>The displayed sidebar label.</summary>
     public string Label => FrontMatter.SidebarLabel ?? FrontMatter.Title;
     internal static double NumericPosition(string path) => double.TryParse(
-        Regex.Match(Path.GetFileName(path), @"^\d+").Value, NumberStyles.None, CultureInfo.InvariantCulture, out var value) ? value : double.MaxValue;
+        LeadingDigitsRegex().Match(Path.GetFileName(path)).Value, NumberStyles.None, CultureInfo.InvariantCulture, out var value) ? value : double.MaxValue;
+
+    [GeneratedRegex(@"^\d+")]
+    private static partial Regex LeadingDigitsRegex();
 }
 
 /// <summary>A manual, automatic, category, or external sidebar entry.</summary>
@@ -165,7 +168,7 @@ public sealed class DocumentCategoryLink
 }
 
 /// <summary>Published document routing and variant switching, shared by C# and MDX.</summary>
-public sealed class DocumentCatalog
+public sealed partial class DocumentCatalog
 {
     private readonly Dictionary<DocumentKey, DocumentPage> pages;
     /// <summary>Validates document identities and public route ownership.</summary>
@@ -261,7 +264,10 @@ public sealed class DocumentCatalog
         return (Find(page.FrontMatter.PaginationPrev, -1), Find(page.FrontMatter.PaginationNext, 1));
     }
     /// <summary>Removes a numeric filename prefix while preserving the rest of the identifier.</summary>
-    public static string RemoveNumericPrefix(string value) => Regex.Replace(value, @"^\d+[-_]", "");
+    public static string RemoveNumericPrefix(string value) => NumericPrefixRegex().Replace(value, "");
     /// <summary>Derives a stable ID without coupling it to the public route.</summary>
     public static string DefaultId(string sourcePath) => string.Join('/', Path.ChangeExtension(sourcePath, null).Replace('\\', '/').Split('/').Select(RemoveNumericPrefix));
+
+    [GeneratedRegex(@"^\d+[-_]")]
+    private static partial Regex NumericPrefixRegex();
 }

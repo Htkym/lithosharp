@@ -14,7 +14,7 @@ internal enum HtmlRawFactsDemand { None = 0, Search = 1, Quality = 2 }
 // Source identity/projections scale with the input; no new site byte/key quota is imposed.
 internal sealed class BuildHtmlFacts : IAsyncDisposable
 {
-    private readonly object gate = new();
+    private readonly Lock gate = new();
     private readonly Dictionary<Key, Task<HtmlConsumerFacts>> entries = new();
     private readonly SemaphoreSlim parser = new(1, 1);
     private readonly CancellationTokenSource lifetime;

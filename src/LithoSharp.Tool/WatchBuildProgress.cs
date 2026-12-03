@@ -10,7 +10,7 @@ internal readonly record struct WatchBuildBatch(long InputRevision, int RestartR
 // Idle means admitted inputs completed; it cannot prove future native events will not arrive.
 internal sealed class WatchBuildProgress
 {
-    private readonly object gate = new();
+    private readonly Lock gate = new();
     private readonly string ownerId = Guid.NewGuid().ToString("N");
     private long admitted, completed;
     private int restartReasons;

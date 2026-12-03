@@ -33,7 +33,7 @@ public sealed partial class LspServer
     private readonly Dictionary<string, DocumentAnalysis> documentAnalyses = new(StringComparer.Ordinal);
     private readonly Dictionary<string, DocumentBuffer> buffers = new();
     private readonly List<ProjectContextEntry> contexts = new();
-    private readonly object stateGate = new();
+    private readonly Lock stateGate = new();
     private MdxInspectionSession? mdxSession;
     private LspServerOptions serverOptions;
     private bool shutdownRequested;

@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using LithoSharp.Build;
 using LithoSharp.Content;
 using LithoSharp.Internal;
@@ -35,7 +36,7 @@ public sealed record ApiChange(string Id, string Kind);
 public sealed record ApiReferenceInput(string Collection, DocumentVariant Variant, string FilePath);
 
 /// <summary>XML comments and OpenAPI providers using typed pages and the common output transaction.</summary>
-public sealed class ApiReferenceSite : ISiteBuildExtension
+public sealed partial class ApiReferenceSite : ISiteBuildExtension
 {
     private readonly List<(ApiReferenceInput Input, bool OpenApi, ApiAssemblySource? Source)> inputs = [];
     private readonly Dictionary<DocumentKey, SiteUrl> referenceMap = [];
@@ -124,7 +125,10 @@ public sealed class ApiReferenceSite : ISiteBuildExtension
     }
     /// <summary>A stable output route derived from the exact XML or OpenAPI identity.</summary>
     public static SiteRoute RouteFor(string prefix, string id, string? baseUrl = null) => SiteRoute.ForDirectoryIndex(prefix.Trim('/') + "/" +
-        System.Text.RegularExpressions.Regex.Replace(id.Split('(')[0], @"[^\p{L}\p{N}_.-]", "-") + "-" + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(id)))[..12], baseUrl);
+        UnsafeRouteCharacterRegex().Replace(id.Split('(')[0], "-") + "-" + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(id)))[..12], baseUrl);
+
+    [GeneratedRegex(@"[^\p{L}\p{N}_.-]")]
+    private static partial Regex UnsafeRouteCharacterRegex();
 
     /// <inheritdoc />
     public async Task<SiteBuildContribution> PrepareAsync(SiteBuildContext context, CancellationToken cancellationToken = default)
