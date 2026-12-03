@@ -515,10 +515,17 @@ jobs:
       - name: Build solution test applications
         shell: pwsh
         run: |
-          $projects = @('LithoSharp.Tests')
-          if ('${{ matrix.shard }}' -ne 'mdx') { $projects += 'LithoSharp.LanguageServer.Tests' }
+          $framework = '${{ matrix.framework }}'
+          $projects = @('tests/LithoSharp.Tests/LithoSharp.Tests.csproj')
+          if ('${{ matrix.shard }}' -ne 'mdx') {
+            $projects += @('tests/LithoSharp.LanguageServer.Tests/LithoSharp.LanguageServer.Tests.csproj', 'src/LithoSharp.Tool/LithoSharp.Tool.csproj')
+          }
           foreach ($project in $projects) {
-            dotnet build "tests/$project/$project.csproj" --no-restore --configuration Release --framework ${{ matrix.framework }}
+            dotnet build $project --no-restore --configuration Release --framework $framework
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          if ('${{ matrix.shard }}' -ne 'mdx' -and $framework -ne 'net10.0') {
+            dotnet build src/LithoSharp.Tool/LithoSharp.Tool.csproj --no-restore --configuration Release --framework net10.0
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
 
