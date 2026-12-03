@@ -34,7 +34,15 @@ env:
 jobs:
   site-generation-comparison:
     name: Site generation comparison
-    needs: [build, validation, solution-tests, package-consumers]
+    needs:
+      - build-windows
+      - build-ubuntu
+      - build-macos
+      - validation
+      - solution-tests
+      - package-consumers-windows
+      - package-consumers-ubuntu
+      - package-consumers-macos
     if: >-
       (github.event_name == 'push' && contains(github.event.head_commit.message, '[measure]')) ||
       (github.event_name == 'workflow_dispatch' && inputs.run_measurement)
@@ -46,26 +54,21 @@ jobs:
     name: Installed extension with one VSIX across three OSes
     uses: ./.github/workflows/installed-extension.yml
 
-  build:
+  build-windows:
     # Keep the required status names while pinning the runner images below.
     name: build (${{ matrix.check-name }})
     strategy:
       fail-fast: false
-      matrix:
+      matrix: &windows-package-matrix
         # Pinned images with explicit architectures (R22). Never infer the
         # architecture from the runner name: the Log step below asserts it.
-        include: &platforms
-          - os: windows-2025
+        include:
+          - &windows-runner
+            os: windows-2025
             arch: X64
             check-name: windows-latest
-          - os: ubuntu-24.04
-            arch: X64
-            check-name: ubuntu-latest
-          - os: macos-15
-            arch: Arm64
-            check-name: macos-latest
     runs-on: ${{ matrix.os }}
-    steps:
+    steps: &package-producer-steps
 
       - &checkout
         name: Checkout
@@ -198,6 +201,32 @@ jobs:
           if-no-files-found: error
           overwrite: true
 
+  build-ubuntu:
+    name: build (${{ matrix.check-name }})
+    strategy:
+      fail-fast: false
+      matrix: &ubuntu-package-matrix
+        include:
+          - &ubuntu-runner
+            os: ubuntu-24.04
+            arch: X64
+            check-name: ubuntu-latest
+    runs-on: ${{ matrix.os }}
+    steps: *package-producer-steps
+
+  build-macos:
+    name: build (${{ matrix.check-name }})
+    strategy:
+      fail-fast: false
+      matrix: &macos-package-matrix
+        include:
+          - &macos-runner
+            os: macos-15
+            arch: Arm64
+            check-name: macos-latest
+    runs-on: ${{ matrix.os }}
+    steps: *package-producer-steps
+
   validation:
     name: Validate (${{ matrix.check-name }}, ${{ matrix.lane }})
     strategy:
@@ -205,7 +234,10 @@ jobs:
       matrix:
         os: [windows-2025, ubuntu-24.04, macos-15]
         lane: [Source and CLI, MDX worker, Sample and browser]
-        include: *platforms
+        include: &platforms
+          - *windows-runner
+          - *ubuntu-runner
+          - *macos-runner
     runs-on: ${{ matrix.os }}
     steps:
 
@@ -235,8 +267,11 @@ jobs:
           npm run build
           npm test
       - name: Build
-        if: matrix.lane != 'MDX worker'
+        if: matrix.lane != 'MDX worker' && (matrix.os != 'macos-15' || matrix.lane == 'Sample and browser')
         run: dotnet build LithoSharp.slnx --no-restore --configuration Release
+      - name: Build CLI for macOS source checks
+        if: matrix.os == 'macos-15' && matrix.lane == 'Source and CLI'
+        run: dotnet build src/LithoSharp.Tool/LithoSharp.Tool.csproj --no-restore --configuration Release
       - name: Verify immutable Markdown component pair
         if: matrix.lane == 'Source and CLI'
         run: |
@@ -612,15 +647,14 @@ jobs:
           path: artifacts/test-diagnostics/net11.0/progress
           if-no-files-found: ignore
 
-  package-consumers:
+  package-consumers-windows:
     name: Package consumers (${{ matrix.check-name }})
-    needs: build
+    needs: build-windows
     strategy:
       fail-fast: false
-      matrix:
-        include: *platforms
+      matrix: *windows-package-matrix
     runs-on: ${{ matrix.os }}
-    steps:
+    steps: &package-consumer-steps
 
       - *checkout
       - *dotnet
@@ -720,3 +754,21 @@ jobs:
             artifacts/safari-delivery
             artifacts/delivery-fixture/fixture.json
           if-no-files-found: ignore
+
+  package-consumers-ubuntu:
+    name: Package consumers (${{ matrix.check-name }})
+    needs: build-ubuntu
+    strategy:
+      fail-fast: false
+      matrix: *ubuntu-package-matrix
+    runs-on: ${{ matrix.os }}
+    steps: *package-consumer-steps
+
+  package-consumers-macos:
+    name: Package consumers (${{ matrix.check-name }})
+    needs: build-macos
+    strategy:
+      fail-fast: false
+      matrix: *macos-package-matrix
+    runs-on: ${{ matrix.os }}
+    steps: *package-consumer-steps
