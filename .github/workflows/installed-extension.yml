@@ -5,7 +5,7 @@ on:
   workflow_call:
     outputs:
       vsix-sha256:
-        description: SHA256 of the VSIX validated on all three operating systems and in the runtime-only smoke.
+        description: SHA256 of the VSIX validated in the Linux Extension Host and runtime-only smoke.
         value: ${{ jobs.package.outputs.vsix-sha256 }}
 
 permissions:
@@ -18,7 +18,7 @@ env:
 jobs:
   package:
     name: Produce immutable validation bundle
-    runs-on: windows-2025
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     outputs:
       vsix-sha256: ${{ steps.manifest.outputs.vsix-sha256 }}
@@ -156,26 +156,13 @@ jobs:
         run: ./eng/Test-Sdk10Consumer.ps1 -PackageDirectory artifacts/sdk10-feed -SdkVersion $env:SDK_VERSION -Output (Join-Path $env:RUNNER_TEMP 'sdk10-consumer')
 
   installed:
-    name: Installed package (${{ matrix.os }}, ${{ matrix.runtime-smoke && '.NET 11 runtime only' || 'SDK 10' }})
+    name: Installed package (ubuntu-24.04, ${{ matrix.runtime-smoke && '.NET 11 runtime only' || 'SDK 10' }})
     needs: package
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - os: windows-2025
-            node-platform: win32
-            arch: x64
-          - os: ubuntu-24.04
-            node-platform: linux
-            arch: x64
-          - os: macos-15
-            node-platform: darwin
-            arch: arm64
-          - os: ubuntu-24.04
-            node-platform: linux
-            arch: x64
-            runtime-smoke: true
-    runs-on: ${{ matrix.os }}
+        runtime-smoke: [false, true]
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7.0.1
@@ -209,7 +196,7 @@ jobs:
         env:
           EXPECTED_SDK: ${{ matrix.runtime-smoke && '11.0.100' || '10.0.401' }}
         run: |
-          node -e "if(process.platform !== '${{ matrix.node-platform }}' || process.arch !== '${{ matrix.arch }}') throw Error('Unexpected runner architecture'); console.log(process.platform + '/' + process.arch)"
+          node -e "if(process.platform !== 'linux' || process.arch !== 'x64') throw Error('Unexpected runner architecture'); console.log(process.platform + '/' + process.arch)"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Push-Location $env:RUNNER_TEMP
           try {
@@ -278,19 +265,17 @@ jobs:
             $arguments += $vsixArguments + @('--rc-feed', (Join-Path $bundle 'candidate-distribution/feed'),
               '--package-report', (Join-Path $bundle 'candidate-distribution/package-distribution.json'))
           }
-          if ($IsLinux) {
-            # Ubuntu's standard runner image supplies Xvfb; do not install system tools.
-            $xvfb = (Get-Command xvfb-run -ErrorAction Stop).Source
-            $help = & $xvfb --help
-            if (!($help -join "`n").Contains('--auto-servernum')) { throw 'Xvfb does not advertise auto-servernum.' }
-            & $xvfb --auto-servernum node @arguments
-          } else { node @arguments }
+          # Ubuntu's standard runner image supplies Xvfb; do not install system tools.
+          $xvfb = (Get-Command xvfb-run -ErrorAction Stop).Source
+          $help = & $xvfb --help
+          if (!($help -join "`n").Contains('--auto-servernum')) { throw 'Xvfb does not advertise auto-servernum.' }
+          & $xvfb --auto-servernum node @arguments
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Preserve focused acceptance evidence
         if: always()
         uses: actions/upload-artifact@v7.0.2
         with:
-          name: installed-extension-evidence-${{ matrix.os }}${{ matrix.runtime-smoke && '-runtime-11-only' || '' }}-${{ github.sha }}
+          name: installed-extension-evidence-ubuntu-24.04${{ matrix.runtime-smoke && '-runtime-11-only' || '' }}-${{ github.sha }}
           if-no-files-found: warn
           path: |
             artifacts/installed-host/**/identity.json

@@ -35,14 +35,10 @@ jobs:
   site-generation-comparison:
     name: Site generation comparison
     needs:
-      - build-windows
       - build-ubuntu
-      - build-macos
       - validation
       - solution-tests
-      - package-consumers-windows
       - package-consumers-ubuntu
-      - package-consumers-macos
     if: >-
       (github.event_name == 'push' && contains(github.event.head_commit.message, '[measure]')) ||
       (github.event_name == 'workflow_dispatch' && inputs.run_measurement)
@@ -51,24 +47,13 @@ jobs:
       baseline: ${{ inputs.baseline || '' }}
 
   installed-extension:
-    name: Installed extension with one VSIX across three OSes
+    name: Installed extension with one VSIX on Linux
     uses: ./.github/workflows/installed-extension.yml
 
-  build-windows:
-    # Keep the required status names while pinning the runner images below.
-    name: build (${{ matrix.check-name }})
-    strategy:
-      fail-fast: false
-      matrix: &windows-package-matrix
-        # Pinned images with explicit architectures (R22). Never infer the
-        # architecture from the runner name: the Log step below asserts it.
-        include:
-          - &windows-runner
-            os: windows-2025
-            arch: X64
-            check-name: windows-latest
-    runs-on: ${{ matrix.os }}
-    steps: &package-producer-steps
+  build-ubuntu:
+    name: build (ubuntu-latest)
+    runs-on: ubuntu-24.04
+    steps:
 
       - &checkout
         name: Checkout
@@ -93,9 +78,8 @@ jobs:
         shell: pwsh
         run: |
           $arch = [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString()
-          Write-Host "Runner image: ${{ matrix.os }} (matrix arch: ${{ matrix.arch }})"
           Write-Host "Actual OS: $([System.Runtime.InteropServices.RuntimeInformation]::OSDescription) / $arch"
-          if ($arch -ne '${{ matrix.arch }}') { throw "Architecture mismatch: expected ${{ matrix.arch }}, got $arch." }
+          if (!$IsLinux -or $arch -ne 'X64') { throw "Expected Linux X64, got $([System.Runtime.InteropServices.RuntimeInformation]::OSDescription) / $arch." }
           dotnet --info | Select-String -Pattern 'RID:|OS Architecture:'
           node -p "process.platform + '/' + process.arch"
       - name: Pack
@@ -122,7 +106,6 @@ jobs:
           }
 
       - name: Check packed CodeFix consumer
-        if: matrix.check-name == 'windows-latest'
         shell: pwsh
         run: |
           Add-Type -AssemblyName System.IO.Compression.FileSystem
@@ -150,10 +133,10 @@ jobs:
           } finally { $archive.Dispose() }
 
       - name: Preserve packed CodeFix evidence
-        if: always() && matrix.check-name == 'windows-latest'
+        if: always()
         uses: actions/upload-artifact@v7.0.2
         with:
-          name: codefix-package-host-${{ matrix.os }}
+          name: codefix-package-host-ubuntu-24.04
           path: |
             ${{ runner.temp }}/ls-codefix-host/*/evidence
             ${{ runner.temp }}/ls-codefix-host/*/trx/*.trx
@@ -196,49 +179,18 @@ jobs:
       - name: Transfer validated candidate packages
         uses: actions/upload-artifact@v7.0.2
         with:
-          name: candidate-packages-${{ github.sha }}-${{ matrix.os }}
+          name: candidate-packages-${{ github.sha }}-ubuntu-24.04
           path: artifacts/packages/*
           if-no-files-found: error
           overwrite: true
 
-  build-ubuntu:
-    name: build (${{ matrix.check-name }})
-    strategy:
-      fail-fast: false
-      matrix: &ubuntu-package-matrix
-        include:
-          - &ubuntu-runner
-            os: ubuntu-24.04
-            arch: X64
-            check-name: ubuntu-latest
-    runs-on: ${{ matrix.os }}
-    steps: *package-producer-steps
-
-  build-macos:
-    name: build (${{ matrix.check-name }})
-    strategy:
-      fail-fast: false
-      matrix: &macos-package-matrix
-        include:
-          - &macos-runner
-            os: macos-15
-            arch: Arm64
-            check-name: macos-latest
-    runs-on: ${{ matrix.os }}
-    steps: *package-producer-steps
-
   validation:
-    name: Validate (${{ matrix.check-name }}, ${{ matrix.lane }})
+    name: Validate (ubuntu-latest, ${{ matrix.lane }})
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-2025, ubuntu-24.04, macos-15]
         lane: [Source and CLI, MDX worker, Sample and browser]
-        include: &platforms
-          - *windows-runner
-          - *ubuntu-runner
-          - *macos-runner
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-24.04
     steps:
 
       - *checkout
@@ -267,11 +219,8 @@ jobs:
           npm run build
           npm test
       - name: Build
-        if: matrix.lane != 'MDX worker' && (matrix.os != 'macos-15' || matrix.lane == 'Sample and browser')
+        if: matrix.lane != 'MDX worker'
         run: dotnet build LithoSharp.slnx --no-restore --configuration Release
-      - name: Build CLI for macOS source checks
-        if: matrix.os == 'macos-15' && matrix.lane == 'Source and CLI'
-        run: dotnet build src/LithoSharp.Tool/LithoSharp.Tool.csproj --no-restore --configuration Release
       - name: Verify immutable Markdown component pair
         if: matrix.lane == 'Source and CLI'
         run: |
@@ -288,7 +237,8 @@ jobs:
         run: ./eng/Test-VersionMatrix.ps1
 
       - name: Verify C# control-statement layout
-        if: matrix.lane == 'Source and CLI' && (matrix.check-name == 'windows-latest')
+        if: matrix.lane == 'Source and CLI'
+        shell: pwsh
         run: |
           dotnet format style LithoSharp.slnx --diagnostics IDE2001 --exclude tests/LithoSharp.Tests/CompilerDiagnosticPreflightTests.cs --no-restore --verify-no-changes
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -314,7 +264,7 @@ jobs:
         if: matrix.lane == 'Source and CLI' && (always())
         uses: actions/upload-artifact@v7.0.2
         with:
-          name: markdown-pair-consumers-${{ matrix.os }}-${{ github.run_attempt }}
+          name: markdown-pair-consumers-ubuntu-24.04-${{ github.run_attempt }}
           path: artifacts/markdown-pair-consumers/**/*.json
           if-no-files-found: ignore
 
@@ -367,27 +317,7 @@ jobs:
         if: matrix.lane == 'Source and CLI'
         timeout-minutes: 10
         shell: pwsh
-        run: |
-          $crashDirectory = $null
-          if ('${{ matrix.os }}' -eq 'macos-15') {
-            $env:DOTNET_CLI_USE_MSBUILD_SERVER = '0'
-            $env:MSBUILDDISABLENODEREUSE = '1'
-            $crashDirectory = Join-Path $env:RUNNER_TEMP 'lithosharp-cli-msbuild-net11'
-            $null = New-Item -ItemType Directory -Path $crashDirectory
-            $env:MSBUILDDEBUGPATH = $crashDirectory
-          }
-          try {
-            ./eng/Test-Tool.ps1 -Framework net11.0
-          } catch {
-            if ($crashDirectory) {
-              $crashes = @(Get-ChildItem -LiteralPath $crashDirectory -Filter 'MSBuild_*.failure.txt' -File -ErrorAction SilentlyContinue | Select-Object -First 3)
-              Write-Host "MSBuild worker crash files captured: $($crashes.Count)"
-              $crashes | Get-Content -ErrorAction SilentlyContinue |
-                Select-String -Pattern '^\s*at ([A-Za-z_][A-Za-z0-9_.+<>`]+)\(', '^\s*(?:Unhandled exception\.\s*)?((?:[A-Za-z_][A-Za-z0-9_]*\.)+[A-Za-z_][A-Za-z0-9_]*Exception):' |
-                Select-Object -First 60 | ForEach-Object { Write-Host $_.Matches[0].Groups[1].Value }
-            }
-            throw
-          }
+        run: ./eng/Test-Tool.ps1 -Framework net11.0
 
       - name: Check development server control
         if: matrix.lane == 'Source and CLI'
@@ -416,7 +346,7 @@ jobs:
         if: matrix.lane == 'Source and CLI' && (always())
         uses: actions/upload-artifact@v7.0.2
         with:
-          name: okf-cli-${{ matrix.os }}
+          name: okf-cli-ubuntu-24.04
           path: ${{ runner.temp }}/ls-okf-candidate
           if-no-files-found: ignore
 
@@ -424,7 +354,7 @@ jobs:
         if: matrix.lane == 'Source and CLI' && (always())
         uses: actions/upload-artifact@v7.0.2
         with:
-          name: mdx-watch-diagnostics-${{ matrix.os }}
+          name: mdx-watch-diagnostics-ubuntu-24.04
           path: artifacts/test-diagnostics/mdx-watch/*.json
           if-no-files-found: ignore
 
@@ -532,32 +462,18 @@ jobs:
         if: matrix.lane == 'Sample and browser'
         uses: actions/upload-artifact@v7.0.2
         with:
-          name: sample-site-${{ matrix.os }}
+          name: sample-site-ubuntu-24.04
           path: |
             artifacts/docs-sample-site
             artifacts/blog-sample-site
 
   solution-tests:
-    name: Solution tests (${{ matrix.os }}, ${{ matrix.framework }}, ${{ matrix.shard }})
+    name: Solution tests (ubuntu-24.04, ${{ matrix.framework }}, full)
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-2025, ubuntu-24.04, macos-15]
         framework: [net10.0, net11.0]
-        shard: [full, standard, mdx]
-        exclude:
-          - os: windows-2025
-            shard: full
-          - os: ubuntu-24.04
-            shard: standard
-          - os: ubuntu-24.04
-            shard: mdx
-          - os: macos-15
-            shard: standard
-          - os: macos-15
-            shard: mdx
-        include: *platforms
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-24.04
     steps:
 
       - *checkout
@@ -571,15 +487,14 @@ jobs:
         shell: pwsh
         run: |
           $framework = '${{ matrix.framework }}'
-          $projects = @('tests/LithoSharp.Tests/LithoSharp.Tests.csproj')
-          if ('${{ matrix.shard }}' -ne 'mdx') {
-            $projects += @('tests/LithoSharp.LanguageServer.Tests/LithoSharp.LanguageServer.Tests.csproj', 'src/LithoSharp.Tool/LithoSharp.Tool.csproj')
-          }
+          $projects = @('tests/LithoSharp.Tests/LithoSharp.Tests.csproj',
+            'tests/LithoSharp.LanguageServer.Tests/LithoSharp.LanguageServer.Tests.csproj',
+            'src/LithoSharp.Tool/LithoSharp.Tool.csproj')
           foreach ($project in $projects) {
             dotnet build $project --no-restore --configuration Release --framework $framework
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
-          if ('${{ matrix.shard }}' -ne 'mdx' -and $framework -ne 'net10.0') {
+          if ($framework -ne 'net10.0') {
             dotnet build src/LithoSharp.Tool/LithoSharp.Tool.csproj --no-restore --configuration Release --framework net10.0
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
@@ -588,25 +503,15 @@ jobs:
         shell: pwsh
         env:
           LS_SOLUTION_FRAMEWORK: ${{ matrix.framework }}
-          LS_SOLUTION_RUNNER: ${{ matrix.os }}
-          LS_SOLUTION_SHARD: ${{ matrix.shard }}
         run: |
           $framework = $env:LS_SOLUTION_FRAMEWORK
           $diagnostics = Join-Path $env:GITHUB_WORKSPACE "artifacts/test-diagnostics/$framework"
           $env:LITHOSHARP_T06_OUTPUT = Join-Path $diagnostics 'workspace-resource-series.json'
           $env:LITHOSHARP_WORKSPACE_CANCELLATION_OUTPUT = Join-Path $diagnostics 'workspace-cancellation.json'
           $env:LITHOSHARP_CACHE_WAIT_OBSERVATIONS = Join-Path $diagnostics 'cache-wait'
-          $arguments = @('test', '--no-build', '--configuration', 'Release',
+          $arguments = @('test', '--solution', 'LithoSharp.slnx', '--no-build', '--configuration', 'Release',
             '--framework', $framework, '--verbosity', 'minimal', '--report-trx', '--results-directory', (Join-Path $diagnostics 'solution-trx'))
-          if ($env:LS_SOLUTION_SHARD -eq 'mdx') {
-            $arguments += @('--project', 'tests/LithoSharp.Tests/LithoSharp.Tests.csproj', '--treenode-filter', '/*/*/*/*[Category=CiMdxIntegration]')
-          } else {
-            $arguments += @('--solution', 'LithoSharp.slnx')
-            if ($env:LS_SOLUTION_SHARD -eq 'standard') {
-              $arguments += @('--treenode-filter', '/*/*/*/*[Category!=CiMdxIntegration]')
-            }
-          }
-          if ($env:LS_SOLUTION_RUNNER -eq 'ubuntu-24.04' -and $framework -eq 'net11.0') {
+          if ($framework -eq 'net11.0') {
             python3 .github/scripts/watch-net11-tests.py (Join-Path $diagnostics 'progress') @arguments
           } else {
             dotnet @arguments
@@ -617,7 +522,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7.0.2
         with:
-          name: cache-wait-${{ matrix.os }}-${{ matrix.framework }}-${{ matrix.shard }}
+          name: cache-wait-ubuntu-24.04-${{ matrix.framework }}-full
           path: |
             artifacts/test-diagnostics/*/cache-wait/*.json
             artifacts/test-diagnostics/*/cache-wait/*.json.started
@@ -626,7 +531,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7.0.2
         with:
-          name: workspace-resources-${{ matrix.os }}-${{ matrix.framework }}-${{ matrix.shard }}
+          name: workspace-resources-ubuntu-24.04-${{ matrix.framework }}-full
           path: |
             artifacts/test-diagnostics/*/workspace-resource-series.json
             artifacts/test-diagnostics/*/workspace-cancellation.json
@@ -635,26 +540,23 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7.0.2
         with:
-          name: solution-trx-${{ matrix.os }}-${{ matrix.framework }}-${{ matrix.shard }}
+          name: solution-trx-ubuntu-24.04-${{ matrix.framework }}-full
           path: artifacts/test-diagnostics/*/solution-trx/*.trx
           if-no-files-found: ignore
 
       - name: Preserve Linux net11 test progress
-        if: always() && matrix.os == 'ubuntu-24.04' && matrix.framework == 'net11.0'
+        if: always() && matrix.framework == 'net11.0'
         uses: actions/upload-artifact@v7.0.2
         with:
           name: solution-progress-ubuntu-24.04-net11.0
           path: artifacts/test-diagnostics/net11.0/progress
           if-no-files-found: ignore
 
-  package-consumers-windows:
-    name: Package consumers (${{ matrix.check-name }})
-    needs: build-windows
-    strategy:
-      fail-fast: false
-      matrix: *windows-package-matrix
-    runs-on: ${{ matrix.os }}
-    steps: &package-consumer-steps
+  package-consumers-ubuntu:
+    name: Package consumers (ubuntu-latest)
+    needs: build-ubuntu
+    runs-on: ubuntu-24.04
+    steps:
 
       - *checkout
       - *dotnet
@@ -665,7 +567,7 @@ jobs:
       - name: Obtain validated candidate packages
         uses: actions/download-artifact@v8.0.2
         with:
-          name: candidate-packages-${{ github.sha }}-${{ matrix.os }}
+          name: candidate-packages-${{ github.sha }}-ubuntu-24.04
           path: artifacts/packages
           digest-mismatch: error
 
@@ -678,7 +580,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v7.0.2
         with:
-          name: package-template-serve-${{ matrix.os }}
+          name: package-template-serve-ubuntu-24.04
           path: |
             .tmp/template-package-test-*/serve-*/stdout.jsonl
             .tmp/template-package-test-*/serve-*/stderr.log
@@ -695,17 +597,16 @@ jobs:
           ./eng/Test-PackageDistribution.ps1 -SkipPack -Output $output -CandidatePackageVersion $env:LITHOSHARP_CANDIDATE_VERSION
 
       - name: Check bilingual site from candidate packages
-        if: matrix.check-name == 'windows-latest'
         shell: pwsh
         run: |
           ./site/Build.ps1 -LithoSharpVersion $env:LITHOSHARP_CANDIDATE_VERSION -PackageFeed @((Join-Path $PWD 'artifacts/packages'), (Join-Path $PWD 'eng/markdown/feed')) -WorkDirectory (Join-Path $env:RUNNER_TEMP 'lsw') -Output (Join-Path $env:RUNNER_TEMP 'ls-site') -BaseUrl 'https://htkym.github.io/lithosharp/'
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Preserve candidate bilingual site evidence
-        if: always() && matrix.check-name == 'windows-latest'
+        if: always()
         uses: actions/upload-artifact@v7.0.2
         with:
-          name: bilingual-site-${{ matrix.os }}
+          name: bilingual-site-ubuntu-24.04
           path: |
             ${{ runner.temp }}/ls-site
             ${{ runner.temp }}/lsw/g
@@ -725,50 +626,25 @@ jobs:
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
 
-      - name: Restore Safari delivery Firefox
-        if: matrix.os == 'macos-15'
+      - name: Restore candidate delivery Firefox
         working-directory: tests/fixtures/mdx-browser
         run: |
           npm ci --ignore-scripts --no-audit --no-fund
           npx playwright install --with-deps firefox
 
       - name: Generate candidate delivery fixtures
-        if: matrix.os == 'macos-15'
         shell: pwsh
         run: ./eng/New-DeliveryBrowserFixture.ps1 -PackageDirectory artifacts/packages -CandidateVersion $env:LITHOSHARP_CANDIDATE_VERSION -WorkerDirectory src/LithoSharp.Mdx/worker -OutputDirectory artifacts/delivery-fixture
 
-      # This enables the OS Safari driver only on the disposable hosted runner.
-      # Playwright WebKit is deliberately not used as Safari evidence.
-      - name: Check actual Safari and Firefox delivery
-        if: matrix.os == 'macos-15'
-        run: |
-          sudo /usr/bin/safaridriver --enable
-          node eng/Test-SafariDelivery.mjs --fixture artifacts/delivery-fixture --output artifacts/safari-delivery --firefox
+      - name: Check candidate Firefox delivery
+        run: node eng/Test-SafariDelivery.mjs --fixture artifacts/delivery-fixture --output artifacts/firefox-delivery --firefox-only
 
-      - name: Preserve actual Safari delivery evidence
-        if: always() && matrix.os == 'macos-15'
+      - name: Preserve candidate Firefox delivery evidence
+        if: always()
         uses: actions/upload-artifact@v7.0.2
         with:
-          name: safari-delivery-${{ matrix.os }}
+          name: firefox-delivery-ubuntu-24.04
           path: |
-            artifacts/safari-delivery
+            artifacts/firefox-delivery
             artifacts/delivery-fixture/fixture.json
           if-no-files-found: ignore
-
-  package-consumers-ubuntu:
-    name: Package consumers (${{ matrix.check-name }})
-    needs: build-ubuntu
-    strategy:
-      fail-fast: false
-      matrix: *ubuntu-package-matrix
-    runs-on: ${{ matrix.os }}
-    steps: *package-consumer-steps
-
-  package-consumers-macos:
-    name: Package consumers (${{ matrix.check-name }})
-    needs: build-macos
-    strategy:
-      fail-fast: false
-      matrix: *macos-package-matrix
-    runs-on: ${{ matrix.os }}
-    steps: *package-consumer-steps

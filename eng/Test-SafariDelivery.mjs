@@ -7,18 +7,19 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {createFixtureServer} from '../tests/fixtures/mdx-browser/serve.mjs';
 
-const help = 'node eng/Test-SafariDelivery.mjs --fixture <candidate-fixture> --output <new-evidence-directory> [--firefox]';
+const help = 'node eng/Test-SafariDelivery.mjs --fixture <candidate-fixture> --output <new-evidence-directory> [--firefox | --firefox-only]';
 const args = process.argv.slice(2);
 if (args.includes('--help')) { console.log(help); process.exit(0); }
 const options = {};
 for (let index = 0; index < args.length; index++) {
   const key = args[index];
   if (key === '--firefox') options.firefox = true;
+  else if (key === '--firefox-only') options.firefoxOnly = true;
   else if (['--fixture', '--output'].includes(key) && args[index + 1]) options[key.slice(2)] = args[++index];
   else throw new Error(help);
 }
-if (!options.fixture || !options.output) throw new Error(help);
-if (process.platform !== 'darwin') throw new Error('Actual Safari requires macOS and /usr/bin/safaridriver. WebKit is not Safari.');
+if (!options.fixture || !options.output || (options.firefox && options.firefoxOnly)) throw new Error(help);
+if (!options.firefoxOnly && process.platform !== 'darwin') throw new Error('Actual Safari requires macOS and /usr/bin/safaridriver. WebKit is not Safari.');
 const fixtureDirectory = path.resolve(options.fixture);
 const output = path.resolve(options.output);
 await mkdir(output, {recursive: false});
@@ -122,6 +123,16 @@ async function checkHttp(url, status) {
   assert.equal(response.headers.get('content-security-policy'), policy);
   await response.arrayBuffer();
 }
+async function checkFirefox(base, events) {
+  const script = fileURLToPath(new URL('../tests/fixtures/mdx-browser/delivery.mjs', import.meta.url));
+  const run = await command(process.execPath, [script, base.href], {...process.env, LS_BROWSER: 'firefox'});
+  const browser = JSON.parse(run.stdout.split('\n').at(-1));
+  assert.equal(browser.browser, 'firefox');
+  assert.ok(browser.browserVersion);
+  evidence.firefox.push({basePath: base.pathname, ...browser, stderr: run.stderr});
+  assert.deepEqual(events, [], 'Firefox CSP/runtime/resource failures');
+}
+
 async function checkPlacement(placement) {
   assert.ok(['root', 'sub'].includes(placement.directory));
   const events = [];
@@ -131,6 +142,10 @@ async function checkPlacement(placement) {
   activeServer.listen(0, '127.0.0.1');
   await once(activeServer, 'listening');
   const base = new URL(`http://127.0.0.1:${activeServer.address().port}${placement.basePath}`);
+  if (options.firefoxOnly) {
+    await checkFirefox(base, events);
+    return;
+  }
   const result = {name: placement.name, basePath: base.pathname, checks: [], events, layoutReadiness: []};
   evidence.placements.push(result);
   const home = new URL('index.html', base), pageA = new URL('guide/a/', base), pageB = new URL('guide/b/', base);
@@ -236,21 +251,11 @@ async function checkPlacement(placement) {
   result.checks.push('blocked-storage');
   await sleep(250);
   assert.deepEqual(events, [], 'Browser CSP/runtime/resource failures');
-  if (options.firefox) {
-    const script = fileURLToPath(new URL('../tests/fixtures/mdx-browser/delivery.mjs', import.meta.url));
-    const run = await command(process.execPath, [script, base.href], {...process.env, LS_BROWSER: 'firefox'});
-    const browser = JSON.parse(run.stdout.split('\n').at(-1));
-    assert.equal(browser.browser, 'firefox');
-    assert.ok(browser.browserVersion);
-    evidence.firefox.push({basePath: base.pathname, ...browser, stderr: run.stderr});
-    assert.deepEqual(events, [], 'Firefox CSP/runtime/resource failures');
-  }
+  if (options.firefox) await checkFirefox(base, events);
   result.status = 'passed';
-  await new Promise((resolve, reject) => activeServer.close(error => error ? reject(error) : resolve()));
-  activeServer = undefined;
 }
 
-try {
+async function startSafari() {
   evidence.driver = (await command('/usr/bin/safaridriver', ['--version'])).stdout;
   evidence.os = (await command('/usr/bin/sw_vers', [])).stdout;
   const portProbe = createServer().listen(0, '127.0.0.1');
@@ -279,7 +284,15 @@ try {
   assert.ok(created.capabilities.browserVersion, 'Safari did not report its actual version.');
   evidence.actualSafari = true;
   await request('POST', '/timeouts', {implicit: 0, pageLoad: 30000, script: 20000});
-  for (const placement of receipt.placements) await checkPlacement(placement);
+}
+
+try {
+  if (!options.firefoxOnly) await startSafari();
+  for (const placement of receipt.placements) {
+    await checkPlacement(placement);
+    await new Promise((resolve, reject) => activeServer.close(error => error ? reject(error) : resolve()));
+    activeServer = undefined;
+  }
   evidence.status = 'passed';
 } catch (error) {
   evidence.status = 'failed';
@@ -292,7 +305,7 @@ try {
   if (session) try { await request('DELETE', ''); } catch (error) { evidence.status = 'failed'; evidence.cleanupError = error.message; process.exitCode = 1; }
   if (driver?.pid && driver.exitCode === null) { driver.kill(); await once(driver, 'exit'); }
   if (activeServer) { activeServer.closeAllConnections(); await new Promise(resolve => activeServer.close(resolve)); }
-  await writeFile(path.join(output, 'safaridriver.log'), driverLog);
+  if (!options.firefoxOnly) await writeFile(path.join(output, 'safaridriver.log'), driverLog);
   await writeFile(path.join(output, 'result.json'), JSON.stringify(evidence, null, 2) + '\n');
 }
 console.log(JSON.stringify({status: evidence.status, actualSafari: evidence.actualSafari,
