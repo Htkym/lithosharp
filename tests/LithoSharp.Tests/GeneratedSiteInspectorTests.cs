@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
 using TUnit.Core.Enums;
@@ -138,45 +139,49 @@ public sealed class GeneratedSiteInspectorTests
     public async Task RejectsUnixFifosBeforeOpeningHtmlOrAcceptingBinaryTargets()
     {
         const string childRootVariable = "LITHOSHARP_OWNED_OUTPUT_FIFO_ROOT";
+        const string outputDirectory = "output";
+        const string startedFile = "started";
+        const string inspectedFile = "inspected";
         if (Environment.GetEnvironmentVariable(childRootVariable) is { } childRoot)
         {
-            await Assert.That(async () => await GeneratedSiteInspector.InspectAsync(childRoot, BaseUrl))
+            var output = Path.Combine(childRoot, outputDirectory);
+            File.WriteAllText(Path.Combine(childRoot, startedFile), string.Empty);
+            await Assert.That(async () => await GeneratedSiteInspector.InspectAsync(output, BaseUrl))
                 .Throws<InvalidOperationException>().WithMessageContaining("regular file");
+            File.WriteAllText(Path.Combine(childRoot, inspectedFile), string.Empty);
             return;
         }
-        using var workspace = new TemporaryWorkspace();
-        await File.WriteAllTextAsync(Path.Combine(workspace.Root, "index.html"), Page("index.html", "Home", ""));
         foreach (var name in new[] { "stuck.html", "asset.bin" })
         {
-            var fifo = Path.Combine(workspace.Root, name);
-            var start = new System.Diagnostics.ProcessStartInfo("mkfifo") { UseShellExecute = false, CreateNoWindow = true };
+            using var workspace = new TemporaryWorkspace();
+            var output = Directory.CreateDirectory(Path.Combine(workspace.Root, outputDirectory)).FullName;
+            await File.WriteAllTextAsync(Path.Combine(output, "index.html"), Page("index.html", "Home", ""));
+            var fifo = Path.Combine(output, name);
+            var start = new ProcessStartInfo("mkfifo") { UseShellExecute = false, CreateNoWindow = true };
             start.ArgumentList.Add(fifo);
             try
             {
-                using (var process = System.Diagnostics.Process.Start(start)!)
+                using (var process = Process.Start(start) ?? throw new InvalidOperationException("Cannot start mkfifo."))
                 {
-                    await WaitOwnedProcessAsync(process, TimeSpan.FromSeconds(5));
+                    var exited = process.WaitForExitAsync();
+                    try
+                    {
+                        await exited.WaitAsync(TimeSpan.FromSeconds(5));
+                    }
+                    finally
+                    {
+                        await StopOwnedProcessAsync(process, exited);
+                    }
                     await Assert.That(process.ExitCode).IsEqualTo(0);
                 }
-                var childStart = new System.Diagnostics.ProcessStartInfo("dotnet")
+                var childStart = new ProcessStartInfo("dotnet")
                 { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
                 childStart.ArgumentList.Add(typeof(GeneratedSiteInspectorTests).Assembly.Location);
                 childStart.ArgumentList.Add("--treenode-filter");
-                childStart.ArgumentList.Add("/*/*/GeneratedSiteInspectorTests/RejectsUnixFifosBeforeOpeningHtmlOrAcceptingBinaryTargets");
+                childStart.ArgumentList.Add($"/*/*/{nameof(GeneratedSiteInspectorTests)}/{nameof(RejectsUnixFifosBeforeOpeningHtmlOrAcceptingBinaryTargets)}");
                 childStart.Environment[childRootVariable] = workspace.Root;
-                using var child = System.Diagnostics.Process.Start(childStart)!;
-                var stdout = child.StandardOutput.ReadToEndAsync();
-                var stderr = child.StandardError.ReadToEndAsync();
-                try
-                {
-                    await WaitOwnedProcessAsync(child, TimeSpan.FromSeconds(15));
-                    if (child.ExitCode != 0)
-                        throw new InvalidOperationException(string.Concat(await Task.WhenAll(stdout, stderr).WaitAsync(TimeSpan.FromSeconds(5))));
-                }
-                finally
-                {
-                    await Task.WhenAll(stdout, stderr).WaitAsync(TimeSpan.FromSeconds(5));
-                }
+                await VerifyInspectionChildAsync(childStart, name,
+                    Path.Combine(workspace.Root, startedFile), Path.Combine(workspace.Root, inspectedFile));
             }
             finally
             {
@@ -185,20 +190,66 @@ public sealed class GeneratedSiteInspectorTests
         }
     }
 
-    private static async Task WaitOwnedProcessAsync(System.Diagnostics.Process process, TimeSpan timeout)
+    private static async Task VerifyInspectionChildAsync(ProcessStartInfo start, string name, string started, string inspected)
     {
+        using var child = Process.Start(start) ?? throw new InvalidOperationException("Cannot start the inspector test child.");
+        var output = Task.WhenAll(child.StandardOutput.ReadToEndAsync(), child.StandardError.ReadToEndAsync());
+        var exited = child.WaitForExitAsync();
+        var phase = "starting the selected test";
+        Exception? failure = null;
         try
         {
-            await process.WaitForExitAsync().WaitAsync(timeout);
+            await WaitForCheckpointAsync(started, exited, TimeSpan.FromSeconds(20));
+            phase = "inspecting the output";
+            await WaitForCheckpointAsync(inspected, exited, TimeSpan.FromSeconds(15));
+            phase = "exiting the test runner";
+            await exited.WaitAsync(TimeSpan.FromSeconds(5));
+        }
+        catch (Exception exception) when (exception is TimeoutException or InvalidOperationException)
+        {
+            failure = exception;
         }
         finally
         {
-            if (!process.HasExited)
-            {
-                process.Kill(entireProcessTree: true);
-                await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5));
-            }
+            await StopOwnedProcessAsync(child, exited);
         }
+        var logs = await output.WaitAsync(TimeSpan.FromSeconds(5));
+        if (failure is not null || child.ExitCode != 0)
+            throw new InvalidOperationException(
+                $"Inspector child for '{name}' failed while {phase} (exit code {child.ExitCode}).{Environment.NewLine}{string.Join(Environment.NewLine, logs)}",
+                failure);
+    }
+
+    private static async Task WaitForCheckpointAsync(string path, Task exited, TimeSpan timeout)
+    {
+        using var deadline = new CancellationTokenSource(timeout);
+        while (!File.Exists(path))
+        {
+            if (exited.IsCompleted)
+            {
+                await exited;
+                if (File.Exists(path))
+                    return;
+                throw new InvalidOperationException($"The test runner exited before writing '{Path.GetFileName(path)}'.");
+            }
+            await Task.WhenAny(exited, Task.Delay(25, deadline.Token));
+            if (deadline.IsCancellationRequested)
+                throw new TimeoutException($"The test runner did not write '{Path.GetFileName(path)}' within {timeout}.");
+        }
+    }
+
+    private static async Task StopOwnedProcessAsync(Process process, Task exited)
+    {
+        if (process.HasExited)
+            return;
+        try
+        {
+            process.Kill(entireProcessTree: true);
+        }
+        catch (InvalidOperationException) when (process.HasExited)
+        {
+        }
+        await exited.WaitAsync(TimeSpan.FromSeconds(5));
     }
 
     private static string[] Snapshot(string root) => Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories)
