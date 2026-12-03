@@ -6,6 +6,7 @@ namespace LithoSharp.Tool;
 internal static class Cli
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web) { WriteIndented = true };
+    private static readonly JsonSerializerOptions JsonLineOptions = new(JsonOptions) { WriteIndented = false };
 
     internal static async Task<int> RunAsync(string[] args, CancellationToken cancellationToken)
     {
@@ -86,13 +87,13 @@ internal static class Cli
         return false;
     }
 
-    internal static void WriteErrorEnvelope(int exitCode, string error) =>
+    internal static void WriteErrorEnvelope(int exitCode, string error, bool jsonLine) =>
         Console.WriteLine(JsonSerializer.Serialize(new HostResponse
         {
             Success = false,
             ExitCode = exitCode,
             Error = error,
-        }, JsonOptions));
+        }, jsonLine ? JsonLineOptions : JsonOptions));
 
     internal static async Task<HostResponse> RunHostAsync(
         string assembly, string project, string command, CommandOptions options,

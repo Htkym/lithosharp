@@ -39,7 +39,6 @@ if (!$SkipPack) {
     )) {
         $info = [Diagnostics.ProcessStartInfo]::new($step.exe)
         $info.WorkingDirectory = $ExtensionDirectory
-        $info.UseShellExecute = $false
         foreach ($argument in $step.args) { $info.ArgumentList.Add($argument) }
         $process = [Diagnostics.Process]::Start($info)
         $process.WaitForExit()
@@ -66,7 +65,6 @@ if (!$SkipPack) {
     }
     $pack = [Diagnostics.ProcessStartInfo]::new($packExe)
     $pack.WorkingDirectory = $ExtensionDirectory
-    $pack.UseShellExecute = $false
     if ($IsWindows) {
         # VSCE invokes npm through cmd.exe, which cannot retain an oversized PATH.
         $toolDirectories = @((Split-Path -Parent $nodePath), (Join-Path $env:SystemRoot 'System32'), $env:SystemRoot)
@@ -284,8 +282,9 @@ if ([string]$packaged.publisher -cne $expectedPublisher) { Fail 'packaged publis
 if ($packaged.main -cne './out/src/extension.js') { Fail "packaged main '$($packaged.main)' is not the compiled entry point." }
 
 # Execute the LSP extracted from the actual VSIX, not a bin/staging directory.
-$smokeOutput = Join-Path $packagedServer 'verification'
+$smokeOutput = "$packagedServer-verification"
 & (Join-Path $repo 'eng/Test-LspDistribution.ps1') -SkipPublish -PublishDirectory $packagedServer -Output $smokeOutput
+$serverReport = Get-Content -LiteralPath (Join-Path $smokeOutput 'lsp-distribution.json') -Raw | ConvertFrom-Json
 
 $report = [ordered]@{
     schemaVersion = '1.0'
@@ -296,7 +295,8 @@ $report = [ordered]@{
     bytes = (Get-Item -LiteralPath $vsix).Length
     sha256 = (Get-FileHash -LiteralPath $vsix -Algorithm SHA256).Hash.ToLowerInvariant()
     languageServerPayloadFiles = @($expectedPayload.Keys | Where-Object { $_.StartsWith($serverPrefix, [StringComparison]::Ordinal) }).Count
-    languageServerSmokes = @('markdown-with-node', 'mdx-without-node', 'mdx-without-worker-deps')
+    languageServerSmokes = $serverReport.smokes
+    languageServerRuntimeOptions = $serverReport.runtimeOptions
     packagedLanguageServer = $packagedServer
     entries = @($entries)
 }

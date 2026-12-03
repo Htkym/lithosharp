@@ -2,7 +2,9 @@
 param(
     [string] $Output,
     [string] $PublishDirectory,
-    [switch] $SkipPublish
+    [switch] $SkipPublish,
+    [string] $DotnetPath = 'dotnet',
+    [ValidateSet(10, 11)] [int] $ExpectedRuntimeMajor
 )
 
 $ErrorActionPreference = 'Stop'
@@ -22,8 +24,7 @@ if (!(Test-Path -LiteralPath $publishDir) -or !$SkipPublish) {
     if (Test-Path -LiteralPath $publishDir) { Remove-Item -LiteralPath $publishDir -Recurse -Force }
     $info = [Diagnostics.ProcessStartInfo]::new('dotnet')
     $info.WorkingDirectory = $repo
-    $info.UseShellExecute = $false
-    foreach ($argument in @('publish', 'src/LithoSharp.LanguageServer/LithoSharp.LanguageServer.csproj', '-c', 'Release', '--framework', 'net10.0', '--self-contained', 'false', '-p:UseAppHost=false', '-o', $publishDir)) {
+    foreach ($argument in @('publish', 'src/LithoSharp.LanguageServer/LithoSharp.LanguageServer.csproj', '-c', 'Release', '--framework', 'net10.0', '-p:RestoreLockedMode=true', '--self-contained', 'false', '-p:UseAppHost=false', '-o', $publishDir)) {
         $info.ArgumentList.Add($argument)
     }
     $publish = [Diagnostics.Process]::Start($info)
@@ -49,6 +50,11 @@ foreach ($required in @(
     if (!(Test-Path -LiteralPath (Join-Path $publishDir $required) -PathType Leaf)) {
         Fail "published server is missing '$required'."
     }
+}
+$runtimeOptions = (Get-Content -LiteralPath (Join-Path $publishDir 'LithoSharp.LanguageServer.runtimeconfig.json') -Raw | ConvertFrom-Json).runtimeOptions
+if ($runtimeOptions.tfm -cne 'net10.0' -or $runtimeOptions.rollForward -cne 'Major' -or
+    $runtimeOptions.framework.name -cne 'Microsoft.NETCore.App' -or $runtimeOptions.framework.version -notmatch '^10\.0\.') {
+    Fail 'expected the net10.0 shared framework and Major roll-forward.'
 }
 & (Join-Path $PSScriptRoot 'Test-DependencyZero.ps1') -Paths $publishDir -Output (Join-Path $Output 'dependency-zero.json')
 foreach ($name in @('Syntamark.LICENSE.txt', 'THIRD-PARTY-NOTICES.md')) {
@@ -76,23 +82,30 @@ $files = @(Get-ChildItem -LiteralPath $publishDir -Recurse -File -Force | Sort-O
     }
 })
 
-function New-LspSession([string] $ServerDll, [hashtable] $Environment, [string] $WorkerDirectory) {
-    $start = [Diagnostics.ProcessStartInfo]::new('dotnet')
+function New-LspSession([string] $ServerDll, [string] $HostTrace) {
+    $start = [Diagnostics.ProcessStartInfo]::new($DotnetPath)
     $start.WorkingDirectory = $repo
-    $start.UseShellExecute = $false
     $start.CreateNoWindow = $true
     $start.RedirectStandardInput = $true
     $start.RedirectStandardOutput = $true
     $start.RedirectStandardError = $true
     $start.ArgumentList.Add($ServerDll)
-    foreach ($entry in $Environment.GetEnumerator()) { $start.Environment[$entry.Key] = $entry.Value }
+    if ($HostTrace) {
+        foreach ($name in @($start.Environment.Keys)) {
+            if ($name -match '^(DOTNET_ROLL_FORWARD|DOTNET_HOST_TRACE|COREHOST_TRACE)') {
+                $null = $start.Environment.Remove($name)
+            }
+        }
+        $start.Environment['DOTNET_HOST_TRACE'] = '1'
+        $start.Environment['DOTNET_HOST_TRACEFILE'] = $HostTrace
+    }
     $process = [Diagnostics.Process]::Start($start)
-    # Stderr is drained synchronously at stop: async handlers run without a
-    # PowerShell runspace on threadpool threads and crash the host.
     return [ordered]@{
         process = $process
+        stderr = $process.StandardError.ReadToEndAsync()
         stderrTail = ''
-        workerDirectory = $WorkerDirectory
+        shutdown = $false
+        shutdownFailure = ''
         sequence = 1
         buffer = [Collections.Generic.List[byte]]::new()
     }
@@ -173,19 +186,32 @@ function Stop-Lsp($Session) {
         $id = "shutdown-$($Session.sequence)"
         $Session.sequence++
         Send-Lsp $Session @{ jsonrpc = '2.0'; id = $id; method = 'shutdown'; params = $null }
-        $null = Read-LspMessage $Session 10000
+        $deadline = [DateTime]::UtcNow.AddSeconds(10)
+        do {
+            $remaining = [int]($deadline - [DateTime]::UtcNow).TotalMilliseconds
+            if ($remaining -le 0) { throw 'Timed out waiting for the shutdown response.' }
+            $response = Read-LspMessage $Session $remaining
+        } until ($response['id'] -ceq $id)
+        if (!$response.Contains('result') -or $null -ne $response.result) { throw 'Unexpected shutdown result.' }
         Send-Lsp $Session @{ jsonrpc = '2.0'; method = 'exit'; params = $null }
-        if (!$Session.process.WaitForExit(10000)) { $Session.process.Kill($true) }
+        if (!$Session.process.WaitForExit(10000)) { throw 'Timed out waiting for server exit.' }
+        if ($Session.process.ExitCode -ne 0) { throw "Server exited with code $($Session.process.ExitCode)." }
+        $Session.shutdown = $true
     }
-    catch { try { $Session.process.Kill($true) } catch { } }
+    catch {
+        $Session.shutdownFailure = $_.Exception.Message
+        try { $Session.process.Kill($true) } catch { }
+    }
     finally {
-        try { $Session.stderrTail = $Session.process.StandardError.ReadToEnd() } catch { }
+        try { if ($Session.stderr.Wait(10000)) { $Session.stderrTail = $Session.stderr.Result } } catch { }
         $Session.process.Dispose()
     }
 }
 
-function Invoke-Smoke([string] $Name, [hashtable] $Environment, [string] $WorkerDirectory, [scriptblock] $Probe, [string] $NodeExecutable) {
-    $session = New-LspSession $dll $Environment $WorkerDirectory
+$smokeResults = [ordered]@{}
+function Invoke-Smoke([string] $Name, [string] $WorkerDirectory, [scriptblock] $Probe, [string] $NodeExecutable) {
+    $hostTrace = if ($ExpectedRuntimeMajor) { Join-Path $Output "$Name.host.log" }
+    $session = New-LspSession $dll $hostTrace
     try {
         $id = "init-$($session.sequence)"
         $session.sequence++
@@ -200,19 +226,31 @@ function Invoke-Smoke([string] $Name, [hashtable] $Environment, [string] $Worker
             }
         }
         $response = Read-LspMessage $session 60000
-        if ($null -eq $response.result -or $null -eq $response.result.capabilities) {
+        if ($response.id -cne $id -or $null -eq $response.result -or $null -eq $response.result.capabilities) {
             Fail "$Name`: initialize response has no capabilities."
         }
         if ([string]$response.result.serverInfo.name -cne 'lithosharp') {
             Fail "$Name`: unexpected serverInfo name."
         }
         Send-Lsp $session @{ jsonrpc = '2.0'; method = 'initialized'; params = @{} }
-        & $Probe $session
+        $diagnostics = & $Probe $session
     }
     finally {
         Stop-Lsp $session
         [IO.File]::WriteAllText((Join-Path $Output "$Name.stderr.log"), $session.stderrTail)
     }
+    if (!$session.shutdown) { Fail "$Name shutdown: $($session.shutdownFailure)" }
+    $selectedRuntime = $null
+    if ($hostTrace) {
+        $trace = Get-Content -LiteralPath $hostTrace -Raw
+        $selectedRuntime = [regex]::Match($trace, 'Chose FX version \[([^\r\n]+)\]').Groups[1].Value
+        $sharedRuntime = Join-Path (Split-Path -Parent $DotnetPath) 'shared/Microsoft.NETCore.App'
+        if (!$selectedRuntime -or (Split-Path -Leaf $selectedRuntime) -notmatch "^$ExpectedRuntimeMajor\." -or
+            [IO.Path]::GetFullPath((Split-Path -Parent $selectedRuntime)) -ne [IO.Path]::GetFullPath($sharedRuntime)) {
+            Fail "$Name expected .NET $ExpectedRuntimeMajor from '$sharedRuntime'. See '$hostTrace'."
+        }
+    }
+    $smokeResults[$Name] = [ordered]@{ serverInfo = $response.result.serverInfo; markdownDiagnostics = @($diagnostics); shutdown = $session.shutdown; runtime = $selectedRuntime; hostTrace = $hostTrace }
     if ($Name -like 'mdx-without-*' -and $session.stderrTail -notmatch 'MDX analysis unavailable') {
         Fail "$Name`: no degradation explanation was written to stderr."
     }
@@ -223,7 +261,7 @@ $markdownDoc = "---`ntitle: Smoke`n---`nSee [^missing] here.`n"
 $mdxDoc = "---`ntitle: Smoke`n---`nimport Counter from './Counter.jsx';`n`n<Counter />`n"
 
 # 1. Full stack: Markdown diagnostics arrive with their original IDs.
-Invoke-Smoke 'markdown-with-node' @{} (Join-Path $publishDir 'worker') {
+Invoke-Smoke 'markdown-with-node' (Join-Path $publishDir 'worker') {
     param($session)
     Send-Lsp $session @{ jsonrpc = '2.0'; method = 'textDocument/didOpen'; params = @{
         textDocument = @{ uri = 'file:///smoke/note.md'; languageId = 'markdown'; version = 1; text = $markdownDoc } } }
@@ -231,12 +269,13 @@ Invoke-Smoke 'markdown-with-node' @{} (Join-Path $publishDir 'worker') {
     if (@($published.diagnostics | Where-Object { $_.code -ceq 'LIT001' }).Count -ne 1) {
         Fail "markdown diagnostics did not carry exactly one LIT001."
     }
+    $published.diagnostics.code
 }
 
 # 2. Node absent: the server stays alive and explains instead of crashing.
 $missingNode = Join-Path $Output ('absent-node-' + [Guid]::NewGuid().ToString('N'))
 if (Test-Path -LiteralPath $missingNode) { Fail 'missing-node fixture unexpectedly exists.' }
-Invoke-Smoke 'mdx-without-node' @{} (Join-Path $publishDir 'worker') {
+Invoke-Smoke 'mdx-without-node' (Join-Path $publishDir 'worker') {
     param($session)
     Send-Lsp $session @{ jsonrpc = '2.0'; method = 'textDocument/didOpen'; params = @{
         textDocument = @{ uri = 'file:///smoke/widget.mdx'; languageId = 'mdx'; version = 1; text = $mdxDoc } } }
@@ -251,12 +290,13 @@ Invoke-Smoke 'mdx-without-node' @{} (Join-Path $publishDir 'worker') {
     if (@($later.diagnostics | Where-Object { $_.code -ceq 'LIT001' }).Count -ne 1) {
         Fail 'server did not stay usable after node-less MDX analysis.'
     }
+    $later.diagnostics.code
 } -NodeExecutable $missingNode
 
 # 3. Worker dependencies missing: same graceful degradation, Markdown unaffected.
 $emptyWorker = Join-Path $Output 'empty-worker'
 $null = New-Item -ItemType Directory -Force -Path $emptyWorker
-Invoke-Smoke 'mdx-without-worker-deps' @{} $emptyWorker {
+Invoke-Smoke 'mdx-without-worker-deps' $emptyWorker {
     param($session)
     Send-Lsp $session @{ jsonrpc = '2.0'; method = 'textDocument/didOpen'; params = @{
         textDocument = @{ uri = 'file:///smoke/bare.mdx'; languageId = 'mdx'; version = 1; text = $mdxDoc } } }
@@ -270,16 +310,19 @@ Invoke-Smoke 'mdx-without-worker-deps' @{} $emptyWorker {
     if (@($later.diagnostics | Where-Object { $_.code -ceq 'LIT001' }).Count -ne 1) {
         Fail 'Markdown analysis broke after unrestored-worker MDX analysis.'
     }
+    $later.diagnostics.code
 }
 
 $report = [ordered]@{
     schemaVersion = '1.0'
     publishDirectory = $publishDir
     frameworkDependent = $true
+    runtimeOptions = $runtimeOptions
     trimsSingleFileOrAot = $false
     fileCount = $files.Count
     files = @($files)
     smokes = @('markdown-with-node', 'mdx-without-node', 'mdx-without-worker-deps')
+    protocol = $smokeResults
 }
 [IO.File]::WriteAllText((Join-Path $Output 'lsp-distribution.json'), (($report | ConvertTo-Json -Depth 8)))
 Write-Host 'LSP distribution passed: framework-dependent layout with graceful Node/worker degradation.'

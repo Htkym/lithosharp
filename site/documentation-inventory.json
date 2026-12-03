@@ -678,12 +678,12 @@
         "en": {
           "path": "extensions/lithosharp-vscode/README.md",
           "title": "LithoSharp for VS Code",
-          "sha256": "16bfce29b78b86b7692b283e0279b8fad985cd5c0b02b1702f37a792a052d124"
+          "sha256": "cdbe7f72a5ef11f2e0ae254a38a54e92642ea6804e30f434f632c9b92feec172"
         },
         "ja": {
           "path": "extensions/lithosharp-vscode/README.ja.md",
           "title": "LithoSharp for VS Code",
-          "sha256": "ace3077c1eecd84c35da714eabbb6fecdbbf396ea34ff9091ab51308e20acb5d"
+          "sha256": "892c592aa5d23e8f8411aed726a7dec49e128c8445893ad4733c5e5a8259a01b"
         }
       }
     },
@@ -938,7 +938,7 @@
     "cli": {
       "source": {
         "path": "src/LithoSharp.Tool/Cli.cs",
-        "sha256": "59a075017b84f437af38b621c119fee4138b665e22c932d98ad8b44c9e620e7b"
+        "sha256": "6aa0dfdf0789b62c120dcc4001ab727fb0b50d4c1cc2c1e5c441048aeffb3870"
       },
       "usage": [
         "capabilities [-f json] (tool, core, contract and capability report; never evaluates a project)",
@@ -972,7 +972,7 @@
     "editor": {
       "source": {
         "path": "extensions/lithosharp-vscode/package.json",
-        "sha256": "0f4be83caab5d2caaf0180e252ec271e3f1592758eb438abf43a0b8a265384c4"
+        "sha256": "746a54838640a9800de76f05243f884f628abdef4e57c49396a53c30a9bd1701"
       },
       "commands": [
         "lithosharp.build",

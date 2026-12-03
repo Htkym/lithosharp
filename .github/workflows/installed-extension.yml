@@ -5,7 +5,7 @@ on:
   workflow_call:
     outputs:
       vsix-sha256:
-        description: SHA256 of the VSIX validated on all three operating systems.
+        description: SHA256 of the VSIX validated on all three operating systems and in the runtime-only smoke.
         value: ${{ jobs.package.outputs.vsix-sha256 }}
 
 permissions:
@@ -156,7 +156,7 @@ jobs:
         run: ./eng/Test-Sdk10Consumer.ps1 -PackageDirectory artifacts/sdk10-feed -SdkVersion $env:SDK_VERSION -Output (Join-Path $env:RUNNER_TEMP 'sdk10-consumer')
 
   installed:
-    name: Installed package (${{ matrix.os }})
+    name: Installed package (${{ matrix.os }}, ${{ matrix.runtime-smoke && '.NET 11 runtime only' || 'SDK 10' }})
     needs: package
     strategy:
       fail-fast: false
@@ -171,15 +171,30 @@ jobs:
           - os: macos-15
             node-platform: darwin
             arch: arm64
+          - os: ubuntu-24.04
+            node-platform: linux
+            arch: x64
+            runtime-smoke: true
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: actions/setup-dotnet@v6.1.0
+        if: ${{ !matrix.runtime-smoke }}
         env:
           DOTNET_INSTALL_DIR: ${{ runner.temp }}/lithosharp-dotnet-10.0.401
         with:
           dotnet-version: 10.0.401
+          skip-lts-prepass: true
+      - uses: actions/setup-dotnet@v6.1.0
+        if: matrix.runtime-smoke
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}/lithosharp-runtime-source
+        with:
+          dotnet-version: |
+            10.0.401
+            11.0.100
+          skip-lts-prepass: true
       - uses: actions/setup-node@v7.1.0
         with:
           node-version: 24.13.0
@@ -191,6 +206,8 @@ jobs:
       - name: Compile tests and obtain pinned Extension Host
         shell: pwsh
         working-directory: extensions/lithosharp-vscode
+        env:
+          EXPECTED_SDK: ${{ matrix.runtime-smoke && '11.0.100' || '10.0.401' }}
         run: |
           node -e "if(process.platform !== '${{ matrix.node-platform }}' || process.arch !== '${{ matrix.arch }}') throw Error('Unexpected runner architecture'); console.log(process.platform + '/' + process.arch)"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -203,7 +220,7 @@ jobs:
             $sdkVersion = dotnet --version
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
             Write-Host "Selected .NET SDK: $sdkVersion"
-            if ($sdkVersion -cne '10.0.401') { throw 'Expected SDK 10.0.401.' }
+            if ($sdkVersion -cne $env:EXPECTED_SDK) { throw "Expected SDK $env:EXPECTED_SDK." }
           } finally { Pop-Location }
           npm ci --ignore-scripts --no-audit --no-fund
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -211,12 +228,32 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node -e "const fs=require('fs'),path=require('path'); require('@vscode/test-electron').downloadAndUnzipVSCode({version:'1.139.1'}).then(host=>fs.writeFileSync(path.resolve('../../artifacts/vscode-executable.txt'),host)).catch(error=>{console.error(error);process.exitCode=1})"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Validate identical installed VSIX and package-only GoldenPath
+      - name: Check tool and extracted LSP in isolated runtime installations
+        if: matrix.runtime-smoke
+        shell: pwsh
+        env:
+          EXPECTED_VSIX_SHA256: ${{ needs.package.outputs.vsix-sha256 }}
+        run: |
+          $bundle = Join-Path $env:GITHUB_WORKSPACE 'artifacts/installed-bundle'
+          $manifest = Get-Content -LiteralPath (Join-Path $bundle 'installed-extension-manifest.json') -Raw | ConvertFrom-Json
+          if ($manifest.sourceCommit -cne $env:GITHUB_SHA -or $manifest.packageVersion -cne $env:LITHOSHARP_RC_VERSION) {
+            throw 'Producer commit or package version mismatch.'
+          }
+          $vsix = Join-Path $bundle "vsix-validation/$($manifest.vsix.file)"
+          $tool = $manifest.packages | Where-Object id -eq 'LithoSharp.Tool'
+          $package = Join-Path $bundle "candidate-distribution/feed/$($tool.file)"
+          if ((Get-FileHash -LiteralPath $package).Hash -ine $tool.sha256) { throw 'Tool package SHA256 mismatch.' }
+          foreach ($runtimeSet in @('runtime-10-only', 'runtime-11-only', 'mixed')) {
+            ./eng/Test-RuntimeIsolation.ps1 -RuntimeSet $runtimeSet -VsixPath $vsix -VsixSha256 $env:EXPECTED_VSIX_SHA256 `
+              -PackagePath $package -Output (Join-Path $env:RUNNER_TEMP "runtime-smokes/$runtimeSet")
+          }
+      - name: Validate the installed VSIX in the Extension Host
         shell: pwsh
         working-directory: extensions/lithosharp-vscode
         env:
           EXPECTED_VSIX_SHA256: ${{ needs.package.outputs.vsix-sha256 }}
           LITHOSHARP_EVIDENCE_DIR: ${{ github.workspace }}/artifacts/installed-host
+          RUNTIME_SMOKE: ${{ matrix.runtime-smoke && '1' || '0' }}
         run: |
           $bundle = Join-Path $env:GITHUB_WORKSPACE 'artifacts/installed-bundle'
           $manifestPath = Join-Path $bundle 'installed-extension-manifest.json'
@@ -224,10 +261,23 @@ jobs:
           if ($manifest.vsix.sha256 -cne $env:EXPECTED_VSIX_SHA256) { throw 'Producer job SHA does not match transferred artifact manifest.' }
           if ($manifest.packageVersion -cne $env:LITHOSHARP_RC_VERSION) { throw 'Transferred package version differs from the selected RC candidate.' }
           $env:LITHOSHARP_VSCODE_EXE = Get-Content -LiteralPath (Join-Path $env:GITHUB_WORKSPACE 'artifacts/vscode-executable.txt') -Raw
-          $arguments = @('tests/integration/run.mjs', '--installed-vsix', (Join-Path $bundle "vsix-validation/$($manifest.vsix.file)"),
-            '--sha256', $env:EXPECTED_VSIX_SHA256, '--artifact-manifest', $manifestPath,
-            '--rc-feed', (Join-Path $bundle 'candidate-distribution/feed'),
-            '--package-report', (Join-Path $bundle 'candidate-distribution/package-distribution.json'))
+          $vsixArguments = @('--installed-vsix', (Join-Path $bundle "vsix-validation/$($manifest.vsix.file)"),
+            '--sha256', $env:EXPECTED_VSIX_SHA256, '--artifact-manifest', $manifestPath)
+          $arguments = @('tests/integration/run.mjs')
+          if ($env:RUNTIME_SMOKE -ceq '1') {
+            $runtimeRoot = Join-Path $env:RUNNER_TEMP 'runtime-smokes/runtime-11-only/dotnet'
+            foreach ($entry in Get-ChildItem Env:) {
+              if ($entry.Name -match '^(DOTNET_ROOT|DOTNET_HOST_PATH|DOTNET_ROLL_FORWARD)') {
+                [Environment]::SetEnvironmentVariable($entry.Name, $null)
+              }
+            }
+            $env:DOTNET_ROOT = $runtimeRoot
+            $env:PATH = $runtimeRoot + [IO.Path]::PathSeparator + $env:PATH
+            $arguments += @('--runtime-smoke') + $vsixArguments
+          } else {
+            $arguments += $vsixArguments + @('--rc-feed', (Join-Path $bundle 'candidate-distribution/feed'),
+              '--package-report', (Join-Path $bundle 'candidate-distribution/package-distribution.json'))
+          }
           if ($IsLinux) {
             # Ubuntu's standard runner image supplies Xvfb; do not install system tools.
             $xvfb = (Get-Command xvfb-run -ErrorAction Stop).Source
@@ -240,7 +290,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7.0.2
         with:
-          name: installed-extension-evidence-${{ matrix.os }}-${{ github.sha }}
+          name: installed-extension-evidence-${{ matrix.os }}${{ matrix.runtime-smoke && '-runtime-11-only' || '' }}-${{ github.sha }}
           if-no-files-found: warn
           path: |
             artifacts/installed-host/**/identity.json
@@ -249,3 +299,9 @@ jobs:
             artifacts/installed-host/**/site-provenance.json
             artifacts/installed-host/**/mdx-restore-evidence.json
             artifacts/installed-host/**/mdx-failure-evidence.json
+            artifacts/installed-host/**/extension-host-runtime.json
+            ${{ runner.temp }}/runtime-smokes/*/runtime-inventory.json
+            ${{ runner.temp }}/runtime-smokes/*/lsp/*.json
+            ${{ runner.temp }}/runtime-smokes/*/lsp/*.log
+            ${{ runner.temp }}/runtime-smokes/*/tool/tool-launch.json
+            ${{ runner.temp }}/runtime-smokes/*/tool/tool.host.log
