@@ -49,7 +49,7 @@ internal static class FixedHtmlAnchorAnalysis
                 var ownerTree = property.DeclaringSyntaxReferences[0].SyntaxTree;
                 // A generated-looking path or attribute alone is not evidence. Reconstruct the exact owner
                 // from current original buffers and bind it to the actual immutable Core entry point.
-                if (!StaticManifestFingerprint.OwnGenerated(ownerTree) || ownerTree.GetText(context.CancellationToken).ToString() != model.Emit(fingerprint))
+                if (!StaticManifestFingerprint.OwnGenerated(ownerTree) || ownerTree.GetText(context.CancellationToken).ToString() != CSharpSource.FixedHtml(model, fingerprint))
                     continue;
                 var ownerSyntax = property.DeclaringSyntaxReferences[0].GetSyntax(context.CancellationToken) as PropertyDeclarationSyntax;
                 if (ownerSyntax?.ExpressionBody is null || context.Compilation.GetSemanticModel(ownerTree)
