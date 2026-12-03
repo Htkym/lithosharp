@@ -16,14 +16,12 @@ $fixture = Join-Path $temporaryParent ('serve-control-' + [Guid]::NewGuid().ToSt
 $site = Join-Path $fixture 'site'
 $logs = Join-Path $fixture 'logs'
 $null = New-Item -ItemType Directory -Path $site, $logs
-$sequence = 0
 
 function Assert-True([bool] $Condition, [string] $Message) {
     if (!$Condition) { throw $Message }
 }
 
 function Start-Serve([string] $Name, [string[]] $Arguments) {
-    $script:sequence++
     $stdoutPath = Join-Path $logs ($Name + '.stdout.log')
     $stderrPath = Join-Path $logs ($Name + '.stderr.log')
     $start = [Diagnostics.ProcessStartInfo]::new('dotnet')
@@ -37,66 +35,56 @@ function Start-Serve([string] $Name, [string[]] $Arguments) {
     foreach ($argument in $Arguments) { $start.ArgumentList.Add($argument) }
     $process = [Diagnostics.Process]::Start($start)
     $process.StandardInput.AutoFlush = $true
-    $stdoutWriter = [IO.StreamWriter]::new($stdoutPath, $false, [Text.UTF8Encoding]::new($false))
-    $stderrWriter = [IO.StreamWriter]::new($stderrPath, $false, [Text.UTF8Encoding]::new($false))
-    $copy = {
-        param($Reader, $Writer)
-        try {
-            $buffer = New-Object char[] 4096
-            while (($count = $Reader.Read($buffer, 0, $buffer.Length)) -gt 0) {
-                $Writer.Write($buffer, 0, $count)
-                $Writer.Flush()
-            }
-        } catch { } finally { $Writer.Dispose() }
-    }
-    $stdoutJob = [PowerShell]::Create().AddScript($copy).AddArgument($process.StandardOutput).AddArgument($stdoutWriter)
-    $stderrJob = [PowerShell]::Create().AddScript($copy).AddArgument($process.StandardError).AddArgument($stderrWriter)
-    $stdoutHandle = $stdoutJob.BeginInvoke()
-    $stderrHandle = $stderrJob.BeginInvoke()
+    $stdout = [IO.FileStream]::new($stdoutPath, 'Create', 'Write', 'Read', 0, 'Asynchronous')
+    $stderr = [IO.FileStream]::new($stderrPath, 'Create', 'Write', 'Read', 0, 'Asynchronous')
     return [pscustomobject]@{
         Name = $Name
         Process = $process
         Stdin = $process.StandardInput
         StdoutPath = $stdoutPath
         StderrPath = $stderrPath
-        Jobs = @($stdoutJob, $stderrJob)
-        Handles = @($stdoutHandle, $stderrHandle)
+        Output = [Threading.Tasks.Task]::WhenAll([Threading.Tasks.Task[]] @(
+            $process.StandardOutput.BaseStream.CopyToAsync($stdout)
+            $process.StandardError.BaseStream.CopyToAsync($stderr)
+        ))
+        Logs = @($stdout, $stderr)
     }
 }
 
-function Get-Events([string] $Name) {
-    $events = @()
-    $path = Join-Path $logs ($Name + '.stdout.log')
-    if (!(Test-Path -LiteralPath $path)) { return $events }
-    foreach ($line in (Get-Content -LiteralPath $path)) {
-        if ([string]::IsNullOrWhiteSpace($line)) { continue }
-        $parsed = $line | ConvertFrom-Json
-        if ($parsed -is [System.Management.Automation.PSCustomObject]) { $events += $parsed }
+function Get-Events($Serve) {
+    $complete = $Serve.Output.IsCompleted
+    if ($complete) { $Serve.Output.GetAwaiter().GetResult() | Out-Null }
+    $stream = [IO.File]::Open($Serve.StdoutPath, 'Open', 'Read', 'ReadWrite')
+    $reader = [IO.StreamReader]::new($stream)
+    try { $content = $reader.ReadToEnd() } finally { $reader.Dispose() }
+    if (!$content) { return }
+    $lastNewline = $content.LastIndexOf([char] "`n")
+    if ($complete -and $lastNewline -ne ($content.Length - 1)) {
+        throw "Incomplete final JSON line in $($Serve.StdoutPath)."
     }
-    return $events
+    if ($lastNewline -lt 0) { return }
+    foreach ($line in ($content.Substring(0, $lastNewline) -split '\r?\n')) {
+        $record = ConvertFrom-Json -InputObject $line -NoEnumerate
+        Assert-True ($record -is [pscustomobject]) "Expected a JSON object in $($Serve.StdoutPath)."
+        $record
+    }
 }
 
-function Assert-StdoutPure([string] $Name) {
-    foreach ($line in (Get-Content -LiteralPath (Join-Path $logs ($Name + '.stdout.log')))) {
-        if ([string]::IsNullOrWhiteSpace($line)) { continue }
-        try { $null = $line | ConvertFrom-Json } catch { throw "Serve stdout was not pure JSON Lines: $line" }
-    }
+function Wait-Output($Serve, [Diagnostics.Stopwatch] $Watch) {
+    $remaining = [Math]::Max(0, $TimeoutSeconds * 1000 - $Watch.ElapsedMilliseconds)
+    if (!$Serve.Output.Wait([int] $remaining)) { throw "Output did not finish for $($Serve.Name)." }
 }
 
 function Wait-Event($Serve, [string] $EventName, [scriptblock] $Extra = { $true }) {
     $watch = [Diagnostics.Stopwatch]::StartNew()
     while ($watch.Elapsed.TotalSeconds -lt $TimeoutSeconds) {
-        if ($Serve.Process.HasExited) {
-            # The process may exit before the redirected log flushes; take one
-            # final look before reporting the event as missing.
-            Start-Sleep -Milliseconds 2000
-            foreach ($event in (Get-Events $Serve.Name)) {
-                if ($event.event -eq $EventName -and (& $Extra $event)) { return $event }
-            }
-            throw "$($Serve.Name) exited before '$EventName'. Stderr: $(Get-Content -LiteralPath $Serve.StderrPath -Raw -ErrorAction SilentlyContinue)"
-        }
-        foreach ($event in (Get-Events $Serve.Name)) {
+        $exited = $Serve.Process.HasExited
+        if ($exited) { Wait-Output $Serve $watch }
+        foreach ($event in (Get-Events $Serve)) {
             if ($event.event -eq $EventName -and (& $Extra $event)) { return $event }
+        }
+        if ($exited) {
+            throw "$($Serve.Name) exited before '$EventName'. Stderr: $(Get-Content -LiteralPath $Serve.StderrPath -Raw)"
         }
         Start-Sleep -Milliseconds 200
     }
@@ -104,16 +92,49 @@ function Wait-Event($Serve, [string] $EventName, [scriptblock] $Extra = { $true 
 }
 
 function Wait-Exit($Serve) {
+    $watch = [Diagnostics.Stopwatch]::StartNew()
     if (!$Serve.Process.WaitForExit($TimeoutSeconds * 1000)) {
         try { $Serve.Process.Kill($true) } catch { }
         throw "$($Serve.Name) did not exit in time."
     }
-    foreach ($job in $Serve.Jobs) { try { $job.Stop() } catch { }; $job.Dispose() }
+    Wait-Output $Serve $watch
     return $Serve.Process.ExitCode
 }
 
 function Get-Http([string] $Url) {
     return Invoke-WebRequest -Uri $Url -NoProxy -SkipHttpErrorCheck -TimeoutSec 10
+}
+
+function Get-WatchBarrier([string] $Url) {
+    $barrier = Invoke-RestMethod "$Url/_lithosharp/watch-barrier" -Method Post -NoProxy -TimeoutSec 60
+    Assert-True ($barrier.schemaVersion -ceq '1.0' -and $barrier.scope -ceq 'admitted-inputs-only') 'Unexpected watch barrier response.'
+    return $barrier
+}
+
+function Test-SameCompletedGeneration($Barrier, $Event) {
+    return $Barrier.generation -eq $Event.generation -and $Barrier.success -eq $Event.success -and
+        $Barrier.watch.ownerId -ceq $Event.watch.ownerId -and $Barrier.watch.hostId -ceq $Event.watch.hostId -and
+        $Barrier.watch.inputRevision -eq $Event.watch.inputRevision
+}
+
+function Wait-Rebuild($Serve, [string] $Url, [string] $EventName, $Baseline, [string] $PageText, [string] $ExpectedError) {
+    $expectedSuccess = $EventName -eq 'rebuild-succeeded'
+    Wait-Event $Serve $EventName {
+        param($event)
+        if ($event.generation -le $Baseline.generation -or $event.success -ne $expectedSuccess -or
+            $event.watch.ownerId -cne $Baseline.watch.ownerId -or $event.watch.inputRevision -le $Baseline.watch.inputRevision) {
+            return $false
+        }
+        $before = Get-WatchBarrier $Url
+        if (!(Test-SameCompletedGeneration $before $event)) { return $false }
+        $state = (Get-Http "$Url/_lithosharp/diagnostics").Content | ConvertFrom-Json
+        $page = Get-Http "$Url/typed/two/index.html"
+        $after = Get-WatchBarrier $Url
+        return (Test-SameCompletedGeneration $after $event) -and
+            $state.generation -eq $event.generation -and $state.success -eq $event.success -and
+            (!$ExpectedError -or $state.error -like "*$ExpectedError*") -and
+            $page.StatusCode -eq 200 -and $page.Content.Contains($PageText)
+    }
 }
 
 function Stop-Serve($Serve) {
@@ -124,8 +145,8 @@ function Stop-Serve($Serve) {
             $Serve.Process.WaitForExit(10000) | Out-Null
         }
     } catch { }
-    foreach ($job in $Serve.Jobs) { try { $job.Stop() } catch { }; $job.Dispose() }
     $Serve.Process.Dispose()
+    foreach ($log in $Serve.Logs) { $log.Dispose() }
 }
 
 try {
@@ -216,7 +237,6 @@ public sealed class ControlLayout : IPageLayout<ContentEntry<string, string>>
         $routes = @($startup.routes | ForEach-Object { "$($_.path)`t$($_.publicPath)" } | Sort-Object)
         Assert-True ($routes -contains "typed/one/index.html`t/typed/one/") 'Directory route mapping is missing or double-prefixed.'
         Assert-True ($routes -contains "typed/two/index.html`t/typed/two/index.html") 'File route mapping is missing.'
-        Assert-StdoutPure 'serve'
         $url = $startup.url
         $page = Get-Http "$url/typed/one/"
         Assert-True ($page.StatusCode -eq 200) 'Directory index was not served.'
@@ -227,7 +247,7 @@ public sealed class ControlLayout : IPageLayout<ContentEntry<string, string>>
         Assert-True (![IO.File]::ReadAllText((Join-Path $cliOutput 'typed/one/index.html'), [Text.Encoding]::UTF8).Contains('EventSource(')) 'Serve persisted its injected client into production output.'
         Assert-True ((Get-Http "$url/no-such-page/").StatusCode -eq 404) 'Unknown path did not fall back to 404.'
         $state = (Get-Http "$url/_lithosharp/diagnostics").Content | ConvertFrom-Json
-        Assert-True ($state.success -and $state.generation -eq 1 -and $state.schemaVersion -eq '1.0') 'Diagnostics endpoint did not expose structured generation state.'
+        Assert-True ($state.success -and $state.generation -ge $startup.generation -and $state.schemaVersion -eq '1.0') 'Diagnostics endpoint did not expose structured generation state.'
 
         Write-Host 'Checking invalid and fragmented control input...'
         $serve.Stdin.WriteLine('not json')
@@ -239,32 +259,19 @@ public sealed class ControlLayout : IPageLayout<ContentEntry<string, string>>
         $serve.Stdin.WriteLine('ion":"1.0","command":"bogus","requestId":"frag-1"}')
         $fragError = Wait-Event $serve 'control-error' { param($e) $e.requestId -eq 'frag-1' }
         Assert-True ($fragError.error -match 'Unknown control command') 'Fragmented control message was not reassembled.'
-        Assert-StdoutPure 'serve'
 
         Write-Host 'Checking rebuild generations and failure retention...'
+        $baseline = Get-WatchBarrier $url
         [IO.File]::WriteAllText((Join-Path $site 'two.txt'), 'control-v2')
-        $rebuilt = Wait-Event $serve 'rebuild-succeeded' { param($e) $e.generation -eq 2 }
+        $rebuilt = Wait-Rebuild $serve $url 'rebuild-succeeded' $baseline 'control-v2'
         Assert-True ($rebuilt.routeCount -eq @($startup.routes).Count) 'Rebuild did not report the route count.'
-        $watch = [Diagnostics.Stopwatch]::StartNew()
-        while ($watch.Elapsed.TotalSeconds -lt $TimeoutSeconds) {
-            if ((Get-Http "$url/typed/two/index.html").Content.Contains('control-v2')) { break }
-            Start-Sleep -Milliseconds 300
-        }
+        $baseline = Get-WatchBarrier $url
         Remove-Item -LiteralPath (Join-Path $site 'two.txt')
-        $failed = Wait-Event $serve 'rebuild-failed' { param($e) $e.generation -eq 3 }
-        Assert-True (![string]::IsNullOrWhiteSpace($failed.error)) 'Rebuild failure carried no diagnostics.'
-        Assert-True ((Get-Http "$url/typed/two/index.html").Content.Contains('control-v2')) 'Failed rebuild did not keep the last successful output.'
-        $failState = (Get-Http "$url/_lithosharp/diagnostics").Content | ConvertFrom-Json
-        Assert-True (!$failState.success -and ![string]::IsNullOrWhiteSpace($failState.error)) 'Failure diagnostics are not separately retrievable from the kept output.'
-        Assert-True ($failState.generation -eq 3) 'Diagnostics endpoint did not expose the failure generation.'
+        $failed = Wait-Rebuild $serve $url 'rebuild-failed' $baseline 'control-v2' -ExpectedError 'two.txt'
+        Assert-True (!$failed.success -and $failed.error -like '*two.txt*') 'Rebuild failure did not report the deleted input.'
+        $baseline = Get-WatchBarrier $url
         [IO.File]::WriteAllText((Join-Path $site 'two.txt'), 'control-v3')
-        $recovered = Wait-Event $serve 'rebuild-succeeded' { param($e) $e.generation -eq 4 }
-        $watch = [Diagnostics.Stopwatch]::StartNew()
-        while ($watch.Elapsed.TotalSeconds -lt $TimeoutSeconds) {
-            if ((Get-Http "$url/typed/two/index.html").Content.Contains('control-v3')) { break }
-            Start-Sleep -Milliseconds 300
-        }
-        Assert-True ((Get-Http "$url/typed/two/index.html").Content.Contains('control-v3')) 'Recovery event did not publish the latest output.'
+        $null = Wait-Rebuild $serve $url 'rebuild-succeeded' $baseline 'control-v3'
 
         Write-Host 'Checking idempotent structured shutdown...'
         $serve.Stdin.WriteLine('{"schemaVersion":"1.0","command":"shutdown","requestId":"stop-1"}')
@@ -274,9 +281,14 @@ public sealed class ControlLayout : IPageLayout<ContentEntry<string, string>>
         $ack2 = Wait-Event $serve 'control-ack' { param($e) $e.requestId -eq 'stop-2' }
         $exit = Wait-Exit $serve
         Assert-True ($exit -eq 0) "Structured shutdown exited $exit instead of 0."
-        $shutdowns = @(Get-Events 'serve' | Where-Object { $_.event -eq 'shutdown' })
-        Assert-True ($shutdowns.Count -eq 1 -and $shutdowns[0].generation -eq 4) 'Shutdown was not exactly-once with the last generation.'
-        Assert-StdoutPure 'serve'
+        $events = @(Get-Events $serve)
+        $lastGeneration = $startup.generation
+        foreach ($build in ($events | Where-Object { $_.event -in 'rebuild-succeeded', 'rebuild-failed' })) {
+            Assert-True ($build.generation -eq ($lastGeneration + 1)) 'Rebuild generations did not advance in sequence.'
+            $lastGeneration = $build.generation
+        }
+        $shutdowns = @($events | Where-Object { $_.event -eq 'shutdown' })
+        Assert-True ($shutdowns.Count -eq 1 -and $shutdowns[0].generation -eq $lastGeneration) 'Shutdown was not exactly-once with the last generation.'
         $connected = $false
         try {
             $probe = [Net.Sockets.TcpClient]::new()
@@ -296,9 +308,8 @@ public sealed class ControlLayout : IPageLayout<ContentEntry<string, string>>
         $eof.Stdin.Close()
         $eofExit = Wait-Exit $eof
         Assert-True ($eofExit -eq 0) "EOF shutdown exited $eofExit instead of 0."
-        $eofShutdowns = @(Get-Events 'serve-eof' | Where-Object { $_.event -eq 'shutdown' })
+        $eofShutdowns = @(Get-Events $eof | Where-Object { $_.event -eq 'shutdown' })
         Assert-True ($eofShutdowns.Count -eq 1) 'EOF did not produce exactly one shutdown.'
-        Assert-StdoutPure 'serve-eof'
     } finally { Stop-Serve $eof }
 
     Write-Host 'Checking mid-startup shutdown...'
@@ -307,9 +318,8 @@ public sealed class ControlLayout : IPageLayout<ContentEntry<string, string>>
         $early.Stdin.WriteLine('{"schemaVersion":"1.0","command":"shutdown","requestId":"early-1"}')
         $earlyExit = Wait-Exit $early
         Assert-True ($earlyExit -eq 0) "Mid-startup shutdown exited $earlyExit instead of 0."
-        $earlyShutdowns = @(Get-Events 'serve-early' | Where-Object { $_.event -eq 'shutdown' })
+        $earlyShutdowns = @(Get-Events $early | Where-Object { $_.event -eq 'shutdown' })
         Assert-True ($earlyShutdowns.Count -eq 1) 'Mid-startup shutdown was not exactly-once.'
-        Assert-StdoutPure 'serve-early'
     } finally { Stop-Serve $early }
 
     Write-Host 'Serve control passed: startup/routes/placement, control validation, generations, failure retention, idempotent shutdown, EOF, and mid-startup stop.'
