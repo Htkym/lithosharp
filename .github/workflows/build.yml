@@ -332,7 +332,27 @@ jobs:
         if: matrix.lane == 'Source and CLI'
         timeout-minutes: 10
         shell: pwsh
-        run: ./eng/Test-Tool.ps1 -Framework net11.0
+        run: |
+          $crashDirectory = $null
+          if ('${{ matrix.os }}' -eq 'macos-15') {
+            $env:DOTNET_CLI_USE_MSBUILD_SERVER = '0'
+            $env:MSBUILDDISABLENODEREUSE = '1'
+            $crashDirectory = Join-Path $env:RUNNER_TEMP 'lithosharp-cli-msbuild-net11'
+            $null = New-Item -ItemType Directory -Path $crashDirectory
+            $env:MSBUILDDEBUGPATH = $crashDirectory
+          }
+          try {
+            ./eng/Test-Tool.ps1 -Framework net11.0
+          } catch {
+            if ($crashDirectory) {
+              $crashes = @(Get-ChildItem -LiteralPath $crashDirectory -Filter 'MSBuild_*.failure.txt' -File -ErrorAction SilentlyContinue | Select-Object -First 3)
+              Write-Host "MSBuild worker crash files captured: $($crashes.Count)"
+              $crashes | Get-Content -ErrorAction SilentlyContinue |
+                Select-String -Pattern '^\s*at ([A-Za-z_][A-Za-z0-9_.+<>`]+)\(', '^\s*(?:Unhandled exception\.\s*)?((?:[A-Za-z_][A-Za-z0-9_]*\.)+[A-Za-z_][A-Za-z0-9_]*Exception):' |
+                Select-Object -First 60 | ForEach-Object { Write-Host $_.Matches[0].Groups[1].Value }
+            }
+            throw
+          }
 
       - name: Check development server control
         if: matrix.lane == 'Source and CLI'
