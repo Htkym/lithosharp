@@ -71,6 +71,21 @@ jobs:
         run: |
           ./eng/Test-PackageDistribution.ps1 -Output artifacts/candidate-distribution -CandidatePackageVersion $env:LITHOSHARP_RC_VERSION
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Pack 5.0.0 for the SDK 10 consumer
+        shell: pwsh
+        run: |
+          $packages = Get-Content eng/release-packages.json -Raw | ConvertFrom-Json
+          foreach ($id in @('LithoSharp', 'LithoSharp.Generators', 'LithoSharp.Analyzers', 'LithoSharp.ProjectTemplates')) {
+            $project = ($packages | Where-Object id -eq $id).project
+            dotnet pack $project --configuration Release --no-build --output artifacts/sdk10-feed -p:Version=5.0.0 -p:RestoreLockedMode=true
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+      - name: Transfer 5.0.0 candidate packages
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: sdk10-candidate-${{ github.sha }}
+          if-no-files-found: error
+          path: artifacts/sdk10-feed/*.nupkg
       - name: Record immutable artifact handoff
         id: manifest
         shell: pwsh
@@ -112,6 +127,33 @@ jobs:
             artifacts/candidate-distribution/feed/*.nupkg
             artifacts/candidate-distribution/package-distribution.json
             artifacts/installed-extension-manifest.json
+
+  sdk10-consumer:
+    name: Packed 5.0.0 template with only SDK 10
+    needs: package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      SDK_VERSION: 10.0.115
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-dotnet@v6.1.0
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}/lithosharp-sdk10-only
+        with:
+          dotnet-version: ${{ env.SDK_VERSION }}
+          skip-lts-prepass: true
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version: 24.13.0
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          name: sdk10-candidate-${{ github.sha }}
+          path: artifacts/sdk10-feed
+          digest-mismatch: error
+      - name: Generate and build net10.0 documentation site
+        shell: pwsh
+        run: ./eng/Test-Sdk10Consumer.ps1 -PackageDirectory artifacts/sdk10-feed -SdkVersion $env:SDK_VERSION -Output (Join-Path $env:RUNNER_TEMP 'sdk10-consumer')
 
   installed:
     name: Installed package (${{ matrix.os }})
