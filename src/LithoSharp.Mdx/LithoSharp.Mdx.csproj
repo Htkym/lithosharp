@@ -1,11 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
+    <LangVersion>15.0</LangVersion>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <PackageId>LithoSharp.Mdx</PackageId>
-    <Version>4.0.0</Version>
+    <Version>5.0.0</Version>
     <PackageVersion Condition="'$(PackageVersion)' == ''">$(Version)</PackageVersion>
     <Authors>Htkym</Authors>
     <Description>Optional MDX and React rendering for documentation managed with LithoSharp C# types and builds.</Description>
@@ -14,10 +15,12 @@
     <PackageIcon>icon.png</PackageIcon>
     <WarningsAsErrors>$(WarningsAsErrors);RS0016;RS0017</WarningsAsErrors>
     <PackageValidationBaselineVersion>1.0.0</PackageValidationBaselineVersion>
+    <PackageValidationBaselineVersion Condition="$([System.String]::Copy('$(PackageVersion)').StartsWith('5.'))">4.0.0</PackageValidationBaselineVersion>
     <PackageValidationBaselineVersion Condition="$([System.String]::Copy('$(PackageVersion)').StartsWith('4.'))">3.1.0</PackageValidationBaselineVersion>
     <PackageValidationBaselineVersion Condition="$([System.String]::Copy('$(PackageVersion)').StartsWith('3.'))">2.2.0</PackageValidationBaselineVersion>
     <PackageValidationBaselineVersion Condition="$([System.String]::Copy('$(PackageVersion)').StartsWith('2.'))">1.1.0</PackageValidationBaselineVersion>
     <EnablePackageValidation>true</EnablePackageValidation>
+    <EnableStrictModeForCompatibleFrameworksInPackage>true</EnableStrictModeForCompatibleFrameworksInPackage>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../Shared/WatchLifecycleSidecar.cs" Link="WatchLifecycleSidecar.cs" />
@@ -25,8 +28,9 @@
     <ProjectReference Include="../LithoSharp/LithoSharp.csproj" />
     <PackageReference Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" Version="5.6.0" PrivateAssets="all" />
     <None Include="README.md" Pack="true" PackagePath="/" />
-    <None Remove="worker/node_modules/**/*;worker/.cache/**/*" />
-    <None Update="worker/**/*" Pack="true" PackagePath="contentFiles/any/any/%(Identity)" PackageCopyToOutput="true" CopyToOutputDirectory="PreserveNewest" />
+    <None Remove="worker/**/*" />
+    <None Include="worker/**/*" Exclude="worker/node_modules/**/*;worker/.cache/**/*"
+          Pack="true" PackagePath="contentFiles/any/any/%(Identity)" PackageCopyToOutput="true" CopyToOutputDirectory="PreserveNewest" />
     <None Update="worker/tests/**/*" Pack="false" CopyToOutputDirectory="Never" />
     <None Update="worker/.gitignore" Pack="false" CopyToOutputDirectory="Never" />
   </ItemGroup>

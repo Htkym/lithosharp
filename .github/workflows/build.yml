@@ -9,7 +9,7 @@ on:
         type: boolean
         default: false
       baseline:
-        description: Optional full baseline commit SHA (default released 2.2.0)
+        description: Optional full baseline commit SHA (default released 4.0.0)
         required: false
         type: string
   pull_request:
@@ -33,7 +33,7 @@ jobs:
       (github.event_name == 'workflow_dispatch' && inputs.run_measurement)
     uses: ./.github/workflows/performance-baseline.yml
     with:
-      baseline: ${{ inputs.baseline || 'b6e315db13a5b07ddd77696c9c0a5eefe6e9341f' }}
+      baseline: ${{ inputs.baseline || '' }}
 
   installed-extension:
     name: Installed extension with one VSIX across three OSes
@@ -61,11 +61,11 @@ jobs:
     runs-on: ${{ matrix.os }}
     env:
       # Retain the historical fixture and test upgrades from the previous stable release.
-      LITHOSHARP_CANDIDATE_VERSION: ${{ format('4.0.0-ci.{0}', github.run_id) }}
+      LITHOSHARP_CANDIDATE_VERSION: ${{ format('5.0.0-ci.{0}', github.run_id) }}
       LITHOSHARP_BASELINE_VERSION: '1.1.0'
-      LITHOSHARP_PREVIOUS_STABLE_VERSION: '2.2.0'
-      LITHOSHARP_PREVIOUS_MAJOR_VERSION: '3.0.0'
-      LITHOSHARP_CURRENT_STABLE_VERSION: '3.1.0'
+      LITHOSHARP_PREVIOUS_STABLE_VERSION: '4.0.0'
+      LITHOSHARP_PREVIOUS_MAJOR_VERSION: '4.0.0'
+      LITHOSHARP_CURRENT_STABLE_VERSION: '4.0.0'
 
     steps:
       - name: Checkout
@@ -74,7 +74,9 @@ jobs:
       - name: Setup .NET
         uses: actions/setup-dotnet@v6.1.0
         with:
-          dotnet-version: 10.0.x
+          dotnet-version: |
+            10.0.x
+            11.0.x
 
       - name: Setup MDX toolchain
         uses: actions/setup-node@v7.1.0
@@ -197,26 +199,27 @@ jobs:
         run: |
           Add-Type -AssemblyName System.IO.Compression.FileSystem
           $feed = Join-Path $env:GITHUB_WORKSPACE 'artifacts/packages'
-          $work = Join-Path $env:RUNNER_TEMP 'ls-codefix-host'
-          $null = New-Item -ItemType Directory -Path $work
           $env:RA01_NUPKG = Join-Path $feed "LithoSharp.Analyzers.$env:LITHOSHARP_CANDIDATE_VERSION.nupkg"
           $env:RA01_EXPECTED_PACKAGE_VERSION = $env:LITHOSHARP_CANDIDATE_VERSION
           $env:RA05_GENERATOR_NUPKG = Join-Path $feed "LithoSharp.Generators.$env:LITHOSHARP_CANDIDATE_VERSION.nupkg"
           $env:RA06_CODEFIX_NUPKG = Join-Path $feed "LithoSharp.CodeFixes.$env:LITHOSHARP_CANDIDATE_VERSION.nupkg"
-          $env:RA01_CORE_METADATA = Join-Path $work 'LithoSharp.dll'
-          $env:RA01_PAYLOAD_DIR = Join-Path $work 'payload'
-          $env:RA05_EVIDENCE_DIR = Join-Path $work 'evidence'
-          $null = New-Item -ItemType Directory -Path $env:RA05_EVIDENCE_DIR
-          $archive = [IO.Compression.ZipFile]::OpenRead((Join-Path $feed "LithoSharp.$env:LITHOSHARP_CANDIDATE_VERSION.nupkg"))
-          try {
-            $entry = $archive.GetEntry('lib/net10.0/LithoSharp.dll')
-            if (!$entry) { throw 'Candidate Core package has no metadata assembly.' }
-            [IO.Compression.ZipFileExtensions]::ExtractToFile($entry, $env:RA01_CORE_METADATA)
-          } finally { $archive.Dispose() }
           dotnet restore tests/LithoSharp.CodeFixes.Tests/LithoSharp.CodeFixes.Tests.csproj --locked-mode
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          dotnet test --project tests/LithoSharp.CodeFixes.Tests/LithoSharp.CodeFixes.Tests.csproj --no-restore --configuration Release --report-trx --results-directory (Join-Path $work 'trx')
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $archive = [IO.Compression.ZipFile]::OpenRead((Join-Path $feed "LithoSharp.$env:LITHOSHARP_CANDIDATE_VERSION.nupkg"))
+          try {
+            foreach ($framework in @('net10.0', 'net11.0')) {
+              $work = Join-Path $env:RUNNER_TEMP "ls-codefix-host/$framework"
+              $env:RA01_CORE_METADATA = Join-Path $work 'LithoSharp.dll'
+              $env:RA01_PAYLOAD_DIR = Join-Path $work 'payload'
+              $env:RA05_EVIDENCE_DIR = Join-Path $work 'evidence'
+              $null = New-Item -ItemType Directory -Path $env:RA05_EVIDENCE_DIR
+              $entry = $archive.GetEntry("lib/$framework/LithoSharp.dll")
+              if (!$entry) { throw "Candidate Core package has no $framework metadata assembly." }
+              [IO.Compression.ZipFileExtensions]::ExtractToFile($entry, $env:RA01_CORE_METADATA)
+              dotnet test --project tests/LithoSharp.CodeFixes.Tests/LithoSharp.CodeFixes.Tests.csproj --no-restore --configuration Release --framework $framework --report-trx --results-directory (Join-Path $work 'trx')
+              if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            }
+          } finally { $archive.Dispose() }
 
       - name: Preserve packed CodeFix evidence
         if: always() && matrix.check-name == 'windows-latest'
@@ -224,8 +227,8 @@ jobs:
         with:
           name: codefix-package-host-${{ matrix.os }}
           path: |
-            ${{ runner.temp }}/ls-codefix-host/evidence
-            ${{ runner.temp }}/ls-codefix-host/trx/*.trx
+            ${{ runner.temp }}/ls-codefix-host/*/evidence
+            ${{ runner.temp }}/ls-codefix-host/*/trx/*.trx
           if-no-files-found: ignore
 
       - name: Test
@@ -403,7 +406,9 @@ jobs:
         run: |
           $baseline = Join-Path $env:RUNNER_TEMP 'baseline-packages'
           $null = New-Item -ItemType Directory -Force -Path $baseline
-          foreach ($version in @('${{ env.LITHOSHARP_BASELINE_VERSION }}', '${{ env.LITHOSHARP_PREVIOUS_STABLE_VERSION }}', '${{ env.LITHOSHARP_PREVIOUS_MAJOR_VERSION }}', '${{ env.LITHOSHARP_CURRENT_STABLE_VERSION }}') | Select-Object -Unique) {
+          $versions = @($env:LITHOSHARP_BASELINE_VERSION, '2.2.0', '3.0.0', '3.1.0',
+              $env:LITHOSHARP_PREVIOUS_STABLE_VERSION, $env:LITHOSHARP_PREVIOUS_MAJOR_VERSION, $env:LITHOSHARP_CURRENT_STABLE_VERSION)
+          foreach ($version in $versions | Select-Object -Unique) {
             Invoke-WebRequest "https://api.nuget.org/v3-flatcontainer/lithosharp/$version/lithosharp.$version.nupkg" -OutFile (Join-Path $baseline "LithoSharp.$version.nupkg")
             ./eng/Test-ConsumerCompatibility.ps1 -BaselinePackageDirectory $baseline -CandidatePackageDirectory artifacts/packages -BaselineVersion $version -CandidateVersion ${{ env.LITHOSHARP_CANDIDATE_VERSION }}
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -424,7 +429,7 @@ jobs:
         run: node --test eng/Test-MdxWorkerInputs.mjs
 
       - name: Performance smoke
-        run: dotnet run --project benchmarks/LithoSharp.Performance --configuration Release --no-build -- --size 100 --smoke --output artifacts/performance-baselines/smoke.json
+        run: dotnet run --project benchmarks/LithoSharp.Performance --framework net10.0 --configuration Release --no-build -- --size 100 --smoke --output artifacts/performance-baselines/smoke.json
 
       - name: Restore browser tests
         working-directory: tests/fixtures/mdx-browser

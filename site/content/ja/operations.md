@@ -1,6 +1,6 @@
 ---
 title: 運用と検証
-supported_version: "4.0"
+supported_version: "5.0"
 prerequisites: [quickstart]
 ---
 

@@ -14,7 +14,7 @@ fs.mkdirSync(staging, { recursive: true });
 try {
   const result = spawnSync('dotnet', [
     'publish', path.join(repo, 'src', 'LithoSharp.LanguageServer', 'LithoSharp.LanguageServer.csproj'),
-    '--configuration', 'Release', '--no-restore', '--self-contained', 'false',
+    '--configuration', 'Release', '--framework', 'net10.0', '--no-restore', '--self-contained', 'false',
     '-p:UseAppHost=false', '-p:PublishTrimmed=false', '-p:PublishSingleFile=false', '-p:PublishAot=false',
     '--output', staging,
   ], { cwd: repo, stdio: 'inherit', windowsHide: true });

@@ -16,7 +16,26 @@
       "lithosharp.mdx": {
         "type": "Project",
         "dependencies": {
-          "LithoSharp": "[3.0.0, )"
+          "LithoSharp": "[5.0.0, )"
+        }
+      }
+    },
+    "net11.0": {
+      "Syntamark": {
+        "type": "Transitive",
+        "resolved": "2.0.0",
+        "contentHash": "qy/DeAgT+mCYSA8UmhLaFOnGDuKSl/itADg2FsyYU4+glslN965MVGxdfLjCPwudsjQGx62Vlfb9LZqnQQRekg=="
+      },
+      "lithosharp": {
+        "type": "Project",
+        "dependencies": {
+          "Syntamark": "[2.0.0, 2.0.0]"
+        }
+      },
+      "lithosharp.mdx": {
+        "type": "Project",
+        "dependencies": {
+          "LithoSharp": "[5.0.0, )"
         }
       }
     }

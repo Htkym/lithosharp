@@ -787,7 +787,11 @@ internal sealed record ProvenanceMetadata(
             $"{RuntimeInformation.OSArchitecture}/{RuntimeInformation.ProcessArchitecture}x{Environment.ProcessorCount}",
             new Dictionary<string, string>
             {
+#if NET11_0_OR_GREATER
+                ["TargetFramework"] = "net11.0",
+#else
                 ["TargetFramework"] = "net10.0",
+#endif
                 ["Runtime"] = RuntimeInformation.FrameworkDescription,
                 ["SyntamarkRuntimeAssembly"] = typeof(Syntamark.Compilation.MdParser).Assembly.FullName ?? "unavailable",
                 ["SyntamarkParserVersion"] = Syntamark.Compilation.MdParserVersion.Value,

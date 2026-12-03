@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
-    <LangVersion>latest</LangVersion>
+    <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
+    <LangVersion>15.0</LangVersion>
     <OutputType>Exe</OutputType>
     <AssemblyName>LithoSharp.CompilerDiagnostic.Tests</AssemblyName>
     <ImplicitUsings>enable</ImplicitUsings>
@@ -9,7 +9,7 @@
     <IsPackable>false</IsPackable>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
     <DefineConstants>$(DefineConstants);COMPILER_DIAGNOSTIC_ACCEPTANCE</DefineConstants>
-    <CompilerDiagnosticToolDirectory Condition="'$(CompilerDiagnosticToolDirectory)' == ''">$(MSBuildThisFileDirectory)../../src/LithoSharp.Tool/bin/$(Configuration)/net10.0</CompilerDiagnosticToolDirectory>
+    <CompilerDiagnosticToolDirectory Condition="'$(CompilerDiagnosticToolDirectory)' == ''">$(MSBuildThisFileDirectory)../../src/LithoSharp.Tool/bin/$(Configuration)/$(TargetFramework)</CompilerDiagnosticToolDirectory>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="TUnit" Version="1.72.16" />

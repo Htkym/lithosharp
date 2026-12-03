@@ -10,6 +10,12 @@ namespace LithoSharp.Tests;
 [NotInParallel]
 public sealed class DevServerLifecycleTests
 {
+#if NET11_0_OR_GREATER
+    private const string TargetFramework = "net11.0";
+#else
+    private const string TargetFramework = "net10.0";
+#endif
+
     [Test]
     public async Task OwnerBarrierPinsACompletedMachineGenerationWithoutEditingTheSite()
     {
@@ -290,7 +296,7 @@ public sealed class DevServerLifecycleTests
                 if (delayStartupOutput)
                     fixture.StartupOutputHook = await BuildStartupOutputHookAsync(Path.Combine(fixture.workspace.Root, "startup-output-hook"));
                 var project = new XElement("Project", new XAttribute("Sdk", "Microsoft.NET.Sdk"),
-                    new XElement("PropertyGroup", new XElement("TargetFramework", "net10.0"),
+                    new XElement("PropertyGroup", new XElement("TargetFramework", TargetFramework),
                         new XElement("ImplicitUsings", "enable"), new XElement("Nullable", "enable"),
                         new XElement("UseSharedCompilation", "false")),
                     new XElement("ItemGroup", new XElement("Reference", new XAttribute("Include", "LithoSharp"),
@@ -329,7 +335,7 @@ public sealed class DevServerLifecycleTests
         {
             Directory.CreateDirectory(directory);
             var project = Path.Combine(directory, "StartupOrderBarrierHook.csproj");
-            await File.WriteAllTextAsync(project, "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><TargetFramework>net10.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable><UseSharedCompilation>false</UseSharedCompilation></PropertyGroup></Project>");
+            await File.WriteAllTextAsync(project, $"<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><TargetFramework>{TargetFramework}</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable><UseSharedCompilation>false</UseSharedCompilation></PropertyGroup></Project>");
             await File.WriteAllTextAsync(Path.Combine(directory, "NuGet.Config"), "<configuration><packageSources><clear /></packageSources></configuration>");
             await File.WriteAllTextAsync(Path.Combine(directory, "StartupHook.cs"), StartupOutputHookSource);
             var start = new ProcessStartInfo("dotnet")
@@ -403,7 +409,7 @@ public sealed class DevServerLifecycleTests
                 System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(primary).Throw();
             if (secondary.Count != 0)
                 throw new AggregateException("Startup-output hook cleanup failed.", secondary);
-            var assembly = Path.Combine(directory, "bin", "Release", "net10.0", "StartupOrderBarrierHook.dll");
+            var assembly = Path.Combine(directory, "bin", "Release", TargetFramework, "StartupOrderBarrierHook.dll");
             if (!File.Exists(assembly))
                 throw new InvalidOperationException("Owned startup-output hook assembly missing.");
             return assembly;
@@ -621,8 +627,8 @@ public sealed class DevServerLifecycleTests
             {
                 foreach (var candidate in new[]
                 {
-                    Path.Combine(directory.FullName, "LithoSharp.Tool", "release", "LithoSharp.Tool.dll"),
-                    Path.Combine(directory.FullName, "src", "LithoSharp.Tool", "bin", "Release", "net10.0", "LithoSharp.Tool.dll")
+                    Path.Combine(directory.FullName, "LithoSharp.Tool", $"release_{TargetFramework}", "LithoSharp.Tool.dll"),
+                    Path.Combine(directory.FullName, "src", "LithoSharp.Tool", "bin", "Release", TargetFramework, "LithoSharp.Tool.dll")
                 })
                 {
                     var core = Path.Combine(Path.GetDirectoryName(candidate)!, "LithoSharp.dll");
