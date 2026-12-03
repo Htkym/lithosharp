@@ -175,11 +175,22 @@ public sealed class GeneratedSiteInspectorTests
                     await Assert.That(process.ExitCode).IsEqualTo(0);
                 }
                 var childStart = new ProcessStartInfo("dotnet")
-                { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
+                {
+                    WorkingDirectory = workspace.Root,
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true
+                };
                 childStart.ArgumentList.Add(typeof(GeneratedSiteInspectorTests).Assembly.Location);
                 childStart.ArgumentList.Add("--treenode-filter");
                 childStart.ArgumentList.Add($"/*/*/{nameof(GeneratedSiteInspectorTests)}/{nameof(RejectsUnixFifosBeforeOpeningHtmlOrAcceptingBinaryTargets)}");
+                childStart.ArgumentList.Add("--results-directory");
+                childStart.ArgumentList.Add(workspace.Root);
                 childStart.Environment[childRootVariable] = workspace.Root;
+                childStart.Environment["TUNIT_DISABLE_HTML_REPORTER"] = "1";
+                childStart.Environment["TUNIT_DISABLE_GITHUB_REPORTER"] = "1";
+                childStart.Environment["TUNIT_AGGREGATE_REPORTS"] = "off";
                 await VerifyInspectionChildAsync(childStart, name,
                     Path.Combine(workspace.Root, startedFile), Path.Combine(workspace.Root, inspectedFile));
             }
