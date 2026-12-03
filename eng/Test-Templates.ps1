@@ -83,8 +83,27 @@ function Get-SiteOutputSnapshot([string] $OutputDirectory, [switch] $ExpectBuild
             throw "Build cache record $digest is missing, ambiguous or corrupt in $cacheRoot."
         }
         $record = Get-Content -LiteralPath $records[0] -Raw | ConvertFrom-Json -AsHashtable
-        if ($record['Version'] -ne 1 -or !$record['Nodes']) { throw "Invalid build cache record: $($records[0])." }
+        if ($record -isnot [Collections.IDictionary] -or $record['Version'] -isnot [long] -or
+            $record['Version'] -ne 1 -or $record['Nodes'] -isnot [Array] -or $record['Nodes'].Length -eq 0) {
+            throw "Invalid build cache record: $($records[0])."
+        }
+        $nodeIds = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
         $manifest['buildCache'] = @($record['Nodes'] | ForEach-Object {
+            if ($_ -isnot [Collections.IDictionary] -or $_['NodeId'] -isnot [string] -or
+                [string]::IsNullOrWhiteSpace($_['NodeId']) -or !$nodeIds.Add($_['NodeId']) -or
+                $_['NodeKey'] -isnot [string] -or $_['NodeKey'] -cnotmatch '\A[0-9a-f]{64}\z' -or
+                $_['Inputs'] -isnot [Array] -or $_['Dependencies'] -isnot [Array] -or $_['Artifacts'] -isnot [Array]) {
+                throw "Invalid or duplicate node in build cache: $($records[0])."
+            }
+            foreach ($cacheInput in $_['Inputs']) {
+                if ($cacheInput -isnot [Collections.IDictionary] -or $cacheInput['Kind'] -isnot [long] -or
+                    $cacheInput['Kind'] -notin (0..3) -or $cacheInput['Key'] -isnot [string] -or
+                    [string]::IsNullOrWhiteSpace($cacheInput['Key']) -or !$cacheInput.Contains('Value') -or
+                    ($null -ne $cacheInput['Value'] -and $cacheInput['Value'] -isnot [string] -and
+                        $cacheInput['Value'] -isnot [DateTime])) {
+                    throw "Invalid input for build cache node $($_['NodeId']): $($records[0])."
+                }
+            }
             foreach ($artifact in $_['Artifacts']) {
                 if (!$artifacts.TryAdd($artifact['RelativePath'], $artifact)) {
                     throw "Duplicate artifact in build cache: $($artifact['RelativePath'])."
