@@ -83,7 +83,8 @@ async function captureDescendants() {
   if (child.exitCode !== null || child.signalCode !== null) { processes.requireRoot(); return; }
   processes.capture(rows);
 }
-async function waitFor(predicate, label, timeout = 180_000) {
+const machineEventTimeout = 180_000;
+async function waitFor(predicate, label, timeout = machineEventTimeout) {
   const deadline = Date.now() + timeout;
   while (Date.now() < deadline) {
     if (invalidJson) throw invalidJson;
@@ -138,6 +139,7 @@ let result, primaryError, sourceMutation;
 try {
   await captureDescendants();
   markPhase('startup');
+  const startupDeadline = Date.now() + machineEventTimeout;
   const startup = await waitFor(() => events.find(event => event.event === 'startup'), 'startup');
   startupInfo = { observed: true, generation: Number.isSafeInteger(startup.generation) ? startup.generation : null,
     actualPort: Number.isSafeInteger(startup.actualPort) ? startup.actualPort : null };
@@ -185,6 +187,26 @@ try {
     const react = await fetch(new URL('guide/index/', publishedBase), { redirect: 'error', signal: AbortSignal.timeout(10_000) });
     assert.equal(react.status, 200); assert.match(await react.text(), /External package (?:<!-- -->)?7/);
   }
+  const startupOwner = startup.watch?.ownerId;
+  assert.match(startupOwner, /^[0-9a-f]{32}$/);
+  const isRebuildTerminal = event => event.event === 'rebuild-succeeded' || event.event === 'rebuild-failed';
+  const latestRebuild = events.findLastIndex(event => event.event === 'rebuild-started' || isRebuildTerminal(event));
+  if (events[latestRebuild]?.event === 'rebuild-started') {
+    markPhase('startup-watch-rebuild');
+    await waitFor(() => events.find((event, i) => i > latestRebuild && isRebuildTerminal(event)),
+      'startup rebuild completion', startupDeadline - Date.now());
+  }
+  markPhase('startup-watch-barrier');
+  const barrierTimeout = Math.min(60_000, startupDeadline - Date.now());
+  assert.ok(barrierTimeout > 0, 'No time remaining for the startup watch barrier');
+  const barrierReply = await fetch(new URL('/_lithosharp/watch-barrier', startup.url), { method: 'POST', signal: AbortSignal.timeout(barrierTimeout) });
+  assert.equal(barrierReply.status, 200);
+  const baseline = await barrierReply.json();
+  assert.equal(baseline.schemaVersion, '1.0');
+  assert.equal(baseline.success, true);
+  assert.equal(baseline.scope, 'admitted-inputs-only');
+  assert.equal(baseline.watch?.ownerId, startupOwner);
+  assert.ok(Number.isSafeInteger(baseline.generation) && baseline.generation >= startup.generation);
   markPhase('edit-source');
   const sourcePath = path.join(project, 'content', path.basename(project) === 'mdx' ? 'index.mdx' : 'index.md');
   const original = await fs.readFile(sourcePath, 'utf8');
@@ -193,8 +215,10 @@ try {
   sourceMutation = { sourcePath, original, modified };
   await fs.writeFile(sourcePath, modified);
   markPhase('rebuild');
-  const rebuilt = await waitFor(() => events.find(event => event.event === 'rebuild-succeeded' && event.generation > startup.generation), 'new output generation');
+  const rebuilt = await waitFor(() => events.find(event => event.event === 'rebuild-succeeded' && event.generation > baseline.generation), 'new output generation');
   assert.equal(rebuilt.success, true);
+  assert.ok(Number.isSafeInteger(rebuilt.generation));
+  assert.equal(rebuilt.watch?.ownerId, startupOwner);
   let changedRoute;
   markPhase('rebuilt-http');
   for (const route of startup.routes.filter(route => route.path.endsWith('.html'))) {
