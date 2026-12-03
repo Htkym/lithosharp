@@ -50,8 +50,19 @@ async function webdriver(method, endpoint, body) {
     headers: body === undefined ? {} : {'Content-Type': 'application/json'},
     body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(45000)});
   const result = await response.json();
-  if (!response.ok || result.value?.error) throw new Error(`WebDriver ${method} ${endpoint}: ${JSON.stringify(result.value)}`);
+  if (!response.ok || result.value?.error) throw new Error(`WebDriver ${method} ${endpoint}: ${JSON.stringify(result.value)}`, {cause: result.value});
   return result.value;
+}
+async function createSafariSession() {
+  const capabilities = {alwaysMatch: {browserName: 'safari'}};
+  try {
+    return await webdriver('POST', '/session', {capabilities});
+  } catch (error) {
+    if (error.cause?.error !== 'session not created' ||
+        !error.cause.message?.includes('waiting for its RWIApplication to appear and become ready')) throw error;
+    evidence.startupRetry = error.message;
+    return webdriver('POST', '/session', {capabilities});
+  }
 }
 const request = (method, endpoint, body) => webdriver(method, `/session/${session}${endpoint}`, body);
 const execute = (fn, ...values) => request('POST', '/execute/sync', {script: `return (${fn}).apply(null, arguments);`, args: values});
@@ -213,11 +224,15 @@ async function checkPlacement(placement) {
   if (placement.basePath !== '/') await checkHttp(new URL('/outside-base/', base), 404);
   result.checks.push('404-http-noindex-basepath-home');
 
-  await navigate(new URL('index.html?block-storage=1', base));
-  assert.equal(await execute(() => { try { void localStorage; return false; } catch { return true; } }), true);
-  const before = await execute(() => document.querySelector('[data-site-theme-toggle]').getAttribute('data-theme-mode'));
-  await click('[data-site-theme-toggle]');
-  assert.notEqual(await execute(() => document.querySelector('[data-site-theme-toggle]').getAttribute('data-theme-mode')), before);
+  const blockedStorage = new URL('?block-storage=1', base);
+  await navigate(blockedStorage);
+  await wait(href => location.href === href && document.documentElement.dataset.deliveryStorageBlocked === 'true',
+    'page observed blocked localStorage', blockedStorage.href);
+  const themeToggle = '[data-site-theme-toggle]';
+  assert.equal(await execute(selector => document.querySelector(selector).getAttribute('data-theme-mode'), themeToggle), 'system');
+  await click(themeToggle);
+  await wait(selector => document.querySelector(selector)?.getAttribute('data-theme-mode') === 'light' &&
+    document.documentElement.dataset.siteTheme === 'light', 'explicit light theme with storage disabled', themeToggle);
   result.checks.push('blocked-storage');
   await sleep(250);
   assert.deepEqual(events, [], 'Browser CSP/runtime/resource failures');
@@ -256,7 +271,7 @@ try {
     if (performance.now() - started > 15000) throw new Error('safaridriver did not become ready.');
     await sleep(100);
   }
-  const created = await webdriver('POST', '/session', {capabilities: {alwaysMatch: {browserName: 'safari'}}});
+  const created = await createSafariSession();
   session = created.sessionId;
   assert.ok(session);
   evidence.capabilities = created.capabilities;
