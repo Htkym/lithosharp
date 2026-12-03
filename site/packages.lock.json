@@ -1,53 +1,53 @@
 {
   "version": 1,
   "dependencies": {
-    "net10.0": {
+    "net11.0": {
       "LithoSharp": {
         "type": "Direct",
-        "requested": "[3.1.0, )",
-        "resolved": "3.1.0",
-        "contentHash": "kMXyxJPCe8rHAAvZR4qMqYBoCGc7AhfIi5Afid2ocdsMbTdbPZBleEJd2U9eFttcwguHSi7aR7w8qynRJZLkAw==",
+        "requested": "[5.0.0, )",
+        "resolved": "5.0.0",
+        "contentHash": "7afrrRF1vpnCFJKSx89y9o1tD5KEsrF20Aa1bAD0XaJWlSJtQ2336J2F6wEgHbdbf4LsFgZvjA9O9SJXGJlu5A==",
         "dependencies": {
           "Syntamark": "[2.0.0]"
         }
       },
       "LithoSharp.Analyzers": {
         "type": "Direct",
-        "requested": "[3.1.0, )",
-        "resolved": "3.1.0",
-        "contentHash": "wT4qxLao0tuBthBFJj7g/oNkwkqq1rQcBWuBmGjlGXXkjjejqBHAdvxRdZMzAFb1zhIILQPATi8SxVVpvhFiMg=="
+        "requested": "[5.0.0, )",
+        "resolved": "5.0.0",
+        "contentHash": "By81Q2xe26AnQGzMLsOGnpXoQqws6MpwPCGPteNO4Z5CVrbaIcAU28WxxXcm+pLZevAo5BMQjyr5rotO/GnH9g=="
       },
       "LithoSharp.Generators": {
         "type": "Direct",
-        "requested": "[3.1.0, )",
-        "resolved": "3.1.0",
-        "contentHash": "rrrVyTIYT7L1KXZ3AKJ1Ggm3BgStau6HP2ouE+rYSSAN+JfzdrMOzQ5NWB4+MXX3AFJSoFaOatUDraLDGfY/6w=="
+        "requested": "[5.0.0, )",
+        "resolved": "5.0.0",
+        "contentHash": "y9FOGmJxyoHS6eLzYtYQF9t0ejhMyclo4iERseFhzeJtFe311lLS66J/xMEzxYe76jBWYPmSGYoYJVMx/SDIrQ=="
       },
       "LithoSharp.Images": {
         "type": "Direct",
-        "requested": "[3.1.0, )",
-        "resolved": "3.1.0",
-        "contentHash": "xT5d8grYVrvImcROHUr6E1UCXXOwIGPTfJvTcftzYE77fOyFk3pm4rcT9r7egTPJNKy7taYP2BQQ/bWk6MybAg==",
+        "requested": "[5.0.0, )",
+        "resolved": "5.0.0",
+        "contentHash": "Fonq2dNRMESgRj4EH30wD8qCNz8nJHaUxAd+BDkSSVdFfuU0QKQqQsEvx5T6WoZaCgjhk7TQp4+b/engXzNahw==",
         "dependencies": {
-          "LithoSharp": "3.1.0"
+          "LithoSharp": "5.0.0"
         }
       },
       "LithoSharp.Mdx": {
         "type": "Direct",
-        "requested": "[3.1.0, )",
-        "resolved": "3.1.0",
-        "contentHash": "zrLPUUyfnojplEfu5I5miNtFAcwDsBKzH4bsnc/Z/Lb0uR2xeQpN2+ckjkjF0ynj4qmohRG1bgfcI8fNclfDcg==",
+        "requested": "[5.0.0, )",
+        "resolved": "5.0.0",
+        "contentHash": "+XXhFEET5KjEDdxrKnGh2wD//82CIBAjWx6F0bCkRAGrG+ati3M6PO2k2aYzWwJGrgBW5bAGxYIoW2rvoQJZGQ==",
         "dependencies": {
-          "LithoSharp": "3.1.0"
+          "LithoSharp": "5.0.0"
         }
       },
       "LithoSharp.Testing": {
         "type": "Direct",
-        "requested": "[3.1.0, )",
-        "resolved": "3.1.0",
-        "contentHash": "c6kE1zR2wSAtALnyX4a67DrUt1EVHdw6FAOizBe328InzyFq3MjgUaFjwEa53MR6FLYLKmD5/PiSTRNQjuOJ1g==",
+        "requested": "[5.0.0, )",
+        "resolved": "5.0.0",
+        "contentHash": "7C8V3Y7au1GcXeCp8Q09UK+9QrpXRfUS6y/vCIgHC1FdqH4T/Ku3i+6KuTsutuejMTnnyHCvZdzflrFs2Bokpw==",
         "dependencies": {
-          "LithoSharp": "3.1.0"
+          "LithoSharp": "5.0.0"
         }
       },
       "Microsoft.CodeAnalysis.CSharp": {
