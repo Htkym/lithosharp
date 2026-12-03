@@ -54,9 +54,11 @@ function Start-Serve([string] $Name, [string[]] $Arguments) {
 function Get-Events($Serve) {
     $complete = $Serve.Output.IsCompleted
     if ($complete) { $Serve.Output.GetAwaiter().GetResult() | Out-Null }
-    $content = Get-Content -LiteralPath $Serve.StdoutPath -Raw -Encoding utf8
+    $stream = [IO.File]::Open($Serve.StdoutPath, 'Open', 'Read', 'ReadWrite')
+    $reader = [IO.StreamReader]::new($stream)
+    try { $content = $reader.ReadToEnd() } finally { $reader.Dispose() }
     if (!$content) { return }
-    $lastNewline = $content.LastIndexOf("`n")
+    $lastNewline = $content.LastIndexOf([char] "`n")
     if ($complete -and $lastNewline -ne ($content.Length - 1)) {
         throw "Incomplete final JSON line in $($Serve.StdoutPath)."
     }
@@ -103,12 +105,35 @@ function Get-Http([string] $Url) {
     return Invoke-WebRequest -Uri $Url -NoProxy -SkipHttpErrorCheck -TimeoutSec 10
 }
 
-function Wait-Rebuild($Serve, [string] $Url, [string] $EventName, [long] $After, [scriptblock] $Check) {
+function Get-WatchBarrier([string] $Url) {
+    $barrier = Invoke-RestMethod "$Url/_lithosharp/watch-barrier" -Method Post -NoProxy -TimeoutSec 60
+    Assert-True ($barrier.schemaVersion -ceq '1.0' -and $barrier.scope -ceq 'admitted-inputs-only') 'Unexpected watch barrier response.'
+    return $barrier
+}
+
+function Test-SameCompletedGeneration($Barrier, $Event) {
+    return $Barrier.generation -eq $Event.generation -and $Barrier.success -eq $Event.success -and
+        $Barrier.watch.ownerId -ceq $Event.watch.ownerId -and $Barrier.watch.hostId -ceq $Event.watch.hostId -and
+        $Barrier.watch.inputRevision -eq $Event.watch.inputRevision
+}
+
+function Wait-Rebuild($Serve, [string] $Url, [string] $EventName, $Baseline, [string] $PageText, [string] $ExpectedError) {
+    $expectedSuccess = $EventName -eq 'rebuild-succeeded'
     Wait-Event $Serve $EventName {
         param($event)
-        if ($event.generation -le $After) { return $false }
+        if ($event.generation -le $Baseline.generation -or $event.success -ne $expectedSuccess -or
+            $event.watch.ownerId -cne $Baseline.watch.ownerId -or $event.watch.inputRevision -le $Baseline.watch.inputRevision) {
+            return $false
+        }
+        $before = Get-WatchBarrier $Url
+        if (!(Test-SameCompletedGeneration $before $event)) { return $false }
         $state = (Get-Http "$Url/_lithosharp/diagnostics").Content | ConvertFrom-Json
-        return $state.generation -eq $event.generation -and (& $Check $state)
+        $page = Get-Http "$Url/typed/two/index.html"
+        $after = Get-WatchBarrier $Url
+        return (Test-SameCompletedGeneration $after $event) -and
+            $state.generation -eq $event.generation -and $state.success -eq $event.success -and
+            (!$ExpectedError -or $state.error -like "*$ExpectedError*") -and
+            $page.StatusCode -eq 200 -and $page.Content.Contains($PageText)
     }
 }
 
@@ -236,24 +261,17 @@ public sealed class ControlLayout : IPageLayout<ContentEntry<string, string>>
         Assert-True ($fragError.error -match 'Unknown control command') 'Fragmented control message was not reassembled.'
 
         Write-Host 'Checking rebuild generations and failure retention...'
+        $baseline = Get-WatchBarrier $url
         [IO.File]::WriteAllText((Join-Path $site 'two.txt'), 'control-v2')
-        $rebuilt = Wait-Rebuild $serve $url 'rebuild-succeeded' $startup.generation {
-            param($state)
-            $state.success -and (Get-Http "$url/typed/two/index.html").Content.Contains('control-v2')
-        }
+        $rebuilt = Wait-Rebuild $serve $url 'rebuild-succeeded' $baseline 'control-v2'
         Assert-True ($rebuilt.routeCount -eq @($startup.routes).Count) 'Rebuild did not report the route count.'
+        $baseline = Get-WatchBarrier $url
         Remove-Item -LiteralPath (Join-Path $site 'two.txt')
-        $failed = Wait-Rebuild $serve $url 'rebuild-failed' $rebuilt.generation {
-            param($state)
-            !$state.success -and $state.error -like '*two.txt*'
-        }
+        $failed = Wait-Rebuild $serve $url 'rebuild-failed' $baseline 'control-v2' -ExpectedError 'two.txt'
         Assert-True (!$failed.success -and $failed.error -like '*two.txt*') 'Rebuild failure did not report the deleted input.'
-        Assert-True ((Get-Http "$url/typed/two/index.html").Content.Contains('control-v2')) 'Failed rebuild did not keep the last successful output.'
+        $baseline = Get-WatchBarrier $url
         [IO.File]::WriteAllText((Join-Path $site 'two.txt'), 'control-v3')
-        $null = Wait-Rebuild $serve $url 'rebuild-succeeded' $failed.generation {
-            param($state)
-            $state.success -and (Get-Http "$url/typed/two/index.html").Content.Contains('control-v3')
-        }
+        $null = Wait-Rebuild $serve $url 'rebuild-succeeded' $baseline 'control-v3'
 
         Write-Host 'Checking idempotent structured shutdown...'
         $serve.Stdin.WriteLine('{"schemaVersion":"1.0","command":"shutdown","requestId":"stop-1"}')
