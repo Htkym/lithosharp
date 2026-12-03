@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Reflection;
 using LithoSharp.Diagnostics;
+using LithoSharp.Internal;
 
 namespace LithoSharp.Tool;
 
@@ -64,24 +65,32 @@ internal static class ProjectCompiler
 
     internal static async Task<ProcessResult> RunDotNetAsync(IReadOnlyList<string> arguments, CancellationToken cancellationToken, string? workingDirectory = null)
     {
-        var start = new ProcessStartInfo("dotnet") { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
+        var start = new ProcessStartInfo("dotnet") { RedirectStandardOutput = true, RedirectStandardError = true };
         if (workingDirectory is not null)
             start.WorkingDirectory = workingDirectory;
         foreach (var argument in arguments)
             start.ArgumentList.Add(argument);
+        ChildProcess.Configure(start);
         using var process = Process.Start(start) ?? throw new InvalidOperationException("Unable to start dotnet.");
-        var output = process.StandardOutput.ReadToEndAsync(CancellationToken.None);
-        var error = process.StandardError.ReadToEndAsync(CancellationToken.None);
+        using var stdout = process.StandardOutput;
+        using var stderr = process.StandardError;
+        using var outputDrain = ChildProcess.CreateOutputDrain();
+        var outputToken = outputDrain?.Token ?? CancellationToken.None;
+        var output = stdout.ReadToEndAsync(outputToken);
+        var error = stderr.ReadToEndAsync(outputToken);
         try
         {
-            await process.WaitForExitAsync(cancellationToken);
+            await ChildProcess.WaitForExitOrKillTreeAsync(process, cancellationToken);
         }
-        catch (OperationCanceledException)
+        finally
         {
-            if (!process.HasExited)
-                process.Kill(entireProcessTree: true);
-            await process.WaitForExitAsync(CancellationToken.None);
-            throw;
+            if (outputDrain is not null)
+                await ChildProcess.FinishOutputAsync(outputDrain, Task.WhenAll(output, error));
+        }
+        if (output.IsCanceled || error.IsCanceled)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            throw new IOException("The dotnet output pipes did not close after the process exited.");
         }
         return new ProcessResult(process.ExitCode, await output, await error);
     }
@@ -91,13 +100,12 @@ internal static class ProjectCompiler
         var entry = Assembly.GetEntryAssembly()?.Location;
         if (!string.IsNullOrEmpty(entry))
         {
-            var start = new ProcessStartInfo("dotnet") { UseShellExecute = false };
+            var start = new ProcessStartInfo("dotnet");
             start.ArgumentList.Add(entry);
             return start;
         }
         return new ProcessStartInfo(Environment.ProcessPath
-            ?? throw new InvalidOperationException("The tool executable path is unavailable."))
-        { UseShellExecute = false };
+            ?? throw new InvalidOperationException("The tool executable path is unavailable."));
     }
 
     internal static void WriteProcessOutput(ProcessResult result, bool allToStandardError = false)

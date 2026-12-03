@@ -8,7 +8,11 @@ namespace LithoSharp.Tests;
 
 public sealed class GeneratedSiteInspectorTests
 {
+    internal const string InspectionChildCommand = "--inspect-generated-site";
     private const string BaseUrl = "https://example.test/guide/";
+    private const string OutputDirectory = "output";
+    private const string StartedFile = "started";
+    private const string InspectedFile = "inspected";
 
     [Test]
     public async Task ReadsActualJapaneseBasePathOutputWithoutWritesAndRechecksChangedBytes()
@@ -138,23 +142,10 @@ public sealed class GeneratedSiteInspectorTests
     [Test, RunOn(OS.Linux | OS.MacOs)]
     public async Task RejectsUnixFifosBeforeOpeningHtmlOrAcceptingBinaryTargets()
     {
-        const string childRootVariable = "LITHOSHARP_OWNED_OUTPUT_FIFO_ROOT";
-        const string outputDirectory = "output";
-        const string startedFile = "started";
-        const string inspectedFile = "inspected";
-        if (Environment.GetEnvironmentVariable(childRootVariable) is { } childRoot)
-        {
-            var output = Path.Combine(childRoot, outputDirectory);
-            File.WriteAllText(Path.Combine(childRoot, startedFile), string.Empty);
-            await Assert.That(async () => await GeneratedSiteInspector.InspectAsync(output, BaseUrl))
-                .Throws<InvalidOperationException>().WithMessageContaining("regular file");
-            File.WriteAllText(Path.Combine(childRoot, inspectedFile), string.Empty);
-            return;
-        }
         foreach (var name in new[] { "stuck.html", "asset.bin" })
         {
             using var workspace = new TemporaryWorkspace();
-            var output = Directory.CreateDirectory(Path.Combine(workspace.Root, outputDirectory)).FullName;
+            var output = Directory.CreateDirectory(Path.Combine(workspace.Root, OutputDirectory)).FullName;
             await File.WriteAllTextAsync(Path.Combine(output, "index.html"), Page("index.html", "Home", ""));
             var fifo = Path.Combine(output, name);
             var start = new ProcessStartInfo("mkfifo") { UseShellExecute = false, CreateNoWindow = true };
@@ -183,16 +174,10 @@ public sealed class GeneratedSiteInspectorTests
                     RedirectStandardError = true
                 };
                 childStart.ArgumentList.Add(typeof(GeneratedSiteInspectorTests).Assembly.Location);
-                childStart.ArgumentList.Add("--treenode-filter");
-                childStart.ArgumentList.Add($"/*/*/{nameof(GeneratedSiteInspectorTests)}/{nameof(RejectsUnixFifosBeforeOpeningHtmlOrAcceptingBinaryTargets)}");
-                childStart.ArgumentList.Add("--results-directory");
+                childStart.ArgumentList.Add(InspectionChildCommand);
                 childStart.ArgumentList.Add(workspace.Root);
-                childStart.Environment[childRootVariable] = workspace.Root;
-                childStart.Environment["TUNIT_DISABLE_HTML_REPORTER"] = "1";
-                childStart.Environment["TUNIT_DISABLE_GITHUB_REPORTER"] = "1";
-                childStart.Environment["TUNIT_AGGREGATE_REPORTS"] = "off";
                 await VerifyInspectionChildAsync(childStart, name,
-                    Path.Combine(workspace.Root, startedFile), Path.Combine(workspace.Root, inspectedFile));
+                    Path.Combine(workspace.Root, StartedFile), Path.Combine(workspace.Root, InspectedFile));
             }
             finally
             {
@@ -201,19 +186,37 @@ public sealed class GeneratedSiteInspectorTests
         }
     }
 
+    internal static async Task<int> RunInspectionChildAsync(string root)
+    {
+        try
+        {
+            var output = Path.Combine(root, OutputDirectory);
+            File.WriteAllText(Path.Combine(root, StartedFile), string.Empty);
+            await Assert.That(async () => await GeneratedSiteInspector.InspectAsync(output, BaseUrl))
+                .Throws<InvalidOperationException>().WithMessageContaining("regular file");
+            File.WriteAllText(Path.Combine(root, InspectedFile), string.Empty);
+            return 0;
+        }
+        catch (Exception exception)
+        {
+            Console.Error.WriteLine(exception);
+            return 1;
+        }
+    }
+
     private static async Task VerifyInspectionChildAsync(ProcessStartInfo start, string name, string started, string inspected)
     {
         using var child = Process.Start(start) ?? throw new InvalidOperationException("Cannot start the inspector test child.");
         var output = Task.WhenAll(child.StandardOutput.ReadToEndAsync(), child.StandardError.ReadToEndAsync());
         var exited = child.WaitForExitAsync();
-        var phase = "starting the selected test";
+        var phase = "starting the inspection child";
         Exception? failure = null;
         try
         {
             await WaitForCheckpointAsync(started, exited, TimeSpan.FromSeconds(20));
             phase = "inspecting the output";
             await WaitForCheckpointAsync(inspected, exited, TimeSpan.FromSeconds(15));
-            phase = "exiting the test runner";
+            phase = "exiting the inspection child";
             await exited.WaitAsync(TimeSpan.FromSeconds(5));
         }
         catch (Exception exception) when (exception is TimeoutException or InvalidOperationException)
@@ -241,11 +244,11 @@ public sealed class GeneratedSiteInspectorTests
                 await exited;
                 if (File.Exists(path))
                     return;
-                throw new InvalidOperationException($"The test runner exited before writing '{Path.GetFileName(path)}'.");
+                throw new InvalidOperationException($"The inspection child exited before writing '{Path.GetFileName(path)}'.");
             }
             await Task.WhenAny(exited, Task.Delay(25, deadline.Token));
             if (deadline.IsCancellationRequested)
-                throw new TimeoutException($"The test runner did not write '{Path.GetFileName(path)}' within {timeout}.");
+                throw new TimeoutException($"The inspection child did not write '{Path.GetFileName(path)}' within {timeout}.");
         }
     }
 
