@@ -13,6 +13,7 @@ namespace LithoSharp.Analyzers.Tests;
 [NotInParallel]
 public sealed partial class AnalyzerPackageHostTests
 {
+    private static readonly string FixWorkspaceRoot = Path.Join(Path.GetPathRoot(AppContext.BaseDirectory), "site").Replace('\\', '/');
     private static readonly Lazy<CodeFixProvider> Fixer = new(CreateFixer);
     private static CodeFixProvider CreateFixer()
     {
@@ -45,26 +46,26 @@ public sealed partial class AnalyzerPackageHostTests
         var solution = workspace.CurrentSolution.AddProject(ProjectInfo.Create(id, VersionStamp.Create(), name, name, LanguageNames.CSharp,
             compilationOptions: initial.Options, parseOptions: initial.SyntaxTrees.First().Options, metadataReferences: initial.References));
         var documentId = DocumentId.CreateNewId(id);
-        solution = solution.AddDocument(documentId, "canary.cs", SourceText.From(source), filePath: $"D:/site/{name}/canary.cs");
+        solution = solution.AddDocument(documentId, "canary.cs", SourceText.From(source), filePath: $"{FixWorkspaceRoot}/{name}/canary.cs");
         for (var i = 0; i < otherSources.Length; i++)
-            solution = solution.AddDocument(DocumentId.CreateNewId(id), $"consumer{i + 1}.cs", SourceText.From(otherSources[i]), filePath: $"D:/site/{name}/consumer{i + 1}.cs");
-        var input = new ManifestInput();
+            solution = solution.AddDocument(DocumentId.CreateNewId(id), $"consumer{i + 1}.cs", SourceText.From(otherSources[i]), filePath: $"{FixWorkspaceRoot}/{name}/consumer{i + 1}.cs");
+        var input = new ManifestInput(Path: $"{FixWorkspaceRoot}/intro.md");
         solution = solution.AddAdditionalDocument(DocumentId.CreateNewId(id), "intro.md", SourceText.From(input.Content!), filePath: input.Path);
-        var config = """
+        var config = $"""
             is_global = true
-            build_property.MSBuildProjectDirectory = D:/site
+            build_property.MSBuildProjectDirectory = {FixWorkspaceRoot}
             build_property.TargetFramework = net10.0
             build_property.Configuration = Release
             build_property.LithoSharpAnalysisProfile = default
 
-            [D:/site/intro.md]
+            [{input.Path}]
             build_metadata.AdditionalFiles.LithoSharpCollection = guides
             build_metadata.AdditionalFiles.LithoSharpId = intro
             build_metadata.AdditionalFiles.LithoSharpRoute = intro/
             build_metadata.AdditionalFiles.LithoSharpSite = docs
             build_metadata.AdditionalFiles.LithoSharpVariant = ja
             """;
-        solution = solution.AddAnalyzerConfigDocument(DocumentId.CreateNewId(id), ".globalconfig", SourceText.From(config), filePath: "D:/site/.globalconfig");
+        solution = solution.AddAnalyzerConfigDocument(DocumentId.CreateNewId(id), ".globalconfig", SourceText.From(config), filePath: $"{FixWorkspaceRoot}/.globalconfig");
         Check(workspace.TryApplyChanges(solution), "Initial workspace applies");
         await GenerateFixProject(workspace, id);
         return workspace.CurrentSolution.GetDocument(documentId)!;
@@ -349,7 +350,7 @@ public sealed partial class AnalyzerPackageHostTests
                     .AddProject(ProjectInfo.Create(unrelatedId, VersionStamp.Create(), "Unrelated", "Unrelated", LanguageNames.CSharp,
                         compilationOptions: document.Project.CompilationOptions, parseOptions: document.Project.ParseOptions,
                         metadataReferences: document.Project.MetadataReferences))
-                    .AddDocument(unrelatedDocId, "Unrelated.cs", SourceText.From("public class Unrelated { public const int Value = 1; }"), filePath: "D:/site/Unrelated/Unrelated.cs")),
+                    .AddDocument(unrelatedDocId, "Unrelated.cs", SourceText.From("public class Unrelated { public const int Value = 1; }"), filePath: $"{FixWorkspaceRoot}/Unrelated/Unrelated.cs")),
                     "An independent project without a diagnostic target does not need generated manifest proof");
                 var original = workspace.CurrentSolution;
                 document = original.GetDocument(document.Id)!;
@@ -429,7 +430,7 @@ public sealed partial class AnalyzerPackageHostTests
                     .AddProject(ProjectInfo.Create(otherId, VersionStamp.Create(), "Other", "Other", LanguageNames.CSharp,
                         compilationOptions: document.Project.CompilationOptions, parseOptions: document.Project.ParseOptions,
                         metadataReferences: document.Project.MetadataReferences))
-                    .AddDocument(otherDocId, "Other.cs", SourceText.From("public class Other { }"), filePath: "D:/site/Other/Other.cs")), "Non-target independent project applies");
+                    .AddDocument(otherDocId, "Other.cs", SourceText.From("public class Other { }"), filePath: $"{FixWorkspaceRoot}/Other/Other.cs")), "Non-target independent project applies");
                 document = workspace.CurrentSolution.GetDocument(document.Id)!;
                 var project = document.Project;
                 var target = project.GetDocument(diagnostic.Location.SourceTree!)!;
