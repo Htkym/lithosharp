@@ -251,7 +251,7 @@ async function checkPlacement(placement) {
   assert.equal(await execute(() => document.querySelector('main a[href]')?.pathname), home.pathname);
   assert.equal(await execute(() => document.documentElement.dataset.siteTheme), 'dark');
   await click('main a[href]');
-  await wait(pathname => location.pathname === pathname, '404 home navigation', home.pathname);
+  await wait(pathname => location.pathname === pathname && document.readyState === 'complete', '404 home document loaded', home.pathname);
   if (placement.basePath !== '/') await checkHttp(new URL('/outside-base/', base), 404);
   result.checks.push('404-http-noindex-basepath-home');
 
