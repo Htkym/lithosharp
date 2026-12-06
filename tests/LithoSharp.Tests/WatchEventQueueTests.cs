@@ -193,6 +193,75 @@ public sealed class WatchEventQueueTests
     }
 
     [Test]
+    public async Task SustainedOverflowMakesProgressThroughAdmittedChangesAndBarrier()
+    {
+        using var workspace = new TemporaryWorkspace();
+        using var releaseFirst = new ManualResetEventSlim();
+        using var releaseBarrierLoss = new ManualResetEventSlim();
+        var firstEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var barrierLossEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var observed = new ConcurrentQueue<string>();
+        var first = Path.Combine(workspace.Root, "First.cs");
+        var dropped = Path.Combine(workspace.Root, "Dropped.cs");
+        var accepted = Enumerable.Range(0, WatchEventQueue.Capacity)
+            .Select(i => Path.Combine(workspace.Root, $"pending-{i:D3}.cs")).ToArray();
+        var refills = Enumerable.Range(0, 3)
+            .Select(i => Path.Combine(workspace.Root, $"refill-{i}.cs")).ToArray();
+        var losses = 0;
+        WatchEventQueue? queue = null;
+        queue = new WatchEventQueue(workspace.Root, (path, kind, error) =>
+        {
+            observed.Enqueue(path);
+            if (path == first)
+            {
+                firstEntered.TrySetResult();
+                WaitForRelease(releaseFirst);
+            }
+            if (kind == WatcherChangeTypes.All && error is IOException { Message: "File watching event queue lost changes." }
+                && ++losses <= refills.Length)
+            {
+                queue!.Enqueue(refills[losses - 1], WatcherChangeTypes.Changed);
+                queue.Enqueue(dropped, WatcherChangeTypes.Changed);
+                if (losses == refills.Length)
+                {
+                    barrierLossEntered.TrySetResult();
+                    WaitForRelease(releaseBarrierLoss);
+                }
+            }
+        }, () => { });
+        try
+        {
+            queue.Enqueue(first, WatcherChangeTypes.Changed);
+            await firstEntered.Task.WaitAsync(Timeout);
+            queue.Enqueue(accepted[0], WatcherChangeTypes.Changed);
+            queue.Enqueue(accepted[1], WatcherChangeTypes.Changed);
+            var barrier = queue.FlushAsync(default);
+            foreach (var path in accepted[2..])
+                queue.Enqueue(path, WatcherChangeTypes.Changed);
+            queue.Enqueue(dropped, WatcherChangeTypes.Changed);
+            releaseFirst.Set();
+
+            await barrierLossEntered.Task.WaitAsync(Timeout);
+            var beforeBarrier = observed.ToArray();
+            await Assert.That(beforeBarrier[2]).IsEqualTo(accepted[0]);
+            await Assert.That(beforeBarrier[4]).IsEqualTo(accepted[1]);
+            await Assert.That(barrier.IsCompleted).IsFalse();
+            releaseBarrierLoss.Set();
+
+            await barrier.WaitAsync(Timeout);
+            await queue.CompleteAsync().AsTask().WaitAsync(Timeout);
+            await Assert.That(observed.Where(path => path != workspace.Root)
+                .SequenceEqual(new[] { first }.Concat(accepted).Concat(refills[..^1]))).IsTrue();
+        }
+        finally
+        {
+            releaseFirst.Set();
+            releaseBarrierLoss.Set();
+            await queue.DisposeAsync().AsTask().WaitAsync(Timeout);
+        }
+    }
+
+    [Test]
     public async Task ConcurrentStopDrainsAdmittedChangesAndLossAndRejectsLaterBarriers()
     {
         using var workspace = new TemporaryWorkspace();
