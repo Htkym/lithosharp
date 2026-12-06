@@ -20,15 +20,15 @@ LithoSharp は技術ドキュメント、API リファレンス、Open Knowledge
 - 型付きコンテンツと API リファレンス: Markdown や YAML の項目を C# の型で定義できます。.NET の XML API ドキュメント、OpenAPI 3 JSON、検証済みのコード例、相互参照も扱えます。
 - OKF バンドル: ローカルにある OKF の Markdown と YAML メタデータを検査・検証できます。元のバイト列を保持してエクスポートすることも、Docs ページとして出力することもできます。モデルや外部サービスは不要です。
 
-用途や依存関係を比較するときは[導入選択ガイド](docs/adoption-guide.ja.md)を参照してください。既存の OKF バンドルを引き継ぐ場合は [4.0 の OKF 移行手順](docs/open-knowledge-format.ja.md)、旧版のサイトを移行する場合は [3.0 への更新手順](docs/migration-3.0.ja.md)を参照してください。
+用途や依存関係を比較するときは[導入選択ガイド](docs/adoption-guide.ja.md)、4.x のサイトを更新する場合は [5.0 移行ガイド](docs/migration-5.0.ja.md)を参照してください。
 
 ## Quick Start: Docs サイトの生成とプレビュー
 
-.NET 10 SDK（10.0.300 以上）を用意し、4.0.0 で次のコマンドを実行します。
+ここからのコマンドは LithoSharp 5.0.0 を対象にしています。提供状況は [NuGet](https://www.nuget.org/packages/LithoSharp.Tool) と [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=htkym.lithosharp) で確認してください。既定の `net10.0` サイトを使う場合は .NET 10 SDK をインストールします。
 
 ```sh
-dotnet new install LithoSharp.ProjectTemplates::4.0.0
-dotnet tool install LithoSharp.Tool --version 4.0.0 --tool-path .tools
+dotnet new install LithoSharp.ProjectTemplates::5.0.0
+dotnet tool install LithoSharp.Tool --version 5.0.0 --tool-path .tools
 .tools/lithosharp new docs MyDocs -o MyDocs
 .tools/lithosharp build MyDocs -c Release
 .tools/lithosharp serve MyDocs -c Release
@@ -36,7 +36,13 @@ dotnet tool install LithoSharp.Tool --version 4.0.0 --tool-path .tools
 
 Windows では `.tools/lithosharp.exe` を使ってください。本文は `MyDocs/content`、項目の定義は `GuideFrontMatter.cs`、サイトの設定は `DocsSiteFactory.cs` を編集します。テンプレートは外部 HTTP に接続せず、サイト品質を Error レベルで検査します。ビルドと検査を終えたら `MyDocs/dist` を静的ホストに配置してください。
 
-既存の .NET アプリでは `dotnet add package LithoSharp --version 4.0.0` でライブラリを追加し、直接呼び出せます。環境の準備や Markdown、MDX の使い方は [Quick Start 全体](docs/quickstart.ja.md)を参照してください。
+.NET 11 サイトを作成する場合は、.NET 11 SDK をインストールして次のコマンドを使います。
+
+```sh
+.tools/lithosharp new docs MyDocs -o MyDocs --framework net11.0
+```
+
+既存の .NET 10 または .NET 11 アプリには `dotnet add package LithoSharp --version 5.0.0` でライブラリを追加できます。環境の準備や Markdown、MDX の使い方は [Quick Start 全体](docs/quickstart.ja.md)を参照してください。
 
 | Docs サンプル（ライト） | Blog サンプル（ダーク） |
 | --- | --- |
@@ -112,6 +118,6 @@ Markdown だけなら不要です。CLI の開発サーバーは .NET SDK に含
 | React の部品を追加する | [MDX サンプル](samples/LithoSharp.MdxSample/README.ja.md) |
 | ビルドと公開時の変更を調べる | [ビルドグラフ](docs/build-graph.ja.md)、[増分ビルド](docs/incremental-builds.ja.md)、[サイト品質](docs/site-quality.md) |
 | サイトのテストと性能測定 | [Testing API](docs/testing.ja.md)、[性能の参考値](docs/performance.ja.md) |
-| 既存プロジェクトを更新する | [4.0 の OKF 移行手順](docs/open-knowledge-format.ja.md)、[3.0 への更新手順](docs/migration-3.0.ja.md)、[過去の更新資料](docs/history/README.md) |
+| 既存プロジェクトを更新する | [5.0 移行ガイド](docs/migration-5.0.ja.md)、[4.0 の OKF 移行手順](docs/open-knowledge-format.ja.md)、[3.0 への更新手順](docs/migration-3.0.ja.md)、[過去の更新資料](docs/history/README.md) |
 
 MIT ライセンスです。[LICENSE](LICENSE) と[サードパーティー通知](THIRD-PARTY-NOTICES.md)を参照してください。

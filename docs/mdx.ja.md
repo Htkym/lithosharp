@@ -1,21 +1,25 @@
 # MDX とドキュメントサイト
 
-`LithoSharp.Mdx` は .NET 10 向けの追加パッケージです。従来の Markdown
-サイトには Node.js や React は不要です。MDX のビルドには Node.js 24.13.0、
-MDX 3.1.1、React 19.2.4、esbuild 0.28.2 を使います。依存関係は worker の
-`package-lock.json` で固定しています。公開先は静的 HTTP ホストだけで構いません。
+`LithoSharp.Mdx` 5.0.0 は .NET 10 と .NET 11 のアセットを含みます。従来の Markdown
+サイトには Node.js や React は不要です。MDX サイトは Node.js 24.13.0 上の
+MDX 3.1.1、React 19.2.4、esbuild 0.28.2 でコンパイルします。依存関係は worker の
+`package-lock.json` で固定しています。生成されたサイトには静的 HTTP ホストだけが必要です。
 
 ## サイトを作る
 
+既定のテンプレートターゲットには .NET 10 SDK を使用します。5.0.0 パッケージの提供状況は[配布ガイド](distribution.ja.md)を参照してください。
+
 ```sh
-dotnet new install LithoSharp.ProjectTemplates::4.0.0
-dotnet tool install LithoSharp.Tool --version 4.0.0 --tool-path .tools
+dotnet new install LithoSharp.ProjectTemplates::5.0.0
+dotnet tool install LithoSharp.Tool --version 5.0.0 --tool-path .tools
 .tools/lithosharp new mdx MyDocs -o MyDocs
 dotnet build MyDocs -c Release
 .tools/lithosharp restore-mdx MyDocs/bin/Release/net10.0/worker
 .tools/lithosharp build MyDocs -c Release
 .tools/lithosharp serve MyDocs -c Release
 ```
+
+.NET 11 を対象にする場合は .NET 11 SDK を使用し、作成コマンドに `--framework net11.0` を追加して `MyDocs/bin/Release/net11.0/worker` から復元してください。
 
 Windows では `.tools/lithosharp.exe` を使います。復元は `npm ci --ignore-scripts --no-audit --no-fund` を使う明示的な
 ネットワーク操作です。通常のビルドは npm パッケージを取得しません。`dotnet build` の段階では、NuGet パッケージを復元する場合があります。
@@ -44,10 +48,10 @@ worker を再利用し、終了時に破棄します。C# の変更時は factor
 
 ## Markdown と MDX の解析範囲
 
-固定した Syntamark 2 の runtime と Source の組み合わせは、共通の Markdown フロントマターの境界と、
-ネイティブの Markdown 経路を提供します。MDX worker の JavaScript・JSX の本文パーサーは置き換えません。
+固定した Syntamark 3.0.0 の runtime と Source のペアは、共通の Markdown フロントマターの境界と、
+ネイティブの Markdown 経路を提供します。MDX worker は本文の JavaScript と JSX を解析します。
 製品の Markdown プロファイルの既定値は、`lithosharp-markdown/1` のままです。
-ヘッダーだけの走査は、終端区切り後の本文を除き、UTF-16 コード単位で 1 Mi のヘッダーに対応します。
+ヘッダーだけの走査は終端区切り後の本文を除き、UTF-16 コード単位で 1 Mi のヘッダーに対応します。
 境界を利用できない場合は、ヘッダーがないという成功結果ではなく、実行時に `LSM013`、明示的なジェネレーター入力に `LSG002` を出します。
 
 エディターの Markdown のアウトラインは、シンボルの全範囲に Syntamark の節、選択範囲に見出しを使います。
@@ -100,14 +104,14 @@ JS、JSX、TS、TSX、JSON、CSS、CSS modules、画像、`?raw` import は esbu
 `useBaseUrl` と `useDocusaurusContext` はありません。
 代わりに、`@lithosharp/runtime` の `usePageContext` から `basePath`、言語、メッセージを読みます。
 トップレベルの ` ```mdx-code-block ` フェンスは実行可能な MDX を囲みます。[移行ガイド](docusaurus-migration.ja.md)を参照してください。
-プリセットは、GFM、見出しアンカー、ディレクティブの注意書き、Prism コード、KaTeX の数式、Mermaid を提供します。
+プリセットは GFM、見出しアンカー、ディレクティブの注意書き、Prism コード、KaTeX の数式、Mermaid を提供します。
 ブラウザー専用の動的インポートとコード取り込みも含む実行例は、`samples/LithoSharp.MdxSample/content` にあります。
 未対応の Docusaurus 別名は明示的に失敗し、任意の Docusaurus プラグインや設定の実行は未対応です。
 
 ## Docusaurus 互換性
 
 対応する互換範囲の対象は、Docusaurus 3.10.2、MDX 3.1.1、React 19.2.4 です。
-任意の Docusaurus プラグインと設定は未対応です。変換の制限は、[移行ガイド](docusaurus-migration.ja.md)を参照してください。
+任意の Docusaurus プラグインと設定は未対応です。変換の制限は[移行ガイド](docusaurus-migration.ja.md)を参照してください。
 
 | 構文・部品 | 判定 | 詳細 |
 |---|---|---|
