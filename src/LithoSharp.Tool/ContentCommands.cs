@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using LithoSharp.Documentation;
+using LithoSharp.Internal;
 
 namespace LithoSharp.Tool;
 
@@ -26,7 +27,7 @@ internal static class ContentCommands
                 throw new CliUsageException("Only --allow-scripts is supported.");
             if (!File.Exists(Path.Combine(root, "package-lock.json")) || !File.Exists(Path.Combine(root, "worker.mjs")))
                 throw new CliUsageException("Specify the packaged worker directory with its lockfile.");
-            var start = new ProcessStartInfo("npm") { WorkingDirectory = root, UseShellExecute = false, CreateNoWindow = true };
+            var start = new ProcessStartInfo("npm") { WorkingDirectory = root, CreateNoWindow = true };
             if (OperatingSystem.IsWindows())
             {
                 // Launch npm with Node directly instead of relying on cmd.exe's PATH handling.
@@ -47,6 +48,7 @@ internal static class ContentCommands
             start.ArgumentList.Add("--no-fund");
             if (args.Length == 2)
                 start.ArgumentList.Add("--ignore-scripts");
+            ChildProcess.Configure(start);
             using var process = Process.Start(start) ?? throw new InvalidOperationException("Cannot start npm.");
             try
             {

@@ -11,6 +11,7 @@ internal sealed class MdxWorker(MdxOptions options) : IAsyncDisposable
 {
     private Process? process;
     private Task? stderrTask;
+    private CancellationTokenSource? outputDrain;
     private string stderr = string.Empty;
     private readonly char[] buffer = new char[4096];
     private int offset;
@@ -34,7 +35,6 @@ internal sealed class MdxWorker(MdxOptions options) : IAsyncDisposable
                 var start = new ProcessStartInfo(options.NodeExecutable)
                 {
                     WorkingDirectory = options.WorkerDirectory,
-                    UseShellExecute = false,
                     CreateNoWindow = true,
                     RedirectStandardInput = true,
                     RedirectStandardOutput = true,
@@ -55,11 +55,13 @@ internal sealed class MdxWorker(MdxOptions options) : IAsyncDisposable
                         throw new ArgumentException("Node loader overrides must not be passed as MDX environment data.");
                     start.Environment[pair.Key] = pair.Value;
                 }
+                ChildProcess.Configure(start, killOnParentExit: true);
                 process = StartWorker(start);
                 workerId = Guid.NewGuid();
                 lifecycle.Write(WatchLifecycleEvent.WorkerStarted, startReason, workerId: workerId);
                 Starts++;
-                stderrTask = DrainErrorsAsync(process.StandardError);
+                outputDrain = ChildProcess.CreateOutputDrain();
+                stderrTask = DrainErrorsAsync(process.StandardError, outputDrain?.Token ?? CancellationToken.None);
                 var ready = await ReadMessageAsync(timeout.Token).ConfigureAwait(false);
                 if (ready.GetProperty("protocol").GetInt32() != 1 || ready.GetProperty("type").GetString() != "ready"
                     || ready.GetProperty("node").GetString() != "24.13.0" || ready.GetProperty("mdx").GetString() != "3.1.1"
@@ -154,14 +156,17 @@ internal sealed class MdxWorker(MdxOptions options) : IAsyncDisposable
         }
     }
 
-    private async Task DrainErrorsAsync(StreamReader reader)
+    private async Task DrainErrorsAsync(StreamReader reader, CancellationToken cancellationToken)
     {
-        var chars = new char[2048];
-        int count;
-        while ((count = await reader.ReadAsync(chars).ConfigureAwait(false)) != 0)
+        using (reader)
         {
-            var value = stderr + new string(chars, 0, count);
-            stderr = value.Length > 4096 ? value[^4096..] : value;
+            var chars = new char[2048];
+            int count;
+            while ((count = await reader.ReadAsync(chars.AsMemory(), cancellationToken).ConfigureAwait(false)) != 0)
+            {
+                var value = stderr + new string(chars, 0, count);
+                stderr = value.Length > 4096 ? value[^4096..] : value;
+            }
         }
     }
 
@@ -171,13 +176,19 @@ internal sealed class MdxWorker(MdxOptions options) : IAsyncDisposable
             return;
         lifecycle.Write(WatchLifecycleEvent.WorkerStopRequested, reason, workerId: workerId);
         startReason = reason;
+        using var drain = outputDrain;
+        using var output = process.StandardOutput;
         try
         {
-            if (!process.HasExited)
-                process.Kill(entireProcessTree: true);
-            await process.WaitForExitAsync().ConfigureAwait(false);
-            if (stderrTask is not null)
-                await stderrTask.ConfigureAwait(false);
+            try
+            {
+                await ChildProcess.KillTreeAsync(process).ConfigureAwait(false);
+            }
+            finally
+            {
+                if (stderrTask is not null)
+                    await ChildProcess.FinishOutputAsync(drain, stderrTask).ConfigureAwait(false);
+            }
             lifecycle.Write(WatchLifecycleEvent.WorkerExited, reason, workerId: workerId, exitCode: process.ExitCode);
         }
         finally
@@ -186,6 +197,7 @@ internal sealed class MdxWorker(MdxOptions options) : IAsyncDisposable
             process = null;
             buffered = offset = 0;
             stderrTask = null;
+            outputDrain = null;
         }
     }
 
