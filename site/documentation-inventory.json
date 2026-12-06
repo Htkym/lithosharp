@@ -281,6 +281,23 @@
     },
     {
       "collection": "reference",
+      "id": "formal-verification",
+      "historical": false,
+      "source": {
+        "en": {
+          "path": "docs/formal-verification.md",
+          "title": "Verify watch event ordering",
+          "sha256": "76560360f0bb52ef05c7dcf75515af50c479321a9b21c9690694295a34062d35"
+        },
+        "ja": {
+          "path": "docs/formal-verification.ja.md",
+          "title": "ファイル監視の順序を検証する",
+          "sha256": "1cab24218ad9de85ee7dac67fb2ce9d458322f36fad80cb933f624f75b4ee2c6"
+        }
+      }
+    },
+    {
+      "collection": "reference",
       "id": "generated-output-checks",
       "historical": false,
       "source": {

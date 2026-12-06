@@ -150,6 +150,15 @@
     {
       "collection": "reference",
       "version": "5.0",
+      "id": "formal-verification",
+      "sourcePath": "docs/formal-verification.md",
+      "sourceSha256": "76560360f0bb52ef05c7dcf75515af50c479321a9b21c9690694295a34062d35",
+      "translationPath": "docs/formal-verification.ja.md",
+      "translationSha256": "1cab24218ad9de85ee7dac67fb2ce9d458322f36fad80cb933f624f75b4ee2c6"
+    },
+    {
+      "collection": "reference",
+      "version": "5.0",
       "id": "generated-output-checks",
       "sourcePath": "docs/generated-output-checks.md",
       "sourceSha256": "60139a5802d8b3774c164f785b6a9f5ff53c2bd316b9f2ab5b5e67aa3f2dfafc",
