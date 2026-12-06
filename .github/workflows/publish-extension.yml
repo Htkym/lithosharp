@@ -30,6 +30,7 @@ concurrency:
 jobs:
   preflight:
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     outputs:
       publish: ${{ steps.gate.outputs.publish }}
     steps:
@@ -65,6 +66,7 @@ jobs:
     needs: [preflight, validate]
     if: needs.preflight.outputs.publish == 'true'
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     environment: marketplace
     permissions:
       contents: read

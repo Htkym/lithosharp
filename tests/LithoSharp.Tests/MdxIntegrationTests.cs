@@ -11,6 +11,7 @@ using LithoSharp.Routing;
 
 namespace LithoSharp.Tests;
 
+[Category("CiMdxIntegration")]
 public sealed class MdxIntegrationTests
 {
     [Test]
