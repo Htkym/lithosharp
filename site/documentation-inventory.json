@@ -1288,7 +1288,7 @@
         },
         {
           "path": "src/LithoSharp/Content/ReflectionContentFrontMatterBinder.cs",
-          "sha256": "80a8d9329042b286cfcefd7ea192ebf126857030efcfe70c672f9024bad1e6f5"
+          "sha256": "9354078703376fe6c243ea5277ab6dec4bd552e86ed2f85e7718b895396150d0"
         },
         {
           "path": "src/LithoSharp/Content/StructuredContentLoaders.cs",
@@ -1380,7 +1380,7 @@
         },
         {
           "path": "src/LithoSharp/SiteGenerator.AgentReady.cs",
-          "sha256": "acc4988886ab99bb61258d050a0ae272f880131a953d7c326c7467a9f8ef18f1"
+          "sha256": "83b78a20af55ce05b9c55e22c6fe5a5ee18abdc111e6eebe6d0ae5d7fa48dcd3"
         },
         {
           "path": "src/LithoSharp/SiteGenerator.Quality.cs",
