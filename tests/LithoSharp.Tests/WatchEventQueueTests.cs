@@ -98,11 +98,13 @@ public sealed class WatchEventQueueTests
     }
 
     [Test]
-    public async Task FullQueueDoesNotWaitForTheConsumerAndReportsLostProjectChangesWithANativeError()
+    public async Task OverflowAtCapacityReportsLossBeforeConcurrentBarriersComplete()
     {
         using var workspace = new TemporaryWorkspace();
         using var release = new ManualResetEventSlim();
+        using var releaseLoss = new ManualResetEventSlim();
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var lossEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var changes = new ConcurrentQueue<Change>();
         var first = Path.Combine(workspace.Root, "First.cs");
         var nativeError = new InternalBufferOverflowException("Native watcher buffer overflow.");
@@ -116,6 +118,12 @@ public sealed class WatchEventQueueTests
                 entered.TrySetResult();
                 WaitForRelease(release);
             }
+            if (path == workspace.Root && kind == WatcherChangeTypes.All
+                && error is IOException { Message: "File watching event queue lost changes." })
+            {
+                lossEntered.TrySetResult();
+                WaitForRelease(releaseLoss);
+            }
         }, () => Interlocked.Increment(ref failed));
         Task? producer = null;
         try
@@ -125,17 +133,39 @@ public sealed class WatchEventQueueTests
             await producer.WaitAsync(Timeout);
             var accepted = Enumerable.Range(0, WatchEventQueue.Capacity)
                 .Select(i => Path.Combine(workspace.Root, $"pending-{i:D3}.cs")).ToArray();
+            foreach (var path in accepted[..^1])
+                queue.Enqueue(path, WatcherChangeTypes.Changed);
+            var firstBarrier = queue.FlushAsync(default);
             producer = Task.Run(() =>
             {
-                foreach (var path in accepted)
-                    queue.Enqueue(path, WatcherChangeTypes.Changed);
+                queue.Enqueue(accepted[^1], WatcherChangeTypes.Changed);
                 queue.Enqueue(Path.Combine(workspace.Root, "Site.csproj"), WatcherChangeTypes.Changed);
                 queue.Enqueue(workspace.Root, WatcherChangeTypes.All, error: nativeError);
                 queue.Enqueue(workspace.Root, WatcherChangeTypes.All, error: laterNativeError);
             });
-            await producer.WaitAsync(Timeout); // No draining/release was needed to finish all native-style enqueues.
+            await producer.WaitAsync(Timeout);
+
+            var start = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var enqueues = Enumerable.Range(0, 32).Select(async i =>
+            {
+                await start.Task;
+                queue.Enqueue(Path.Combine(workspace.Root, $"overflow-{i:D3}.cs"), WatcherChangeTypes.Changed);
+            }).ToArray();
+            var flushes = Enumerable.Range(0, 32).Select(async _ =>
+            {
+                await start.Task;
+                return queue.FlushAsync(default);
+            }).ToArray();
+            start.SetResult();
+            producer = Task.WhenAll(enqueues);
+            await producer.WaitAsync(Timeout);
+            var barriers = (await Task.WhenAll(flushes).WaitAsync(Timeout)).Append(firstBarrier).ToArray();
             await Assert.That(changes.Count).IsEqualTo(1);
             release.Set();
+            await lossEntered.Task.WaitAsync(Timeout);
+            await Assert.That(barriers.All(barrier => !barrier.IsCompleted)).IsTrue();
+            releaseLoss.Set();
+            await Task.WhenAll(barriers).WaitAsync(Timeout);
             await queue.CompleteAsync().AsTask().WaitAsync(Timeout);
             var observed = changes.ToArray();
             await Assert.That(observed.Where(change => change.Error is null).Select(change => change.Path)
@@ -149,6 +179,7 @@ public sealed class WatchEventQueueTests
         finally
         {
             release.Set();
+            releaseLoss.Set();
             try
             {
                 if (producer is not null)
@@ -162,9 +193,79 @@ public sealed class WatchEventQueueTests
     }
 
     [Test]
+    public async Task ConcurrentStopDrainsAdmittedChangesAndLossAndRejectsLaterBarriers()
+    {
+        using var workspace = new TemporaryWorkspace();
+        using var release = new ManualResetEventSlim();
+        using var cancellation = new CancellationTokenSource();
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var start = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var changes = new ConcurrentQueue<Change>();
+        var first = Path.Combine(workspace.Root, "First.cs");
+        var queue = new WatchEventQueue(workspace.Root, (path, kind, error) =>
+        {
+            changes.Enqueue(new(path, kind, error));
+            if (path == first)
+            {
+                entered.TrySetResult();
+                WaitForRelease(release);
+            }
+        }, () => { });
+        try
+        {
+            queue.Enqueue(first, WatcherChangeTypes.Changed);
+            await entered.Task.WaitAsync(Timeout);
+            var accepted = Enumerable.Range(0, WatchEventQueue.Capacity)
+                .Select(i => Path.Combine(workspace.Root, $"pending-{i:D3}.cs")).ToArray();
+            foreach (var path in accepted)
+                queue.Enqueue(path, WatcherChangeTypes.Changed);
+            queue.Enqueue(Path.Combine(workspace.Root, "Lost.cs"), WatcherChangeTypes.Changed);
+
+            var canceledBarrier = queue.FlushAsync(cancellation.Token);
+            cancellation.Cancel();
+            await Assert.That(() => canceledBarrier.WaitAsync(Timeout)).Throws<OperationCanceledException>();
+            var admittedBarrier = queue.FlushAsync(default);
+
+            var producers = Enumerable.Range(0, 32).Select(async i =>
+            {
+                await start.Task;
+                queue.Enqueue(Path.Combine(workspace.Root, $"racing-{i:D3}.cs"), WatcherChangeTypes.Changed);
+            }).ToArray();
+            var stop = Task.Run(async () =>
+            {
+                await start.Task;
+                queue.Stop();
+            });
+            start.SetResult();
+            await Task.WhenAll(producers.Append(stop)).WaitAsync(Timeout);
+            queue.Enqueue(Path.Combine(workspace.Root, "Late.cs"), WatcherChangeTypes.Changed);
+            var rejectedBarrier = queue.FlushAsync(default);
+            var completing = queue.CompleteAsync().AsTask();
+            await Assert.That(completing.IsCompleted).IsFalse();
+            release.Set();
+
+            await admittedBarrier.WaitAsync(Timeout);
+            await completing.WaitAsync(Timeout);
+            await Assert.That(() => rejectedBarrier.WaitAsync(Timeout)).Throws<IOException>()
+                .WithMessage("Watch input consumer ended before the barrier.");
+            await Assert.That(changes.Where(change => change.Error is null).Select(change => change.Path)
+                .SequenceEqual(new[] { first }.Concat(accepted))).IsTrue();
+            await Assert.That(changes.Count(change => change.Path == workspace.Root && change.Kind == WatcherChangeTypes.All
+                && change.Error is IOException { Message: "File watching event queue lost changes." })).IsEqualTo(1);
+        }
+        finally
+        {
+            release.Set();
+            await queue.DisposeAsync().AsTask().WaitAsync(Timeout);
+        }
+    }
+
+    [Test]
     public async Task BrokenConsumerSignalsFailureAndExposesItsTerminalFaultThroughCompletionAndDisposal()
     {
         using var workspace = new TemporaryWorkspace();
+        using var release = new ManualResetEventSlim();
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var failure = new InvalidOperationException("Build invalidation consumer failed.");
         var signalled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var failed = 0;
@@ -172,6 +273,8 @@ public sealed class WatchEventQueueTests
         var queue = new WatchEventQueue(workspace.Root, (_, _, _) =>
         {
             Interlocked.Increment(ref delivered);
+            entered.TrySetResult();
+            WaitForRelease(release);
             throw failure;
         }, () =>
         {
@@ -181,7 +284,12 @@ public sealed class WatchEventQueueTests
         try
         {
             queue.Enqueue(Path.Combine(workspace.Root, "Factory.cs"), WatcherChangeTypes.Changed);
+            await entered.Task.WaitAsync(Timeout);
+            var pending = queue.FlushAsync(default);
+            release.Set();
             await signalled.Task.WaitAsync(Timeout);
+            await Assert.That(() => pending.WaitAsync(Timeout)).Throws<InvalidOperationException>()
+                .WithMessage(failure.Message);
             Exception? observed = null;
             try
             {
@@ -192,6 +300,9 @@ public sealed class WatchEventQueueTests
                 observed = error;
             }
             await Assert.That(ReferenceEquals(observed, failure)).IsTrue();
+            queue.Stop();
+            await Assert.That(() => queue.FlushAsync(default).WaitAsync(Timeout)).Throws<InvalidOperationException>()
+                .WithMessage(failure.Message);
             queue.Enqueue(Path.Combine(workspace.Root, "Site.csproj"), WatcherChangeTypes.Changed);
             await Assert.That(delivered).IsEqualTo(1);
             await Assert.That(failed).IsEqualTo(1);
@@ -208,6 +319,7 @@ public sealed class WatchEventQueueTests
         }
         finally
         {
+            release.Set();
             try
             {
                 await queue.DisposeAsync().AsTask().WaitAsync(Timeout);
