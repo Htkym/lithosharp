@@ -1,9 +1,25 @@
 [CmdletBinding()]
 param([ValidateRange(30, 600)] [int] $TimeoutSeconds = 180,
     [ValidateRange(5, 1000)] [int] $StressEdits = 20,
-    [ValidateRange(0, 120)] [int] $SoakMinutes = 0)
+    [ValidateRange(0, 120)] [int] $SoakMinutes = 0,
+    [ValidateSet('net10.0', 'net11.0')] [string] $Framework)
 $ErrorActionPreference = 'Stop'
 $repo = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
+$frameworks = if ($Framework) { $Framework } else { 'net10.0', 'net11.0' }
+foreach ($target in $frameworks) {
+    $toolPath = Join-Path $repo "src/LithoSharp.Tool/bin/Release/$target/LithoSharp.Tool.dll"
+    if (!(Test-Path -LiteralPath $toolPath -PathType Leaf)) {
+        throw "Missing $target watch fixture DLL at $toolPath."
+    }
+}
+if (!$Framework) {
+    foreach ($target in $frameworks) {
+        & $PSCommandPath @PSBoundParameters -Framework $target
+    }
+    return
+}
+
+Write-Host "Checking MDX watch for $Framework..."
 . (Join-Path $PSScriptRoot 'WatchImportedWindow.ps1')
 . (Join-Path $PSScriptRoot 'WatchInput.ps1')
 $fixture = Join-Path $repo ('.tmp/mdx-watch-' + [Guid]::NewGuid().ToString('N'))
@@ -11,7 +27,7 @@ $project = Join-Path $fixture 'site'
 $content = Join-Path $project 'content'
 $null = New-Item -ItemType Directory -Path $content
 $mdxProject = [Security.SecurityElement]::Escape((Join-Path $repo 'src/LithoSharp.Mdx/LithoSharp.Mdx.csproj'))
-[IO.File]::WriteAllText((Join-Path $project 'Watch.csproj'), "<Project Sdk=`"Microsoft.NET.Sdk`"><PropertyGroup><TargetFramework>net10.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings></PropertyGroup><ItemGroup><ProjectReference Include=`"$mdxProject`" /></ItemGroup></Project>")
+[IO.File]::WriteAllText((Join-Path $project 'Watch.csproj'), "<Project Sdk=`"Microsoft.NET.Sdk`"><PropertyGroup><TargetFramework>$Framework</TargetFramework><ImplicitUsings>enable</ImplicitUsings></PropertyGroup><ItemGroup><ProjectReference Include=`"$mdxProject`" /></ItemGroup></Project>")
 $worker = (Join-Path $repo 'src/LithoSharp.Mdx/worker').Replace('\', '/')
 $factory = @"
 using LithoSharp;
@@ -47,7 +63,7 @@ $lifecyclePath = Join-Path $fixture 'watch-lifecycle.jsonl'
 [IO.File]::WriteAllText($lifecyclePath, '', [Text.UTF8Encoding]::new($false))
 $start.Environment['LITHOSHARP_WATCH_DIAGNOSTICS_FILE'] = $lifecyclePath
 $start.Environment['LITHOSHARP_WATCH_DIAGNOSTICS_UNTIL'] = [DateTimeOffset]::UtcNow.AddMinutes(5).ToUnixTimeMilliseconds().ToString([Globalization.CultureInfo]::InvariantCulture)
-foreach ($argument in @((Join-Path $repo 'src/LithoSharp.Tool/bin/Release/net10.0/LithoSharp.Tool.dll'), 'serve', (Join-Path $project 'Watch.csproj'), '-c', 'Release', '--port', "$port", '--format', 'json')) { $start.ArgumentList.Add($argument) }
+foreach ($argument in @($toolPath, 'serve', (Join-Path $project 'Watch.csproj'), '-c', 'Release', '--port', "$port", '--format', 'json')) { $start.ArgumentList.Add($argument) }
 $process = $null; $stdout = $null; $stderr = $null; $stdoutReader = $null
 # Only known scalar observations leave the owned fixture. Raw output stays local.
 $watchEvidence = [ordered]@{ schemaVersion = 1; outcome = 'RUNNING'; failureCategory = $null; warmupBaselineGeneration = $null; warmupCompletedGeneration = $null; importedEditBaselineGeneration = $null; errorRecovery = [Collections.Generic.List[object]]::new(); droppedPolls = 0; stdoutCaptured = $false; stderrCaptured = $false; cleanupCompleted = $false; cleanupFailures = [Collections.Generic.List[string]]::new(); polls = [Collections.Generic.List[object]]::new() }
@@ -707,3 +723,5 @@ namespace LithoSharp.WatchR7 {
         $PSCmdlet.ThrowTerminatingError($cleanupFailure)
     }
 }
+
+& (Join-Path $PSScriptRoot 'Test-MdxWatchProcessLifetime.ps1') -ToolPath $toolPath

@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text.Json;
+using LithoSharp.Internal;
 
 namespace LithoSharp.Tool;
 
@@ -114,22 +115,24 @@ internal static class Cli
             Add("--output", Path.GetFullPath(output, Directory.GetCurrentDirectory()));
         if (options.Has("clean"))
             start.ArgumentList.Add("--clean");
-        using var process = Process.Start(start) ?? throw new InvalidOperationException("Unable to start the LithoSharp site host.");
-        var stdout = process.StandardOutput.ReadToEndAsync(CancellationToken.None);
-        var stderr = process.StandardError.ReadToEndAsync(CancellationToken.None);
+        ChildProcess.Configure(start, killOnParentExit: true);
         try
         {
+            using var process = Process.Start(start) ?? throw new InvalidOperationException("Unable to start the LithoSharp site host.");
+            using var outputDrain = ChildProcess.CreateOutputDrain();
+            var outputToken = outputDrain?.Token ?? CancellationToken.None;
+            var stdout = ChildProcess.CaptureOutputAsync(process.StandardOutput, outputToken);
+            var stderr = ChildProcess.CaptureOutputAsync(process.StandardError, outputToken);
             try
             {
-                await process.WaitForExitAsync(cancellationToken);
+                await ChildProcess.WaitForExitOrKillTreeAsync(process, cancellationToken);
             }
-            catch (OperationCanceledException)
+            finally
             {
-                if (!process.HasExited)
-                    process.Kill(entireProcessTree: true);
-                await process.WaitForExitAsync(CancellationToken.None);
-                throw;
+                await ChildProcess.FinishOutputAsync(outputDrain, Task.WhenAll(stdout, stderr));
             }
+            if (outputDrain is not null)
+                cancellationToken.ThrowIfCancellationRequested();
             var capturedOutput = await stdout;
             var capturedError = await stderr;
             var selectedFormat = options.Value("format") ?? "text";
@@ -145,8 +148,6 @@ internal static class Cli
         }
         finally
         {
-            _ = await stdout;
-            _ = await stderr;
             File.Delete(responsePath);
         }
 
