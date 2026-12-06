@@ -6,16 +6,13 @@ public sealed class ContentEntry<TFrontMatter, TBody>
     where TFrontMatter : notnull
     where TBody : notnull
 {
-    private IReadOnlyList<ContentDependency> declaredDependencies = [];
-    private IReadOnlyList<CapturedContentInput> capturedInputs = [];
-
     // Only built-in file readers can attach raw-byte provenance. Caller-provided
     // fingerprints and in-memory bodies do not establish a raw-file snapshot.
     internal IReadOnlyList<CapturedContentInput> CapturedInputs
     {
-        get => capturedInputs;
-        init => capturedInputs = Array.AsReadOnly(value.ToArray());
-    }
+        get;
+        init => field = Array.AsReadOnly(value.ToArray());
+    } = [];
 
     // Built-in Markdown loaders retain one exact, compiler-compatible body
     // snapshot. Source coordinates apply only to that same raw body text.
@@ -28,9 +25,9 @@ public sealed class ContentEntry<TFrontMatter, TBody>
     /// <summary>Additional dependencies specific to this entry.</summary>
     public IReadOnlyList<ContentDependency> DeclaredDependencies
     {
-        get => declaredDependencies;
-        init => declaredDependencies = ContentDependency.Snapshot(value ?? throw new ArgumentNullException(nameof(value)));
-    }
+        get;
+        init => field = ContentDependency.Snapshot(value ?? throw new ArgumentNullException(nameof(value)));
+    } = [];
 
     /// <summary>Discovery surfaces for this entry. Direct publication is controlled separately by metadata.</summary>
     public GeneratedPageDerivedSurfaces DerivedSurfaces { get; init; } = GeneratedPageDerivedSurfaces.All;

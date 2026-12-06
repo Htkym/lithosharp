@@ -11,7 +11,7 @@ internal sealed class StdioTransport
 {
     private readonly Stream input;
     private readonly Stream output;
-    private readonly object writeGate = new();
+    private readonly Lock writeGate = new();
     private readonly int maxMessageBytes;
 
     public StdioTransport(int maxMessageBytes = 32 * 1024 * 1024)

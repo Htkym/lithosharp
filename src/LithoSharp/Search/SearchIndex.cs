@@ -1,3 +1,5 @@
+using System.Text.RegularExpressions;
+
 namespace LithoSharp.Search;
 
 /// <summary>
@@ -46,7 +48,7 @@ public sealed record SearchSection(string Title, string Anchor, string Body);
 public sealed record SearchHit(SearchDocument Document, string Url, string Excerpt, int Score);
 
 /// <summary>Local contextual search for Japanese text and API identifiers.</summary>
-public static class LocalSearch
+public static partial class LocalSearch
 {
     internal static string BrowserScript { get; } = ReadBrowserScript();
 
@@ -117,16 +119,28 @@ public static class LocalSearch
         return reader.ReadToEnd();
     }
 
-    private static string Fold(string text) => System.Text.RegularExpressions.Regex.Replace(
-        text.Normalize(System.Text.NormalizationForm.FormKC).ToLowerInvariant(), @"\s+", " ").Trim();
+    private static string Fold(string text) => WhitespaceRegex().Replace(
+        text.Normalize(System.Text.NormalizationForm.FormKC).ToLowerInvariant(), " ").Trim();
 
     private static string Words(string text)
     {
         var normalized = text.Normalize(System.Text.NormalizationForm.FormKC);
-        normalized = System.Text.RegularExpressions.Regex.Replace(normalized, @"(\p{Lu})(\p{Lu}\p{Ll})", "$1 $2");
-        normalized = System.Text.RegularExpressions.Regex.Replace(normalized, @"([\p{Ll}\p{Nd}])(\p{Lu})", "$1 $2");
-        return System.Text.RegularExpressions.Regex.Replace(normalized.ToLowerInvariant(), @"[^\p{L}\p{N}]+", " ").Trim();
+        normalized = AcronymBoundaryRegex().Replace(normalized, "$1 $2");
+        normalized = UppercaseBoundaryRegex().Replace(normalized, "$1 $2");
+        return WordSeparatorRegex().Replace(normalized.ToLowerInvariant(), " ").Trim();
     }
+
+    [GeneratedRegex(@"\s+")]
+    private static partial Regex WhitespaceRegex();
+
+    [GeneratedRegex(@"(\p{Lu})(\p{Lu}\p{Ll})")]
+    private static partial Regex AcronymBoundaryRegex();
+
+    [GeneratedRegex(@"([\p{Ll}\p{Nd}])(\p{Lu})")]
+    private static partial Regex UppercaseBoundaryRegex();
+
+    [GeneratedRegex(@"[^\p{L}\p{N}]+")]
+    private static partial Regex WordSeparatorRegex();
 
     private static (string Exact, string Words) Text(string value) => (Fold(value), Words(value));
 
