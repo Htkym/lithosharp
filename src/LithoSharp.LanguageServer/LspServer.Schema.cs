@@ -30,7 +30,7 @@ public sealed partial class LspServer
         }
         var cancellation = new CancellationTokenSource();
         requests[rawId] = cancellation;
-        var task = Task.Run(async () =>
+        var task = Task.Run<ReferenceResponse>(async () =>
         {
             var info = await InspectionForAsync(buffer, context, cancellation.Token).ConfigureAwait(false);
             JsonElement schema;
@@ -44,10 +44,10 @@ public sealed partial class LspServer
                 _ = TryOffset(buffer.Text, position, out offset);
                 schema = SchemaResult(info, buffer.Text, offset, hover);
             }
-            return hover ? schema.ValueKind != JsonValueKind.Null ? new ReferenceResponse(schema, null)
-                    : ReferenceFallback(buffer, context, generation, offset, true, cancellation.Token)
-                : schema.ValueKind == JsonValueKind.Array && schema.GetArrayLength() != 0 ? new ReferenceResponse(schema, null)
-                    : ReferenceFallback(buffer, context, generation, offset, false, cancellation.Token);
+            if (hover ? schema.ValueKind != JsonValueKind.Null
+                : schema.ValueKind == JsonValueKind.Array && schema.GetArrayLength() != 0)
+                return new ImmediateReferenceResponse(schema);
+            return ReferenceFallback(buffer, context, generation, offset, hover, cancellation.Token);
         }, cancellation.Token);
         background[rawId] = task;
         _ = task.ContinueWith(completed =>
@@ -67,9 +67,7 @@ public sealed partial class LspServer
                         if (!buffers.TryGetValue(uri, out var latest) || !ReferenceEquals(latest, buffer)
                             || !ReferenceEquals(ContextFor(uri), context) || clientContextGeneration != generation)
                             throw new OperationCanceledException();
-                        if (completed.Result.Capture is { } capture)
-                            ValidateReferences(capture, CancellationToken.None);
-                        Reply(rawId, completed.Result.Result);
+                        ReplyReferenceResponse(rawId, completed.Result);
                     }
                     catch (OperationCanceledException)
                     {

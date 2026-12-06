@@ -219,7 +219,7 @@ public sealed partial class SiteGenerator
                         var compiled = _markdownCompiler.Analyze(replacement, replacementSource, token, null, CreateMarkdownComponentContext(configuration));
                         produced = Convert(compiled, replacementSource, route);
                         if (produced.IsComplete)
-                            produced = produced with { Status = PublicMarkdownStatus.ExplicitReplacement };
+                            produced = new(PublicMarkdownStatus.ExplicitReplacement, produced.Body, produced.Reason);
                     }
                     else
                         produced = create();

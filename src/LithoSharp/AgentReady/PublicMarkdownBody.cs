@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Text;
 using LithoSharp.Content;
 using LithoSharp.Content.Compilation;
@@ -6,9 +7,38 @@ using Syntamark.Compilation;
 
 namespace LithoSharp.AgentReady;
 
-internal sealed record PublicMarkdownBodyResult(PublicMarkdownStatus Status, string? Body, string? Reason)
+[Union]
+internal readonly record struct PublicMarkdownBodyResult : IUnion
 {
+    public PublicMarkdownBodyResult(string body) => Value = body;
+
+    public PublicMarkdownBodyResult(RecordedOutcome outcome) => Value = outcome;
+
+    internal PublicMarkdownBodyResult(PublicMarkdownStatus status, string? body, string? reason) =>
+        Value = status == PublicMarkdownStatus.Automatic && body is not null && reason is null
+            ? body : new RecordedOutcome(status, body, reason);
+
+    public object? Value { get; }
+
+    internal PublicMarkdownStatus Status => this switch
+    {
+        string => PublicMarkdownStatus.Automatic,
+        RecordedOutcome outcome => outcome.Status,
+        null => PublicMarkdownStatus.NotRequested,
+    };
+
+    internal string? Body => this switch
+    {
+        string body => body,
+        RecordedOutcome outcome => outcome.Body,
+        null => null,
+    };
+
+    internal string? Reason => this is RecordedOutcome outcome ? outcome.Reason : null;
+
     internal bool IsComplete => Status is PublicMarkdownStatus.Automatic or PublicMarkdownStatus.ExplicitReplacement;
+
+    internal sealed record RecordedOutcome(PublicMarkdownStatus Status, string? Body, string? Reason);
 }
 
 // Origin is used only to resolve a public URL. Edits always target the current body snapshot,
@@ -142,7 +172,7 @@ internal static class PublicMarkdownBody
                         ordinary.Version, cancellationToken);
                     if (!Complete(ordinaryAnalysis, options))
                         return Unavailable("The ordinary transformed body's authoritative analysis is unavailable.");
-                    var relocated = new List<MdSourceEdit>();
+                    List<MdSourceEdit> relocated = [with(capacity: providerEdits.Length)];
                     var ordinaryIndex = 0;
                     var delta = 0;
                     foreach (var edit in providerEdits.OrderBy(edit => edit.Target.Span.Start))
@@ -224,7 +254,7 @@ internal static class PublicMarkdownBody
         }
         if (!TryApply(current, origins, edits.Values.ToArray(), out var output, out _))
             return Unavailable("The destination edits overlap or no longer match the body.");
-        return new(PublicMarkdownStatus.Automatic, output.Text, null);
+        return output.Text;
 
         void Add(MdRawRange span, string replacement) => structural.Add(new(new(original, span),
             original.Text.Substring(span.Start, span.Length), replacement));
