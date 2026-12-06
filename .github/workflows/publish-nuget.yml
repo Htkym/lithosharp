@@ -62,6 +62,8 @@ jobs:
 
       - name: Pack and validate all release packages
         shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           $version = $env:GITHUB_REF_NAME -replace '^v', ''
           ./eng/Test-ReleasePipeline.ps1 -Check CoreTag -Tag $env:GITHUB_REF_NAME

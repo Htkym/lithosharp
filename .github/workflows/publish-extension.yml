@@ -95,6 +95,7 @@ jobs:
         shell: pwsh
         env:
           EXPECTED_VSIX_SHA256: ${{ needs.validate.outputs.vsix-sha256 }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           ./eng/Test-ReleasePipeline.ps1 -Check ExtensionTag -Tag $env:GITHUB_REF_NAME
           $vsix = ./eng/Test-ExtensionPublish.ps1 -Check Artifact -Bundle artifacts/installed-bundle -ExpectedSHA256 $env:EXPECTED_VSIX_SHA256 -SourceCommit $env:GITHUB_SHA
