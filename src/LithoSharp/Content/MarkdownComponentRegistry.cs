@@ -133,7 +133,7 @@ public abstract class MarkdownComponentRegistration
         IReadOnlyList<ContentDependency> dependencies, string? dependencyRoot, DocumentSemanticRuleSet? semanticRules)
         : MarkdownComponentRegistration(name, typeof(TProps), schema, fingerprint, dependencies, dependencyRoot, semanticRules) where TProps : notnull
     {
-        private readonly object gate = new();
+        private readonly Lock gate = new();
 
         internal override ContentParseResult<MarkdownComponentOutput> Render(IReadOnlyDictionary<string, object?> values,
             SiteSourceLocation? location, ComponentRenderingContext context, bool publicMarkdown)

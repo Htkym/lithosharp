@@ -5,7 +5,7 @@ using LithoSharp.Internal;
 
 namespace LithoSharp.Quality;
 
-internal static class SiteQualityValidator
+internal static partial class SiteQualityValidator
 {
     internal static async Task<SiteQualityReport> ValidateAsync(
         string baseUrl,
@@ -127,7 +127,7 @@ internal static class SiteQualityValidator
                 CheckReference(reference, path, null);
 
         foreach (var group in pages.Where(pair => !redirects.ContainsKey(pair.Key) && !string.IsNullOrWhiteSpace(pair.Value.Snapshot.Title))
-                .GroupBy(pair => Regex.Replace(pair.Value.Snapshot.Title.Trim(), "\\s+", " "), StringComparer.OrdinalIgnoreCase)
+                .GroupBy(pair => WhitespaceRegex().Replace(pair.Value.Snapshot.Title.Trim(), " "), StringComparer.OrdinalIgnoreCase)
                 .Where(group => group.Count() > 1))
             foreach (var page in group)
                 Add("LSQ009", SiteDiagnosticSeverity.Warning, $"Page title '{group.Key}' is duplicated.", page.Key);
@@ -284,6 +284,9 @@ internal static class SiteQualityValidator
 
     internal static bool HasRel(QualityHtmlElement element, string value) => (QualityHtmlFacts.Attribute(element, "rel") ?? string.Empty)
         .Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Contains(value, StringComparer.OrdinalIgnoreCase);
+
+    [GeneratedRegex(@"\s+")]
+    private static partial Regex WhitespaceRegex();
 
     private sealed record ParsedPage(HtmlReferenceSnapshot Snapshot, HashSet<string> Anchors);
 }

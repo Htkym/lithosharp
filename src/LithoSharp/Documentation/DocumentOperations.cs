@@ -8,7 +8,7 @@ using LithoSharp.Diagnostics;
 namespace LithoSharp.Documentation;
 
 /// <summary>Explicit document snapshot operations. Existing versions are never overwritten.</summary>
-public static class DocumentSnapshot
+public static partial class DocumentSnapshot
 {
     /// <summary>Copies documents, relative components, code, images and sidebar data as one new version.</summary>
     /// <remarks>Relative references must stay inside the snapshot. @site imports remain shared project inputs.</remarks>
@@ -32,7 +32,7 @@ public static class DocumentSnapshot
             if (Path.GetExtension(file) is ".mdx" or ".md" or ".jsx" or ".tsx" or ".js" or ".ts" or ".css")
             {
                 var text = new UTF8Encoding(false, true).GetString(bytes);
-                foreach (Match match in Regex.Matches(text, "(?:from\\s*|import\\s*(?:\\(\\s*)?|source=|src=)[\"'](?<path>\\.[^\"']+)[\"']"))
+                foreach (Match match in RelativeReferenceRegex().Matches(text))
                 {
                     var target = Path.GetFullPath(match.Groups["path"].Value.Split('?', '#')[0], Path.GetDirectoryName(file)!);
                     if (!Within(source, target))
@@ -83,6 +83,9 @@ public static class DocumentSnapshot
             if (directory.Exists && (directory.Attributes & FileAttributes.ReparsePoint) != 0)
                 throw new IOException("Snapshot paths must not traverse symbolic directories.");
     }
+
+    [GeneratedRegex("(?:from\\s*|import\\s*(?:\\(\\s*)?|source=|src=)[\"'](?<path>\\.[^\"']+)[\"']")]
+    private static partial Regex RelativeReferenceRegex();
 }
 
 /// <summary>The explicit behavior for a missing translated message.</summary>
@@ -97,7 +100,7 @@ public enum MissingTranslationPolicy
 }
 
 /// <summary>A shared, immutable C# and React message catalog.</summary>
-public sealed class TranslationCatalog
+public sealed partial class TranslationCatalog
 {
     private readonly IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> messages;
     /// <summary>Snapshots validated language catalogs.</summary>
@@ -144,7 +147,9 @@ public sealed class TranslationCatalog
             .Concat(locale.Value.Keys.Except(used).Select(key => new SiteDiagnostic("LSDOC202", SiteDiagnosticSeverity.Info, $"Unused translation '{key}' in '{locale.Key}'.")))).ToArray();
     }
     /// <summary>Extracts literal translation calls. Dynamic keys must be registered explicitly.</summary>
-    public static IReadOnlyList<string> ExtractKeys(string source) => Regex.Matches(source,
-        "(?:\\b(?:t|translate|Translate)\\s*\\(\\s*|<Translate\\s+id=)[\"'](?<key>[^\"']+)[\"']")
+    public static IReadOnlyList<string> ExtractKeys(string source) => LiteralTranslationKeyRegex().Matches(source)
         .Select(match => match.Groups["key"].Value).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
+
+    [GeneratedRegex("(?:\\b(?:t|translate|Translate)\\s*\\(\\s*|<Translate\\s+id=)[\"'](?<key>[^\"']+)[\"']")]
+    private static partial Regex LiteralTranslationKeyRegex();
 }

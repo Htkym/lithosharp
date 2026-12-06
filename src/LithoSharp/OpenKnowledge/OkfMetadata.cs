@@ -47,7 +47,7 @@ public sealed class OkfSource
 public sealed record OkfParameter(YamlNode Raw, string Name, string Type, bool Required);
 
 /// <summary>Noncoercing known views over the original ordered YAML tree.</summary>
-public sealed class OkfMetadata
+public sealed partial class OkfMetadata
 {
     internal OkfMetadata(YamlNode raw, DateTimeOffset asOf, Action<string, string, YamlNode?> warn, bool isVersion03 = false)
     {
@@ -282,9 +282,7 @@ public sealed class OkfMetadata
         value = null;
         if (text is null)
             return false;
-        var match = Regex.Match(text,
-            @"\A\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?<fraction>[.,]\d+)?)?(?:Z|[+-]\d{2}(?::?\d{2})?)\z",
-            RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+        var match = OffsetTimestampRegex().Match(text);
         if (!match.Success)
             return false;
         var fraction = match.Groups["fraction"];
@@ -305,9 +303,7 @@ public sealed class OkfMetadata
             value = new OffsetTimestamp(new DateTimeOffset(day.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero), "");
             return true;
         }
-        var match = Regex.Match(text,
-            @"\A(?<date>[0-9]{4}-[0-9]{2}-[0-9]{2})[Tt](?<hour>[0-9]{2}):(?<minute>[0-9]{2}):(?<second>[0-9]{2})(?:\.(?<fraction>[0-9]+))?(?<offset>[Zz]|[+-][0-9]{2}:[0-9]{2})\z",
-            RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+        var match = Version03TimestampRegex().Match(text);
         if (!match.Success
             || !DateOnly.TryParseExact(match.Groups["date"].Value, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out day))
             return false;
@@ -334,6 +330,14 @@ public sealed class OkfMetadata
         value = new OffsetTimestamp(wholeSecond, match.Groups["fraction"].Value, second == 60);
         return true;
     }
+
+    [GeneratedRegex(@"\A\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?<fraction>[.,]\d+)?)?(?:Z|[+-]\d{2}(?::?\d{2})?)\z",
+        RegexOptions.CultureInvariant, 1000)]
+    private static partial Regex OffsetTimestampRegex();
+
+    [GeneratedRegex(@"\A(?<date>[0-9]{4}-[0-9]{2}-[0-9]{2})[Tt](?<hour>[0-9]{2}):(?<minute>[0-9]{2}):(?<second>[0-9]{2})(?:\.(?<fraction>[0-9]+))?(?<offset>[Zz]|[+-][0-9]{2}:[0-9]{2})\z",
+        RegexOptions.CultureInvariant, 1000)]
+    private static partial Regex Version03TimestampRegex();
 
     private sealed record OffsetTimestamp(DateTimeOffset WholeSecond, string Fraction, bool IsLeapSecond = false)
     {

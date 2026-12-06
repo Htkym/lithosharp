@@ -9,7 +9,7 @@ public sealed partial class DocumentWorkspace : IAsyncDisposable
     private readonly ConcurrentDictionary<string, DocumentInfo> _snapshots = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, DocumentEntry> _entries = new(StringComparer.Ordinal);
     private readonly SemaphoreSlim _analysisSlots = new(2, 2);
-    private readonly object _lifetimeLock = new();
+    private readonly Lock _lifetimeLock = new();
     private readonly HashSet<Task> _activeAnalyses = new();
     private readonly Action? _beforePublication;
     private bool _disposed;
