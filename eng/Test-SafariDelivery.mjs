@@ -7,18 +7,19 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {createFixtureServer} from '../tests/fixtures/mdx-browser/serve.mjs';
 
-const help = 'node eng/Test-SafariDelivery.mjs --fixture <candidate-fixture> --output <new-evidence-directory> [--firefox]';
+const help = 'node eng/Test-SafariDelivery.mjs --fixture <candidate-fixture> --output <new-evidence-directory> [--firefox | --firefox-only]';
 const args = process.argv.slice(2);
 if (args.includes('--help')) { console.log(help); process.exit(0); }
 const options = {};
 for (let index = 0; index < args.length; index++) {
   const key = args[index];
   if (key === '--firefox') options.firefox = true;
+  else if (key === '--firefox-only') options.firefoxOnly = true;
   else if (['--fixture', '--output'].includes(key) && args[index + 1]) options[key.slice(2)] = args[++index];
   else throw new Error(help);
 }
-if (!options.fixture || !options.output) throw new Error(help);
-if (process.platform !== 'darwin') throw new Error('Actual Safari requires macOS and /usr/bin/safaridriver. WebKit is not Safari.');
+if (!options.fixture || !options.output || (options.firefox && options.firefoxOnly)) throw new Error(help);
+if (!options.firefoxOnly && process.platform !== 'darwin') throw new Error('Actual Safari requires macOS and /usr/bin/safaridriver. WebKit is not Safari.');
 const fixtureDirectory = path.resolve(options.fixture);
 const output = path.resolve(options.output);
 await mkdir(output, {recursive: false});
@@ -34,7 +35,7 @@ const evidence = {schemaVersion: 1, status: 'running', actualSafari: false, node
   workerCompilerHash: receipt.workerCompilerHash, workerLockHash: receipt.workerLockHash, policy,
   diagnostics: 'External same-origin fixture probe inserted before generated head scripts; response status checked with Node HTTP fetch.',
   placements: [], firefox: []};
-let driver, session, address, driverLog = '', activeServer;
+let driver, session, address, driverLog = '', activeServer, firefox, firefoxPage;
 
 async function command(executable, commandArgs, env = process.env) {
   const child = spawn(executable, commandArgs, {stdio: ['ignore', 'pipe', 'pipe'], env});
@@ -50,11 +51,24 @@ async function webdriver(method, endpoint, body) {
     headers: body === undefined ? {} : {'Content-Type': 'application/json'},
     body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(45000)});
   const result = await response.json();
-  if (!response.ok || result.value?.error) throw new Error(`WebDriver ${method} ${endpoint}: ${JSON.stringify(result.value)}`);
+  if (!response.ok || result.value?.error) throw new Error(`WebDriver ${method} ${endpoint}: ${JSON.stringify(result.value)}`, {cause: result.value});
   return result.value;
 }
+async function createSafariSession() {
+  const capabilities = {alwaysMatch: {browserName: 'safari'}};
+  try {
+    return await webdriver('POST', '/session', {capabilities});
+  } catch (error) {
+    if (error.cause?.error !== 'session not created' ||
+        !error.cause.message?.includes('waiting for its RWIApplication to appear and become ready')) throw error;
+    evidence.startupRetry = error.message;
+    return webdriver('POST', '/session', {capabilities});
+  }
+}
 const request = (method, endpoint, body) => webdriver(method, `/session/${session}${endpoint}`, body);
-const execute = (fn, ...values) => request('POST', '/execute/sync', {script: `return (${fn}).apply(null, arguments);`, args: values});
+const execute = (fn, ...values) => firefoxPage
+  ? firefoxPage.evaluate(`(${fn})(...${JSON.stringify(values)})`)
+  : request('POST', '/execute/sync', {script: `return (${fn}).apply(null, arguments);`, args: values});
 async function wait(fn, label, ...values) {
   const started = performance.now();
   while (!await execute(fn, ...values)) {
@@ -94,23 +108,51 @@ async function waitForPointerTarget(selector, label) {
   }
   return execute(pointerTargetState, selector, true);
 }
-const click = async selector => request('POST', `/element/${await element(selector)}/click`, {});
-const keys = async (selector, text) => request('POST', `/element/${await element(selector)}/value`, {text});
+const click = async selector => firefoxPage
+  ? firefoxPage.locator(selector).first().click()
+  : request('POST', `/element/${await element(selector)}/click`, {});
+const keyNames = {'\uE00C': 'Escape', '\uE012': 'ArrowLeft', '\uE015': 'ArrowDown'};
+async function keys(selector, text) {
+  if (firefoxPage) {
+    const target = firefoxPage.locator(selector).first();
+    await (keyNames[text] ? target.press(keyNames[text]) : target.pressSequentially(text));
+  } else {
+    await request('POST', `/element/${await element(selector)}/value`, {text});
+  }
+}
 async function clickText(text) {
+  if (firefoxPage) {
+    await firefoxPage.locator('button').filter({hasText: new RegExp(`^\\s*${RegExp.escape(text)}\\s*$`)}).first().click();
+    return;
+  }
   const value = await execute(text => [...document.querySelectorAll('button')].find(button => button.textContent.trim() === text), text);
   assert.ok(value?.[elementKey], `Missing button: ${text}`);
   await request('POST', `/element/${value[elementKey]}/click`, {});
 }
 async function navigate(url) {
-  await request('POST', '/url', {url: url.href});
+  if (firefoxPage) await firefoxPage.goto(url.href);
+  else await request('POST', '/url', {url: url.href});
   await wait(() => document.readyState === 'complete', 'complete document');
 }
+const refresh = () => firefoxPage ? firefoxPage.reload() : request('POST', '/refresh', {});
+const resize = (width, height) => firefoxPage ? firefoxPage.setViewportSize({width, height}) : request('POST', '/window/rect', {width, height});
+const goBack = () => firefoxPage ? firefoxPage.goBack() : request('POST', '/back', {});
 async function checkHttp(url, status) {
   const response = await fetch(url, {signal: AbortSignal.timeout(15000)});
   assert.equal(response.status, status, url.href);
   assert.equal(response.headers.get('content-security-policy'), policy);
   await response.arrayBuffer();
 }
+async function checkFirefox(base, events) {
+  const script = fileURLToPath(new URL('../tests/fixtures/mdx-browser/delivery.mjs', import.meta.url));
+  const run = await command(process.execPath, [script, base.href], {...process.env, LS_BROWSER: 'firefox'});
+  const browser = JSON.parse(run.stdout.split('\n').at(-1));
+  assert.equal(browser.browser, 'firefox');
+  assert.ok(browser.browserVersion);
+  evidence.firefox.push({basePath: base.pathname, ...browser, stderr: run.stderr});
+  assert.deepEqual(events, [], 'Firefox CSP/runtime/resource failures');
+}
+
 async function checkPlacement(placement) {
   assert.ok(['root', 'sub'].includes(placement.directory));
   const events = [];
@@ -127,7 +169,7 @@ async function checkPlacement(placement) {
   await checkHttp(pageA, 200);
   await navigate(home);
   await execute(() => { localStorage.clear(); localStorage.setItem('lithosharp-theme', 'light'); });
-  await request('POST', '/refresh', {});
+  await refresh();
   await wait(() => document.documentElement.dataset.siteTheme === 'light', 'light theme restored');
   const scripts = await execute(() => [...document.querySelectorAll('script[src]')].map(script => script.getAttribute('src')));
   assert.ok(scripts.length > 1 && scripts.every(src => src.startsWith(base.pathname)), JSON.stringify(scripts));
@@ -138,7 +180,7 @@ async function checkPlacement(placement) {
   }), true);
   await click('[data-site-theme-toggle]');
   await wait(() => document.documentElement.dataset.siteTheme === 'dark', 'theme toggle');
-  await request('POST', '/refresh', {});
+  await refresh();
   await wait(() => document.documentElement.dataset.siteTheme === 'dark' && document.querySelector('[data-site-theme-toggle]')?.getAttribute('data-theme-mode') === 'dark', 'persisted theme');
   await click('[data-site-theme-toggle]');
   await wait(() => document.documentElement.dataset.themeMode === 'system', 'automatic theme mode');
@@ -148,7 +190,7 @@ async function checkPlacement(placement) {
   await wait(() => document.documentElement.dataset.themeMode === 'dark', 'explicit dark theme mode');
   result.checks.push('strict-csp-external-theme', 'theme-persistence', 'three-state-theme');
 
-  await request('POST', '/window/rect', {width: 640, height: 900});
+  await resize(640, 900);
   const menu = '[data-docs-menu-toggle], [data-site-menu-toggle]';
   result.layoutReadiness.push({phase: 'narrow-menu', state: await waitForPointerTarget(menu, 'narrow menu pointer readiness')});
   await click(menu);
@@ -182,7 +224,7 @@ async function checkPlacement(placement) {
 
   await execute(() => { globalThis.deliveryNavigationCanary = 'preserved'; });
   // Select the real sidebar link in the wide layout.
-  await request('POST', '/window/rect', {width: 1200, height: 900});
+  await resize(1200, 900);
   const nextLink = `#docs-sidebar a[href="${pageB.pathname}"]`;
   result.layoutReadiness.push({phase: 'wide-sidebar', state: await waitForPointerTarget(nextLink, 'wide sidebar pointer readiness')});
   await click(nextLink);
@@ -192,7 +234,7 @@ async function checkPlacement(placement) {
     (globalThis[Symbol.for('lithosharp.react-roots')]?.size ?? 0) === 0, 'load island hydration without page root');
   await clickText('Count 10');
   await wait(() => [...document.querySelectorAll('button')].some(button => button.textContent.trim() === 'Count 11'), 'load island interaction');
-  await request('POST', '/back', {});
+  await goBack();
   await wait(pathname => location.pathname === pathname && globalThis[Symbol.for('lithosharp.react-roots')]?.size === 1 &&
     [...document.querySelectorAll('button')].some(button => button.textContent.trim() === 'Count 3'), 'back navigation remount', pageA.pathname);
   assert.equal(await execute(() => globalThis.deliveryNavigationCanary), 'preserved');
@@ -209,33 +251,27 @@ async function checkPlacement(placement) {
   assert.equal(await execute(() => document.querySelector('main a[href]')?.pathname), home.pathname);
   assert.equal(await execute(() => document.documentElement.dataset.siteTheme), 'dark');
   await click('main a[href]');
-  await wait(pathname => location.pathname === pathname, '404 home navigation', home.pathname);
+  await wait(pathname => location.pathname === pathname && document.readyState === 'complete', '404 home document loaded', home.pathname);
   if (placement.basePath !== '/') await checkHttp(new URL('/outside-base/', base), 404);
   result.checks.push('404-http-noindex-basepath-home');
 
-  await navigate(new URL('index.html?block-storage=1', base));
-  assert.equal(await execute(() => { try { void localStorage; return false; } catch { return true; } }), true);
-  const before = await execute(() => document.querySelector('[data-site-theme-toggle]').getAttribute('data-theme-mode'));
-  await click('[data-site-theme-toggle]');
-  assert.notEqual(await execute(() => document.querySelector('[data-site-theme-toggle]').getAttribute('data-theme-mode')), before);
+  const blockedStorage = new URL('?block-storage=1', base);
+  await navigate(blockedStorage);
+  await wait(href => location.href === href && document.documentElement.dataset.deliveryStorageBlocked === 'true',
+    'page observed blocked localStorage', blockedStorage.href);
+  const themeToggle = '[data-site-theme-toggle]';
+  assert.equal(await execute(selector => document.querySelector(selector).getAttribute('data-theme-mode'), themeToggle), 'system');
+  await click(themeToggle);
+  await wait(selector => document.querySelector(selector)?.getAttribute('data-theme-mode') === 'light' &&
+    document.documentElement.dataset.siteTheme === 'light', 'explicit light theme with storage disabled', themeToggle);
   result.checks.push('blocked-storage');
   await sleep(250);
   assert.deepEqual(events, [], 'Browser CSP/runtime/resource failures');
-  if (options.firefox) {
-    const script = fileURLToPath(new URL('../tests/fixtures/mdx-browser/delivery.mjs', import.meta.url));
-    const run = await command(process.execPath, [script, base.href], {...process.env, LS_BROWSER: 'firefox'});
-    const browser = JSON.parse(run.stdout.split('\n').at(-1));
-    assert.equal(browser.browser, 'firefox');
-    assert.ok(browser.browserVersion);
-    evidence.firefox.push({basePath: base.pathname, ...browser, stderr: run.stderr});
-    assert.deepEqual(events, [], 'Firefox CSP/runtime/resource failures');
-  }
+  if (options.firefox || options.firefoxOnly) await checkFirefox(base, events);
   result.status = 'passed';
-  await new Promise((resolve, reject) => activeServer.close(error => error ? reject(error) : resolve()));
-  activeServer = undefined;
 }
 
-try {
+async function startSafari() {
   evidence.driver = (await command('/usr/bin/safaridriver', ['--version'])).stdout;
   evidence.os = (await command('/usr/bin/sw_vers', [])).stdout;
   const portProbe = createServer().listen(0, '127.0.0.1');
@@ -256,7 +292,7 @@ try {
     if (performance.now() - started > 15000) throw new Error('safaridriver did not become ready.');
     await sleep(100);
   }
-  const created = await webdriver('POST', '/session', {capabilities: {alwaysMatch: {browserName: 'safari'}}});
+  const created = await createSafariSession();
   session = created.sessionId;
   assert.ok(session);
   evidence.capabilities = created.capabilities;
@@ -264,20 +300,41 @@ try {
   assert.ok(created.capabilities.browserVersion, 'Safari did not report its actual version.');
   evidence.actualSafari = true;
   await request('POST', '/timeouts', {implicit: 0, pageLoad: 30000, script: 20000});
-  for (const placement of receipt.placements) await checkPlacement(placement);
+}
+
+try {
+  if (options.firefoxOnly) {
+    process.env.LS_BROWSER = 'firefox';
+    const {browserType} = await import('../tests/fixtures/mdx-browser/browser.mjs');
+    firefox = await browserType.launch();
+    evidence.capabilities = {browserName: 'firefox', browserVersion: firefox.version()};
+    assert.ok(evidence.capabilities.browserVersion);
+    firefoxPage = await firefox.newPage({colorScheme: 'light'});
+    firefoxPage.setDefaultTimeout(20000);
+  } else {
+    await startSafari();
+  }
+  for (const placement of receipt.placements) {
+    await checkPlacement(placement);
+    await new Promise((resolve, reject) => activeServer.close(error => error ? reject(error) : resolve()));
+    activeServer = undefined;
+  }
   evidence.status = 'passed';
 } catch (error) {
   evidence.status = 'failed';
   evidence.error = error.stack ?? String(error);
   if (session) {
     try { await writeFile(path.join(output, 'failure.png'), Buffer.from(await request('GET', '/screenshot'), 'base64')); } catch { }
+  } else if (firefoxPage) {
+    try { await firefoxPage.screenshot({path: path.join(output, 'failure.png'), timeout: 5000}); } catch { }
   }
   process.exitCode = 1;
 } finally {
   if (session) try { await request('DELETE', ''); } catch (error) { evidence.status = 'failed'; evidence.cleanupError = error.message; process.exitCode = 1; }
   if (driver?.pid && driver.exitCode === null) { driver.kill(); await once(driver, 'exit'); }
+  if (firefox) await firefox.close();
   if (activeServer) { activeServer.closeAllConnections(); await new Promise(resolve => activeServer.close(resolve)); }
-  await writeFile(path.join(output, 'safaridriver.log'), driverLog);
+  if (!options.firefoxOnly) await writeFile(path.join(output, 'safaridriver.log'), driverLog);
   await writeFile(path.join(output, 'result.json'), JSON.stringify(evidence, null, 2) + '\n');
 }
 console.log(JSON.stringify({status: evidence.status, actualSafari: evidence.actualSafari,

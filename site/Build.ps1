@@ -1,5 +1,5 @@
 param(
-    [string]$LithoSharpVersion = '4.0.0',
+    [string]$LithoSharpVersion = '5.0.0',
     [string[]]$PackageFeed = @(),
     [string]$Output = (Join-Path $PSScriptRoot 'dist'),
     [string]$WorkDirectory,
@@ -83,8 +83,14 @@ try {
         Invoke-Checked { dotnet restore $checks --locked-mode --configfile $config --packages $packages "-p:LithoSharpVersion=$LithoSharpVersion" }
         & (Join-Path $root '../eng/Test-PagesPackageConsumption.ps1') -SiteRoot $root -PackageCache $packages -PublishedPackageDirectory $PublishedPackageDirectory -Version $LithoSharpVersion
     } else {
-        Invoke-Checked { dotnet restore $project --configfile $config --packages $packages "-p:LithoSharpVersion=$LithoSharpVersion" }
-        Invoke-Checked { dotnet restore $checks --configfile $config --packages $packages "-p:LithoSharpVersion=$LithoSharpVersion" }
+        $projectRestoreOptions = @()
+        $checksRestoreOptions = @()
+        if ($PackageFeed.Count) {
+            $projectRestoreOptions = @('--force-evaluate', "-p:NuGetLockFilePath=$(Join-Path $work 'site.packages.lock.json')")
+            $checksRestoreOptions = @('--force-evaluate', "-p:NuGetLockFilePath=$(Join-Path $work 'checks.packages.lock.json')")
+        }
+        Invoke-Checked { dotnet restore $project @projectRestoreOptions --configfile $config --packages $packages "-p:LithoSharpVersion=$LithoSharpVersion" }
+        Invoke-Checked { dotnet restore $checks @checksRestoreOptions --configfile $config --packages $packages "-p:LithoSharpVersion=$LithoSharpVersion" }
     }
     Invoke-Checked { dotnet build $project --configuration Release --no-restore "-p:LithoSharpVersion=$LithoSharpVersion" }
     Invoke-Checked { dotnet build $checks --configuration Release --no-restore "-p:LithoSharpVersion=$LithoSharpVersion" }

@@ -53,7 +53,7 @@
   ],
   "example": {
     "sourcePath": "examples/source/WebsiteExamples.cs",
-    "sourceSha256": "3640d28c1ca710722a3ccd96c50cfbaa9742fa332f8163b689f04f449c8325b2",
+    "sourceSha256": "56671dbe4f6103909b32d21a092f1a6d2fe796f6f81a5da8d1d155adbb2b856a",
     "translationPath": "api/ja/WebsiteExamples.xml",
     "translationSha256": "f8d41316f727b29f93f3b0edd83cac1446bbafeeb8c0f98bd6d7a93fb17b014c"
   }

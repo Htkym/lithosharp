@@ -7,9 +7,9 @@ on:
 
 env:
   DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
-  LITHOSHARP_PREVIOUS_STABLE_VERSION: '2.2.0'
-  LITHOSHARP_PREVIOUS_MAJOR_VERSION: '3.0.0'
-  LITHOSHARP_CURRENT_STABLE_VERSION: '3.1.0'
+  LITHOSHARP_PREVIOUS_STABLE_VERSION: '4.0.0'
+  LITHOSHARP_PREVIOUS_MAJOR_VERSION: '4.0.0'
+  LITHOSHARP_CURRENT_STABLE_VERSION: '4.0.0'
 
 permissions:
   contents: read
@@ -19,6 +19,7 @@ permissions:
 jobs:
   publish:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
 
     steps:
       - name: Checkout
@@ -34,7 +35,9 @@ jobs:
       - name: Setup .NET
         uses: actions/setup-dotnet@v6.1.0
         with:
-          dotnet-version: 10.0.x
+          dotnet-version: |
+            10.0.x
+            11.0.x
 
       - name: Restore
         run: dotnet restore LithoSharp.slnx --locked-mode
@@ -96,7 +99,9 @@ jobs:
         run: |
           $baseline = Join-Path $env:RUNNER_TEMP 'baseline-packages'
           $null = New-Item -ItemType Directory -Force -Path $baseline
-          foreach ($version in @($env:LITHOSHARP_PREVIOUS_STABLE_VERSION, $env:LITHOSHARP_PREVIOUS_MAJOR_VERSION, $env:LITHOSHARP_CURRENT_STABLE_VERSION) | Select-Object -Unique) {
+          $versions = @('2.2.0', '3.0.0', '3.1.0',
+              $env:LITHOSHARP_PREVIOUS_STABLE_VERSION, $env:LITHOSHARP_PREVIOUS_MAJOR_VERSION, $env:LITHOSHARP_CURRENT_STABLE_VERSION)
+          foreach ($version in $versions | Select-Object -Unique) {
             Invoke-WebRequest "https://api.nuget.org/v3-flatcontainer/lithosharp/$version/lithosharp.$version.nupkg" -OutFile (Join-Path $baseline "LithoSharp.$version.nupkg")
             ./eng/Test-ConsumerCompatibility.ps1 -BaselinePackageDirectory $baseline -CandidatePackageDirectory artifacts/packages -BaselineVersion $version -CandidateVersion ($env:GITHUB_REF_NAME -replace '^v', '')
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

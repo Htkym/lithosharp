@@ -23,7 +23,7 @@ if (!(Test-Path -LiteralPath $publishDir) -or !$SkipPublish) {
     $info = [Diagnostics.ProcessStartInfo]::new('dotnet')
     $info.WorkingDirectory = $repo
     $info.UseShellExecute = $false
-    foreach ($argument in @('publish', 'src/LithoSharp.LanguageServer/LithoSharp.LanguageServer.csproj', '-c', 'Release', '--self-contained', 'false', '-p:UseAppHost=false', '-o', $publishDir)) {
+    foreach ($argument in @('publish', 'src/LithoSharp.LanguageServer/LithoSharp.LanguageServer.csproj', '-c', 'Release', '--framework', 'net10.0', '--self-contained', 'false', '-p:UseAppHost=false', '-o', $publishDir)) {
         $info.ArgumentList.Add($argument)
     }
     $publish = [Diagnostics.Process]::Start($info)

@@ -28,11 +28,11 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Selected Source did not build in the actual Generator.' }
     $generator = Join-Path $repo 'src/LithoSharp.Generators/bin/Release/netstandard2.0/LithoSharp.Generators.dll'
     # This existing canary is outside the solution and compares the actual Generator with the restored runtime.
-    & dotnet run --project tests/LithoSharp.Markdown.Artifacts -c Release "-p:SyntamarkArtifactVersion=$($pair.componentVersion)" -p:RestorePackagesWithLockFile=false -- $manifest $generator (Join-Path $evidence 'artifacts.json')
+    & dotnet run --project tests/LithoSharp.Markdown.Artifacts -c Release --framework net10.0 "-p:SyntamarkArtifactVersion=$($pair.componentVersion)" -p:RestorePackagesWithLockFile=false -- $manifest $generator (Join-Path $evidence 'artifacts.json')
     if ($LASTEXITCODE -ne 0) { throw 'Selected runtime/Source metadata, facts or expected-stamp guards differ.' }
     $loaded = Get-Content -LiteralPath (Join-Path $evidence 'artifacts.json') -Raw | ConvertFrom-Json
     if ($loaded.runtimeAssemblySha256 -cne $pair.artifacts.runtime.assemblySha256) { throw 'The consumer loaded a runtime DLL outside the selected archive.' }
-    & dotnet run --project tests/LithoSharp.Markdown.Portability -c Release -p:RestoreLockedMode=true
+    & dotnet run --project tests/LithoSharp.Markdown.Portability -c Release --framework net10.0 -p:RestoreLockedMode=true
     if ($LASTEXITCODE -ne 0) { throw 'Selected runtime/portable/Generator consumers differ.' }
     $result.state = 'PASS'
 } catch {

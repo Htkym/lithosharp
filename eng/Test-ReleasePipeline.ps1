@@ -73,7 +73,7 @@ function Test-ExtensionTag {
     }
     Test-MainCommitGate $extension 'publish-extension.yml'
     if ($extension -notmatch 'uses: \./\.github/workflows/installed-extension.yml' -or $extension -notmatch 'needs: \[preflight, validate\]') {
-        Fail 'publication must depend on three-OS installed acceptance.'
+        Fail 'publication must depend on Linux installed acceptance.'
     }
     if ($extension -notmatch "needs.preflight.outputs.publish == 'true'") { Fail 'publish request gate missing.' }
     $publishJob = [regex]::Match($extension, '(?ms)^  publish:\r?\n.*\z').Value

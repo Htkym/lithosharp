@@ -41,9 +41,23 @@ for (const basePath of ['', '/sub']) test(`delivery diagnostics preserve CSP, 40
   assert.equal(home.status, 200);
   assert.equal(home.headers['content-security-policy'], "script-src 'self'");
   assert.ok(home.body.includes(`<head><script data-delivery-probe src="${basePath}/_fixture/delivery-probe.js"`));
+  const blockedPath = basePath + '/?block-storage=1';
+  assert.deepEqual(await route(server, blockedPath), home);
   const probe = await route(server, basePath + '/_fixture/delivery-probe.js');
   assert.equal(probe.status, 200); assert.equal(probe.headers['content-type'], 'text/javascript');
-  new Script(probe.body);
+  const script = new Script(probe.body);
+  for (const pathname of [basePath + '/index.html', blockedPath]) {
+    const dataset = {}, storage = {}, window = {localStorage: storage};
+    const document = {documentElement: {dataset}, addEventListener() {}};
+    script.runInNewContext({window, document, location: {href: 'http://fixture.test' + pathname}, URL, DOMException, addEventListener() {}});
+    assert.equal(dataset.deliveryStorageBlocked, undefined);
+    if (pathname === blockedPath) {
+      assert.throws(() => window.localStorage, {name: 'SecurityError'});
+      assert.equal(dataset.deliveryStorageBlocked, 'true');
+    } else {
+      assert.equal(window.localStorage, storage);
+    }
+  }
   assert.equal((await route(server, basePath + '/_fixture/delivery-events', 'POST', '{"kind":"control"}')).status, 204);
   assert.deepEqual(events, [{kind: 'control'}]);
   assert.equal((await route(server, basePath + '/_fixture/delivery-events', 'POST', 'x'.repeat(8193))).status, 413);

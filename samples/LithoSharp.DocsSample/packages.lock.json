@@ -16,7 +16,7 @@
       "lithosharp.images": {
         "type": "Project",
         "dependencies": {
-          "LithoSharp": "[3.0.0, )"
+          "LithoSharp": "[5.0.0, )"
         }
       }
     }

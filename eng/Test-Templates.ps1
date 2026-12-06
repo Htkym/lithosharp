@@ -65,6 +65,76 @@ function Assert-CandidatePackages([string] $ProjectDirectory, [string[]] $Requir
     & (Join-Path $repo 'eng/markdown/Test-FixedRuntimeAssets.ps1') -AssetsPath $assetsPath
     Write-Host ("Resolved candidate packages: {0}" -f (($resolved.Keys | Sort-Object | ForEach-Object { "$_/$($resolved[$_])" }) -join ', '))
 }
+function Get-SiteOutputSnapshot([string] $OutputDirectory, [switch] $ExpectBuildCache) {
+    $manifestName = '.lithosharp-output-manifest.json'
+    $manifestPath = Join-Path $OutputDirectory $manifestName
+    $manifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json -AsHashtable
+    $artifacts = [Collections.Generic.Dictionary[string, object]]::new([StringComparer]::Ordinal)
+    if ($ExpectBuildCache) {
+        $digest = $manifest['buildCache']
+        if ($digest -cnotmatch '^[0-9a-f]{64}$') { throw "Missing or invalid build cache digest in $manifestPath." }
+        $cacheRoot = Join-Path (Split-Path $OutputDirectory -Parent) '.lithosharp'
+        $records = @(Get-ChildItem -LiteralPath $cacheRoot -Directory -Force | ForEach-Object {
+            $recordPath = Join-Path $_.FullName "builds/$digest.json"
+            if (Test-Path -LiteralPath $recordPath -PathType Leaf) { $recordPath }
+        })
+        if ($records.Count -ne 1 -or (Get-FileHash -LiteralPath $records[0]).Hash.ToLowerInvariant() -cne $digest) {
+            throw "Build cache record $digest is missing, ambiguous or corrupt in $cacheRoot."
+        }
+        $record = Get-Content -LiteralPath $records[0] -Raw | ConvertFrom-Json -AsHashtable
+        if ($record -isnot [Collections.IDictionary] -or $record['Version'] -isnot [long] -or
+            $record['Version'] -ne 1 -or $record['Nodes'] -isnot [Array] -or $record['Nodes'].Length -eq 0) {
+            throw "Invalid build cache record: $($records[0])."
+        }
+        $nodeIds = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+        $manifest['buildCache'] = @($record['Nodes'] | ForEach-Object {
+            if ($_ -isnot [Collections.IDictionary] -or $_['NodeId'] -isnot [string] -or
+                [string]::IsNullOrWhiteSpace($_['NodeId']) -or !$nodeIds.Add($_['NodeId']) -or
+                $_['NodeKey'] -isnot [string] -or $_['NodeKey'] -cnotmatch '\A[0-9a-f]{64}\z' -or
+                $_['Inputs'] -isnot [Array] -or $_['Dependencies'] -isnot [Array] -or $_['Artifacts'] -isnot [Array]) {
+                throw "Invalid or duplicate node in build cache: $($records[0])."
+            }
+            foreach ($cacheInput in $_['Inputs']) {
+                if ($cacheInput -isnot [Collections.IDictionary] -or $cacheInput['Kind'] -isnot [long] -or
+                    $cacheInput['Kind'] -notin (0..3) -or $cacheInput['Key'] -isnot [string] -or
+                    [string]::IsNullOrWhiteSpace($cacheInput['Key']) -or !$cacheInput.Contains('Value') -or
+                    ($null -ne $cacheInput['Value'] -and $cacheInput['Value'] -isnot [string] -and
+                        $cacheInput['Value'] -isnot [DateTime])) {
+                    throw "Invalid input for build cache node $($_['NodeId']): $($records[0])."
+                }
+            }
+            foreach ($artifact in $_['Artifacts']) {
+                if (!$artifacts.TryAdd($artifact['RelativePath'], $artifact)) {
+                    throw "Duplicate artifact in build cache: $($artifact['RelativePath'])."
+                }
+            }
+            [ordered]@{ NodeId = $_['NodeId']; Dependencies = $_['Dependencies']; Artifacts = $_['Artifacts'] }
+        })
+    } elseif ($manifest.Contains('buildCache')) {
+        throw "Unexpected build cache digest in $manifestPath."
+    }
+    $files = [Collections.Specialized.OrderedDictionary]::new([StringComparer]::Ordinal)
+    Get-ChildItem -LiteralPath $OutputDirectory -File -Recurse -Force | ForEach-Object {
+        $path = [IO.Path]::GetRelativePath($OutputDirectory, $_.FullName).Replace('\', '/')
+        if ($path -cne $manifestName) { $files.Add($path, $_) }
+    }
+    $ownedPaths = @($manifest['files'] | Sort-Object -CaseSensitive)
+    $actualPaths = @($files.Keys | Sort-Object -CaseSensitive)
+    if (($actualPaths -join "`n") -cne ($ownedPaths -join "`n") -or ($ExpectBuildCache -and $artifacts.Count -ne $files.Count)) {
+        throw "Artifact paths in the manifest or build cache do not match $OutputDirectory."
+    }
+    $entries = foreach ($path in $actualPaths) {
+        $file = $files[$path]
+        $hash = (Get-FileHash -LiteralPath $file.FullName).Hash.ToLowerInvariant()
+        if ($ExpectBuildCache -and (!$artifacts.ContainsKey($path) -or $artifacts[$path]['Sha256'] -cne $hash -or
+            $artifacts[$path]['Length'] -ne $file.Length)) {
+            throw "Build cache artifact does not match $($file.FullName)."
+        }
+        "$($path):$hash"
+    }
+    @($manifest | ConvertTo-Json -Depth 6 -Compress) + $entries -join "`n"
+}
+
 $fixture = if ($PSBoundParameters.ContainsKey('WorkDirectory')) { $WorkDirectory } else { Join-Path $repo ('.tmp/template-package-test-' + [Guid]::NewGuid().ToString('N')) }
 $null = New-Item -ItemType Directory -Path $fixture
 # Keep caller's validated shipping feed immutable. FixtureExtension belongs
@@ -189,18 +259,14 @@ public sealed class ExternalContent : ISiteBuildExtension {
             $html = Get-Content -LiteralPath (Join-Path $output 'index.html') -Raw
             if ($html -notmatch '<main><h1' -or $html -match '&lt;main&gt;') { throw 'Empty template did not render its C# layout.' }
         }
-        $snapshot = @(Get-ChildItem -LiteralPath $output -File -Recurse | ForEach-Object {
-            [IO.Path]::GetRelativePath($output, $_.FullName) + ':' + (Get-FileHash -LiteralPath $_.FullName).Hash
-        } | Sort-Object) -join "`n"
+        $snapshot = Get-SiteOutputSnapshot $output -ExpectBuildCache:($kind -ne 'empty')
         Push-Location $project
         try {
             dotnet run -c Release --no-build
             if ($LASTEXITCODE -ne 0) { throw "Direct library execution of $kind failed." }
         }
         finally { Pop-Location }
-        $direct = @(Get-ChildItem -LiteralPath $output -File -Recurse | ForEach-Object {
-            [IO.Path]::GetRelativePath($output, $_.FullName) + ':' + (Get-FileHash -LiteralPath $_.FullName).Hash
-        } | Sort-Object) -join "`n"
+        $direct = Get-SiteOutputSnapshot $output -ExpectBuildCache:($kind -ne 'empty')
         if ($snapshot -cne $direct) { throw "$kind CLI and direct output differ." }
         if ($kind -eq 'docs') {
             foreach ($id in @('LithoSharp.Generators', 'LithoSharp.Analyzers')) {

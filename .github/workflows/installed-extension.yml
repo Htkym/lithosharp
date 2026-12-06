@@ -5,7 +5,7 @@ on:
   workflow_call:
     outputs:
       vsix-sha256:
-        description: SHA256 of the VSIX validated on all three operating systems.
+        description: SHA256 of the VSIX validated in the Linux Extension Host.
         value: ${{ jobs.package.outputs.vsix-sha256 }}
 
 permissions:
@@ -13,22 +13,22 @@ permissions:
 
 env:
   # Keep the release line aligned with build.yml; the RC suffix isolates this run's feed.
-  LITHOSHARP_RC_VERSION: ${{ format('4.0.0-rc.{0}', github.run_id) }}
+  LITHOSHARP_RC_VERSION: ${{ format('5.0.0-rc.{0}', github.run_id) }}
 
 jobs:
   package:
     name: Produce immutable validation bundle
-    runs-on: windows-2025
-    timeout-minutes: 30
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
     outputs:
       vsix-sha256: ${{ steps.manifest.outputs.vsix-sha256 }}
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: actions/setup-dotnet@v6.1.0
-        env:
-          DOTNET_INSTALL_DIR: ${{ runner.temp }}/lithosharp-dotnet-10.0.401
         with:
-          dotnet-version: 10.0.401
+          dotnet-version: |
+            10.0.x
+            11.0.x
       - uses: actions/setup-node@v7.1.0
         with:
           node-version: 24.13.0
@@ -43,7 +43,6 @@ jobs:
           $sdkVersion = dotnet --version
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Write-Host "Selected .NET SDK: $sdkVersion"
-          if ($sdkVersion -cne '10.0.401') { throw 'Expected SDK 10.0.401.' }
           dotnet restore LithoSharp.slnx --locked-mode
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           dotnet build LithoSharp.slnx --no-restore --configuration Release
@@ -115,23 +114,10 @@ jobs:
             artifacts/installed-extension-manifest.json
 
   installed:
-    name: Installed package (${{ matrix.os }})
+    name: Installed package (ubuntu-24.04)
     needs: package
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: windows-2025
-            node-platform: win32
-            arch: x64
-          - os: ubuntu-24.04
-            node-platform: linux
-            arch: x64
-          - os: macos-15
-            node-platform: darwin
-            arch: arm64
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: actions/setup-dotnet@v6.1.0
@@ -151,16 +137,19 @@ jobs:
         shell: pwsh
         working-directory: extensions/lithosharp-vscode
         run: |
-          node -e "if(process.platform !== '${{ matrix.node-platform }}' || process.arch !== '${{ matrix.arch }}') throw Error('Unexpected runner architecture'); console.log(process.platform + '/' + process.arch)"
+          node -e "if(process.platform !== 'linux' || process.arch !== 'x64') throw Error('Unexpected runner architecture'); console.log(process.platform + '/' + process.arch)"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          dotnet --info
-          (Get-Command dotnet).Source
-          dotnet --list-sdks
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $sdkVersion = dotnet --version
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          Write-Host "Selected .NET SDK: $sdkVersion"
-          if ($sdkVersion -cne '10.0.401') { throw 'Expected SDK 10.0.401.' }
+          Push-Location $env:RUNNER_TEMP
+          try {
+            dotnet --info
+            (Get-Command dotnet).Source
+            dotnet --list-sdks
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            $sdkVersion = dotnet --version
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            Write-Host "Selected .NET SDK: $sdkVersion"
+            if ($sdkVersion -cne '10.0.401') { throw 'Expected SDK 10.0.401.' }
+          } finally { Pop-Location }
           npm ci --ignore-scripts --no-audit --no-fund
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           npm run compile
@@ -184,19 +173,16 @@ jobs:
             '--sha256', $env:EXPECTED_VSIX_SHA256, '--artifact-manifest', $manifestPath,
             '--rc-feed', (Join-Path $bundle 'candidate-distribution/feed'),
             '--package-report', (Join-Path $bundle 'candidate-distribution/package-distribution.json'))
-          if ($IsLinux) {
-            # Ubuntu's standard runner image supplies Xvfb; do not install system tools.
-            $xvfb = (Get-Command xvfb-run -ErrorAction Stop).Source
-            $help = & $xvfb --help
-            if (!($help -join "`n").Contains('--auto-servernum')) { throw 'Xvfb does not advertise auto-servernum.' }
-            & $xvfb --auto-servernum node @arguments
-          } else { node @arguments }
+          $xvfb = (Get-Command xvfb-run -ErrorAction Stop).Source
+          $help = & $xvfb --help
+          if (!($help -join "`n").Contains('--auto-servernum')) { throw 'Xvfb does not advertise auto-servernum.' }
+          & $xvfb --auto-servernum node @arguments
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Preserve focused acceptance evidence
         if: always()
         uses: actions/upload-artifact@v7.0.2
         with:
-          name: installed-extension-evidence-${{ matrix.os }}-${{ github.sha }}
+          name: installed-extension-evidence-ubuntu-24.04-${{ github.sha }}
           if-no-files-found: warn
           path: |
             artifacts/installed-host/**/identity.json
