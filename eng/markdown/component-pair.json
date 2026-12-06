@@ -1,8 +1,8 @@
 {
-  "componentVersion": "2.0.0",
-  "sourceCommit": "47c997fb91315e8f73849f47610d2f2b21f811ba",
-  "canonicalSourceHash": "42136e5e42d027dc15b4487b4fe381b21bcaf47ab1d30fb954ec21fbff25560f",
-  "parserVersion": "1/42136e5e42d027dc15b4487b4fe381b21bcaf47ab1d30fb954ec21fbff25560f",
+  "componentVersion": "3.0.0",
+  "sourceCommit": "41d47084b7bf20dccafce107601fecc272a04ca6",
+  "canonicalSourceHash": "c6ffb49e460f994f09393424c605fbd075cd3d3ded13e6964a51144f0c2365dd",
+  "parserVersion": "1/c6ffb49e460f994f09393424c605fbd075cd3d3ded13e6964a51144f0c2365dd",
   "sourceRepository": {
     "kind": "git",
     "url": "https://github.com/Htkym/syntamark",
@@ -69,8 +69,8 @@
     },
     {
       "path": "src/Syntamark/Portable/LithoBlockParser.cs",
-      "byteLength": 88589,
-      "sha256": "4a19d525755c506f65fe7fe3d4f521f077b0562ceee69126aea81ac3c2133f5c"
+      "byteLength": 89421,
+      "sha256": "f04fc74bd792dd08f2b292161da3c0008ddc83b024659ad244af4dc51c236319"
     },
     {
       "path": "src/Syntamark/Portable/LithoCharacters.cs",
@@ -144,8 +144,8 @@
     },
     {
       "path": "src/Syntamark/Portable/MarkdownOptions.cs",
-      "byteLength": 7114,
-      "sha256": "b31d8d0656228186ccb7b8a0afec03d5411457d76a6d07db1c522b17cc4e52c0"
+      "byteLength": 7089,
+      "sha256": "1cd41ee0e7b081b03ac689edc7418acb6b30633005724427fe288116df704566"
     },
     {
       "path": "src/Syntamark/Portable/MarkdownParser.cs",
@@ -179,8 +179,8 @@
     },
     {
       "path": "src/Syntamark/Portable/MarkdownYaml.cs",
-      "byteLength": 49359,
-      "sha256": "707013aa8eb2993c801f1f2497e0ea93ccadb5b68594e69084c4d283a52cef86"
+      "byteLength": 49354,
+      "sha256": "5fd5720ec92c0f2a3473e81a68ff5c0221bff5a607d7d21108978ecc7b8f358a"
     },
     {
       "path": "src/Syntamark/Portable/NetStandardCompatibility.cs",
@@ -205,7 +205,7 @@
   ],
   "generatedStamp": {
     "packagePath": "src/Portable/MarkdownParserVersion.g.cs",
-    "sha256": "6421e7f1086157561f422824d821f9dcd1b0c6f1a12f32e2a47690c10a991037"
+    "sha256": "c3c8a8c72e2ddee489cc78ca0823d6b4ae081f78ee863d1319d3c4ad10390cd7"
   },
   "licenses": [
     {
@@ -232,8 +232,8 @@
     {
       "path": "src/Syntamark/Properties/AssemblyInfo.cs",
       "stagePath": "Properties/AssemblyInfo.cs",
-      "byteLength": 595,
-      "sha256": "43a517b674b1637a8405365eaaee042ff6d1885bf2df55e75d400906aba2cbd0"
+      "byteLength": 606,
+      "sha256": "43471a563ff437fec59f54eeefbcad065f5c2e058ec908ed52a0905f4baf8788"
     },
     {
       "path": "src/Syntamark/Public/Markdown.cs",
@@ -299,21 +299,21 @@
   "packagingInputs": [
     {
       "path": "eng/markdown/package/runtime.csproj",
-      "sha256": "2010baad4e5ccace109fab2200c163ad3b11104bc929b716f0fe59d11d09cda3",
+      "sha256": "08309f146e25b83f078fe1bd1e06d4b9fcee7d2466ad6bc535a538af293b4912",
       "stagePath": "runtime/runtime.csproj",
-      "stagedSha256": "8779988a0989b897845896bfca25a0c4f972a877e6bd3ef050a184bd0c772e06"
+      "stagedSha256": "9d87d750b43d34c94bca8cc4ed83129b47b3ba04b48611bfba485f63f02bfa20"
     },
     {
       "path": "eng/markdown/package/source.csproj",
       "sha256": "b6cf9f0f85ba299a74f91d1cd110af5e95e9d85cab283e0e23634c4cf771bc84",
       "stagePath": "source/source.csproj",
-      "stagedSha256": "0a83ac4aad88c459c5444b4c8210c20323c815a734a8c12ed7efb97bb9353daf"
+      "stagedSha256": "47d543025ba1682cf3da50632ab5f5176e4c6f42e2edb7a9fa98a0e6a0f6be00"
     },
     {
       "path": "eng/markdown/package/Syntamark.Source.targets",
       "sha256": "d4cf5ff0bbbc6a66b2e8d82b33b6f8a0fd7067d60875f01c96a71d534cf6f1ed",
       "stagePath": "source/build/Syntamark.Source.targets",
-      "stagedSha256": "24686d344fbc2425b38128d7f1023966769e577b8b0a308dfa177618d2316e82"
+      "stagedSha256": "2baecea19151a90df12f79634446ffa78dc4b1e72a489efd4d0fe6d5758d9ab4"
     }
   ],
   "icon": {
@@ -324,25 +324,28 @@
   "readme": {
     "sourcePath": "README.md",
     "packagePath": "README.md",
-    "sourceSha256": "01b22a39839eab9069a43f60f1fb595854c900ca25427aff1bf8ff15a9df266f",
-    "sha256": "ef76a28e04d1357e9dcb92ee39f3707955e43255826a52b0a5f9439d2205db0b"
+    "sourceSha256": "a1a7d324a3355d14ed37c73b6c924b404bef6d87d19f4c76948380e1dc3f0830",
+    "sha256": "45b84443b45cb0d0eed7505fa77469d294981c66a58199fa65dc3efabc963e58"
   },
   "state": "PACKED_NOT_HOST_VERIFIED",
   "artifacts": {
     "runtime": {
       "packageId": "Syntamark",
-      "componentVersion": "2.0.0",
-      "fileName": "Syntamark.2.0.0.nupkg",
-      "sha256": "527d0a1c601fcd694525af2a41961a0122275fed0010b62403a5adaca350e804",
-      "byteLength": 615757,
-      "assemblySha256": "b7b69d4879d8bede4a12a94557deacc6a64300077580abdf44bd91f1502f2264"
+      "componentVersion": "3.0.0",
+      "fileName": "Syntamark.3.0.0.nupkg",
+      "sha256": "c6ae9c772ea19614e98a397cebd3ae74f1ac69fd1989147665a6666b6e277ca7",
+      "byteLength": 791007,
+      "assemblySha256": {
+        "net10.0": "6210725b376143e750e403daa6f2f79c276dc811880fcb668fe7992826f2d59f",
+        "net11.0": "b48739f3753eb4e98827a49c21913957e57c1cac50be159df834cb6407b17c6a"
+      }
     },
     "source": {
       "packageId": "Syntamark.Source",
-      "componentVersion": "2.0.0",
-      "fileName": "Syntamark.Source.2.0.0.nupkg",
-      "sha256": "841f9db81096cc88510f404f7a6f9e7847e149cecccd69107ac8e61bd0cd13f5",
-      "byteLength": 565633
+      "componentVersion": "3.0.0",
+      "fileName": "Syntamark.Source.3.0.0.nupkg",
+      "sha256": "c3a1d9aa2760fb939eb21cc6c7f04c70d2170836190143f5a7126ae825f05676",
+      "byteLength": 566072
     }
   }
 }

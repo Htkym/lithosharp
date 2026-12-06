@@ -4,13 +4,13 @@
     "net10.0": {
       "Syntamark": {
         "type": "Transitive",
-        "resolved": "2.0.0",
-        "contentHash": "qy/DeAgT+mCYSA8UmhLaFOnGDuKSl/itADg2FsyYU4+glslN965MVGxdfLjCPwudsjQGx62Vlfb9LZqnQQRekg=="
+        "resolved": "3.0.0",
+        "contentHash": "oVku+xejiBI1+5F+gxU3FpdWtfhVUIOqwKUB6B4BsgkSfACqy0SfJle6w/hOX8K5Llc1DEUCNbMVnCW1D2w+/A=="
       },
       "lithosharp": {
         "type": "Project",
         "dependencies": {
-          "Syntamark": "[2.0.0, 2.0.0]"
+          "Syntamark": "[3.0.0, 3.0.0]"
         }
       },
       "lithosharp.images": {

@@ -31,9 +31,9 @@
       },
       "Syntamark.Source": {
         "type": "Direct",
-        "requested": "[2.0.0, 2.0.0]",
-        "resolved": "2.0.0",
-        "contentHash": "HTeMpqZeQg2tsFtZDsbEMP25QxwuvgMIvCWqxj8fsrdFOPJ3rfm90Lr6vVaUyGxi/VrysD4aLigbPFmkw7a8Dg=="
+        "requested": "[3.0.0, 3.0.0]",
+        "resolved": "3.0.0",
+        "contentHash": "kiWX4l07yhGniu9qMEOU13/NkTjVntcHOjbHvBIQ2Yv9qJEF//jl4Gnk/LkW4QnVZo8Gz69QoOosm0cgiCaZpA=="
       },
       "Microsoft.CodeAnalysis.Analyzers": {
         "type": "Transitive",
