@@ -54,11 +54,15 @@ public sealed record MdxBlogCollection(string Id, string InputDirectory, string 
 }
 
 /// <summary>Multiple MDX blogs sharing one compiler graph and the existing publication pipeline.</summary>
-public sealed class MdxBlogSite : ISiteBuildExtension, ISiteCatalogPreparationExtension, IAsyncDisposable
+public sealed partial class MdxBlogSite : ISiteBuildExtension, ISiteCatalogPreparationExtension, IAsyncDisposable
 {
     private readonly MdxSite mdx;
     private readonly List<MdxBlogCollection> blogs = [];
     private readonly ConditionalWeakTable<MdxBlogFrontMatter, MdxBlogCollection> entryBlogs = new();
+
+    [GeneratedRegex(@"[\p{IsCJKUnifiedIdeographs}\p{IsHiragana}\p{IsKatakana}]|[\p{L}\p{N}]+")]
+    private static partial Regex ReadingUnitRegex();
+
     /// <summary>Creates the optional blog preset without starting Node.</summary>
     public MdxBlogSite(MdxOptions options) => mdx = new(options);
     internal MdxBlogSite(MdxSite shared) => mdx = shared;
@@ -96,7 +100,7 @@ public sealed class MdxBlogSite : ISiteBuildExtension, ISiteCatalogPreparationEx
                 ? captured : throw new InvalidOperationException("The blog entry has no captured catalog.");
             var metadata = entry.FrontMatter;
             var text = entry.Body.PlainText ?? metadata.Summary;
-            var units = Regex.Matches(text, @"[\p{IsCJKUnifiedIdeographs}\p{IsHiragana}\p{IsKatakana}]|[\p{L}\p{N}]+").Count;
+            var units = ReadingUnitRegex().Matches(text).Count;
             var body = "<h1>" + Html.Encode(metadata.Title) + "</h1><p><time datetime=\"" + metadata.Date.ToString("O") + "\">" + metadata.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + "</time> · "
                 + Math.Max(1, (int)Math.Ceiling(units / 250d)) + " min read</p>"
                 + string.Concat(metadata.Authors.Select(id => Profile(preparedBlog, id, context.Site.BaseUrl))) + entry.Body.ToHtmlString();

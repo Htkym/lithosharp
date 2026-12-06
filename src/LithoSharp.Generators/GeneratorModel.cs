@@ -6,6 +6,7 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using LithoSharp.Content;
+using LithoSharp.Internal;
 
 namespace LithoSharp.Generators;
 
@@ -62,12 +63,11 @@ internal sealed class MemberModel
 
 internal static class GeneratorModel
 {
-    private static readonly SymbolDisplayFormat TypeFormat = SymbolDisplayFormat.FullyQualifiedFormat
+    internal static readonly SymbolDisplayFormat TypeFormat = SymbolDisplayFormat.FullyQualifiedFormat
         .WithMiscellaneousOptions(SymbolDisplayMiscellaneousOptions.EscapeKeywordIdentifiers
             | SymbolDisplayMiscellaneousOptions.UseSpecialTypes | SymbolDisplayMiscellaneousOptions.IncludeNullableReferenceTypeModifier);
 
-    public static string Display(ITypeSymbol type) => type.ToDisplayString(TypeFormat);
-    public static string Identifier(string name) => SyntaxFacts.GetKeywordKind(name) == SyntaxKind.None ? name : "@" + name;
+    public static string Display(ITypeSymbol type) => CSharpSource.Display(type, TypeFormat);
     public static string Literal(string value) => SymbolDisplay.FormatLiteral(value, quote: true);
     public static bool AllowsNull(ITypeSymbol type) =>
         type.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T

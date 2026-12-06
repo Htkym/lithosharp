@@ -6,6 +6,8 @@ Set-StrictMode -Version Latest
 $repo = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 if (!$ToolPath) { $ToolPath = Join-Path $repo 'src/LithoSharp.Tool/bin/Release/net10.0/LithoSharp.Tool.dll' }
 $ToolPath = [IO.Path]::GetFullPath($ToolPath)
+$runtimeConfig = Get-Content -LiteralPath ([IO.Path]::ChangeExtension($ToolPath, '.runtimeconfig.json')) -Raw | ConvertFrom-Json
+$framework = $runtimeConfig.runtimeOptions.tfm
 if (!$FixtureRoot) { $FixtureRoot = Join-Path $repo '.tmp' }
 $FixtureRoot = [IO.Path]::GetFullPath($FixtureRoot)
 $fixture = Join-Path $FixtureRoot ('preflight-' + [Guid]::NewGuid().ToString('N'))
@@ -98,7 +100,7 @@ try {
     $beforeHash = Hash $rewritten
     $inputXml = [Security.SecurityElement]::Escape($rewritten)
     [IO.File]::WriteAllText($project, @"
-<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net10.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings></PropertyGroup><ItemGroup><Reference Include="LithoSharp"><HintPath>$core</HintPath></Reference></ItemGroup><Target Name="RewriteSelectedInput" BeforeTargets="CoreCompile"><WriteLinesToFile File="$inputXml" Lines="---&#xA;title: After&#xA;---&#xA;# After" Overwrite="true" Encoding="UTF-8" /></Target></Project>
+<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>$framework</TargetFramework><ImplicitUsings>enable</ImplicitUsings></PropertyGroup><ItemGroup><Reference Include="LithoSharp"><HintPath>$core</HintPath></Reference></ItemGroup><Target Name="RewriteSelectedInput" BeforeTargets="CoreCompile"><WriteLinesToFile File="$inputXml" Lines="---&#xA;title: After&#xA;---&#xA;# After" Overwrite="true" Encoding="UTF-8" /></Target></Project>
 "@)
     [IO.File]::WriteAllText((Join-Path $site 'Factory.cs'), @'
 using LithoSharp; using LithoSharp.Configuration;
@@ -115,7 +117,7 @@ public sealed class Factory : ISiteFactory {
     Assert-True ($sourceStop.stage -ceq 'source' -and !(Test-Path (Join-Path $site 'obj'))) 'Source Error advanced to compilation.'
     $brokenSite = Join-Path $fixture 'compiler-error'; $null = New-Item -ItemType Directory -Path $brokenSite
     $brokenProject = Join-Path $brokenSite 'Broken.csproj'
-    [IO.File]::WriteAllText($brokenProject, '<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup></Project>')
+    [IO.File]::WriteAllText($brokenProject, "<Project Sdk=`"Microsoft.NET.Sdk`"><PropertyGroup><TargetFramework>$framework</TargetFramework></PropertyGroup></Project>")
     [IO.File]::WriteAllText((Join-Path $brokenSite 'Broken.cs'), 'public class Broken { MissingType Value; }')
     $compiler = Invoke-Preflight 'compiler-error-sarif' @($brokenProject, '--mode', 'trusted', '--input', $valid) 1 'sarif'
     Assert-True ($compiler.stage -ceq 'compiler' -and $compiler.sources[0].sourceHash -ceq $validHash) 'Compiler failure lost the initial source observation.'

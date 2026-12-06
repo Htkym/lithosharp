@@ -49,7 +49,7 @@ internal sealed partial class SiteBuildCache
     internal async Task StorePublicMarkdownAsync(string key, PublicMarkdownBodyResult result, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        ArgumentNullException.ThrowIfNull(result);
+        ArgumentNullException.ThrowIfNull(result.Value, nameof(result));
         if (!IsDigest(key))
             throw new ArgumentException("The cache key must be a lowercase SHA-256 digest.", nameof(key));
         if (!ValidPublicMarkdownOutcome(result.Status, result.Body is not null, result.Reason))

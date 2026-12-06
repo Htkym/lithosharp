@@ -1,9 +1,11 @@
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using LithoSharp.Build;
 using LithoSharp.Content;
 using LithoSharp.Documentation;
 using LithoSharp.HtmlParsing;
 using LithoSharp.Inspection;
+using LithoSharp.Internal;
 using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using LithoSharp.Pages;
@@ -48,7 +50,7 @@ public sealed record DocumentationCollection(string Id, IReadOnlyList<DocumentVa
 }
 
 /// <summary>Builds Markdown or MDX documentation through the existing typed collections and asset registry.</summary>
-public sealed class DocumentationSite : ISiteBuildExtension, ISiteCatalogPreparationExtension, IAsyncDisposable
+public sealed partial class DocumentationSite : ISiteBuildExtension, ISiteCatalogPreparationExtension, IAsyncDisposable
 {
     private readonly MdxSite mdx;
     private readonly MdxBlogSite blogs;
@@ -57,6 +59,10 @@ public sealed class DocumentationSite : ISiteBuildExtension, ISiteCatalogPrepara
     private readonly SemaphoreSlim inspectionGate = new(1, 1);
     private readonly ConditionalWeakTable<DocumentFrontMatter, DocumentRenderState> renderStates = new();
     private readonly List<DocumentKey> missingTranslations = [];
+
+    [GeneratedRegex("^[A-Za-z0-9]+$")]
+    private static partial Regex AlgoliaApplicationIdRegex();
+
     /// <summary>Optional progressive navigation and theme controls.</summary>
     public DocumentationBrowserOptions? Browser { get; init; }
     /// <summary>The public C# layout contract, including sidebar, body, table of contents and head regions.</summary>
@@ -200,7 +206,7 @@ public sealed class DocumentationSite : ISiteBuildExtension, ISiteCatalogPrepara
                 throw new ArgumentOutOfRangeException(nameof(browser.SearchScope));
             if (browser.Analytics is { } analytics && (analytics.Provider is not ("plausible" or "json") || !Uri.TryCreate(analytics.Endpoint.Value, UriKind.Absolute, out var endpoint) || endpoint.Scheme is not ("http" or "https")))
                 throw new ArgumentException("Analytics requires an explicit HTTP(S) endpoint and a supported provider.");
-            if (browser.Algolia is { } algolia && (!System.Text.RegularExpressions.Regex.IsMatch(algolia.ApplicationId, "^[A-Za-z0-9]+$") || string.IsNullOrWhiteSpace(algolia.SearchOnlyApiKey) || string.IsNullOrWhiteSpace(algolia.IndexName)))
+            if (browser.Algolia is { } algolia && (!AlgoliaApplicationIdRegex().IsMatch(algolia.ApplicationId) || string.IsNullOrWhiteSpace(algolia.SearchOnlyApiKey) || string.IsNullOrWhiteSpace(algolia.IndexName)))
                 throw new ArgumentException("Algolia requires an application ID, public search-only key and index name.");
             string Resource(string name)
             {
@@ -768,25 +774,40 @@ public sealed class DocumentationSite : ISiteBuildExtension, ISiteCatalogPrepara
         var start = new System.Diagnostics.ProcessStartInfo("git")
         {
             WorkingDirectory = root,
-            UseShellExecute = false,
             CreateNoWindow = true,
             RedirectStandardOutput = true,
             RedirectStandardError = true
         };
         foreach (var argument in new[] { "log", "-1", "--format=%aI%n%an", "--", sourcePath })
             start.ArgumentList.Add(argument);
+        ChildProcess.Configure(start);
         using var process = System.Diagnostics.Process.Start(start) ?? throw new InvalidOperationException("Git did not start.");
-        var output = process.StandardOutput.ReadToEndAsync(cancellationToken);
-        var error = process.StandardError.ReadToEndAsync(cancellationToken);
+        using var stdout = process.StandardOutput;
+        using var stderr = process.StandardError;
+        using var outputDrain = ChildProcess.CreateOutputDrain(cancellationToken);
+        var outputToken = outputDrain?.Token ?? cancellationToken;
+        var output = stdout.ReadToEndAsync(outputToken);
+        var error = stderr.ReadToEndAsync(outputToken);
         try
         {
-            await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
+            await ChildProcess.WaitForExitAsync(process, cancellationToken).ConfigureAwait(false);
         }
         catch
         {
             if (!process.HasExited)
                 process.Kill(entireProcessTree: true);
             throw;
+        }
+        finally
+        {
+            if (outputDrain is not null)
+                await ChildProcess.FinishOutputAsync(outputDrain, Task.WhenAll(output, error)).ConfigureAwait(false);
+        }
+        if (outputDrain is not null)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (output.IsCanceled || error.IsCanceled)
+                throw new IOException("The Git metadata pipes did not close after the process exited.");
         }
         if (process.ExitCode != 0)
             throw new InvalidOperationException("Git metadata failed: " + await error.ConfigureAwait(false));

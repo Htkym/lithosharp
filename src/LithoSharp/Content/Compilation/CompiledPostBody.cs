@@ -30,7 +30,7 @@ internal sealed class CompiledPostBodyCache
         new(ReferenceEqualityComparer.Instance);
     private readonly ConcurrentDictionary<MarkdownPost, IReadOnlyList<SiteDiagnostic>> _diagnostics =
         new(ReferenceEqualityComparer.Instance);
-    private readonly object _persistentLock = new();
+    private readonly Lock _persistentLock = new();
     private (SiteBuildCache Cache, string CompilerFingerprint)? _persistent;
 
     /// <summary>Gets the compiled body, analyzing the post once per build (even in parallel).</summary>

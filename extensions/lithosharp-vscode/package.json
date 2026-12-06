@@ -2,7 +2,7 @@
   "name": "lithosharp",
   "displayName": "LithoSharp for VS Code",
   "description": "Markdown/MDX project detection and trusted CLI control for LithoSharp sites.",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "publisher": "htkym",
   "repository": {
     "type": "git",
@@ -125,7 +125,7 @@
         "lithosharp.languageServerPath": {
           "type": "string",
           "default": "",
-          "description": "Explicit language server executable or DLL. Empty uses the bundled server through dotnet (.NET 10 runtime required). Ignored in untrusted workspaces."
+          "description": "Explicit language server executable or DLL. Empty uses the bundled server through dotnet (.NET 10 runtime or later). Ignored in untrusted workspaces."
         },
         "lithosharp.workerDirectory": {
           "type": "string",

@@ -2,6 +2,7 @@ import * as assert from 'node:assert/strict';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
+import { execFileSync } from 'node:child_process';
 import { createConnection } from 'node:net';
 import { createHash } from 'node:crypto';
 import * as vscode from 'vscode';
@@ -46,6 +47,20 @@ async function ownedOutput(): Promise<string> {
 
 describe('lithosharp smoke', () => {
   it('probe host responsiveness', async () => {
+    if (process.env['LITHOSHARP_TEST_RUNTIME_SMOKE'] === '1') {
+      const root = process.env['DOTNET_ROOT'];
+      assert.ok(root, 'The Extension Host did not inherit the isolated .NET root.');
+      const dotnet = (...args: string[]) => execFileSync('dotnet', args, { encoding: 'utf8', timeout: 10000 }).trim();
+      const sdks = dotnet('--list-sdks');
+      const runtimes = dotnet('--list-runtimes').split(/\r?\n/);
+      assert.equal(sdks, '', 'The Extension Host can see an SDK.');
+      assert.equal(runtimes.length, 2);
+      for (const framework of ['Microsoft.NETCore.App', 'Microsoft.AspNetCore.App']) {
+        assert.ok(runtimes.some(line => line.startsWith(framework + ' 11.0.') && line.endsWith('[' + path.join(root, 'shared', framework) + ']')));
+      }
+      await fs.promises.writeFile(path.join(process.env['LITHOSHARP_TEST_EVIDENCE_DIR']!, 'extension-host-runtime.json'),
+        JSON.stringify({ root, sdks: [], runtimes }, null, 2));
+    }
     const ext = vscode.extensions.getExtension('htkym.lithosharp');
     assert.ok(ext, 'extension is not installed');
     const expected = process.env['LITHOSHARP_INSTALLED_EXTENSION'];

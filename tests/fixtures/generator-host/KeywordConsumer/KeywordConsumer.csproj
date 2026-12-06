@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>14.0</LangVersion>
+    <Nullable>enable</Nullable>
+    <EmitCompilerGeneratedFiles>true</EmitCompilerGeneratedFiles>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="LithoSharp" HintPath="$(LithoSharpPath)" />
+    <Analyzer Include="$(GeneratorPath);$(AnalyzerPath)" />
+    <AdditionalFiles Include="intro.md" LithoSharpCollection="guides" LithoSharpId="intro"
+                     LithoSharpRoute="intro/" LithoSharpSite="docs" LithoSharpVariant="ja" />
+  </ItemGroup>
+  <Import Project="$(GeneratorProps)" />
+</Project>

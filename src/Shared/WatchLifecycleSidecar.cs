@@ -14,7 +14,7 @@ internal sealed class WatchLifecycleSidecar
     internal const int MaximumBytes = 131072;
     private readonly string? path;
     private readonly long until;
-    private readonly object gate = new();
+    private readonly Lock gate = new();
     private readonly Guid writer = Guid.NewGuid();
     private int dropped;
     internal Guid HostId { get; }

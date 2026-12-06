@@ -57,6 +57,7 @@ public sealed class FrontMatterSchemaLspTests
         });
         await Published(4);
         await Assert.That((await Request("textDocument/completion", 1, 2)).GetArrayLength()).IsEqualTo(0);
+        await Assert.That((await Request("textDocument/hover", 1, 2)).ValueKind).IsEqualTo(JsonValueKind.Null);
 
         void SendSchema(long generation, string json)
         {

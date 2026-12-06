@@ -6,7 +6,7 @@ namespace LithoSharp.Inspection;
 // This cache is owned by one workspace. Legacy site inspection never reads or writes it.
 internal sealed class MarkdownFactCache(int maxEntries = 64, long maxBytes = 16 * 1024 * 1024)
 {
-    private readonly object _gate = new();
+    private readonly Lock _gate = new();
     private readonly Dictionary<(string Scope, string Source), LinkedListNode<Entry>> _bySource = new();
     private readonly LinkedList<Entry> _lru = new();
     private readonly int _maxEntries = maxEntries > 0 ? maxEntries : throw new ArgumentOutOfRangeException(nameof(maxEntries));
