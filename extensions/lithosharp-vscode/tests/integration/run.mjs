@@ -15,11 +15,16 @@ import { runTests, resolveCliPathFromVSCodeExecutablePath } from '@vscode/test-e
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const args = process.argv.slice(2);
+const runtimeSmoke = args[0] === '--runtime-smoke';
+if (runtimeSmoke) args.shift();
 const installed = args[0] === '--installed-vsix';
+const goldenPath = installed && !runtimeSmoke;
+assert.ok(!runtimeSmoke || installed, 'Runtime smoke requires an installed VSIX.');
 const options = new Map();
 if (installed) {
-  const names = ['--installed-vsix', '--sha256', '--artifact-manifest', '--rc-feed', '--package-report'];
-  assert.equal(args.length, names.length * 2, 'Installed mode requires the VSIX, producer SHA/manifest, and exact nine-package RC feed/report.');
+  const names = ['--installed-vsix', '--sha256', '--artifact-manifest'];
+  if (goldenPath) names.push('--rc-feed', '--package-report');
+  assert.equal(args.length, names.length * 2, 'Expected installed-mode options: ' + names.join(', '));
   for (let i = 0; i < args.length; i += 2) {
     assert.ok(names.includes(args[i]), 'Unknown installed-mode option.');
     assert.ok(!options.has(args[i]) && args[i + 1], 'Missing or duplicate option.');
@@ -124,6 +129,7 @@ let packageVersion = '';
 let coreAssemblyHash = '';
 let packageProvenance;
 let externalNode;
+let manifest;
 const isolatedEnv = { LITHOSHARP_TEST_LOADED_CORE_RECEIPT: path.join(owned, 'loaded-core.json'), DOTNET_CLI_TELEMETRY_OPTOUT: '1', DOTNET_NOLOGO: '1', DOTNET_GENERATE_ASPNET_CERTIFICATE: 'false' };
 if (installed) {
   assert.equal(process.version, 'v24.13.0', 'Installed acceptance requires the external Node 24.13.0 runtime.');
@@ -137,14 +143,12 @@ if (installed) {
   assert.match(archiveHash, /^[a-f0-9]{64}$/);
   const archiveBytes = await fs.readFile(archivePath);
   assert.equal(hash(archiveBytes), archiveHash, 'VSIX SHA256 mismatch.');
-  const manifest = JSON.parse(await fs.readFile(options.get('--artifact-manifest'), 'utf8'));
+  manifest = JSON.parse(await fs.readFile(options.get('--artifact-manifest'), 'utf8'));
   assert.equal(manifest.schemaVersion, '1.0');
   assert.equal(manifest.vsix.sha256.toLowerCase(), archiveHash, 'Producer manifest/independent job SHA mismatch.');
   assert.equal(manifest.vsix.file, path.basename(archivePath));
   const commit = (await exec('git', ['rev-parse', 'HEAD'], { cwd: root, windowsHide: true })).stdout.trim();
   assert.equal(manifest.sourceCommit, commit, 'Test source is not the exact producer candidate commit.');
-  const require = createRequire(import.meta.url);
-  const JSZip = require('jszip');
   // The trusted producer validates the archive; its transfer checksum pins those exact bytes.
   // Verify the installed physical payload against the same manifest without reinflating it here.
   payloadHashes = manifest.payloadHashes;
@@ -186,8 +190,12 @@ if (installed) {
   assert.equal(await fs.realpath(path.join(developmentPath, 'node_modules')), dependencyTarget);
   testsPath = path.join(developmentPath, 'tests', 'index.js');
   workspace = path.join(owned, 'workspace');
-  await fs.writeFile(path.join(owned, 'global.json'), JSON.stringify({ sdk: { version: '10.0.100', rollForward: 'latestFeature' } }));
   await fs.mkdir(path.join(workspace, 'content'), { recursive: true });
+  await fs.writeFile(path.join(userData, 'User', 'settings.json'), JSON.stringify(settings));
+}
+if (goldenPath) {
+  await fs.writeFile(path.join(owned, 'global.json'), JSON.stringify({ sdk: { version: '10.0.100', rollForward: 'latestFeature' } }));
+  const JSZip = createRequire(import.meta.url)('jszip');
   for (const outside of [owned, isolatedEnv.LITHOSHARP_TEST_LOADED_CORE_RECEIPT]) {
     const relative = path.relative(workspace, outside);
     assert.ok(relative === '..' || relative.startsWith('..' + path.sep) || path.isAbsolute(relative),
@@ -296,12 +304,13 @@ if (installed) {
 await fs.writeFile(path.join(owned, 'identity.json'), JSON.stringify({
   platform: process.platform, arch: process.arch, hostVersion: hostVersion[0], hostCommit: hostVersion[1], hostArchitecture: hostVersion[2],
   archiveHash, expectedExtension, developmentPath, testsPath, dependencyTarget, externalNode,
-  restartCheckRequired: true, payloadHashes, packageProvenance, userData, temporaryProfile: shortProfile,
+  restartCheckRequired: true, runtimeSmoke, payloadHashes, packageProvenance, userData, temporaryProfile: shortProfile,
 }, null, 2));
 await runTests({
   vscodeExecutablePath: host, extensionDevelopmentPath: [developmentPath], extensionTestsPath: testsPath,
   extensionTestsEnv: {
     ...isolatedEnv, ...codeProfileEnv, LITHOSHARP_TEST_EVIDENCE_DIR: owned, LITHOSHARP_TEST_RESULT: resultPath, LITHOSHARP_VERIFY_LSP_RESTART: '1',
+    LITHOSHARP_TEST_RUNTIME_SMOKE: runtimeSmoke ? '1' : '0',
     LITHOSHARP_TEST_DEVELOPMENT_PATH: developmentPath, LITHOSHARP_INSTALLED_EXTENSION: expectedExtension,
     LITHOSHARP_INSTALLED_EXTENSIONS_DIR: extensions, LITHOSHARP_TEST_USER_DATA: userData,
     LITHOSHARP_TEST_WORKSPACE: path.resolve(workspace), LITHOSHARP_TEST_PACKAGE_VERSION: packageVersion,
@@ -312,16 +321,18 @@ await runTests({
   launchArgs: [workspace, '--new-window', ...profile, '--disable-gpu', '--disable-workspace-trust',
     '--disable-extension=vscode.markdown-language-features', ...(process.env.LITHOSHARP_VERBOSE === '1' ? ['--verbose'] : [])],
 });
-if (installed) {
+if (goldenPath) {
   await exec('pwsh', ['-NoProfile', '-File', path.resolve(root, '..', '..', 'eng', 'markdown', 'Test-FixedRuntimeAssets.ps1'),
     '-AssetsPath', path.join(workspace, 'obj', 'project.assets.json')],
     { env: { ...process.env, ...isolatedEnv }, windowsHide: true, timeout: 120000, maxBuffer: 8 * 1024 * 1024 });
 }
 const result = JSON.parse(await fs.readFile(resultPath, 'utf8'));
-assert.ok(result.started && result.finished && result.tests === (installed ? 7 : 3), 'Test runner did not execute the complete acceptance suite.');
+const expectedTests = runtimeSmoke ? 2 : (installed ? 7 : 3);
+assert.ok(result.started && result.finished && result.tests === expectedTests, 'Test runner did not execute the complete acceptance suite.');
 assert.equal(result.failures, 0);
 assert.equal(result.passes, result.tests, 'Pending/skipped cases do not satisfy installed-package validation.');
-console.log(JSON.stringify({ mode: installed ? 'installed-vsix-package-only' : 'source', platform: process.platform,
+const mode = runtimeSmoke ? 'installed-vsix-runtime-smoke' : (installed ? 'installed-vsix-package-only' : 'source');
+console.log(JSON.stringify({ mode, platform: process.platform,
   hostVersion: hostVersion[0], hostCommit: hostVersion[1], archiveHash, packageVersion, restartVerified: true, ...result }));
 
 } catch (error) {

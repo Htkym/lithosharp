@@ -5,7 +5,7 @@
 Build and preview LithoSharp sites from VS Code, with Markdown/MDX diagnostics,
 Markdown schema completion, heading navigation and project reference previews.
 
-This guide targets extension 0.5.0 and Core/Tool 3.0.0. Use a Tool version matching the site. The extension and NuGet packages have separate versions; capabilities are checked from the selected tool, not assumed from a version label.
+This guide targets extension 0.6.0 and Core/Tool 5.0.0. Use a Tool version matching the site. The extension and NuGet packages have separate versions; capabilities are checked from the selected tool, not assumed from a version label.
 
 ## Install and get started
 
@@ -20,7 +20,7 @@ code --install-extension htkym.lithosharp
 Requirements:
 
 - VS Code `^1.139.0`.
-- .NET 10 runtime for the bundled language server. Building and serving sites also require the .NET 10 SDK, version 10.0.300 or later, and LithoSharp.Tool matching the site: 3.0.0 for a 3.0.0 site. The SDK includes the required ASP.NET Core shared framework.
+- .NET 10 or .NET 11 runtime for the bundled language server. Building and serving sites also require an SDK that supports the site's target framework (.NET 10 SDK 10.0.300 or later, or .NET 11 SDK) and a matching LithoSharp.Tool version. The SDK includes the required ASP.NET Core shared framework.
 - Node.js 24.13.0 for MDX analysis. Markdown-only diagnostics do not require Node.js.
 
 Create a site using the [Quick Start](https://github.com/Htkym/lithosharp/blob/main/docs/quickstart.md), open its folder in VS Code, and trust the workspace if you trust its code. Run `LithoSharp: Select Project`, then `LithoSharp: Build` and `LithoSharp: Open Preview`.
@@ -106,9 +106,9 @@ Project detection works in untrusted workspaces. Building, serving, language-ser
 
 ## Troubleshooting
 
-- Missing diagnostics: check the LithoSharp output channel, workspace trust, and the .NET 10 runtime on PATH. Use `LithoSharp: Restart Language Server` after changing server or worker settings.
+- Missing diagnostics: check the LithoSharp output channel, workspace trust, and whether `dotnet` on PATH can find the .NET 10 or .NET 11 runtime. Use `LithoSharp: Restart Language Server` after changing server or worker settings.
 - MDX diagnostics unavailable: check Node.js 24.13.0 and run `LithoSharp: Restore MDX Worker`. Markdown diagnostics work without that restore.
-- Site build or serving unavailable: install the .NET 10 SDK and the Tool matching the site, then check the selected project and CLI path in the output channel.
+- Site build or serving unavailable: install an SDK and Tool that support the site, then check the selected project and CLI path in the output channel.
 - Preview unavailable: build the document and check its route, draft status and server output.
 
 See [known limitations](https://github.com/Htkym/lithosharp/blob/main/docs/known-limitations.md) for Markdown compatibility, execution boundaries and supported platforms.

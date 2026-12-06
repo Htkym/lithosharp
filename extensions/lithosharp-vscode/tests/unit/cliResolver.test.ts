@@ -75,7 +75,7 @@ test('missing runtimes explain the next install step', async () => {
   const noDotnet = await resolveCli({ isTrusted: true, envPath: '' });
   assert.equal(noDotnet.kind, 'missing');
   if (noDotnet.kind === 'missing') {
-    assert.match(noDotnet.reason, /\.NET 10 SDK/);
+    assert.match(noDotnet.reason, /\.NET 10 SDK or later/);
   }
 });
 

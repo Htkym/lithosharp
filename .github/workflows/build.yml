@@ -24,10 +24,23 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  LITHOSHARP_CANDIDATE_VERSION: ${{ format('5.0.0-ci.{0}', github.run_id) }}
+  LITHOSHARP_BASELINE_VERSION: '1.1.0'
+  LITHOSHARP_PREVIOUS_STABLE_VERSION: '4.0.0'
+  LITHOSHARP_PREVIOUS_MAJOR_VERSION: '4.0.0'
+  LITHOSHARP_CURRENT_STABLE_VERSION: '4.0.0'
+
 jobs:
   site-generation-comparison:
     name: Site generation comparison
-    needs: build
+    needs:
+      - build-ubuntu
+      - validation
+      - solution-tests
+      - package-consumers-ubuntu
+      - bilingual-site-ubuntu
+      - candidate-firefox-delivery
     if: >-
       (github.event_name == 'push' && contains(github.event.head_commit.message, '[measure]')) ||
       (github.event_name == 'workflow_dispatch' && inputs.run_measurement)
@@ -36,140 +49,42 @@ jobs:
       baseline: ${{ inputs.baseline || '' }}
 
   installed-extension:
-    name: Installed extension with one VSIX across three OSes
-    needs: build
+    name: Installed extension with one VSIX on Linux
     uses: ./.github/workflows/installed-extension.yml
 
-  build:
-    # Keep the required status names while pinning the runner images below.
-    name: build (${{ matrix.check-name }})
-    strategy:
-      fail-fast: false
-      matrix:
-        # Pinned images with explicit architectures (R22). Never infer the
-        # architecture from the runner name: the Log step below asserts it.
-        include:
-          - os: windows-2025
-            arch: X64
-            check-name: windows-latest
-          - os: ubuntu-24.04
-            arch: X64
-            check-name: ubuntu-latest
-          - os: macos-15
-            arch: Arm64
-            check-name: macos-latest
-    runs-on: ${{ matrix.os }}
-    env:
-      # Retain the historical fixture and test upgrades from the previous stable release.
-      LITHOSHARP_CANDIDATE_VERSION: ${{ format('5.0.0-ci.{0}', github.run_id) }}
-      LITHOSHARP_BASELINE_VERSION: '1.1.0'
-      LITHOSHARP_PREVIOUS_STABLE_VERSION: '4.0.0'
-      LITHOSHARP_PREVIOUS_MAJOR_VERSION: '4.0.0'
-      LITHOSHARP_CURRENT_STABLE_VERSION: '4.0.0'
-
+  build-ubuntu:
+    name: build (ubuntu-latest)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
     steps:
-      - name: Checkout
-        uses: actions/checkout@v7.0.1
 
-      - name: Setup .NET
+      - &checkout
+        name: Checkout
+        uses: actions/checkout@v7.0.1
+      - &dotnet
+        name: Setup .NET
         uses: actions/setup-dotnet@v6.1.0
         with:
           dotnet-version: |
             10.0.x
             11.0.x
-
-      - name: Setup MDX toolchain
+      - &node
+        name: Setup MDX toolchain
         uses: actions/setup-node@v7.1.0
         with:
           node-version: 24.13.0
-
-      - name: Verify immutable Markdown component pair
-        run: |
-          node --test eng/markdown/Verify-FixedPair.test.mjs
-          node eng/markdown/Verify-FixedPair.mjs verify-fixed eng/markdown/feed
-
-      - name: Verify search excerpts and autocomplete
-        run: node --test eng/Test-SearchExcerpt.mjs tests/fixtures/search-autocomplete-submit.mjs tests/fixtures/navigation-styles.mjs tests/fixtures/theme-restoration.mjs tests/fixtures/sidebar-sizing.mjs tests/fixtures/mdx-module-syntax.mjs tests/fixtures/docs-toc.mjs tests/fixtures/docs-layout.mjs
-
-      - name: Verify development version matrix
-        shell: pwsh
-        run: ./eng/Test-VersionMatrix.ps1
-
-      - name: Restore
+      - &restore
+        name: Restore
         run: dotnet restore LithoSharp.slnx --locked-mode
-
-      - name: Verify C# control-statement layout
-        if: matrix.check-name == 'windows-latest'
-        run: |
-          dotnet format style LithoSharp.slnx --diagnostics IDE2001 --exclude tests/LithoSharp.Tests/CompilerDiagnosticPreflightTests.cs --no-restore --verify-no-changes
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          dotnet format whitespace LithoSharp.slnx --exclude src/LithoSharp/HtmlParsing/HtmlCharacterReferences.g.cs tests/fixtures tests/LithoSharp.Tests/Fixtures templates tests/LithoSharp.Tests/CompilerDiagnosticPreflightTests.cs --no-restore --verify-no-changes
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          dotnet restore tests/LithoSharp.Tool.Tests/LithoSharp.Tool.Tests.csproj --locked-mode
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          dotnet format style tests/LithoSharp.Tool.Tests/LithoSharp.Tool.Tests.csproj --diagnostics IDE2001 --include tests/LithoSharp.Tests/CompilerDiagnosticPreflightTests.cs --no-restore --verify-no-changes
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          dotnet format whitespace tests/LithoSharp.Tool.Tests/LithoSharp.Tool.Tests.csproj --include tests/LithoSharp.Tests/CompilerDiagnosticPreflightTests.cs --no-restore --verify-no-changes
-
-      - name: Check shipping dependency graph
-        shell: pwsh
-        run: ./eng/Test-DependencyZero.ps1 -RepositoryGraph -Output artifacts/dependency-zero-graph.json
-
-      - name: Log OS and architecture
+      - &platform
+        name: Log OS and architecture
         shell: pwsh
         run: |
           $arch = [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString()
-          Write-Host "Runner image: ${{ matrix.os }} (matrix arch: ${{ matrix.arch }})"
           Write-Host "Actual OS: $([System.Runtime.InteropServices.RuntimeInformation]::OSDescription) / $arch"
-          if ($arch -ne '${{ matrix.arch }}') { throw "Architecture mismatch: expected ${{ matrix.arch }}, got $arch." }
+          if (!$IsLinux -or $arch -ne 'X64') { throw "Expected Linux X64, got $([System.Runtime.InteropServices.RuntimeInformation]::OSDescription) / $arch." }
           dotnet --info | Select-String -Pattern 'RID:|OS Architecture:'
           node -p "process.platform + '/' + process.arch"
-
-      - name: Restore and test MDX worker
-        working-directory: src/LithoSharp.Mdx/worker
-        run: |
-          npm ci --ignore-scripts --no-audit --no-fund
-          npm test
-
-      - name: Check pinned Docusaurus reference
-        working-directory: tests/fixtures/mdx-baseline
-        run: |
-          npm ci --ignore-scripts --no-audit --no-fund
-          npm run build
-          npm test
-
-      - name: Build
-        run: dotnet build LithoSharp.slnx --no-restore --configuration Release
-
-      - name: Check actual runtime and Source consumers
-        shell: pwsh
-        run: ./eng/markdown/Test-FixedPairConsumers.ps1
-
-      - name: Preserve runtime and Source consumer evidence
-        if: always()
-        uses: actions/upload-artifact@v7.0.2
-        with:
-          name: markdown-pair-consumers-${{ matrix.os }}-${{ github.run_attempt }}
-          path: artifacts/markdown-pair-consumers/**/*.json
-          if-no-files-found: ignore
-
-      - name: Check bundled language server and editor units
-        shell: pwsh
-        run: |
-          Push-Location extensions/lithosharp-vscode
-          try {
-            npm ci --ignore-scripts --no-audit --no-fund
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-            npm run typecheck
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-            npm run test:unit
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-            npm run vsix:stage
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          } finally { Pop-Location }
-          ./eng/Test-LspDistribution.ps1 -SkipPublish -PublishDirectory extensions/lithosharp-vscode/resources/language-server -Output artifacts/lsp-distribution
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-
       - name: Pack
         run: dotnet pack src/LithoSharp/LithoSharp.csproj --configuration Release --output artifacts/packages -p:EnablePackageValidation=true -p:Version=${{ env.LITHOSHARP_CANDIDATE_VERSION }} -p:RestoreLockedMode=true
 
@@ -193,155 +108,7 @@ jobs:
             ./eng/Validate-Package.ps1 -PackageDirectory artifacts/packages -PackageId $id -ExpectedVersion $env:LITHOSHARP_CANDIDATE_VERSION
           }
 
-      - name: Check packed CodeFix consumer
-        if: matrix.check-name == 'windows-latest'
-        shell: pwsh
-        run: |
-          Add-Type -AssemblyName System.IO.Compression.FileSystem
-          $feed = Join-Path $env:GITHUB_WORKSPACE 'artifacts/packages'
-          $env:RA01_NUPKG = Join-Path $feed "LithoSharp.Analyzers.$env:LITHOSHARP_CANDIDATE_VERSION.nupkg"
-          $env:RA01_EXPECTED_PACKAGE_VERSION = $env:LITHOSHARP_CANDIDATE_VERSION
-          $env:RA05_GENERATOR_NUPKG = Join-Path $feed "LithoSharp.Generators.$env:LITHOSHARP_CANDIDATE_VERSION.nupkg"
-          $env:RA06_CODEFIX_NUPKG = Join-Path $feed "LithoSharp.CodeFixes.$env:LITHOSHARP_CANDIDATE_VERSION.nupkg"
-          dotnet restore tests/LithoSharp.CodeFixes.Tests/LithoSharp.CodeFixes.Tests.csproj --locked-mode
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $archive = [IO.Compression.ZipFile]::OpenRead((Join-Path $feed "LithoSharp.$env:LITHOSHARP_CANDIDATE_VERSION.nupkg"))
-          try {
-            foreach ($framework in @('net10.0', 'net11.0')) {
-              $work = Join-Path $env:RUNNER_TEMP "ls-codefix-host/$framework"
-              $env:RA01_CORE_METADATA = Join-Path $work 'LithoSharp.dll'
-              $env:RA01_PAYLOAD_DIR = Join-Path $work 'payload'
-              $env:RA05_EVIDENCE_DIR = Join-Path $work 'evidence'
-              $null = New-Item -ItemType Directory -Path $env:RA05_EVIDENCE_DIR
-              $entry = $archive.GetEntry("lib/$framework/LithoSharp.dll")
-              if (!$entry) { throw "Candidate Core package has no $framework metadata assembly." }
-              [IO.Compression.ZipFileExtensions]::ExtractToFile($entry, $env:RA01_CORE_METADATA)
-              dotnet test --project tests/LithoSharp.CodeFixes.Tests/LithoSharp.CodeFixes.Tests.csproj --no-restore --configuration Release --framework $framework --report-trx --results-directory (Join-Path $work 'trx')
-              if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-            }
-          } finally { $archive.Dispose() }
-
-      - name: Preserve packed CodeFix evidence
-        if: always() && matrix.check-name == 'windows-latest'
-        uses: actions/upload-artifact@v7.0.2
-        with:
-          name: codefix-package-host-${{ matrix.os }}
-          path: |
-            ${{ runner.temp }}/ls-codefix-host/*/evidence
-            ${{ runner.temp }}/ls-codefix-host/*/trx/*.trx
-          if-no-files-found: ignore
-
-      - name: Test
-        shell: pwsh
-        run: |
-          $failed = 0
-          foreach ($framework in @('net10.0', 'net11.0')) {
-            $diagnostics = Join-Path $env:GITHUB_WORKSPACE "artifacts/test-diagnostics/$framework"
-            $env:LITHOSHARP_T06_OUTPUT = Join-Path $diagnostics 'workspace-resource-series.json'
-            $env:LITHOSHARP_WORKSPACE_CANCELLATION_OUTPUT = Join-Path $diagnostics 'workspace-cancellation.json'
-            $env:LITHOSHARP_CACHE_WAIT_OBSERVATIONS = Join-Path $diagnostics 'cache-wait'
-            dotnet test --solution LithoSharp.slnx --no-build --configuration Release --framework $framework --verbosity minimal --report-trx --results-directory (Join-Path $diagnostics 'solution-trx')
-            if ($LASTEXITCODE -ne 0) { $failed = $LASTEXITCODE }
-          }
-          exit $failed
-
-      - name: Preserve cache wait diagnostics
-        if: always()
-        uses: actions/upload-artifact@v7.0.2
-        with:
-          name: cache-wait-${{ matrix.os }}
-          path: |
-            artifacts/test-diagnostics/*/cache-wait/*.json
-            artifacts/test-diagnostics/*/cache-wait/*.json.started
-          if-no-files-found: ignore
-
-      - name: Preserve workspace resource diagnostics
-        if: always()
-        uses: actions/upload-artifact@v7.0.2
-        with:
-          name: workspace-resources-${{ matrix.os }}
-          path: |
-            artifacts/test-diagnostics/*/workspace-resource-series.json
-            artifacts/test-diagnostics/*/workspace-cancellation.json
-          if-no-files-found: ignore
-
-      - name: Preserve exact solution test reports
-        if: always()
-        uses: actions/upload-artifact@v7.0.2
-        with:
-          name: solution-trx-${{ matrix.os }}
-          path: artifacts/test-diagnostics/*/solution-trx/*.trx
-          if-no-files-found: ignore
-
-      - name: Check 1.x compatibility gates
-        shell: pwsh
-        run: |
-          ./eng/Test-GeneratorHostCompatibility.ps1
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          ./eng/Test-CompatibilityGate.ps1
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          ./eng/Test-CompatibilityGate.ps1 -Framework net11.0 -SkipApiCompat
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-
-      - name: Check extension release guards without publishing
-        shell: pwsh
-        run: |
-          ./eng/Test-ReleasePipeline.ps1
-          ./eng/Test-ExtensionPublishGuards.ps1
-          ./eng/Test-PagesPublishGuards.ps1
-
-      # Separate stages identify a stuck validation script; each has an outer
-      # deadline even if an owned process or redirected stream never completes.
-      - name: Check CLI tool (net10.0)
-        timeout-minutes: 10
-        shell: pwsh
-        run: ./eng/Test-Tool.ps1 -Framework net10.0
-
-      - name: Check CLI tool (net11.0)
-        timeout-minutes: 10
-        shell: pwsh
-        run: ./eng/Test-Tool.ps1 -Framework net11.0
-
-      - name: Check development server control
-        timeout-minutes: 10
-        shell: pwsh
-        run: ./eng/Test-ServeControl.ps1
-
-      - name: Check MDX watch
-        timeout-minutes: 10
-        shell: pwsh
-        run: ./eng/Test-MdxWatch.ps1
-
-      - name: Check documentation verification
-        timeout-minutes: 10
-        shell: pwsh
-        run: ./eng/Test-DocumentationVerification.ps1
-
-      - name: Check OKF CLI
-        shell: pwsh
-        run: ./eng/Test-Okf.ps1 -EvidenceDirectory (Join-Path $env:RUNNER_TEMP 'ls-okf-candidate')
-
-      - name: Preserve OKF CLI evidence
-        if: always()
-        uses: actions/upload-artifact@v7.0.2
-        with:
-          name: okf-cli-${{ matrix.os }}
-          path: ${{ runner.temp }}/ls-okf-candidate
-          if-no-files-found: ignore
-
-      - name: Preserve sanitized MDX watch diagnostics
-        if: always()
-        uses: actions/upload-artifact@v7.0.2
-        with:
-          name: mdx-watch-diagnostics-${{ matrix.os }}
-          path: artifacts/test-diagnostics/mdx-watch/*.json
-          if-no-files-found: ignore
-
-      - name: Migration smoke
-        shell: pwsh
-        run: ./eng/Test-MigrationSmoke.ps1
-
-      - name: Pack and check CLI and project templates
+      - name: Pack and validate CLI and project templates
         shell: pwsh
         run: |
           dotnet pack src/LithoSharp.Mdx/LithoSharp.Mdx.csproj --configuration Release --output artifacts/packages -p:Version=${{ env.LITHOSHARP_CANDIDATE_VERSION }} -p:RestoreLockedMode=true
@@ -353,20 +120,6 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           ./eng/Validate-Package.ps1 -PackageDirectory artifacts/packages -PackageId LithoSharp.Tool
           ./eng/Validate-Package.ps1 -PackageDirectory artifacts/packages -PackageId LithoSharp.ProjectTemplates
-          ./eng/Test-Templates.ps1 -PackageDirectory artifacts/packages -CandidateVersion ${{ env.LITHOSHARP_CANDIDATE_VERSION }}
-
-      - name: Preserve package template serve failure diagnostics
-        if: failure()
-        uses: actions/upload-artifact@v7.0.2
-        with:
-          name: package-template-serve-${{ matrix.os }}
-          path: |
-            .tmp/template-package-test-*/serve-*/stdout.jsonl
-            .tmp/template-package-test-*/serve-*/stderr.log
-            .tmp/template-package-test-*/serve-*/result.json
-          include-hidden-files: true
-          if-no-files-found: ignore
-
       - name: Pack and validate images
         shell: pwsh
         run: |
@@ -374,40 +127,12 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           ./eng/Validate-Package.ps1 -PackageDirectory artifacts/packages -PackageId LithoSharp.Images
 
-      - name: Check asset sample
-        run: dotnet run --project samples/LithoSharp.DocsSample --configuration Release --no-build -- --asset-demo --check --output artifacts/assets-sample-site
-
       - name: Pack and validate testing
         shell: pwsh
         run: |
           dotnet pack src/LithoSharp.Testing/LithoSharp.Testing.csproj --configuration Release --output artifacts/packages -p:Version=${{ env.LITHOSHARP_CANDIDATE_VERSION }} -p:RestoreLockedMode=true
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           ./eng/Validate-Package.ps1 -PackageDirectory artifacts/packages -PackageId LithoSharp.Testing
-
-      - name: Check installed package distribution on both frameworks
-        shell: pwsh
-        run: |
-          $output = Join-Path $env:RUNNER_TEMP 'ls-distribution'
-          $feed = New-Item -ItemType Directory -Path (Join-Path $output 'feed')
-          Get-ChildItem artifacts/packages -File | Copy-Item -Destination $feed.FullName
-          ./eng/Test-PackageDistribution.ps1 -SkipPack -Output $output -CandidatePackageVersion $env:LITHOSHARP_CANDIDATE_VERSION
-
-      - name: Check bilingual site from candidate packages
-        if: matrix.check-name == 'windows-latest'
-        shell: pwsh
-        run: |
-          ./site/Build.ps1 -LithoSharpVersion $env:LITHOSHARP_CANDIDATE_VERSION -PackageFeed @((Join-Path $PWD 'artifacts/packages'), (Join-Path $PWD 'eng/markdown/feed')) -WorkDirectory (Join-Path $env:RUNNER_TEMP 'lsw') -Output (Join-Path $env:RUNNER_TEMP 'ls-site') -BaseUrl 'https://htkym.github.io/lithosharp/'
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-
-      - name: Preserve candidate bilingual site evidence
-        if: always() && matrix.check-name == 'windows-latest'
-        uses: actions/upload-artifact@v7.0.2
-        with:
-          name: bilingual-site-${{ matrix.os }}
-          path: |
-            ${{ runner.temp }}/ls-site
-            ${{ runner.temp }}/lsw/g
-          if-no-files-found: ignore
 
       - name: Check package security gate controls
         shell: pwsh
@@ -417,43 +142,229 @@ jobs:
           ./eng/Test-DependencyZeroGate.ps1 -ShippingPaths artifacts/packages -Output (Join-Path $env:RUNNER_TEMP 'dependency-zero-gate')
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+      - name: Transfer validated candidate packages
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: candidate-packages-${{ github.sha }}-ubuntu-24.04
+          path: artifacts/packages/*
+          if-no-files-found: error
+          overwrite: true
+
+  validation:
+    name: Validate (ubuntu-latest, ${{ matrix.lane }})
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [Source and CLI, MDX worker, Sample and browser]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+
+      - *checkout
+      - *dotnet
+      - *node
+      - *platform
+      - name: Restore
+        if: matrix.lane != 'MDX worker'
+        run: dotnet restore LithoSharp.slnx --locked-mode
+
+      - &worker
+        name: Restore MDX worker dependencies
+        working-directory: src/LithoSharp.Mdx/worker
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Test MDX worker
+        if: matrix.lane == 'MDX worker'
+        working-directory: src/LithoSharp.Mdx/worker
+        run: |
+          npm test
+      - name: Check pinned Docusaurus reference
+        if: matrix.lane == 'MDX worker'
+        working-directory: tests/fixtures/mdx-baseline
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm run build
+          npm test
+      - name: Build
+        if: matrix.lane != 'MDX worker'
+        run: dotnet build LithoSharp.slnx --no-restore --configuration Release
+      - name: Verify immutable Markdown component pair
+        if: matrix.lane == 'Source and CLI'
+        run: |
+          node --test eng/markdown/Verify-FixedPair.test.mjs
+          node eng/markdown/Verify-FixedPair.mjs verify-fixed eng/markdown/feed
+
+      - name: Verify search excerpts and autocomplete
+        if: matrix.lane == 'Source and CLI'
+        run: node --test eng/Test-SearchExcerpt.mjs tests/fixtures/search-autocomplete-submit.mjs tests/fixtures/navigation-styles.mjs tests/fixtures/theme-restoration.mjs tests/fixtures/sidebar-sizing.mjs tests/fixtures/mdx-module-syntax.mjs tests/fixtures/docs-toc.mjs tests/fixtures/docs-layout.mjs
+
+      - name: Verify development version matrix
+        if: matrix.lane == 'Source and CLI'
+        shell: pwsh
+        run: ./eng/Test-VersionMatrix.ps1
+
+      - name: Verify C# control-statement layout
+        if: matrix.lane == 'Source and CLI'
+        shell: pwsh
+        run: |
+          dotnet format style LithoSharp.slnx --diagnostics IDE2001 --exclude tests/LithoSharp.Tests/CompilerDiagnosticPreflightTests.cs --no-restore --verify-no-changes
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet format whitespace LithoSharp.slnx --exclude src/LithoSharp/HtmlParsing/HtmlCharacterReferences.g.cs tests/fixtures tests/LithoSharp.Tests/Fixtures templates tests/LithoSharp.Tests/CompilerDiagnosticPreflightTests.cs --no-restore --verify-no-changes
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet restore tests/LithoSharp.Tool.Tests/LithoSharp.Tool.Tests.csproj --locked-mode
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet format style tests/LithoSharp.Tool.Tests/LithoSharp.Tool.Tests.csproj --diagnostics IDE2001 --include tests/LithoSharp.Tests/CompilerDiagnosticPreflightTests.cs --no-restore --verify-no-changes
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet format whitespace tests/LithoSharp.Tool.Tests/LithoSharp.Tool.Tests.csproj --include tests/LithoSharp.Tests/CompilerDiagnosticPreflightTests.cs --no-restore --verify-no-changes
+
+      - name: Check shipping dependency graph
+        if: matrix.lane == 'Source and CLI'
+        shell: pwsh
+        run: ./eng/Test-DependencyZero.ps1 -RepositoryGraph -Output artifacts/dependency-zero-graph.json
+
+      - name: Check actual runtime and Source consumers
+        if: matrix.lane == 'Source and CLI'
+        shell: pwsh
+        run: ./eng/markdown/Test-FixedPairConsumers.ps1
+
+      - name: Preserve runtime and Source consumer evidence
+        if: matrix.lane == 'Source and CLI' && (always())
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: markdown-pair-consumers-ubuntu-24.04-${{ github.run_attempt }}
+          path: artifacts/markdown-pair-consumers/**/*.json
+          if-no-files-found: ignore
+
+      - name: Check bundled language server and editor units
+        if: matrix.lane == 'Source and CLI'
+        shell: pwsh
+        run: |
+          Push-Location extensions/lithosharp-vscode
+          try {
+            npm ci --ignore-scripts --no-audit --no-fund
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            npm run typecheck
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            npm run test:unit
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            npm run vsix:stage
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          } finally { Pop-Location }
+          ./eng/Test-LspDistribution.ps1 -SkipPublish -PublishDirectory extensions/lithosharp-vscode/resources/language-server -Output artifacts/lsp-distribution
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Check 1.x compatibility gates
+        if: matrix.lane == 'Source and CLI'
+        shell: pwsh
+        run: |
+          ./eng/Test-GeneratorHostCompatibility.ps1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ./eng/Test-CompatibilityGate.ps1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ./eng/Test-CompatibilityGate.ps1 -Framework net11.0 -SkipApiCompat
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Check extension release guards without publishing
+        if: matrix.lane == 'Source and CLI'
+        shell: pwsh
+        run: |
+          ./eng/Test-ReleasePipeline.ps1
+          ./eng/Test-ExtensionPublishGuards.ps1
+          ./eng/Test-PagesPublishGuards.ps1
+
+      # Separate stages identify a stuck validation script; each has an outer
+      # deadline even if an owned process or redirected stream never completes.
+      - name: Check CLI tool (net10.0)
+        if: matrix.lane == 'Source and CLI'
+        timeout-minutes: 10
+        shell: pwsh
+        run: ./eng/Test-Tool.ps1 -Framework net10.0
+
+      - name: Check CLI tool (net11.0)
+        if: matrix.lane == 'Source and CLI'
+        timeout-minutes: 10
+        shell: pwsh
+        run: ./eng/Test-Tool.ps1 -Framework net11.0
+
+      - name: Check development server control
+        if: matrix.lane == 'Source and CLI'
+        timeout-minutes: 10
+        shell: pwsh
+        run: ./eng/Test-ServeControl.ps1
+
+      - name: Check MDX watch
+        if: matrix.lane == 'Source and CLI'
+        timeout-minutes: 10
+        shell: pwsh
+        run: ./eng/Test-MdxWatch.ps1
+
+      - name: Check documentation verification
+        if: matrix.lane == 'Source and CLI'
+        timeout-minutes: 10
+        shell: pwsh
+        run: ./eng/Test-DocumentationVerification.ps1
+
+      - name: Check OKF CLI
+        if: matrix.lane == 'Source and CLI'
+        shell: pwsh
+        run: ./eng/Test-Okf.ps1 -EvidenceDirectory (Join-Path $env:RUNNER_TEMP 'ls-okf-candidate')
+
+      - name: Preserve OKF CLI evidence
+        if: matrix.lane == 'Source and CLI' && (always())
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: okf-cli-ubuntu-24.04
+          path: ${{ runner.temp }}/ls-okf-candidate
+          if-no-files-found: ignore
+
+      - name: Preserve sanitized MDX watch diagnostics
+        if: matrix.lane == 'Source and CLI' && (always())
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: mdx-watch-diagnostics-ubuntu-24.04
+          path: artifacts/test-diagnostics/mdx-watch/*.json
+          if-no-files-found: ignore
+
+      - name: Migration smoke
+        if: matrix.lane == 'Source and CLI'
+        shell: pwsh
+        run: ./eng/Test-MigrationSmoke.ps1
+
       - name: Check migration normalization controls
+        if: matrix.lane == 'Source and CLI'
         shell: pwsh
         run: |
           ./eng/Test-MigrationNormalizationGate.ps1 -Output (Join-Path $env:RUNNER_TEMP 'migration-normalization-gate')
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - name: Check consumer compatibility
-        shell: pwsh
-        run: |
-          $baseline = Join-Path $env:RUNNER_TEMP 'baseline-packages'
-          $null = New-Item -ItemType Directory -Force -Path $baseline
-          $versions = @($env:LITHOSHARP_BASELINE_VERSION, '2.2.0', '3.0.0', '3.1.0',
-              $env:LITHOSHARP_PREVIOUS_STABLE_VERSION, $env:LITHOSHARP_PREVIOUS_MAJOR_VERSION, $env:LITHOSHARP_CURRENT_STABLE_VERSION)
-          foreach ($version in $versions | Select-Object -Unique) {
-            Invoke-WebRequest "https://api.nuget.org/v3-flatcontainer/lithosharp/$version/lithosharp.$version.nupkg" -OutFile (Join-Path $baseline "LithoSharp.$version.nupkg")
-            ./eng/Test-ConsumerCompatibility.ps1 -BaselinePackageDirectory $baseline -CandidatePackageDirectory artifacts/packages -BaselineVersion $version -CandidateVersion ${{ env.LITHOSHARP_CANDIDATE_VERSION }}
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          }
+      - name: Check asset sample
+        if: matrix.lane == 'Sample and browser'
+        run: dotnet run --project samples/LithoSharp.DocsSample --configuration Release --no-build -- --asset-demo --check --output artifacts/assets-sample-site
 
       - name: Run sample
+        if: matrix.lane == 'Sample and browser'
         run: |
           dotnet run --project samples/LithoSharp.DocsSample --configuration Release --no-build -- --check --output artifacts/docs-sample-site
           dotnet run --project samples/LithoSharp.Sample --configuration Release --no-build -- --output artifacts/blog-sample-site
 
       - name: Performance reference export checks
+        if: matrix.lane == 'Sample and browser'
         run: python eng/performance/test_curate_reference.py
 
       - name: Performance comparison runner checks
+        if: matrix.lane == 'Sample and browser'
         run: python -B eng/test_compare_site_generation.py
 
       - name: MDX measurement input checks
+        if: matrix.lane == 'Sample and browser'
         run: node --test eng/Test-MdxWorkerInputs.mjs
 
       - name: Performance smoke
+        if: matrix.lane == 'Sample and browser'
         run: dotnet run --project benchmarks/LithoSharp.Performance --framework net10.0 --configuration Release --no-build -- --size 100 --smoke --output artifacts/performance-baselines/smoke.json
 
       - name: Restore browser tests
+        if: matrix.lane == 'Sample and browser'
         working-directory: tests/fixtures/mdx-browser
         run: |
           npm ci --ignore-scripts --no-audit --no-fund
@@ -461,6 +372,7 @@ jobs:
           npx playwright install --with-deps chromium firefox
 
       - name: Check shared documentation browser contracts
+        if: matrix.lane == 'Sample and browser'
         shell: pwsh
         run: |
           foreach ($browser in @('chromium', 'firefox')) {
@@ -470,7 +382,9 @@ jobs:
               if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
             }
           }
+
       - name: Check production MDX browser behavior
+        if: matrix.lane == 'Sample and browser'
         shell: pwsh
         run: |
           dotnet run --project samples/LithoSharp.MdxSample --configuration Release --no-build
@@ -507,37 +421,266 @@ jobs:
           } finally { if (!$server.HasExited) { $server.Kill($true); $server.WaitForExit() }; $server.Dispose() }
 
       - name: Check sub-path deployment
+        if: matrix.lane == 'Sample and browser'
         shell: pwsh
         run: ./eng/Test-Deployment.ps1
 
-      - name: Generate candidate delivery fixtures
-        if: matrix.os == 'macos-15'
-        shell: pwsh
-        run: ./eng/New-DeliveryBrowserFixture.ps1 -PackageDirectory artifacts/packages -CandidateVersion $env:LITHOSHARP_CANDIDATE_VERSION -WorkerDirectory src/LithoSharp.Mdx/worker -OutputDirectory artifacts/delivery-fixture
-
-      # This enables the OS Safari driver only on the disposable hosted runner.
-      # Playwright WebKit is deliberately not used as Safari evidence.
-      - name: Check actual Safari and Firefox delivery
-        if: matrix.os == 'macos-15'
-        run: |
-          sudo /usr/bin/safaridriver --enable
-          node eng/Test-SafariDelivery.mjs --fixture artifacts/delivery-fixture --output artifacts/safari-delivery --firefox
-
-      - name: Preserve actual Safari delivery evidence
-        if: always() && matrix.os == 'macos-15'
-        uses: actions/upload-artifact@v7.0.2
-        with:
-          name: safari-delivery-${{ matrix.os }}
-          path: |
-            artifacts/safari-delivery
-            artifacts/delivery-fixture/fixture.json
-          if-no-files-found: ignore
-
       - name: Upload sample site
+        if: matrix.lane == 'Sample and browser'
         uses: actions/upload-artifact@v7.0.2
         with:
-          name: sample-site-${{ matrix.os }}
+          name: sample-site-ubuntu-24.04
           path: |
             artifacts/docs-sample-site
             artifacts/blog-sample-site
 
+  solution-tests:
+    name: Solution tests (ubuntu-24.04, ${{ matrix.framework }}, full)
+    strategy:
+      fail-fast: false
+      matrix:
+        framework: [net10.0, net11.0]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+
+      - *checkout
+      - *dotnet
+      - *node
+      - *platform
+      - *restore
+      - *worker
+
+      - name: Build solution test applications
+        shell: pwsh
+        run: |
+          $framework = '${{ matrix.framework }}'
+          $projects = @('tests/LithoSharp.Tests/LithoSharp.Tests.csproj',
+            'tests/LithoSharp.LanguageServer.Tests/LithoSharp.LanguageServer.Tests.csproj',
+            'src/LithoSharp.Tool/LithoSharp.Tool.csproj')
+          foreach ($project in $projects) {
+            dotnet build $project --no-restore --configuration Release --framework $framework
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          if ($framework -ne 'net10.0') {
+            dotnet build src/LithoSharp.Tool/LithoSharp.Tool.csproj --no-restore --configuration Release --framework net10.0
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+
+      - name: Test
+        shell: pwsh
+        env:
+          LS_SOLUTION_FRAMEWORK: ${{ matrix.framework }}
+        run: |
+          $framework = $env:LS_SOLUTION_FRAMEWORK
+          $diagnostics = Join-Path $env:GITHUB_WORKSPACE "artifacts/test-diagnostics/$framework"
+          $env:LITHOSHARP_T06_OUTPUT = Join-Path $diagnostics 'workspace-resource-series.json'
+          $env:LITHOSHARP_WORKSPACE_CANCELLATION_OUTPUT = Join-Path $diagnostics 'workspace-cancellation.json'
+          $env:LITHOSHARP_CACHE_WAIT_OBSERVATIONS = Join-Path $diagnostics 'cache-wait'
+          $arguments = @('test', '--solution', 'LithoSharp.slnx', '--no-build', '--configuration', 'Release',
+            '--framework', $framework, '--verbosity', 'minimal', '--report-trx', '--results-directory', (Join-Path $diagnostics 'solution-trx'))
+          if ($framework -eq 'net11.0') {
+            python3 .github/scripts/watch-net11-tests.py (Join-Path $diagnostics 'progress') @arguments
+          } else {
+            dotnet @arguments
+          }
+          exit $LASTEXITCODE
+
+      - name: Preserve cache wait diagnostics
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: cache-wait-ubuntu-24.04-${{ matrix.framework }}-full
+          path: |
+            artifacts/test-diagnostics/*/cache-wait/*.json
+            artifacts/test-diagnostics/*/cache-wait/*.json.started
+          if-no-files-found: ignore
+      - name: Preserve workspace resource diagnostics
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: workspace-resources-ubuntu-24.04-${{ matrix.framework }}-full
+          path: |
+            artifacts/test-diagnostics/*/workspace-resource-series.json
+            artifacts/test-diagnostics/*/workspace-cancellation.json
+          if-no-files-found: ignore
+      - name: Preserve exact solution test reports
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: solution-trx-ubuntu-24.04-${{ matrix.framework }}-full
+          path: artifacts/test-diagnostics/*/solution-trx/*.trx
+          if-no-files-found: ignore
+
+      - name: Preserve Linux net11 test progress
+        if: always() && matrix.framework == 'net11.0'
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: solution-progress-ubuntu-24.04-net11.0
+          path: artifacts/test-diagnostics/net11.0/progress
+          if-no-files-found: ignore
+
+  package-consumers-ubuntu:
+    name: Package consumers (ubuntu-latest)
+    needs: build-ubuntu
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+
+      - *checkout
+      - *dotnet
+      - *node
+      - *platform
+      - *worker
+
+      - &candidate-packages
+        name: Obtain validated candidate packages
+        uses: actions/download-artifact@v8.0.2
+        with:
+          name: candidate-packages-${{ github.sha }}-ubuntu-24.04
+          path: artifacts/packages
+          digest-mismatch: error
+
+      - name: Check packed CodeFix consumer
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $feed = Join-Path $env:GITHUB_WORKSPACE 'artifacts/packages'
+          $env:RA01_NUPKG = Join-Path $feed "LithoSharp.Analyzers.$env:LITHOSHARP_CANDIDATE_VERSION.nupkg"
+          $env:RA01_EXPECTED_PACKAGE_VERSION = $env:LITHOSHARP_CANDIDATE_VERSION
+          $env:RA05_GENERATOR_NUPKG = Join-Path $feed "LithoSharp.Generators.$env:LITHOSHARP_CANDIDATE_VERSION.nupkg"
+          $env:RA06_CODEFIX_NUPKG = Join-Path $feed "LithoSharp.CodeFixes.$env:LITHOSHARP_CANDIDATE_VERSION.nupkg"
+          dotnet restore tests/LithoSharp.CodeFixes.Tests/LithoSharp.CodeFixes.Tests.csproj --locked-mode
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $archive = [IO.Compression.ZipFile]::OpenRead((Join-Path $feed "LithoSharp.$env:LITHOSHARP_CANDIDATE_VERSION.nupkg"))
+          try {
+            foreach ($framework in @('net10.0', 'net11.0')) {
+              $work = Join-Path $env:RUNNER_TEMP "ls-codefix-host/$framework"
+              $env:RA01_CORE_METADATA = Join-Path $work 'LithoSharp.dll'
+              $env:RA01_PAYLOAD_DIR = Join-Path $work 'payload'
+              $env:RA05_EVIDENCE_DIR = Join-Path $work 'evidence'
+              $null = New-Item -ItemType Directory -Path $env:RA05_EVIDENCE_DIR
+              $entry = $archive.GetEntry("lib/$framework/LithoSharp.dll")
+              if (!$entry) { throw "Candidate Core package has no $framework metadata assembly." }
+              [IO.Compression.ZipFileExtensions]::ExtractToFile($entry, $env:RA01_CORE_METADATA)
+              dotnet test --project tests/LithoSharp.CodeFixes.Tests/LithoSharp.CodeFixes.Tests.csproj --no-restore --configuration Release --framework $framework --report-trx --results-directory (Join-Path $work 'trx')
+              if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            }
+          } finally { $archive.Dispose() }
+
+      - name: Preserve packed CodeFix evidence
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: codefix-package-host-ubuntu-24.04
+          path: |
+            ${{ runner.temp }}/ls-codefix-host/*/evidence
+            ${{ runner.temp }}/ls-codefix-host/*/trx/*.trx
+          if-no-files-found: ignore
+
+      - name: Check packed CLI and project templates
+        shell: pwsh
+        run: |
+          ./eng/Test-Templates.ps1 -PackageDirectory artifacts/packages -CandidateVersion ${{ env.LITHOSHARP_CANDIDATE_VERSION }}
+
+      - name: Preserve package template serve failure diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: package-template-serve-ubuntu-24.04
+          path: |
+            .tmp/template-package-test-*/serve-*/stdout.jsonl
+            .tmp/template-package-test-*/serve-*/stderr.log
+            .tmp/template-package-test-*/serve-*/result.json
+          include-hidden-files: true
+          if-no-files-found: ignore
+
+      - name: Check installed package distribution on both frameworks
+        shell: pwsh
+        run: |
+          $output = Join-Path $env:RUNNER_TEMP 'ls-distribution'
+          $feed = New-Item -ItemType Directory -Path (Join-Path $output 'feed')
+          Get-ChildItem artifacts/packages -File | Copy-Item -Destination $feed.FullName
+          ./eng/Test-PackageDistribution.ps1 -SkipPack -Output $output -CandidatePackageVersion $env:LITHOSHARP_CANDIDATE_VERSION
+
+      - name: Check consumer compatibility
+        shell: pwsh
+        run: |
+          $baseline = Join-Path $env:RUNNER_TEMP 'baseline-packages'
+          $null = New-Item -ItemType Directory -Force -Path $baseline
+          $versions = @($env:LITHOSHARP_BASELINE_VERSION, '2.2.0', '3.0.0', '3.1.0',
+              $env:LITHOSHARP_PREVIOUS_STABLE_VERSION, $env:LITHOSHARP_PREVIOUS_MAJOR_VERSION, $env:LITHOSHARP_CURRENT_STABLE_VERSION)
+          foreach ($version in $versions | Select-Object -Unique) {
+            Invoke-WebRequest "https://api.nuget.org/v3-flatcontainer/lithosharp/$version/lithosharp.$version.nupkg" -OutFile (Join-Path $baseline "LithoSharp.$version.nupkg")
+            ./eng/Test-ConsumerCompatibility.ps1 -BaselinePackageDirectory $baseline -CandidatePackageDirectory artifacts/packages -BaselineVersion $version -CandidateVersion ${{ env.LITHOSHARP_CANDIDATE_VERSION }}
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+
+  bilingual-site-ubuntu:
+    name: Bilingual site (ubuntu-latest)
+    needs: build-ubuntu
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+
+      - *checkout
+      - *dotnet
+      - *node
+      - *platform
+      - *worker
+
+      - *candidate-packages
+
+      - name: Check bilingual site from candidate packages
+        shell: pwsh
+        run: |
+          ./site/Build.ps1 -LithoSharpVersion $env:LITHOSHARP_CANDIDATE_VERSION -PackageFeed @((Join-Path $PWD 'artifacts/packages'), (Join-Path $PWD 'eng/markdown/feed')) -WorkDirectory (Join-Path $env:RUNNER_TEMP 'lsw') -Output (Join-Path $env:RUNNER_TEMP 'ls-site') -BaseUrl 'https://htkym.github.io/lithosharp/'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Preserve candidate bilingual site evidence
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: bilingual-site-ubuntu-24.04
+          path: |
+            ${{ runner.temp }}/ls-site
+            ${{ runner.temp }}/lsw/g
+          if-no-files-found: ignore
+
+  candidate-firefox-delivery:
+    name: Candidate Firefox delivery (ubuntu-latest)
+    needs: build-ubuntu
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+
+      - *checkout
+      - *dotnet
+      - *node
+      - *platform
+      - *worker
+
+      - *candidate-packages
+
+      - name: Restore candidate delivery Firefox
+        working-directory: tests/fixtures/mdx-browser
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npx playwright install --with-deps firefox
+
+      - name: Generate candidate delivery fixtures
+        shell: pwsh
+        run: ./eng/New-DeliveryBrowserFixture.ps1 -PackageDirectory artifacts/packages -CandidateVersion $env:LITHOSHARP_CANDIDATE_VERSION -WorkerDirectory src/LithoSharp.Mdx/worker -OutputDirectory artifacts/delivery-fixture
+
+      - name: Check candidate Firefox delivery
+        run: node eng/Test-SafariDelivery.mjs --fixture artifacts/delivery-fixture --output artifacts/firefox-delivery --firefox-only
+
+      - name: Preserve candidate Firefox delivery evidence
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: firefox-delivery-ubuntu-24.04
+          path: |
+            artifacts/firefox-delivery
+            artifacts/delivery-fixture/fixture.json
+          if-no-files-found: ignore

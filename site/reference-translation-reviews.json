@@ -359,9 +359,9 @@
       "version": "5.0",
       "id": "extensions-lithosharp-vscode",
       "sourcePath": "extensions/lithosharp-vscode/README.md",
-      "sourceSha256": "16bfce29b78b86b7692b283e0279b8fad985cd5c0b02b1702f37a792a052d124",
+      "sourceSha256": "cdbe7f72a5ef11f2e0ae254a38a54e92642ea6804e30f434f632c9b92feec172",
       "translationPath": "extensions/lithosharp-vscode/README.ja.md",
-      "translationSha256": "ace3077c1eecd84c35da714eabbb6fecdbbf396ea34ff9091ab51308e20acb5d"
+      "translationSha256": "892c592aa5d23e8f8411aed726a7dec49e128c8445893ad4733c5e5a8259a01b"
     },
     {
       "collection": "samples",

@@ -8,6 +8,9 @@ export async function run(): Promise<void> {
   const resultPath = process.env['LITHOSHARP_TEST_RESULT'];
   if (resultPath) await writeFile(resultPath, JSON.stringify({ started: true, finished: false }));
   const mocha = new Mocha({ ui: 'bdd', color: true, timeout: 60000, reporter: 'spec' });
+  if (process.env['LITHOSHARP_TEST_RUNTIME_SMOKE'] === '1') {
+    mocha.grep(/^lithosharp smoke (probe host responsiveness|edits surface diagnostics and converge on each change)$/);
+  }
   const testsRoot = path.resolve(__dirname, 'suite');
   console.log(`[lithosharp] integration tests root: ${testsRoot}`);
   const files: string[] = [];
