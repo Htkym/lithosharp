@@ -70,8 +70,16 @@ export function verifyFixedPackage(packagePath,m=json(path.join(root,'eng/markdo
   assert(attributes.type==='git'&&attributes.url===repository&&attributes.commit===m.sourceCommit,'Package repository metadata differs');
   if(m.contractVersion==='2.0')assert(!/<dependency\s/.test(nuspec),'Native parser package must have no package dependencies');
   checkLicenses(z,m);
-  if(kind==='runtime')assert(sha(z.get('lib/net10.0/Syntamark.dll'))===a.assemblySha256,'Fixed runtime DLL mismatch');
-  else {
+  if(kind==='runtime'){
+    const hashes=typeof a.assemblySha256==='string'?{'net10.0':a.assemblySha256}:a.assemblySha256;
+    assert(hashes&&typeof hashes==='object'&&!Array.isArray(hashes),'Invalid fixed runtime DLL hashes');
+    const assemblies=[...z.keys()].filter(p=>/^lib\/[^/]+\/Syntamark\.dll$/.test(p));
+    assert(assemblies.length>0&&assemblies.length===Object.keys(hashes).length,'Fixed runtime DLL set differs');
+    for(const dll of assemblies){
+      const framework=dll.split('/')[1];
+      assert(Object.hasOwn(hashes,framework)&&sha(z.get(dll))===hashes[framework],'Fixed runtime DLL mismatch: '+framework);
+    }
+  } else {
     const entries=m.canonicalFiles.map(e=>{
       assert(e.path.startsWith(component)&&e.path!==stamp&&!e.path.split('/').includes('..'),'Invalid canonical path');
       const p=e.path.startsWith(component+'Portable/')?'src/'+e.path.slice(component.length):'contracts/'+path.basename(e.path);

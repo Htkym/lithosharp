@@ -35,7 +35,11 @@ try {
         & dotnet run --project tests/LithoSharp.Markdown.Artifacts -c Release --framework $framework "-p:SyntamarkArtifactVersion=$($pair.componentVersion)" -p:RestorePackagesWithLockFile=false -- $manifest $generator $artifactResult
         if ($LASTEXITCODE -ne 0) { throw "Selected runtime/Source metadata, facts or expected-stamp guards differ for $framework." }
         $loaded = Get-Content -LiteralPath $artifactResult -Raw | ConvertFrom-Json
-        if ($loaded.runtimeAssemblySha256 -cne $pair.artifacts.runtime.assemblySha256) { throw "$framework consumer loaded a runtime DLL outside the selected archive." }
+        $assemblyHashes = $pair.artifacts.runtime.assemblySha256
+        $expectedHash = if ($assemblyHashes -is [string]) { $assemblyHashes } else { $assemblyHashes.$framework }
+        if (!$expectedHash -or $loaded.runtimeAssemblySha256 -cne $expectedHash) {
+            throw "$framework consumer loaded a runtime DLL different from the corresponding fixed asset."
+        }
         & dotnet run --project tests/LithoSharp.Markdown.Portability -c Release --framework $framework -p:RestoreLockedMode=true 2>&1 |
             ForEach-Object { $_.ToString() } | Tee-Object -Variable portabilityOutput | Write-Host
         $portabilityExitCode = $LASTEXITCODE
@@ -43,6 +47,7 @@ try {
             ConvertTo-Json | Set-Content -LiteralPath (Join-Path $frameworkEvidence 'portability.json')
         if ($portabilityExitCode -ne 0) { throw "Selected runtime/portable/Generator consumers differ for $framework." }
     }
+    & (Join-Path $PSScriptRoot 'Test-FixedRuntimeAssets.ps1') -AssetsPath (Join-Path $repo 'src/LithoSharp/obj/project.assets.json')
     $result.state = 'PASS'
 } catch {
     $result.state = 'FAIL'

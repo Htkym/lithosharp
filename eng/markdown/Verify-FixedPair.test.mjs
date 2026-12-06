@@ -16,23 +16,42 @@ test('the selected archives retain their exact metadata and Source identity',()=
   for(const kind of ['runtime','source'])assert.equal(verifyFixedPackage(packagePath(kind)).kind,kind);
 });
 
+test('the runtime verifier binds every framework DLL to the selected pair',()=>{
+  for(const framework of ['net10.0','net11.0']){
+    const tampered=structuredClone(pair);
+    tampered.artifacts.runtime.assemblySha256[framework]='0'.repeat(64);
+    assert.throws(()=>verifyFixedPackage(packagePath('runtime'),tampered),/Fixed runtime DLL mismatch/);
+    delete tampered.artifacts.runtime.assemblySha256[framework];
+    assert.throws(()=>verifyFixedPackage(packagePath('runtime'),tampered),/Fixed runtime DLL set differs/);
+  }
+});
+
+test('historical single-DLL manifests remain verifiable',()=>{
+  for(const version of fs.readdirSync(path.join(directory,'history'))){
+    const historical=JSON.parse(fs.readFileSync(path.join(directory,'history',version,'component-pair.json')));
+    for(const kind of ['runtime','source']){
+      const archive=path.join(feed,historical.artifacts[kind].fileName);
+      assert.equal(verifyFixedPackage(archive,historical).kind,kind);
+    }
+  }
+});
+
 test('a preview archive cannot become stable by renaming the selection',()=>{
-  if(!pair.componentVersion.includes('-'))return;
-  const renamed=structuredClone(pair);renamed.componentVersion='2.0.0';
+  const preview=JSON.parse(fs.readFileSync(path.join(directory,'history/2.0.0-preview.2026111303/component-pair.json')));
+  const renamed=structuredClone(preview);renamed.componentVersion='2.0.0';
   for(const a of Object.values(renamed.artifacts)){
     a.componentVersion=renamed.componentVersion;a.fileName=a.packageId+'.'+renamed.componentVersion+'.nupkg';
   }
-  assert.throws(()=>verifyFixedPackage(renamed.artifacts.runtime.fileName,renamed,fs.readFileSync(packagePath('runtime'))),/source\/contract manifest differs/);
+  const archive=fs.readFileSync(path.join(feed,preview.artifacts.runtime.fileName));
+  assert.throws(()=>verifyFixedPackage(renamed.artifacts.runtime.fileName,renamed,archive),/source\/contract manifest differs/);
 });
 
 test('missing or historical provenance cannot qualify the new stable pair',()=>{
-  const stable={...pair,componentVersion:'2.0.0'};
   const temporary=fs.mkdtempSync(path.join(os.tmpdir(),'published-pair-guard-'));
   try {
-    assert.throws(()=>verifyPublicationReceipt(stable,feed,temporary),/requires observed publication provenance/);
-    const historical=JSON.parse(fs.readFileSync(path.join(directory,'release-provenance.json')));historical.componentVersion='1.2.0';
-    fs.writeFileSync(path.join(temporary,'release-provenance.json'),JSON.stringify(historical));
-    assert.throws(()=>verifyPublicationReceipt(stable,feed,temporary),/provenance differs/);
+    assert.throws(()=>verifyPublicationReceipt(pair,feed,temporary),/requires observed publication provenance/);
+    fs.copyFileSync(path.join(directory,'history/2.0.0/release-provenance.json'),path.join(temporary,'release-provenance.json'));
+    assert.throws(()=>verifyPublicationReceipt(pair,feed,temporary),/provenance differs/);
   } finally {
     fs.rmSync(temporary,{recursive:true});
   }

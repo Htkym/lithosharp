@@ -10,7 +10,8 @@ using LithoSharp;
 var product = typeof(SiteGenerator).Assembly;
 var runtime = typeof(Syntamark.MarkdownParser).Assembly;
 var runtimeTarget = runtime.GetCustomAttribute<TargetFrameworkAttribute>()?.FrameworkName;
-Check(runtimeTarget == ".NETCoreApp,Version=v10.0", "Product parser host must target net10.0.");
+var hostTarget = typeof(Program).Assembly.GetCustomAttribute<TargetFrameworkAttribute>()?.FrameworkName;
+Check(runtimeTarget is not null && runtimeTarget == hostTarget, $"Product parser host must target {hostTarget}.");
 Check(product.GetType("Syntamark.Compilation.LithoBlockParser") is null,
     "Product must consume the shared runtime parser instead of compiling its own copy.");
 var portableContext = new AssemblyLoadContext("MD-03 portable canary", isCollectible: true);

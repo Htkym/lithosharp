@@ -7,7 +7,7 @@ namespace Syntamark.Hosting;
 internal static class MarkdownYamlIdentity
 {
     internal const string ProfileId = "native-yaml/1";
-    internal const string ParserVersion = "1/42136e5e42d027dc15b4487b4fe381b21bcaf47ab1d30fb954ec21fbff25560f";
+    internal const string ParserVersion = "1/c6ffb49e460f994f09393424c605fbd075cd3d3ded13e6964a51144f0c2365dd";
 
     internal static void RequirePinned() => Require(ProfileId);
     internal static void Require(string expectedProfile)
