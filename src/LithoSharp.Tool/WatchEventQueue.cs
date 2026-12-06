@@ -1,5 +1,3 @@
-using System.Threading.Channels;
-
 namespace LithoSharp.Tool;
 
 // Native watch callbacks must not wait for directory probes, diagnostic files
@@ -7,96 +5,160 @@ namespace LithoSharp.Tool;
 internal sealed class WatchEventQueue : IAsyncDisposable
 {
     internal const int Capacity = 256;
-    private readonly Channel<WatchEvent> events = Channel.CreateBounded<WatchEvent>(new BoundedChannelOptions(Capacity)
-    {
-        SingleReader = true,
-        AllowSynchronousContinuations = false,
-        // TryWrite must report a full queue; raw input loss cannot be DropWrite.
-        FullMode = BoundedChannelFullMode.Wait,
-    });
+    private readonly Lock gate = new();
+    private readonly LinkedList<WatchEvent> events = new();
     private readonly string root;
     private readonly Action<string, WatcherChangeTypes, Exception?> changed;
     private readonly Task consumer;
-    private int lost;
+    private TaskCompletionSource? wake;
+    private int queuedNativeEvents;
+    private bool lost;
     private Exception? lostError;
-    private int stopped;
+    private bool stopped;
 
     internal WatchEventQueue(string root, Action<string, WatcherChangeTypes, Exception?> changed, Action failed)
     {
         this.root = root;
         this.changed = changed;
-        consumer = Task.Run(async () =>
+        consumer = Task.Run(() => ConsumeAsync(failed));
+    }
+
+    private async Task ConsumeAsync(Action failed)
+    {
+        try
         {
-            try
+            while (true)
             {
-                await foreach (var item in events.Reader.ReadAllAsync())
+                WatchEvent item = default;
+                Task? wait = null;
+                var reportLoss = false;
+                Exception? error = null;
+                lock (gate)
                 {
-                    ReportLoss();
-                    if (item.Barrier is not null)
+                    if (lost)
                     {
-                        item.Barrier.TrySetResult();
-                        continue;
+                        reportLoss = true;
+                        lost = false;
+                        error = lostError;
+                        lostError = null;
                     }
-                    if (item.Path is null)
-                        continue; // Loss wake, not a path event.
-                    Dispatch(item.Path, item.Kind, item.Error);
+
+                    if (events.First is { } next)
+                    {
+                        item = next.Value;
+                        events.RemoveFirst();
+                        if (item.Barrier is null)
+                            queuedNativeEvents--;
+                    }
+                    else if (!reportLoss)
+                    {
+                        if (stopped)
+                            return;
+                        wake = new(TaskCreationOptions.RunContinuationsAsynchronously);
+                        wait = wake.Task;
+                    }
+                }
+
+                if (reportLoss)
+                    ReportLoss(error);
+                if (wait is not null)
+                    await wait.ConfigureAwait(false);
+                else if (item.Barrier is { } barrier)
+                    barrier.TrySetResult();
+                else if (item.Path is { } path)
+                {
+                    Dispatch(path, item.Kind, item.Error);
                     if (item.OldPath is not null)
                         Dispatch(item.OldPath, WatcherChangeTypes.Renamed, null);
                 }
-                ReportLoss();
             }
-            catch
+        }
+        catch
+        {
+            lock (gate)
             {
-                // A broken consumer must stop serve, not leave a live watcher
-                // accepting inputs which can no longer invalidate the build.
-                failed();
-                throw;
+                stopped = true;
+                events.Clear();
+                queuedNativeEvents = 0;
+                lost = false;
+                lostError = null;
             }
-        });
+            failed();
+            throw;
+        }
     }
 
     internal Task Completion => consumer;
 
-    // Unlike native callbacks, an explicit owner barrier may wait for queue capacity.
     internal async Task FlushAsync(CancellationToken token)
     {
         var barrier = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        using var admission = CancellationTokenSource.CreateLinkedTokenSource(token);
-        try
+        LinkedListNode<WatchEvent>? pending = null;
+        TaskCompletionSource? signal = null;
+        lock (gate)
         {
-            var write = events.Writer.WriteAsync(new(null, null, default, null, barrier), admission.Token).AsTask();
-            await (await Task.WhenAny(write, consumer).WaitAsync(token).ConfigureAwait(false)).ConfigureAwait(false);
-            await write.ConfigureAwait(false);
-            var finished = await Task.WhenAny(barrier.Task, consumer).WaitAsync(token).ConfigureAwait(false);
+            if (!stopped && !consumer.IsCompleted)
+            {
+                token.ThrowIfCancellationRequested();
+                pending = events.AddLast(new WatchEvent(null, null, default, null, barrier));
+                signal = TakeWake();
+            }
+        }
+        signal?.TrySetResult();
+
+        if (pending is null)
+        {
+            await consumer.WaitAsync(token).ConfigureAwait(false);
+        }
+        else
+        {
+            Task finished;
+            try
+            {
+                finished = await Task.WhenAny(barrier.Task, consumer).WaitAsync(token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                lock (gate)
+                {
+                    if (pending.List is not null)
+                        events.Remove(pending);
+                }
+                barrier.TrySetCanceled(token);
+                throw;
+            }
             await finished.ConfigureAwait(false);
-            if (!barrier.Task.IsCompleted)
-                throw new IOException("Watch input consumer ended before the barrier.");
+            if (barrier.Task.IsCompletedSuccessfully)
+                return;
         }
-        finally
-        {
-            admission.Cancel();
-        }
+
+        throw new IOException("Watch input consumer ended before the barrier.");
     }
 
     internal void Enqueue(string path, WatcherChangeTypes kind, string? oldPath = null, Exception? error = null)
     {
-        if (Volatile.Read(ref stopped) != 0)
-            return;
-        if (events.Writer.TryWrite(new(path, oldPath, kind, error)))
-            return;
-        if (error is not null)
-            Interlocked.CompareExchange(ref lostError, error, null);
-        Interlocked.Exchange(ref lost, 1);
-        // The reader may have drained the queue between rejection and flagging
-        // loss. Reinsert a wake if there is now room; otherwise queued work wakes it.
-        events.Writer.TryWrite(default);
+        TaskCompletionSource? signal;
+        lock (gate)
+        {
+            if (stopped)
+                return;
+            if (queuedNativeEvents < Capacity)
+            {
+                events.AddLast(new WatchEvent(path, oldPath, kind, error));
+                queuedNativeEvents++;
+            }
+            else
+            {
+                lost = true;
+                lostError ??= error;
+            }
+            signal = TakeWake();
+        }
+        signal?.TrySetResult();
     }
 
-    private void ReportLoss()
+    private void ReportLoss(Exception? error)
     {
-        if (Interlocked.Exchange(ref lost, 0) == 0)
-            return;
-        var error = Interlocked.Exchange(ref lostError, null);
         if (error is not null)
             Dispatch(root, WatcherChangeTypes.All, error);
         // Distinct from native InternalBufferOverflowException in the sidecar.
@@ -115,8 +177,20 @@ internal sealed class WatchEventQueue : IAsyncDisposable
     {
         // Reject late producers, then drain admitted records. The serve owner
         // cancels rebuilds/closes its wake channel before awaiting this lifetime.
-        if (Interlocked.Exchange(ref stopped, 1) == 0)
-            events.Writer.TryComplete();
+        TaskCompletionSource? signal;
+        lock (gate)
+        {
+            stopped = true;
+            signal = TakeWake();
+        }
+        signal?.TrySetResult();
+    }
+
+    private TaskCompletionSource? TakeWake()
+    {
+        var signal = wake;
+        wake = null;
+        return signal;
     }
 
     internal ValueTask CompleteAsync()
