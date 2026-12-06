@@ -8,7 +8,6 @@ using LithoSharp.Internal;
 using LithoSharp.Routing;
 using LithoSharp.Content;
 using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Diagnostics;
 using Microsoft.CodeAnalysis.Operations;
@@ -287,9 +286,8 @@ internal sealed class StaticManifestAnalysis
         if (candidates.Count != 1)
             return null;
         var candidate = candidates[0];
-        var name = SyntaxFacts.GetKeywordKind(candidate.Name) != SyntaxKind.None || SyntaxFacts.GetContextualKeywordKind(candidate.Name) != SyntaxKind.None
-            ? "@" + candidate.Name : candidate.Name;
-        return candidate.ContainingType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat) + "." + name + ".Route.PublicPath";
+        return CSharpSource.Display(candidate.ContainingType, SymbolDisplayFormat.FullyQualifiedFormat)
+            + "." + CSharpSource.Identifier(candidate.Name) + ".Route.PublicPath";
     }
     private static ImmutableDictionary<string, string?> Properties(Facts scope) => ImmutableDictionary<string, string?>.Empty
         .Add("coverage", scope.State).Add("contract", StaticManifestFingerprint.Contract).Add("origin", "original-reference-utf16-span")

@@ -18,7 +18,8 @@ public sealed partial class AnalyzerPackageHostTests
 {
     private static readonly Lazy<PackageArtifact> Packed = new(PackageArtifact.Open);
 
-    private static CSharpCompilation Compile(string source, bool core, string file = "canary.cs")
+    private static CSharpCompilation Compile(string source, bool core, string file = "canary.cs",
+        LanguageVersion languageVersion = LanguageVersion.CSharp13)
     {
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "System.Private.CoreLib.dll", "System.Runtime.dll", "netstandard.dll" };
         var references = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(System.IO.Path.PathSeparator)
@@ -26,7 +27,7 @@ public sealed partial class AnalyzerPackageHostTests
         if (core)
             references.Add(MetadataReference.CreateFromFile(Required("RA01_CORE_METADATA")));
         return CSharpCompilation.Create("CanaryUser", new[] { CSharpSyntaxTree.ParseText(source,
-            new CSharpParseOptions(LanguageVersion.CSharp13), file) }, references,
+            new CSharpParseOptions(languageVersion), file) }, references,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
     }
 

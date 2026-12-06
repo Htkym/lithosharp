@@ -1228,7 +1228,7 @@
         },
         {
           "path": "src/LithoSharp.Generators/StaticContentGenerator.cs",
-          "sha256": "9c85be78957a587a47179e9a5e821570bff5226bdb4be76cc248310247e32eac"
+          "sha256": "12429115799da8e174d391917f060a1588c9dcd776fd6a8c1260b4397c755b10"
         },
         {
           "path": "src/LithoSharp.Generators/StaticYamlValidation.cs",
