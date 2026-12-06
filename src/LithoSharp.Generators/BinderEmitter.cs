@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
+using LithoSharp.Internal;
 using Microsoft.CodeAnalysis;
 
 namespace LithoSharp.Generators;
@@ -192,7 +193,7 @@ internal sealed class BinderEmitter
         (SymbolEqualityComparer.Default.Equals(type, member.Symbol.ContainingType)
             ? "instance"
             : $"(({GeneratorModel.Display(member.Symbol.ContainingType)})instance)")
-        + "." + GeneratorModel.Identifier(member.Name);
+        + "." + CSharpSource.Identifier(member.Name);
 
     private static string Bool(bool value) => value ? "true" : "false";
 }

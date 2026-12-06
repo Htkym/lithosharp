@@ -690,7 +690,7 @@ public sealed class ReflectionContentFrontMatterBinder<TFrontMatter>
         MemberInfo Member);
 }
 
-internal abstract class LocatedYamlValue(Diagnostics.SiteSourceLocation location)
+internal closed class LocatedYamlValue(Diagnostics.SiteSourceLocation location)
 {
     public Diagnostics.SiteSourceLocation Location { get; } = location;
 

@@ -28,12 +28,21 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Selected Source did not build in the actual Generator.' }
     $generator = Join-Path $repo 'src/LithoSharp.Generators/bin/Release/netstandard2.0/LithoSharp.Generators.dll'
     # This existing canary is outside the solution and compares the actual Generator with the restored runtime.
-    & dotnet run --project tests/LithoSharp.Markdown.Artifacts -c Release --framework net10.0 "-p:SyntamarkArtifactVersion=$($pair.componentVersion)" -p:RestorePackagesWithLockFile=false -- $manifest $generator (Join-Path $evidence 'artifacts.json')
-    if ($LASTEXITCODE -ne 0) { throw 'Selected runtime/Source metadata, facts or expected-stamp guards differ.' }
-    $loaded = Get-Content -LiteralPath (Join-Path $evidence 'artifacts.json') -Raw | ConvertFrom-Json
-    if ($loaded.runtimeAssemblySha256 -cne $pair.artifacts.runtime.assemblySha256) { throw 'The consumer loaded a runtime DLL outside the selected archive.' }
-    & dotnet run --project tests/LithoSharp.Markdown.Portability -c Release --framework net10.0 -p:RestoreLockedMode=true
-    if ($LASTEXITCODE -ne 0) { throw 'Selected runtime/portable/Generator consumers differ.' }
+    foreach ($framework in @('net10.0', 'net11.0')) {
+        $frameworkEvidence = Join-Path $evidence $framework
+        $null = New-Item -ItemType Directory -Path $frameworkEvidence
+        $artifactResult = Join-Path $frameworkEvidence 'artifacts.json'
+        & dotnet run --project tests/LithoSharp.Markdown.Artifacts -c Release --framework $framework "-p:SyntamarkArtifactVersion=$($pair.componentVersion)" -p:RestorePackagesWithLockFile=false -- $manifest $generator $artifactResult
+        if ($LASTEXITCODE -ne 0) { throw "Selected runtime/Source metadata, facts or expected-stamp guards differ for $framework." }
+        $loaded = Get-Content -LiteralPath $artifactResult -Raw | ConvertFrom-Json
+        if ($loaded.runtimeAssemblySha256 -cne $pair.artifacts.runtime.assemblySha256) { throw "$framework consumer loaded a runtime DLL outside the selected archive." }
+        & dotnet run --project tests/LithoSharp.Markdown.Portability -c Release --framework $framework -p:RestoreLockedMode=true 2>&1 |
+            ForEach-Object { $_.ToString() } | Tee-Object -Variable portabilityOutput | Write-Host
+        $portabilityExitCode = $LASTEXITCODE
+        @{ framework = $framework; exitCode = $portabilityExitCode; output = @($portabilityOutput) } |
+            ConvertTo-Json | Set-Content -LiteralPath (Join-Path $frameworkEvidence 'portability.json')
+        if ($portabilityExitCode -ne 0) { throw "Selected runtime/portable/Generator consumers differ for $framework." }
+    }
     $result.state = 'PASS'
 } catch {
     $result.state = 'FAIL'

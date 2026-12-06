@@ -5,6 +5,7 @@ internal static class Program
     public static async Task<int> Main(string[] args)
     {
         using var shutdown = new CancellationTokenSource();
+        var serve = args.FirstOrDefault() == "serve";
         Console.CancelKeyPress += (_, eventArgs) =>
         {
             eventArgs.Cancel = true;
@@ -23,17 +24,17 @@ internal static class Program
         }
         catch (CliUsageException exception) when (Cli.WantsMachineOutput(args))
         {
-            Cli.WriteErrorEnvelope(2, exception.Message);
+            Cli.WriteErrorEnvelope(2, exception.Message, serve);
             return 2;
         }
         catch (ProjectCompilationException exception) when (Cli.WantsMachineOutput(args))
         {
-            Cli.WriteErrorEnvelope(2, exception.Message);
+            Cli.WriteErrorEnvelope(2, exception.Message, serve);
             return 2;
         }
         catch (Exception exception) when (Cli.WantsMachineOutput(args))
         {
-            Cli.WriteErrorEnvelope(1, exception.Message);
+            Cli.WriteErrorEnvelope(1, exception.Message, serve);
             return 1;
         }
         catch (CliUsageException exception)

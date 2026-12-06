@@ -81,6 +81,12 @@ function Wait-Event($Serve, [string] $EventName, [scriptblock] $Extra = { $true 
         $exited = $Serve.Process.HasExited
         if ($exited) { Wait-Output $Serve $watch }
         foreach ($event in (Get-Events $Serve)) {
+            if (!$event.PSObject.Properties['event'] -or $event.event -eq 'startup-failed') {
+                if ($event.PSObject.Properties['error'] -and $event.error) {
+                    throw "$($Serve.Name) failed before '$EventName': $($event.error)"
+                }
+                throw "$($Serve.Name) reported a failure without diagnostics before '$EventName'."
+            }
             if ($event.event -eq $EventName -and (& $Extra $event)) { return $event }
         }
         if ($exited) {
@@ -222,6 +228,14 @@ public sealed class ControlLayout : IPageLayout<ContentEntry<string, string>>
     Write-Host 'Checking text-mode control rejection...'
     $usage = & dotnet $ToolPath serve $project -c Release -o (Join-Path $fixture 'unused-output') --port 0 --format text --control-stdin 2>&1
     Assert-True ($LASTEXITCODE -eq 2) 'Text-mode --control-stdin did not fail with exit 2.'
+
+    Write-Host 'Checking JSON Lines on startup failure...'
+    $missing = Start-Serve 'serve-missing-project' @($ToolPath, 'serve', (Join-Path $site 'Missing.csproj'), '--format', 'json', '--control-stdin')
+    try {
+        Assert-True ((Wait-Exit $missing) -eq 2) 'Missing project did not exit with code 2.'
+        $errors = @(Get-Events $missing)
+        Assert-True ($errors.Count -eq 1 -and !$errors[0].success -and $errors[0].exitCode -eq 2 -and $errors[0].error -like 'Project was not found:*') 'Missing project did not return one JSON Lines error.'
+    } finally { Stop-Serve $missing }
 
     Write-Host 'Checking startup, routes, and placement...'
     $serve = Start-Serve 'serve' (@($ToolPath, 'serve') + $common + @('-o', $cliOutput, '--port', '0', '--format', 'json', '--control-stdin'))

@@ -83,6 +83,7 @@ foreach ($package in $packages) {
     # Validate both newly packed and -SkipPack inputs before installation.
     & (Join-Path $repo 'eng/Validate-Package.ps1') -PackageDirectory $feed -PackageId $package.id -ExpectedVersion $version
 }
+& (Join-Path $PSScriptRoot 'Test-VersionMatrix.ps1') -PackageDirectory $feed -PackageVersion $version
 # Isolated consumer: fresh caches, hive and tool path; the user profile is untouched.
 $isolatedEnv = [ordered]@{
     DOTNET_CLI_HOME = (Join-Path $work 'cli-home')
@@ -120,37 +121,40 @@ $templates = Invoke-Dotnet @('new', 'install', (Join-Path $feed "LithoSharp.Proj
 if ($templates.exitCode -ne 0) { Fail "template install from feed failed:`n$($templates.stdout)`n$($templates.stderr)" }
 
 # New site from packages only: no ProjectReference escape hatch.
-$site = Join-Path $work 'site'
-$fromFeed = Invoke-Dotnet @('new', 'lithosharp-docs', '-n', 'FeedSite', '-o', $site, '--debug:custom-hive', $hive) $repo $isolatedEnv
-if ($fromFeed.exitCode -ne 0) { Fail "template instantiation failed:`n$($fromFeed.stdout)`n$($fromFeed.stderr)" }
-Push-Location $site
-try {
-    $restore = Invoke-Dotnet @('restore', '--configfile', $nugetConfig) $site $isolatedEnv
-    if ($restore.exitCode -ne 0) { Fail "feed-only restore failed:`n$($restore.stdout)`n$($restore.stderr)" }
-    # Restore already pinned the feed in the assets file; no config is needed to build.
-    $build = Invoke-Dotnet @('build', '-c', 'Release', '--no-restore') $site $isolatedEnv
-    if ($build.exitCode -ne 0) { Fail "feed-only build failed (exit $($build.exitCode)):`nSTDOUT:`n$($build.stdout)`nSTDERR:`n$($build.stderr)" }
-    $assets = Get-Content -LiteralPath (Join-Path $site 'obj/project.assets.json') -Raw | ConvertFrom-Json -AsHashtable
+function Test-FeedSite([string] $Framework, [string] $SitePath, [string] $DependencyReport) {
+    $fromFeed = Invoke-Dotnet @('new', 'lithosharp-docs', '-n', 'FeedSite', '-o', $SitePath, '--debug:custom-hive', $hive) $repo $isolatedEnv
+    if ($fromFeed.exitCode -ne 0) { Fail "$Framework template instantiation failed:`n$($fromFeed.stdout)`n$($fromFeed.stderr)" }
+    $target = "-p:TargetFramework=$Framework"
+    $restore = Invoke-Dotnet @('restore', '--configfile', $nugetConfig, $target) $SitePath $isolatedEnv
+    if ($restore.exitCode -ne 0) { Fail "$Framework feed-only restore failed:`n$($restore.stdout)`n$($restore.stderr)" }
+    $build = Invoke-Dotnet @('build', '-c', 'Release', '--no-restore', $target) $SitePath $isolatedEnv
+    if ($build.exitCode -ne 0) { Fail "$Framework feed-only build failed (exit $($build.exitCode)):`nSTDOUT:`n$($build.stdout)`nSTDERR:`n$($build.stderr)" }
+    $assetsPath = Join-Path $SitePath 'obj/project.assets.json'
+    $assets = Get-Content -LiteralPath $assetsPath -Raw | ConvertFrom-Json -AsHashtable
     $resolved = @($assets.libraries.Keys | Where-Object { $_ -match '^LithoSharp/' })
     if ($resolved.Count -ne 1 -or $resolved[0] -ne "LithoSharp/$version") {
         Fail "built site did not resolve the exact candidate LithoSharp/${version}: $($resolved -join ', ')."
     }
-    & (Join-Path $repo 'eng/markdown/Test-FixedRuntimeAssets.ps1') -AssetsPath (Join-Path $site 'obj/project.assets.json')
-    & (Join-Path $repo 'eng/Test-DependencyZero.ps1') -Paths @((Join-Path $site 'obj/project.assets.json'), (Join-Path $site 'bin/Release/net10.0'), $toolPath) -Output (Join-Path $Output 'dependency-zero-consumer.json')
+    $siteBin = Join-Path $SitePath "bin/Release/$Framework"
+    & (Join-Path $repo 'eng/markdown/Test-FixedRuntimeAssets.ps1') -AssetsPath $assetsPath
+    & (Join-Path $repo 'eng/Test-DependencyZero.ps1') -Paths @($assetsPath, $siteBin, $toolPath) -Output $DependencyReport
     $archive = [IO.Compression.ZipFile]::OpenRead((Join-Path $feed "LithoSharp.$version.nupkg"))
     try {
-        $entry = $archive.GetEntry('lib/net10.0/LithoSharp.dll')
-        if ($null -eq $entry) { Fail 'candidate package has no core assembly.' }
-        $candidateAssembly = Join-Path $work 'candidate-LithoSharp.dll'
-        [IO.Compression.ZipFileExtensions]::ExtractToFile($entry, $candidateAssembly, $true)
+        $entry = $archive.GetEntry("lib/$Framework/LithoSharp.dll")
+        if ($null -eq $entry) { Fail "candidate package has no $Framework core assembly." }
+        $candidateAssembly = Join-Path $work "candidate-$Framework-LithoSharp.dll"
+        [IO.Compression.ZipFileExtensions]::ExtractToFile($entry, $candidateAssembly)
     }
     finally { $archive.Dispose() }
-    $installedAssembly = Join-Path $site 'bin/Release/net10.0/LithoSharp.dll'
+    $installedAssembly = Join-Path $siteBin 'LithoSharp.dll'
     if ((Get-FileHash -LiteralPath $installedAssembly -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath $candidateAssembly -Algorithm SHA256).Hash) {
-        Fail 'built site did not use the assembly from the candidate package.'
+        Fail "$Framework site did not use its assembly from the candidate package."
     }
 }
-finally { Pop-Location }
+$site = Join-Path $work 'site'
+$siteNet11 = Join-Path $work 'site-net11.0'
+Test-FeedSite 'net10.0' $site (Join-Path $Output 'dependency-zero-consumer.json')
+Test-FeedSite 'net11.0' $siteNet11 (Join-Path $Output 'dependency-zero-consumer-net11.0.json')
 
 $report = [ordered]@{
     schemaVersion = '1.0'
@@ -166,8 +170,9 @@ $report = [ordered]@{
     markdownComponent = (Get-Content -LiteralPath (Join-Path $repo 'eng/markdown/component-pair.json') -Raw | ConvertFrom-Json).artifacts.runtime
     tool = Join-Path $toolPath $(if ($IsWindows) { 'lithosharp.exe' } else { 'lithosharp' })
     site = $site
+    siteNet11 = $siteNet11
     isolatedCaches = $work
-    validationScope = 'nine package contents; isolated tool/template install and docs build'
+    validationScope = 'nine package contents; isolated tool/template install and docs builds for net10.0 and net11.0'
 }
 [IO.File]::WriteAllText((Join-Path $Output 'package-distribution.json'), (($report | ConvertTo-Json -Depth 6)))
-Write-Host "Package distribution passed: 9 packages at $version validated; tool/template installed and docs built from the isolated feed."
+Write-Host "Package distribution passed: 9 packages at $version validated; tool/template installed and docs built for net10.0 and net11.0 from the isolated feed."

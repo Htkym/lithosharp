@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.0
+
+- Bundle the LithoSharp 5.0.0 language server for .NET 10. It also starts on .NET 11 when .NET 10 is absent.
+- Support the matching LithoSharp.Tool package on .NET 10 and .NET 11.
+
 ## 0.5.0
 
 - Target the bundled 3.1.0 language server and matching site Tool, using Syntamark 2.0.0.

@@ -114,7 +114,8 @@ internal static class SchemaEmitter
     private static string ClrName(ITypeSymbol type) => type.SpecialType == SpecialType.None
         ? type.ToDisplayString().TrimEnd('?') : type.SpecialType.ToString().Replace('_', '.');
 
-    private static string Key(ITypeSymbol type) => GeneratorModel.Display(type.WithNullableAnnotation(NullableAnnotation.NotAnnotated));
+    private static string Key(ITypeSymbol type) =>
+        type.WithNullableAnnotation(NullableAnnotation.NotAnnotated).ToDisplayString(GeneratorModel.TypeFormat);
     private static string Reference(ITypeSymbol type) => "#/$defs/" + Uri.EscapeDataString(Key(type).Replace("~", "~0").Replace("/", "~1"));
 
     private static string Quote(string value)

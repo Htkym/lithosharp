@@ -9,6 +9,7 @@ internal sealed class WatchHostSession(bool machineOutput = false, WatchLifecycl
 {
     private Process? process;
     private Task? stdout, stderr;
+    private CancellationTokenSource? outputDrain;
     internal Guid HostId { get; private set; }
     private long generation;
     private WatchLifecycleReason nextStartReason = WatchLifecycleReason.InitialBuild;
@@ -34,11 +35,14 @@ internal sealed class WatchHostSession(bool machineOutput = false, WatchLifecycl
             if (options.Has("clean"))
                 start.ArgumentList.Add("--clean");
             start.Environment[WatchLifecycleSidecar.HostVariable] = HostId.ToString("N");
+            ChildProcess.Configure(start, killOnParentExit: true);
             process = Process.Start(start) ?? throw new IOException("Cannot start the site watch host.");
             lifecycle?.Write(WatchLifecycleEvent.HostStarted, reason, generation, hostId: HostId);
+            outputDrain = ChildProcess.CreateOutputDrain();
+            var outputToken = outputDrain?.Token ?? CancellationToken.None;
             // In machine mode stdout must stay pure JSON Lines, so forward child output to stderr.
-            stdout = CopyAsync(process.StandardOutput, machineOutput ? Console.Error : Console.Out);
-            stderr = CopyAsync(process.StandardError, Console.Error);
+            stdout = CopyAsync(process.StandardOutput, machineOutput ? Console.Error : Console.Out, outputToken);
+            stderr = CopyAsync(process.StandardError, Console.Error, outputToken);
         }
         else
         {
@@ -65,12 +69,15 @@ internal sealed class WatchHostSession(bool machineOutput = false, WatchLifecycl
             throw;
         }
     }
-    private static async Task CopyAsync(StreamReader reader, TextWriter writer)
+    private static async Task CopyAsync(StreamReader reader, TextWriter writer, CancellationToken cancellationToken)
     {
-        var buffer = new char[4096];
-        int count;
-        while ((count = await reader.ReadAsync(buffer).ConfigureAwait(false)) > 0)
-            await writer.WriteAsync(buffer.AsMemory(0, count)).ConfigureAwait(false);
+        using (reader)
+        {
+            var buffer = new char[4096];
+            int count;
+            while ((count = await reader.ReadAsync(buffer.AsMemory(), cancellationToken).ConfigureAwait(false)) > 0)
+                await writer.WriteAsync(buffer.AsMemory(0, count), cancellationToken).ConfigureAwait(false);
+        }
     }
     internal async Task StopAsync(WatchLifecycleReason reason = WatchLifecycleReason.Dispose)
     {
@@ -79,32 +86,39 @@ internal sealed class WatchHostSession(bool machineOutput = false, WatchLifecycl
         nextStartReason = reason;
         lifecycle?.Write(WatchLifecycleEvent.HostStopRequested, reason, generation, hostId: HostId);
         var exitReason = WatchLifecycleReason.AlreadyExited;
+        using var drain = outputDrain;
         try
         {
-            if (!process.HasExited)
+            try
             {
-                exitReason = WatchLifecycleReason.GracefulClose;
-                process.StandardInput.Close();
-                using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-                try
+                if (!process.HasExited)
                 {
-                    await process.WaitForExitAsync(timeout.Token).ConfigureAwait(false);
-                }
-                catch (OperationCanceledException)
-                {
-                    exitReason = WatchLifecycleReason.ForcedAfterTimeout;
-                    if (!process.HasExited)
-                        process.Kill(entireProcessTree: true);
-                    await process.WaitForExitAsync(CancellationToken.None).ConfigureAwait(false);
+                    exitReason = WatchLifecycleReason.GracefulClose;
+                    process.StandardInput.Close();
+                    using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+                    try
+                    {
+                        await ChildProcess.WaitForExitAsync(process, timeout.Token).ConfigureAwait(false);
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        exitReason = WatchLifecycleReason.ForcedAfterTimeout;
+                        await ChildProcess.KillTreeAsync(process).ConfigureAwait(false);
+                    }
                 }
             }
-            await Task.WhenAll(stdout ?? Task.CompletedTask, stderr ?? Task.CompletedTask).ConfigureAwait(false);
+            finally
+            {
+                await ChildProcess.FinishOutputAsync(drain, Task.WhenAll(stdout ?? Task.CompletedTask, stderr ?? Task.CompletedTask)).ConfigureAwait(false);
+            }
             lifecycle?.Write(WatchLifecycleEvent.HostExited, exitReason, generation, hostId: HostId, exitCode: process.ExitCode);
         }
         finally
         {
             process.Dispose();
             process = null;
+            outputDrain = null;
+            stdout = stderr = null;
             File.Delete(responsePath);
         }
     }

@@ -28,6 +28,10 @@ try {
   ]) {
     if (!fs.statSync(path.join(staging, required)).isFile()) throw new Error(`Published server is missing ${required}`);
   }
+  const { runtimeOptions } = JSON.parse(fs.readFileSync(path.join(staging, 'LithoSharp.LanguageServer.runtimeconfig.json'), 'utf8'));
+  if (runtimeOptions.tfm !== 'net10.0' || runtimeOptions.rollForward !== 'Major') {
+    throw new Error('Expected a net10.0 language server with Major runtime roll-forward.');
+  }
   if (fs.existsSync(path.join(staging, 'worker', 'node_modules'))) throw new Error('Published worker must not contain node_modules.');
   const hadPrevious = fs.existsSync(target);
   if (hadPrevious) fs.renameSync(target, backup);
@@ -38,7 +42,7 @@ try {
     throw error;
   }
   if (hadPrevious) fs.rmSync(backup, { recursive: true, force: true });
-  console.log('staged framework-dependent language server (requires .NET 10 runtime)');
+  console.log('Staged net10.0 language server with Major runtime roll-forward.');
 } finally {
   fs.rmSync(staging, { recursive: true, force: true });
 }

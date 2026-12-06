@@ -22,6 +22,8 @@ public sealed class DocumentReferenceLspTests
         await Assert.That(definition.GetArrayLength()).IsEqualTo(1);
         await Assert.That(definition[0].GetProperty("uri").GetString()).IsEqualTo(fixture.Uri("target.md"));
         await Assert.That(definition[0].GetProperty("range").GetProperty("start").GetProperty("line").GetInt32()).IsEqualTo(3);
+        var hover = (await fixture.Request("textDocument/hover", "source.md", linkOffset)).GetProperty("result");
+        await Assert.That(hover.GetProperty("contents").GetProperty("value").GetString()).Contains("Resolved");
         var references = (await fixture.Request("textDocument/references", "target.md", fixture.HeadingOffset)).GetProperty("result");
         await Assert.That(references.GetArrayLength()).IsGreaterThanOrEqualTo(2);
         await Assert.That(references.EnumerateArray().All(location => location.GetProperty("uri").GetString() == fixture.Uri("source.md"))).IsTrue();

@@ -1,5 +1,8 @@
 [CmdletBinding()]
-param()
+param(
+    [string] $PackageDirectory,
+    [string] $PackageVersion
+)
 $ErrorActionPreference = 'Stop'
 $repo = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 $matrix = Get-Content -LiteralPath (Join-Path $repo 'eng/version-matrix.json') -Raw | ConvertFrom-Json
@@ -63,5 +66,19 @@ foreach ($relative in @('site/Directory.Build.props', 'site/LithoSharp.Website.c
     if ($versions.Count -ne 1 -or $versions[0] -cne $matrix.lithosharpTarget) {
         throw "Official site default version differs from the matrix: $relative"
     }
+}
+if ($PackageDirectory) {
+    if (!$PackageVersion) { $PackageVersion = $matrix.lithosharpTarget }
+    foreach ($id in @('LithoSharp', 'LithoSharp.Mdx', 'LithoSharp.Images', 'LithoSharp.Testing')) {
+        $path = Join-Path $PackageDirectory "$id.$PackageVersion.nupkg"
+        $archive = [IO.Compression.ZipFile]::OpenRead((Resolve-Path -LiteralPath $path).Path)
+        try {
+            foreach ($framework in @('net10.0', 'net11.0')) {
+                $entry = "lib/$framework/$id.dll"
+                if (!$archive.GetEntry($entry)) { throw "$path is missing $entry." }
+            }
+        } finally { $archive.Dispose() }
+    }
+    Write-Host "Verified both library target frameworks in all four $PackageVersion packages."
 }
 Write-Host 'Development version matrix passed. This does not establish formal publication.'

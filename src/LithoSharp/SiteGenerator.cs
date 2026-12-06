@@ -94,12 +94,25 @@ public sealed partial class SiteGenerator
     };
 
     private static readonly SearchJsonSerializerContext SearchSerializerContext = new(SearchSerializerOptions);
-    private static readonly Regex BodyHeadingOneOpenRegex = new("<h1(?<attributes>\\s[^>]*)?>", RegexOptions.Singleline);
-    private static readonly Regex BodyHeadingOneCloseRegex = new("</h1>", RegexOptions.Singleline);
-    private static readonly Regex HeadingRegex = new("<h(?<level>[2-3]) id=\"(?<id>[^\"]+)\">(?<text>.*?)</h\\k<level>>", RegexOptions.Singleline);
-    private static readonly Regex AnchorTagRegex = new("<a(?<before>[^>]*?)\\shref=\"(?<href>[^\"]+)\"(?<after>[^>]*)>", RegexOptions.IgnoreCase | RegexOptions.Singleline);
     private const int SearchIndexMaxLength = 12000;
-    private static readonly Regex StripTagsRegex = new("<.*?>", RegexOptions.Singleline);
+
+    [GeneratedRegex("<h1(?<attributes>\\s[^>]*)?>", RegexOptions.Singleline)]
+    private static partial Regex BodyHeadingOneOpenRegex();
+
+    [GeneratedRegex("</h1>", RegexOptions.Singleline)]
+    private static partial Regex BodyHeadingOneCloseRegex();
+
+    [GeneratedRegex("<h(?<level>[2-3]) id=\"(?<id>[^\"]+)\">(?<text>.*?)</h\\k<level>>", RegexOptions.Singleline)]
+    private static partial Regex HeadingRegex();
+
+    [GeneratedRegex("<a(?<before>[^>]*?)\\shref=\"(?<href>[^\"]+)\"(?<after>[^>]*)>", RegexOptions.IgnoreCase | RegexOptions.Singleline)]
+    private static partial Regex AnchorTagRegex();
+
+    [GeneratedRegex("<.*?>", RegexOptions.Singleline)]
+    private static partial Regex StripTagsRegex();
+
+    [GeneratedRegex("^G-[A-Za-z0-9]+$", RegexOptions.CultureInvariant)]
+    private static partial Regex AnalyticsMeasurementIdRegex();
 
     internal sealed record RenderContext(
         SiteSettings Site,
@@ -2127,12 +2140,12 @@ public sealed partial class SiteGenerator
     }
 
     internal static IReadOnlyList<SiteTemplateHeading> ExtractTemplateHeadings(string postBody) =>
-        HeadingRegex.Matches(postBody)
+        HeadingRegex().Matches(postBody)
             .Select(match => new
             {
                 Level = int.Parse(match.Groups["level"].Value, CultureInfo.InvariantCulture),
                 Id = match.Groups["id"].Value,
-                Text = WebUtility.HtmlDecode(StripTagsRegex.Replace(match.Groups["text"].Value, string.Empty))
+                Text = WebUtility.HtmlDecode(StripTagsRegex().Replace(match.Groups["text"].Value, string.Empty))
             })
             .Where(heading => !string.IsNullOrWhiteSpace(heading.Id) && !string.IsNullOrWhiteSpace(heading.Text))
             .Select(heading => new SiteTemplateHeading(heading.Level, heading.Id, heading.Text))
@@ -2140,8 +2153,8 @@ public sealed partial class SiteGenerator
 
     internal static string NormalizePostBodyHeadings(string postBody)
     {
-        var withoutNestedTitle = BodyHeadingOneOpenRegex.Replace(postBody, "<h2${attributes}>");
-        return BodyHeadingOneCloseRegex.Replace(withoutNestedTitle, "</h2>");
+        var withoutNestedTitle = BodyHeadingOneOpenRegex().Replace(postBody, "<h2${attributes}>");
+        return BodyHeadingOneCloseRegex().Replace(withoutNestedTitle, "</h2>");
     }
 
     private static string AddNewTabAttributesToExternalPostLinks(RenderContext configuration, string postBody,
@@ -2149,7 +2162,7 @@ public sealed partial class SiteGenerator
     {
         var siteUri = new Uri(configuration.Routes.AbsoluteRootUrl, UriKind.Absolute);
 
-        return AnchorTagRegex.Replace(postBody, match =>
+        return AnchorTagRegex().Replace(postBody, match =>
         {
             var href = WebUtility.HtmlDecode(match.Groups["href"].Value);
             if (!ShouldOpenInNewTab(siteUri, href))
@@ -3093,7 +3106,7 @@ public sealed partial class SiteGenerator
         private readonly OutputLock _outputLock;
         private readonly bool _preserveExisting;
         private volatile bool _existingOutputCopied;
-        private readonly object _existingOutputCopyGate = new();
+        private readonly Lock _existingOutputCopyGate = new();
         private Task? _existingOutputCopyTask;
         private readonly List<FileSystemMetadata> _copiedDirectoryMetadata = [];
         private readonly List<FileSystemMetadata> _copiedFileMetadata = [];
@@ -5178,7 +5191,7 @@ public sealed partial class SiteGenerator
         }
 
         var normalizedMeasurementId = measurementId.Trim();
-        if (!Regex.IsMatch(normalizedMeasurementId, "^G-[A-Za-z0-9]+$", RegexOptions.CultureInvariant))
+        if (!AnalyticsMeasurementIdRegex().IsMatch(normalizedMeasurementId))
         {
             return string.Empty;
         }

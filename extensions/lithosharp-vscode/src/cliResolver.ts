@@ -71,7 +71,7 @@ export async function resolveCli(options: ResolveOptions): Promise<CliResolution
   if (!(await findOnPath('dotnet', options.envPath))) {
     return {
       kind: 'missing',
-      reason: 'No dotnet runtime on PATH. Install the .NET 10 SDK, then install the LithoSharp tool.',
+      reason: 'No dotnet on PATH. Install the .NET 10 SDK or later, then install the LithoSharp tool.',
     };
   }
   return {

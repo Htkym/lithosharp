@@ -1,3 +1,6 @@
+#if NET11_0_OR_GREATER
+using System.Buffers;
+#endif
 using System.Buffers.Binary;
 using System.IO.Compression;
 using System.Text;
@@ -223,6 +226,26 @@ public static class PngCodec
         if (limits.MaxChunkBytes < 13 || limits.MaxChunkCount < 4)
             throw new ImageLimitException("PNG encoding requires a 13-byte IHDR and at least four chunks.");
         using var compressed = new MemoryStream();
+#if NET11_0_OR_GREATER
+        var quality = compressionLevel switch
+        {
+            CompressionLevel.Fastest => 1,
+            CompressionLevel.NoCompression => 0,
+            CompressionLevel.SmallestSize => 9,
+            _ => -1
+        };
+        using (var encoder = new ZLibEncoder(quality))
+        {
+            Span<byte> buffer = stackalloc byte[8192];
+            for (var y = 0; y < image.Height; y++)
+            {
+                CompressScanlinePart(encoder, [0], buffer, compressed, limits.MaxInputBytes, cancellationToken);
+                CompressScanlinePart(encoder, image.Pixels.Span.Slice(y * stride, stride), buffer, compressed,
+                    limits.MaxInputBytes, cancellationToken);
+            }
+            CompressScanlinePart(encoder, [], buffer, compressed, limits.MaxInputBytes, cancellationToken);
+        }
+#else
         using (var zlib = new ZLibStream(compressed, compressionLevel, leaveOpen: true))
         {
             for (var y = 0; y < image.Height; y++)
@@ -234,6 +257,7 @@ public static class PngCodec
                     throw new ImageLimitException("Encoded PNG bytes exceed the configured limit.");
             }
         }
+#endif
         var chunkSize = Math.Min(64 * 1024, limits.MaxChunkBytes);
         var idatCount = (compressed.Length + chunkSize - 1) / chunkSize;
         if (idatCount + 3 > limits.MaxChunkCount)
@@ -263,6 +287,25 @@ public static class PngCodec
         return output.ToArray();
     }
 
+#if NET11_0_OR_GREATER
+    private static void CompressScanlinePart(ZLibEncoder encoder, ReadOnlySpan<byte> source, Span<byte> buffer,
+        MemoryStream compressed, long maxInputBytes, CancellationToken cancellationToken)
+    {
+        var isFinalBlock = source.IsEmpty;
+        OperationStatus status;
+        do
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            status = encoder.Compress(source, buffer, out var consumed, out var written, isFinalBlock);
+            if (written > maxInputBytes - compressed.Length)
+                throw new ImageLimitException("Encoded PNG bytes exceed the configured limit.");
+            compressed.Write(buffer[..written]);
+            source = source[consumed..];
+        }
+        while (status == OperationStatus.DestinationTooSmall);
+    }
+#endif
+
     private static RgbaImage DecodePixels(int width, int height, int channels, int color, int outputLength,
         int stride, ReadOnlyMemory<byte> compressed, byte[]? transparent, CancellationToken cancellationToken)
     {
@@ -270,20 +313,35 @@ public static class PngCodec
         var output = new byte[outputLength];
         var previous = new byte[stride];
         var current = new byte[stride];
+#if NET11_0_OR_GREATER
+        using var decoder = new ZLibDecoder();
+        var remaining = compressed.Span;
+        Span<byte> filterByte = stackalloc byte[1];
+#else
         // Single-byte compressed reads expose exact member consumption. EOF throws so ZLibStream
         // cannot silently accept an unfinished stream; a valid member finishes before requesting EOF.
         using var input = new ExactZlibInput(compressed, cancellationToken);
         using var zlib = new ZLibStream(input, CompressionMode.Decompress);
+#endif
         uint adlerA = 1;
         uint adlerB = 0;
         for (var y = 0; y < height; y++)
         {
             cancellationToken.ThrowIfCancellationRequested();
+#if NET11_0_OR_GREATER
+            ReadScanline(decoder, ref remaining, filterByte);
+            var filter = (int)filterByte[0];
+#else
             var filter = zlib.ReadByte();
+#endif
             if (filter is < 0 or > 4)
                 throw Invalid(filter < 0 ? "PNG decompressed scanlines are truncated." : "PNG scanline filter is invalid.");
             AddAdler((byte)filter, ref adlerA, ref adlerB);
+#if NET11_0_OR_GREATER
+            ReadScanline(decoder, ref remaining, current);
+#else
             ReadScanline(zlib, current, cancellationToken);
+#endif
             for (var i = 0; i < stride; i++)
             {
                 if ((i & 4095) == 0)
@@ -325,9 +383,18 @@ public static class PngCodec
             (current, previous) = (previous, current);
         }
         cancellationToken.ThrowIfCancellationRequested();
+#if NET11_0_OR_GREATER
+        var status = decoder.Decompress(remaining, filterByte, out var consumed, out var written);
+        if (written != 0)
+            throw Invalid("PNG decompressed image data exceeds the required scanline length.");
+        if (status != OperationStatus.Done)
+            throw Invalid("PNG zlib stream is truncated or invalid.");
+        if (consumed != remaining.Length)
+#else
         if (zlib.ReadByte() != -1)
             throw Invalid("PNG decompressed image data exceeds the required scanline length.");
         if (input.BytesRead != compressed.Length)
+#endif
             throw Invalid("PNG IDAT contains trailing bytes or multiple zlib streams.");
         var expectedAdler = BinaryPrimitives.ReadUInt32BigEndian(compressed.Span[^4..]);
         if ((adlerB << 16 | adlerA) != expectedAdler)
@@ -335,6 +402,17 @@ public static class PngCodec
         return new RgbaImage(width, height, output);
     }
 
+#if NET11_0_OR_GREATER
+    private static void ReadScanline(ZLibDecoder decoder, ref ReadOnlySpan<byte> source, scoped Span<byte> destination)
+    {
+        var status = decoder.Decompress(source, destination, out var consumed, out var written);
+        if (status == OperationStatus.InvalidData)
+            throw Invalid("PNG zlib stream is invalid.");
+        if (written != destination.Length)
+            throw Invalid("PNG decompressed scanlines are truncated.");
+        source = source[consumed..];
+    }
+#else
     private static void ReadScanline(Stream stream, Span<byte> destination, CancellationToken cancellationToken)
     {
         while (!destination.IsEmpty)
@@ -346,6 +424,7 @@ public static class PngCodec
             destination = destination[read..];
         }
     }
+#endif
 
     private static void AddAdler(byte value, ref uint a, ref uint b)
     {
@@ -601,6 +680,7 @@ public static class PngCodec
     private static NotSupportedException Unsupported(string feature) => new(
         $"PNG conversion does not support {feature}. Register the original or pre-generated variants as pass-through assets.");
 
+#if !NET11_0_OR_GREATER
     private sealed class ExactZlibInput(ReadOnlyMemory<byte> data, CancellationToken cancellationToken) : Stream
     {
         public int BytesRead { get; private set; }
@@ -625,4 +705,5 @@ public static class PngCodec
         public override void SetLength(long value) => throw new NotSupportedException();
         public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
     }
+#endif
 }

@@ -109,7 +109,7 @@ internal sealed record DocusaurusMigrationResult(
 /// this same processing. Dynamic JavaScript and TypeScript configuration is
 /// never executed; statically undecidable wiring becomes manifest manual steps.
 /// </summary>
-internal static class DocusaurusMigration
+internal static partial class DocusaurusMigration
 {
     /// <summary>Analysis or conversion completed; verdicts and manual steps are in the report.</summary>
     public const int ExitClean = 0;
@@ -125,14 +125,36 @@ internal static class DocusaurusMigration
     internal const string Unconvertible = "LSMIG005";
 
     private static readonly UTF8Encoding StrictUtf8 = new(false, true);
-    private static readonly Regex ImportRegex = new("(?:from\\s*|import\\s*)[\"'](?<name>@(?:docusaurus|theme)/[^\"']+)[\"']", RegexOptions.Compiled);
-    private static readonly Regex BareImportRegex = new("^ {0,3}import\\s[^;\\n]*?\\bfrom\\s*[\"'](?<name>[^\"']+)[\"']|^ {0,3}import\\s*[\"'](?<name>[^\"']+)[\"']", RegexOptions.Compiled | RegexOptions.Multiline);
-    private static readonly Regex ImportStatementRegex = new("import\\s+(?<spec>[^;]+?)\\s+from\\s*[\"'](?<module>@(?:docusaurus|theme)/[^\"']+)[\"']", RegexOptions.Compiled);
-    private static readonly Regex HookUseRegex = new("\\b(useBaseUrl|useDocusaurusContext)\\b", RegexOptions.Compiled);
-    private static readonly Regex InlineImageRegex = new(@"!\[[^\]]*\]\((?<url>[^)\s]+)", RegexOptions.Compiled);
-    private static readonly Regex ReferenceImageRegex = new(@"^\s{0,3}\[[^\]]+\]:\s*(?<url>\S+)", RegexOptions.Compiled | RegexOptions.Multiline);
-    private static readonly Regex BlogDateRegex = new("^(?<year>\\d{4})-(?<month>\\d{2})-(?<day>\\d{2})-(?<rest>.+)$", RegexOptions.Compiled);
-    private static readonly Regex NestedBlogDateRegex = new("^(?<month>\\d{2})-(?<day>\\d{2})-(?<rest>.+)$", RegexOptions.Compiled);
+
+    [GeneratedRegex("(?:from\\s*|import\\s*)[\"'](?<name>@(?:docusaurus|theme)/[^\"']+)[\"']", RegexOptions.Compiled)]
+    private static partial Regex ImportRegex();
+
+    [GeneratedRegex("^ {0,3}import\\s[^;\\n]*?\\bfrom\\s*[\"'](?<name>[^\"']+)[\"']|^ {0,3}import\\s*[\"'](?<name>[^\"']+)[\"']", RegexOptions.Compiled | RegexOptions.Multiline)]
+    private static partial Regex BareImportRegex();
+
+    [GeneratedRegex("import\\s+(?<spec>[^;]+?)\\s+from\\s*[\"'](?<module>@(?:docusaurus|theme)/[^\"']+)[\"']", RegexOptions.Compiled)]
+    private static partial Regex ImportStatementRegex();
+
+    [GeneratedRegex("\\b(useBaseUrl|useDocusaurusContext)\\b", RegexOptions.Compiled)]
+    private static partial Regex HookUseRegex();
+
+    [GeneratedRegex(@"!\[[^\]]*\]\((?<url>[^)\s]+)", RegexOptions.Compiled)]
+    private static partial Regex InlineImageRegex();
+
+    [GeneratedRegex(@"^\s{0,3}\[[^\]]+\]:\s*(?<url>\S+)", RegexOptions.Compiled | RegexOptions.Multiline)]
+    private static partial Regex ReferenceImageRegex();
+
+    [GeneratedRegex("^(?<year>\\d{4})-(?<month>\\d{2})-(?<day>\\d{2})-(?<rest>.+)$", RegexOptions.Compiled)]
+    private static partial Regex BlogDateRegex();
+
+    [GeneratedRegex("^(?<month>\\d{2})-(?<day>\\d{2})-(?<rest>.+)$", RegexOptions.Compiled)]
+    private static partial Regex NestedBlogDateRegex();
+
+    [GeneratedRegex(@"^(\s*)-\s*key:\s*(\S.*)$")]
+    private static partial Regex AuthorKeyRegex();
+
+    [GeneratedRegex(@"^-\s")]
+    private static partial Regex AuthorListItemRegex();
 
     /// <summary>Blog front matter keys the migration understands. Tests pin this against MdxBlogFrontMatter.</summary>
     internal static readonly IReadOnlySet<string> BlogFrontMatterKeys = new HashSet<string>(StringComparer.Ordinal)
@@ -914,8 +936,8 @@ internal static class DocusaurusMigration
 
         var blogStem = Path.GetFileNameWithoutExtension(scope[^1]);
         var blogDirectory = string.Join('/', scope[..^1]);
-        var dateMatch = BlogDateRegex.Match(blogStem);
-        var nestedMatch = NestedBlogDateRegex.Match(blogStem);
+        var dateMatch = BlogDateRegex().Match(blogStem);
+        var nestedMatch = NestedBlogDateRegex().Match(blogStem);
         var nestedYear = blogDirectory.Length == 4 && blogDirectory.All(static ch => ch is >= '0' and <= '9')
             ? blogDirectory : null;
         // Colocated assets layout (blog/2021/05-12-slug/index.mdx): the year comes from
@@ -924,7 +946,7 @@ internal static class DocusaurusMigration
         string? indexNestedYear = null;
         if ((blogStem is "index" or "README") && scope.Length >= 3)
         {
-            var candidate = NestedBlogDateRegex.Match(scope[^2]);
+            var candidate = NestedBlogDateRegex().Match(scope[^2]);
             if (candidate.Success && scope[^3].Length == 4
                 && scope[^3].All(static ch => ch is >= '0' and <= '9')
                 && DateOnly.TryParse($"{scope[^3]}-{candidate.Groups["month"].Value}-{candidate.Groups["day"].Value}",
@@ -1040,7 +1062,7 @@ internal static class DocusaurusMigration
                 var line = sourceLines[index];
                 if (line.Length > 0 && line.TakeWhile(static ch => ch is ' ' or '\t').Count() <= keyIndent)
                     break;
-                var match = System.Text.RegularExpressions.Regex.Match(line, @"^(\s*)-\s*key:\s*(\S.*)$");
+                var match = AuthorKeyRegex().Match(line);
                 if (!match.Success)
                     continue;
                 var indent = match.Groups[1].Value;
@@ -1049,7 +1071,7 @@ internal static class DocusaurusMigration
                 while (end + 1 < sourceLines.Length && sourceLines[end + 1].Length > indent.Length + 2
                     && sourceLines[end + 1].StartsWith(indent, StringComparison.Ordinal)
                     && sourceLines[end + 1][indent.Length] is ' ' or '\t'
-                    && !System.Text.RegularExpressions.Regex.IsMatch(sourceLines[end + 1].Substring(indent.Length), @"^-\s"))
+                    && !AuthorListItemRegex().IsMatch(sourceLines[end + 1].Substring(indent.Length)))
                     end++;
                 // A blank line inside the item would orphan the remaining lines: skip those.
                 if (authorId.Length == 0 || (end + 1 < sourceLines.Length && sourceLines[end + 1].Length == 0
@@ -1161,7 +1183,7 @@ internal static class DocusaurusMigration
         if (!TryDecode(bytes, out var text))
             return TextScan.Clean;
         var worst = TextScan.Clean;
-        foreach (Match match in ImportRegex.Matches(text))
+        foreach (Match match in ImportRegex().Matches(text))
         {
             var name = match.Groups["name"].Value;
             if (DocusaurusProfile.IsSupportedImport(name))
@@ -1198,7 +1220,7 @@ internal static class DocusaurusMigration
                 LineOf(text, index), null, "Review the replacement and preserve the documented appearance and interaction behavior where required."));
         }
 
-        foreach (Match match in ImportRegex.Matches(visible))
+        foreach (Match match in ImportRegex().Matches(visible))
         {
             var name = match.Groups["name"].Value;
             if (DocusaurusProfile.IsSupportedImport(name) || name is "@docusaurus/Link" or "@docusaurus/Translate"
@@ -1216,10 +1238,10 @@ internal static class DocusaurusMigration
 
     private static int FindManualComponentReference(string text, string name)
     {
-        foreach (Match match in ImportRegex.Matches(text))
+        foreach (Match match in ImportRegex().Matches(text))
             if (match.Groups["name"].Value.Contains(name, StringComparison.Ordinal))
                 return match.Index;
-        foreach (Match match in BareImportRegex.Matches(text))
+        foreach (Match match in BareImportRegex().Matches(text))
             if (match.Groups["name"].Value.Contains(name, StringComparison.Ordinal))
                 return match.Index;
         var usage = Regex.Match(text, $"<{Regex.Escape(name)}(?=[\\s/>])", RegexOptions.CultureInvariant);
@@ -1242,7 +1264,7 @@ internal static class DocusaurusMigration
 
             if (inFence)
                 continue;
-            foreach (Match match in InlineImageRegex.Matches(lines[index]))
+            foreach (Match match in InlineImageRegex().Matches(lines[index]))
                 if (IsRelativeAsset(match.Groups["url"].Value))
                 {
                     raise(DocusaurusMigrationVerdict.ManualActionRequired, new(NeedsManualAction, SiteDiagnosticSeverity.Warning,
@@ -1252,7 +1274,7 @@ internal static class DocusaurusMigration
                 }
         }
 
-        foreach (Match match in ReferenceImageRegex.Matches(body))
+        foreach (Match match in ReferenceImageRegex().Matches(body))
             if (IsRelativeAsset(match.Groups["url"].Value.Trim('<', '>', '"')))
             {
                 raise(DocusaurusMigrationVerdict.ManualActionRequired, new(NeedsManualAction, SiteDiagnosticSeverity.Warning,
@@ -1274,7 +1296,7 @@ internal static class DocusaurusMigration
         // mdx-code-block fences wrap executable MDX, so their inner imports stay visible
         // and report here. TryRemovableImport and line lookups below keep reading the
         // original text at the same offsets.
-        foreach (Match match in ImportRegex.Matches(BlankNonExecutable(text)))
+        foreach (Match match in ImportRegex().Matches(BlankNonExecutable(text)))
         {
             var name = match.Groups["name"].Value;
             var line = LineOf(text, match.Index);
@@ -1305,7 +1327,7 @@ internal static class DocusaurusMigration
                 continue;
             }
 
-            if (name is "@docusaurus/useBaseUrl" or "@docusaurus/useDocusaurusContext" || HookUseRegex.IsMatch(ImportLine(text, match)))
+            if (name is "@docusaurus/useBaseUrl" or "@docusaurus/useDocusaurusContext" || HookUseRegex().IsMatch(ImportLine(text, match)))
             {
                 raise(DocusaurusMigrationVerdict.ManualActionRequired, new(NeedsManualAction, SiteDiagnosticSeverity.Warning,
                     $"'{name}' has no LithoSharp export; rewrite call sites to usePageContext from @lithosharp/runtime.", line,
@@ -1345,7 +1367,7 @@ internal static class DocusaurusMigration
         // fail explicitly at build when they cannot, so they stay quiet here. Fenced samples
         // are blanked first so documented import examples never report.
         var visible = BlankNonExecutable(text);
-        foreach (Match match in BareImportRegex.Matches(visible))
+        foreach (Match match in BareImportRegex().Matches(visible))
         {
             var name = match.Groups["name"].Value;
             if (name.StartsWith("@docusaurus/", StringComparison.Ordinal) || name.StartsWith("@theme/", StringComparison.Ordinal))
@@ -1459,7 +1481,7 @@ internal static class DocusaurusMigration
         var single = ImportLine(text, match);
         if (!single.Contains("import", StringComparison.Ordinal) || !single.Contains(module, StringComparison.Ordinal))
             return false;
-        var statement = ImportStatementRegex.Match(single);
+        var statement = ImportStatementRegex().Match(single);
         if (!statement.Success || statement.Groups["module"].Value != module)
             return false;
         var spec = statement.Groups["spec"].Value.Trim();

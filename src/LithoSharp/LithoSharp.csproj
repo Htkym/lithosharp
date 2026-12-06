@@ -54,6 +54,8 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="../Shared/CSharp15Polyfills.cs" Link="Internal/CSharp15Polyfills.cs" />
+    <Compile Include="../Shared/ChildProcess.cs" Link="Internal/ChildProcess.cs" />
     <Compile Include="../Shared/StaticApiGuards.cs" Link="Internal/StaticApiGuards.cs" />
     <Compile Include="../Shared/ContentInputPolicy.cs" Link="Content/ContentInputPolicy.cs" />
     <Compile Include="../Shared/ContentMemberNaming.cs" Link="Content/ContentMemberNaming.cs" />

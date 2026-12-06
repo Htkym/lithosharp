@@ -2,8 +2,10 @@ using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using LithoSharp.Build;
 using LithoSharp.Content;
+using LithoSharp.Internal;
 using LithoSharp.Pages;
 using LithoSharp.Routing;
 
@@ -34,7 +36,7 @@ public sealed record ApiChange(string Id, string Kind);
 public sealed record ApiReferenceInput(string Collection, DocumentVariant Variant, string FilePath);
 
 /// <summary>XML comments and OpenAPI providers using typed pages and the common output transaction.</summary>
-public sealed class ApiReferenceSite : ISiteBuildExtension
+public sealed partial class ApiReferenceSite : ISiteBuildExtension
 {
     private readonly List<(ApiReferenceInput Input, bool OpenApi, ApiAssemblySource? Source)> inputs = [];
     private readonly Dictionary<DocumentKey, SiteUrl> referenceMap = [];
@@ -123,7 +125,10 @@ public sealed class ApiReferenceSite : ISiteBuildExtension
     }
     /// <summary>A stable output route derived from the exact XML or OpenAPI identity.</summary>
     public static SiteRoute RouteFor(string prefix, string id, string? baseUrl = null) => SiteRoute.ForDirectoryIndex(prefix.Trim('/') + "/" +
-        System.Text.RegularExpressions.Regex.Replace(id.Split('(')[0], @"[^\p{L}\p{N}_.-]", "-") + "-" + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(id)))[..12], baseUrl);
+        UnsafeRouteCharacterRegex().Replace(id.Split('(')[0], "-") + "-" + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(id)))[..12], baseUrl);
+
+    [GeneratedRegex(@"[^\p{L}\p{N}_.-]")]
+    private static partial Regex UnsafeRouteCharacterRegex();
 
     /// <inheritdoc />
     public async Task<SiteBuildContribution> PrepareAsync(SiteBuildContext context, CancellationToken cancellationToken = default)
@@ -291,7 +296,6 @@ public static partial class DocumentationVerification
         var start = new ProcessStartInfo("dotnet")
         {
             WorkingDirectory = Path.GetDirectoryName(path)!,
-            UseShellExecute = false,
             CreateNoWindow = true,
             WindowStyle = ProcessWindowStyle.Hidden,
             RedirectStandardOutput = true,
@@ -299,35 +303,19 @@ public static partial class DocumentationVerification
         };
         foreach (var argument in arguments)
             start.ArgumentList.Add(argument);
+        ChildProcess.Configure(start);
         using var process = Process.Start(start) ?? throw new IOException("Cannot start dotnet.");
-        async Task<string> Drain(StreamReader reader)
-        {
-            var text = new System.Text.StringBuilder();
-            var buffer = new char[4096];
-            int count;
-            while ((count = await reader.ReadAsync(buffer).ConfigureAwait(false)) > 0)
-            {
-                // Keep bounded failure evidence while draining the child's pipes fully.
-                text.Append(buffer, 0, Math.Min(count, 16384 - text.Length));
-            }
-            return text.ToString();
-        }
-        var output = Drain(process.StandardOutput);
-        var error = Drain(process.StandardError);
+        using var outputDrain = ChildProcess.CreateOutputDrain();
+        var outputToken = outputDrain?.Token ?? CancellationToken.None;
+        var output = ChildProcess.CaptureOutputAsync(process.StandardOutput, outputToken, 16384);
+        var error = ChildProcess.CaptureOutputAsync(process.StandardError, outputToken, 16384);
         try
         {
-            await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
-        }
-        catch (OperationCanceledException)
-        {
-            if (!process.HasExited)
-                process.Kill(entireProcessTree: true);
-            await process.WaitForExitAsync(CancellationToken.None).ConfigureAwait(false);
-            throw;
+            await ChildProcess.WaitForExitOrKillTreeAsync(process, cancellationToken).ConfigureAwait(false);
         }
         finally
         {
-            await Task.WhenAll(output, error).ConfigureAwait(false);
+            await ChildProcess.FinishOutputAsync(outputDrain, Task.WhenAll(output, error)).ConfigureAwait(false);
         }
         return new CommandResult(process.ExitCode, await output.ConfigureAwait(false), await error.ConfigureAwait(false));
     }

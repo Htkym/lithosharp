@@ -3,7 +3,7 @@
   "publicationState": "development-candidate-not-published",
   "lithosharpTarget": "5.0.0",
   "languageServerTarget": "5.0.0",
-  "vscodeExtensionTarget": "0.5.0",
+  "vscodeExtensionTarget": "0.6.0",
   "syntamarkTarget": "2.0.0",
   "selectedSyntamarkCandidate": "2.0.0",
   "selectedPairManifest": "eng/markdown/component-pair.json",

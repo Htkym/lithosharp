@@ -261,6 +261,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           ./eng/Test-CompatibilityGate.ps1
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ./eng/Test-CompatibilityGate.ps1 -Framework net11.0 -SkipApiCompat
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Check extension release guards without publishing
         if: matrix.lane == 'Source and CLI'
@@ -272,11 +274,17 @@ jobs:
 
       # Separate stages identify a stuck validation script; each has an outer
       # deadline even if an owned process or redirected stream never completes.
-      - name: Check CLI tool
+      - name: Check CLI tool (net10.0)
         if: matrix.lane == 'Source and CLI'
         timeout-minutes: 10
         shell: pwsh
-        run: ./eng/Test-Tool.ps1
+        run: ./eng/Test-Tool.ps1 -Framework net10.0
+
+      - name: Check CLI tool (net11.0)
+        if: matrix.lane == 'Source and CLI'
+        timeout-minutes: 10
+        shell: pwsh
+        run: ./eng/Test-Tool.ps1 -Framework net11.0
 
       - name: Check development server control
         if: matrix.lane == 'Source and CLI'
@@ -586,6 +594,14 @@ jobs:
             .tmp/template-package-test-*/serve-*/result.json
           include-hidden-files: true
           if-no-files-found: ignore
+
+      - name: Check installed package distribution on both frameworks
+        shell: pwsh
+        run: |
+          $output = Join-Path $env:RUNNER_TEMP 'ls-distribution'
+          $feed = New-Item -ItemType Directory -Path (Join-Path $output 'feed')
+          Get-ChildItem artifacts/packages -File | Copy-Item -Destination $feed.FullName
+          ./eng/Test-PackageDistribution.ps1 -SkipPack -Output $output -CandidatePackageVersion $env:LITHOSHARP_CANDIDATE_VERSION
 
       - name: Check consumer compatibility
         shell: pwsh
