@@ -46,4 +46,37 @@ $runs = @($pages | ForEach-Object { $_.workflow_runs } | Where-Object {
 if (!$runs.Count -or $runs[0].status -ne 'completed' -or $runs[0].conclusion -ne 'success') {
     throw 'The latest normal push CI for this exact main SHA must pass before release operations.'
 }
-Write-Output "Verified main $head; normal CI run $($runs[0].id)."
+
+$run = $runs[0]
+if (!$run.run_attempt -or !$run.created_at) { throw 'Main CI is missing the attempt number or creation time.' }
+$inventory = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'linux-ci-release-inventory.json') -Raw | ConvertFrom-Json
+if ($inventory.runnerPolicy -cne 'linux-only' -or !$inventory.allowedRunnerLabels.Count -or
+    !$inventory.requiredJobs.Count -or $inventory.maxSeconds -le 0) {
+    throw 'The Linux CI release inventory is invalid.'
+}
+
+$json = gh api --paginate --slurp "repos/$env:GITHUB_REPOSITORY/actions/runs/$($run.id)/attempts/$($run.run_attempt)/jobs?per_page=100"
+if ($LASTEXITCODE -ne 0) { throw 'Could not read the jobs for the latest main CI attempt.' }
+$jobPages = ($json -join "`n") | ConvertFrom-Json
+$jobs = @($jobPages | ForEach-Object { $_.jobs })
+$created = [DateTimeOffset] $run.created_at
+$lastCompletion = $created
+foreach ($name in $inventory.requiredJobs) {
+    $required = @($jobs | Where-Object { $_.name -ceq $name })
+    if ($required.Count -ne 1) { throw "Required main CI job '$name' must appear once in attempt $($run.run_attempt)." }
+    $job = $required[0]
+    if ($job.status -cne 'completed' -or $job.conclusion -cne 'success' -or !$job.completed_at) {
+        throw "Required main CI job '$name' must complete successfully."
+    }
+    if (!($job.labels | Where-Object { $_ -cin $inventory.allowedRunnerLabels })) {
+        throw "Required main CI job '$name' must run on an allowed Ubuntu runner."
+    }
+    $completed = [DateTimeOffset] $job.completed_at
+    if ($completed -lt $created) { throw "Required main CI job '$name' completed before the run was created." }
+    if ($completed -gt $lastCompletion) { $lastCompletion = $completed }
+}
+$elapsedSeconds = ($lastCompletion - $created).TotalSeconds
+if ($elapsedSeconds -gt $inventory.maxSeconds) {
+    throw "Required main CI jobs took $elapsedSeconds seconds. The limit is $($inventory.maxSeconds) seconds."
+}
+Write-Output "Verified main $head and normal CI run $($run.id), attempt $($run.run_attempt). Required Linux jobs completed in $elapsedSeconds seconds."

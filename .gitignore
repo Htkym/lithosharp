@@ -12,6 +12,9 @@
 *.env
 artifacts/
 .tmp/
+.tmp/formal-tools/
+states/
+*.dot
 .local/
 .playwright-cli/
 .lithosharp-*.lock
