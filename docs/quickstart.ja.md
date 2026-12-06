@@ -2,18 +2,24 @@
 
 [English](quickstart.md)
 
-.NET 10 SDKを用意してください。最低対応バージョンは10.0.300です。MarkdownだけのDocsには
+既定の`net10.0`サイトには.NET 10 SDKを、`net11.0`を対象にする場合は.NET 11 SDKをインストールしてください。
+SDKには`serve`が使うASP.NET Core共有フレームワークが含まれます。MarkdownだけのDocsには
 Node.jsとReactは不要です。任意のMDXにはNode.js 24.13.0と明示的に復元したworkerを使います。
-`serve`が使うASP.NET Core shared frameworkはSDKに含まれます。
 
 ## 型付きMarkdown Docsを作る
 
-新しいディレクトリで次のコマンドを実行してください。
+新しいディレクトリで作業してください。これらのコマンドは5.0.0を対象にしています。提供状況は[配布ガイド](distribution.ja.md)で確認してください。
 
 ```sh
-dotnet new install LithoSharp.ProjectTemplates::4.0.0
-dotnet tool install LithoSharp.Tool --version 4.0.0 --tool-path .tools
+dotnet new install LithoSharp.ProjectTemplates::5.0.0
+dotnet tool install LithoSharp.Tool --version 5.0.0 --tool-path .tools
 .tools/lithosharp new docs MyDocs -o MyDocs
+```
+
+.NET 11向けのサイトを作成する場合は、上の最後のコマンドの代わりに次の作成コマンドを実行してください。
+
+```sh
+.tools/lithosharp new docs MyDocs -o MyDocs --framework net11.0
 ```
 
 Windowsでは`.tools/lithosharp.exe`を使います。テンプレートは利用者のtemplate catalogへ
@@ -155,6 +161,7 @@ dotnet build MyMdx -c Release
 .tools/lithosharp build MyMdx -c Release
 ```
 
+`--framework net11.0`を指定してMDXサイトを作成した場合は、復元コマンドで`MyMdx/bin/Release/net11.0/worker`を指定してください。
 worker restoreは同梱lockfileを使う明示的なnetwork操作です。通常の生成ではnpm依存をinstallしません。
 npm importを追加した場合はprojectの依存を別途restoreしてください。MDXとcomponentには信頼できるコードだけを使います。
 
@@ -218,5 +225,5 @@ cache directoryは公開出力の外に置きます。開発用reload scriptは�
 | 独自C# layout | `lithosharp new empty MySite -o MySite` |
 
 testは高度な設定を実行できる例であり、追加のtemplate製品ではありません。
-[3.0への更新](migration-3.0.ja.md)、[Testing](testing.ja.md)、[性能](performance.ja.md)、[既知の制約](known-limitations.ja.md)も参照してください。
+[5.0への移行](migration-5.0.ja.md)、[Testing](testing.ja.md)、[性能](performance.ja.md)、[既知の制約](known-limitations.ja.md)も参照してください。
 [2.xへの移行手順](migration-2.0.ja.md)は以前の更新についての履歴資料として残しています。

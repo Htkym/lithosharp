@@ -1,30 +1,34 @@
 # CLIとサイトファクトリ
 
-`LithoSharp.Tool`は.NET 10のツールです。サイトのビルドには10.0.300以降の.NET 10 SDKが必要で、
-配信時にはASP.NET Coreの共有フレームワークも使います。
+`LithoSharp.Tool` 5.0.0は`net10.0`と`net11.0`のアセットを含みます。`net10.0`サイトを
+ビルドして実行するには.NET 10 SDKを、`net11.0`サイトには.NET 11 SDKを
+使用してください。ツールはインストール先のターゲットに対応するASP.NET Core共有フレームワークを使用します。
+パッケージの提供状況は[配布ガイド](distribution.ja.md)を参照してください。
 
 ```powershell
-dotnet tool install LithoSharp.Tool --version 4.0.0 --tool-path .tools
-dotnet new install LithoSharp.ProjectTemplates::4.0.0
+dotnet tool install LithoSharp.Tool --version 5.0.0 --tool-path .tools
+dotnet new install LithoSharp.ProjectTemplates::5.0.0
 .tools/lithosharp new docs MyDocs -o MyDocs
 .tools/lithosharp build MyDocs
 .tools/lithosharp serve MyDocs
 ```
 
-テンプレートはツールとは別のパッケージです。
-短い名前は`lithosharp-docs`、`lithosharp-blog`、`lithosharp-empty`、`lithosharp-mdx`で、`dotnet new`でも直接使えます。
-空サイトのテンプレートは、独自のC#レイアウトを示します。
+テンプレートはツールとは別のパッケージです。4つのテンプレートはいずれも既定で`net10.0`を
+使用します。.NET 11を選ぶには`lithosharp new`に`--framework net11.0`（または`-f net11.0`）を
+渡してください。短い名前の`lithosharp-docs`、`lithosharp-blog`、`lithosharp-empty`、`lithosharp-mdx`も
+`dotnet new`でそのまま使え、同じフレームワーク指定に対応します。空サイトのテンプレートは独自のC#レイアウトを示します。
 
 ## 検査と移行
 
 Toolと利用するCore・MDXのパッケージは同じバージョンにそろえてください。
 `preflight`と`migrate testing --dry-run`には、その機能を通知するToolが必要です。
-[3.0への移行案内](migration-3.0.ja.md)はネイティブYAML、任意の画像処理、取得したスキーマ、検証の範囲を説明します。
+対応ターゲットと.NET 11ランタイムの変更点は[5.0移行ガイド](migration-5.0.ja.md)を参照してください。
+[3.0への移行案内](migration-3.0.ja.md)はネイティブYAMLと任意の画像処理を扱い、
 以前のTestingの移行は[2.xの履歴資料](migration-2.0.ja.md)に残しています。
 
 ## CLIとライブラリで同じ定義を使う
 
-サイトアセンブリは、publicで非抽象・非ジェネリックの`ISiteFactory`クラスを1つだけ公開します。
+サイトアセンブリはpublicで非抽象・非ジェネリックの`ISiteFactory`クラスを1つだけ公開します。
 publicな引数なしコンストラクターが必要です。ツールはプロジェクトをコンパイルし、新しい子プロセスでそのファクトリを読み込みます。
 これによりC#コードを読み直し、各ビルドの終了時にDLLのロックを解放します。
 サイトのコードは実行した利用者の権限で動作します。
@@ -91,10 +95,10 @@ var result = await new SiteGenerator().GenerateWithOptionsAsync(
 `-c Release`でビルド構成を変更します。`check --format text|json|sarif`はライブラリの診断フォーマッターを使い、
 `inspect --format json`は構造化したグラフとキャッシュの情報を返します。
 コンパイルエラーとプロジェクトの曖昧さはコマンドを失敗させます。
-ファクトリや読み込み、サイト検証の失敗は、不完全な出力を公開する代わりに報告します。
+ファクトリや読み込み、サイト検証の失敗は不完全な出力を公開する代わりに報告します。
 
 静的検査、信頼して実行するpreflight、生成、出力検査は、それぞれ検証する範囲が異なります。
-ソースだけの結果は、プロジェクトに結び付いたルートやスキーマを証明しません。
+ソースだけの結果はプロジェクトに結び付いたルートやスキーマを証明しません。
 信頼して実行するpreflightは最終HTMLを描画せず、`check`は一時サイトを再生成し、
 `check-output`は既存のバイト列を読み取るためソースの最新性を証明しません。
 独自のC#スキーマの検証はコンパイルやサイトのビルドが担い、言語サーバーの組み込みスキーマのスナップショットには含まれません。
@@ -106,9 +110,9 @@ var result = await new SiteGenerator().GenerateWithOptionsAsync(
 `/_lithosharp/diagnostics`は現在のビルド状態を公開し、ブラウザーのオーバーレイはビルドの失敗を示します。
 再ビルドが失敗しても直前にコミットした出力は利用できます。監視対象のプロジェクトディレクトリの外での変更には再起動が必要です。
 
-JSONモードの`POST /_lithosharp/watch-barrier`は、すでに受け付けた監視入力とそのビルドの完了を最大60秒待ちます。
+JSONモードの`POST /_lithosharp/watch-barrier`はすでに受け付けた監視入力とそのビルドの完了を最大60秒待ちます。
 固定した世代、所有者、ホストの識別情報を返しますが、その後のネイティブなイベントが発生しないことを保証するものではありません。
-再ビルド終了時の`watch`の記録には、処理した再起動理由、入力リビジョン、前後のホストを含めます。
+再ビルド終了時の`watch`の記録には処理した再起動理由、入力リビジョン、前後のホストを含めます。
 復旧イベントは通常のホストの再利用と区別します。連携では構造化した項目を使い、ログや再起動メッセージがないことから再利用の成功を推測しないでください。
 
 `SiteGenerator.CleanAsync(outputDirectory, cancellationToken)`は削除した相対パスを返します。
@@ -144,8 +148,8 @@ JSONモードの`POST /_lithosharp/watch-barrier`は、すでに受け付けた�
 
 ## 配布方式の制限
 
-対応する配布方式は、共有フレームワークを使う.NETツールです。
-単一ファイル形式の公開は、ツールのパッケージ化とは別に評価します。
+対応する配布方式は共有フレームワークを使う.NETツールです。
+単一ファイル形式の公開はツールのパッケージ化とは別に評価します。
 ホストは外部のサイトアセンブリを読み込みます。ツールのバンドルに、将来の任意のサイトを同梱することはできません。
 
 trimmingとNative AOTは、この動的なサイトホストではサポートしません。

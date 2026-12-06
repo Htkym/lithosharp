@@ -11,11 +11,11 @@ ranking or a claim of reduced effort.
 ## Fit and operating cost
 
 Choose a small representative Docs section before migrating a whole site.
-The team needs to maintain a .NET 10 project, C# front-matter types and route
-declarations, and review compiler and generation diagnostics in CI. Markdown
-authors do not need to write C#, but schema, layout and build changes need a
-C# maintainer. The new Docs template supplies the typed starting point; see
-[Quick Start](quickstart.md) and [Docs settings](docs-template.md).
+The team needs to maintain a .NET 10 or .NET 11 project, C# front-matter types
+and route declarations, and review compiler and generation diagnostics in CI.
+Markdown authors do not need to write C#, but schema, layout and build changes
+need a C# maintainer. The Docs template provides the typed starting point and
+defaults to .NET 10. See [Quick Start](quickstart.md) and [Docs settings](docs-template.md).
 
 Markdown-only generation needs no Node.js or React. Optional MDX needs the
 pinned Node.js/worker dependencies and explicit worker restore. Site factories,
@@ -26,7 +26,7 @@ Keep an existing generator when its authoring model, plugins or hosting workflow
 already fit and the cost of changing schemas, routes or components is not
 justified. Evaluate preserved URLs, navigation, custom Markdown/MDX syntax,
 theme/CSS and CI behavior separately. A successful import is not full behavioral
-compatibility. See [migration to 3.0](migration-3.0.md) and [limitations](known-limitations.md).
+compatibility. See [migration to 5.0](migration-5.0.md) and [limitations](known-limitations.md).
 
 ## Choose from existing assets and use
 

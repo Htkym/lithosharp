@@ -9,18 +9,25 @@ sidebar_position: 2
 
 ## 準備するもの
 
-.NET 10 SDK の 10.0.300 以降をインストールしてください。
-この例では Markdown のみを使うため、Node.js や React は不要です。
+既定の `net10.0` サイトには .NET 10 SDK をインストールしてください。`net11.0` を対象にする場合は .NET 11 SDK が必要です。この例では Markdown のみを使うため、Node.js や React は不要です。
 
 以下のコマンドは新しい作業ディレクトリで実行してください。
 既存のサイトに重ねてプロジェクトを作成しないでください。
 
 ## インストールしてサイトを作成する
 
+これらのコマンドは LithoSharp 5.0.0 を対象にしています。提供状況は [NuGet](https://www.nuget.org/packages/LithoSharp.Tool) で確認してください。
+
 ```sh
-dotnet new install LithoSharp.ProjectTemplates::4.0.0
-dotnet tool install LithoSharp.Tool --version 4.0.0 --tool-path .tools
+dotnet new install LithoSharp.ProjectTemplates::5.0.0
+dotnet tool install LithoSharp.Tool --version 5.0.0 --tool-path .tools
 .tools/lithosharp new docs MyDocs -o MyDocs
+```
+
+.NET 11 サイトを作成する場合は、上の最後のコマンドの代わりに次の作成コマンドを実行してください。
+
+```sh
+.tools/lithosharp new docs MyDocs -o MyDocs --framework net11.0
 ```
 
 Windows では `.tools/lithosharp` を `.tools/lithosharp.exe` に置き換えてください。

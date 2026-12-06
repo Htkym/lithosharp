@@ -2,7 +2,9 @@
 
 [English](distribution.md)
 
-拡張の識別子は`htkym.lithosharp`で、本体とは別のバージョンを使います。
+9つのNuGetパッケージはLithoSharp 5.0.0を対象にしています。独立してバージョニングされる
+VS Code拡張機能は0.6.0を対象にしています。提供状況は[NuGet](https://www.nuget.org/packages/LithoSharp)と
+[VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=htkym.lithosharp)で確認してください。
 
 ## NuGetパッケージ
 
@@ -16,10 +18,17 @@
 ImagesとMDXは任意の生成拡張、Testingはテスト用、AnalyzersとCodeFixesはコンパイラーやIDEへの追加機能です。
 テンプレートはプロジェクトのひな形を作成するもので、実行時の依存関係にはなりません。
 
-Coreはパッケージ一式に対応するSyntamarkのruntimeを参照し、GeneratorsとAnalyzersは対応するSourceの成果物を組み込みます。
-利用者が`Syntamark.Source`を直接参照する必要はありません。
-既定のプロファイルは`lithosharp-markdown/1`のままです。
-CommonMarkや文書用プロファイルを明示的に選ぶ場合は[Markdownプロファイル](markdown-profiles.ja.md)を参照してください。
+Core、Mdx、Images、Testingは`net10.0`と`net11.0`の両方のアセンブリを提供します。
+Toolには`tools/net10.0/any`と`tools/net11.0/any`を含み、対応する.NETおよび
+ASP.NET Core共有フレームワークを使用します。Generators、Analyzers、CodeFixesは
+`netstandard2.0`を対象とし、Roslyn 4.14.0を使用します。これらのパッケージを使って
+.NET 10 SDKで`net10.0`サイトをビルドできます。`net11.0`向けにビルドするには.NET 11 SDKが必要です。
+
+Coreは公開済みのSyntamark 3.0.0ランタイムに依存し、GeneratorsとAnalyzersは対応する
+`Syntamark.Source`パッケージのソースを組み込みます。このSourceパッケージを直接コンパイルする場合は
+C# 14以降が必要です。通常のLithoSharpサイトはコンパイル済みのパッケージを利用します。
+既定のプロファイルは引き続き`lithosharp-markdown/1`です。CommonMarkや文書用プロファイルを
+明示的に選ぶ場合は[Markdownプロファイル](markdown-profiles.ja.md)を参照してください。
 
 CoreはSkiaSharpやネイティブ画像ライブラリをインストールしなくなりました。
 既存の画像ファイルはデコードせずに参照・コピーします。`LithoSharp.Images`は、リソースに上限を設けた任意のPNG処理を提供します。
@@ -27,23 +36,26 @@ JPEG、WebP、AVIFは既存ファイルを登録するか、別の手段で用�
 詳しくは[アセットと画像](assets-and-images.ja.md)を参照してください。
 
 ```sh
-dotnet new install LithoSharp.ProjectTemplates::4.0.0
-dotnet tool install LithoSharp.Tool --version 4.0.0 --tool-path .tools
+dotnet new install LithoSharp.ProjectTemplates::5.0.0
+dotnet tool install LithoSharp.Tool --version 5.0.0 --tool-path .tools
 ```
 
-サイトの作成と配信は[Quick Start](quickstart.ja.md)を、既存プロジェクトの更新は[3.0への移行手順](migration-3.0.ja.md)を参照してください。
-Core APIの互換性比較に記録している基準は2.2.0です。[2.0への移行手順](migration-2.0.ja.md)は過去のバージョン向けです。
+`blog`、`docs`、`empty`、`mdx`の各テンプレートは既定で`net10.0`を使用します。
+.NET 11向けにプロジェクトを作成する場合は`--framework net11.0`を指定してください。
+サイトの作成と配信は[Quick Start](quickstart.ja.md)を、既存プロジェクトの更新前には
+[5.0移行ガイド](migration-5.0.ja.md)を参照してください。5.xのCoreパッケージ検証基準は4.0.0です。
 
 ## VS Code拡張機能
 
 ```sh
-code --install-extension htkym.lithosharp@0.5.0
+code --install-extension htkym.lithosharp@0.6.0
 ```
 
 同じ拡張機能をWindows x64、Linux x64、macOS arm64で利用できます。
 コンパイル済みの拡張機能、フレームワークに依存する言語サーバーとそのマネージド依存関係、MDXワーカーのソースとlockfileを同梱しています。
-同梱サーバーには.NET 10ランタイムが必要です。
-サイトのビルドと配信には10.0.300以降の.NET 10 SDKと、サイトに対応するバージョンのToolも必要です。
+同梱の5.0.0言語サーバーは`RollForward=Major`を指定して`net10.0`を対象にしており、
+.NET 10がある環境では.NET 10を使用し、.NET 11のみの環境でも動作します。
+ビルドとプレビューのコマンドには、サイトとバージョンをそろえたLithoSharp.Toolおよびサイトのターゲットに対応するSDKも必要です。
 
 `LithoSharp: Select Project`、`LithoSharp: Build`、`LithoSharp: Open Preview`を使ってください。
 設定と問題への対処は[拡張機能のガイド](../extensions/lithosharp-vscode/README.ja.md)を参照してください。

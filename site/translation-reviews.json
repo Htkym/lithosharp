@@ -30,8 +30,8 @@
     },
     {
       "id": "introduction",
-      "sourceSha256": "7a6bd1f00c63a641416ba3ac9ed3ff51f85c234aebf02710e210d99daea1f6d6",
-      "translationSha256": "11a22e9fb80489c90ebc317cf6415770197d1bda171dab41ad6c376eb91877f6"
+      "sourceSha256": "fdfa3909ed392f32fd73c79a899006019bde15ec5c47f3c3bc1bce4317f5ab3e",
+      "translationSha256": "b4b002526e53b0cb05862b9e799e41ab235270658d4e8f0a520d4b5a3e09de21"
     },
     {
       "id": "knowledge",
@@ -40,8 +40,8 @@
     },
     {
       "id": "migration",
-      "sourceSha256": "1f920b9a991dd4cf63052818542064781d7a5d9486bf8ee10dedb6ffd8b5f925",
-      "translationSha256": "11f6b1eddc951481fa3d702992d4a6ac0b161d07b66e88508ac886df2f4eda05"
+      "sourceSha256": "6094952f38377852af73fa302cfec41a7c308ed1eea8930b0a3b0f6632df1df8",
+      "translationSha256": "f9268a46a7dba04aef09a5e323250dc48cbfdd1d514440745e1b5170f8018826"
     },
     {
       "id": "operations",
@@ -55,8 +55,8 @@
     },
     {
       "id": "quickstart",
-      "sourceSha256": "e63df6421a81489c5bf49b19846802e6f5e876bd7810c006bdb5551c451dac21",
-      "translationSha256": "6da5cab2e82d48fa95c10315da898a86c1741377b972095e319437eb2bac270a"
+      "sourceSha256": "b76828ad1a76c27db301e8aa107af0519d25684a7110c80d948be444120dc2a0",
+      "translationSha256": "4cd183c8db774f948cc05cff97a76090e3d9d9328ac7fddc4426c96b373a5a9f"
     },
     {
       "id": "tooling",

@@ -11,8 +11,8 @@ content must contain in C#, check it during builds and deploy static files.
 ## Start here
 
 New to LithoSharp? [Create your first documentation site](../quickstart/) with the
-Docs template. You need the .NET 10 SDK; Markdown-only sites do not require Node.js
-or React.
+Docs template. Use the .NET 10 SDK for the default site or the .NET 11 SDK to
+target .NET 11. Markdown-only sites do not require Node.js or React.
 
 Updating an existing site? Read the [upgrade guide](../migration/) before changing
 your packages.

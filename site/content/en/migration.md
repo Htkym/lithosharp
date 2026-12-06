@@ -1,13 +1,26 @@
 ---
-title: Upgrade to LithoSharp 4.0
+title: Upgrade to LithoSharp 5.0
 supported_version: "5.0"
 prerequisites: [introduction]
 ---
 
+## Upgrade from 4.x
+
+Update the LithoSharp packages your site uses, the CLI and the project
+templates to 5.0.0 together. The templates keep `net10.0` as the default and
+offer `--framework net11.0` when creating a site. An existing `net10.0`
+site can keep using the .NET 10 SDK. Retargeting to `net11.0` requires the
+.NET 11 SDK and runtime.
+
+LithoSharp uses the published Syntamark 3.0.0 runtime and matching Source
+package. If your own project compiles `Syntamark.Source` directly, use
+C# 14 or later. Review .NET 11 hardware and runtime changes before retargeting.
+See the [complete 5.0 migration guide](https://github.com/Htkym/lithosharp/blob/main/docs/migration-5.0.md).
+
 ## Upgrade from 3.x
 
-Update the packages, CLI and project templates together to 4.0.0. For each OKF
-bundle, add a root `index.md` with quoted `okf_version: "0.2"` to keep the
+LithoSharp 4.0 introduced a required version declaration for OKF bundles. For
+each bundle, add a root `index.md` with quoted `okf_version: "0.2"` to keep the
 previous rules. Choose `"0.3"` only after reviewing changes to relative paths,
 verification and timestamps. Run `lithosharp okf validate --input knowledge`
 before generating the site. Ordinary Markdown does not require this declaration.

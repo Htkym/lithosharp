@@ -9,18 +9,27 @@ Create a documentation site, edit a page and preview it locally.
 
 ## Prerequisites
 
-Install the .NET 10 SDK, version 10.0.300 or later. Node.js and React are not
-required for this Markdown-only example.
+Install the .NET 10 SDK for the default `net10.0` site. To target `net11.0`,
+install the .NET 11 SDK. This Markdown-only example needs no Node.js or React.
 
 Run the commands below from a new working directory. Do not create the project
 over an existing site.
 
 ## Install and create a site
 
+These commands target LithoSharp 5.0.0. Check
+[NuGet](https://www.nuget.org/packages/LithoSharp.Tool) for availability.
+
 ```sh
-dotnet new install LithoSharp.ProjectTemplates::4.0.0
-dotnet tool install LithoSharp.Tool --version 4.0.0 --tool-path .tools
+dotnet new install LithoSharp.ProjectTemplates::5.0.0
+dotnet tool install LithoSharp.Tool --version 5.0.0 --tool-path .tools
 .tools/lithosharp new docs MyDocs -o MyDocs
+```
+
+For a .NET 11 site, use this creation command in place of the last command above.
+
+```sh
+.tools/lithosharp new docs MyDocs -o MyDocs --framework net11.0
 ```
 
 On Windows, use `.tools/lithosharp.exe` in place of `.tools/lithosharp`.

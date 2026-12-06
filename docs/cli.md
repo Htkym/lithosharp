@@ -1,27 +1,31 @@
 # CLI and site factories
 
-`LithoSharp.Tool` is a .NET 10 tool. Building sites requires the .NET 10 SDK
-(10.0.300 or later);
-serving also uses the ASP.NET Core shared framework.
+`LithoSharp.Tool` 5.0.0 includes assets for `net10.0` and `net11.0`. Use the
+.NET 10 SDK to build and run a `net10.0` site, or the .NET 11 SDK for a
+`net11.0` site. The tool uses the ASP.NET Core shared framework for its
+installed target. See [distribution](distribution.md) for package availability.
 
 ```powershell
-dotnet tool install LithoSharp.Tool --version 4.0.0 --tool-path .tools
-dotnet new install LithoSharp.ProjectTemplates::4.0.0
+dotnet tool install LithoSharp.Tool --version 5.0.0 --tool-path .tools
+dotnet new install LithoSharp.ProjectTemplates::5.0.0
 .tools/lithosharp new docs MyDocs -o MyDocs
 .tools/lithosharp build MyDocs
 .tools/lithosharp serve MyDocs
 ```
 
-The template package is separate from the tool. Its short names are
-`lithosharp-docs`, `lithosharp-blog`, `lithosharp-empty`, and `lithosharp-mdx`; they also work directly
-with `dotnet new`. The empty template demonstrates a custom C# layout.
+The template package is separate from the tool. All four templates default to
+`net10.0`. Pass `--framework net11.0` (or `-f net11.0`) to `lithosharp new`
+to select .NET 11. The short names `lithosharp-docs`, `lithosharp-blog`,
+`lithosharp-empty`, and `lithosharp-mdx` also work directly with `dotnet new`,
+with the same framework options. The empty template demonstrates a custom C# layout.
 
 ## Inspection and migration
 
 Keep the Tool and selected Core/MDX packages at matching versions.
 `preflight` and `migrate testing --dry-run` require a Tool that advertises those
-capabilities. The [3.0 upgrade notes](migration-3.0.md) explain native YAML,
-optional image processing, acquired schemas and verification boundaries. The
+capabilities. See the [5.0 migration guide](migration-5.0.md) for the supported
+targets and .NET 11 runtime changes. The [3.0 upgrade notes](migration-3.0.md)
+cover native YAML and optional image processing, and the
 [historical 2.x notes](migration-2.0.md) retain the earlier Testing migration.
 
 ## One definition for both hosts
