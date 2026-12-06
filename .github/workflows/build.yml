@@ -41,6 +41,7 @@ jobs:
       - package-consumers-ubuntu
       - bilingual-site-ubuntu
       - candidate-firefox-delivery
+      - formal-verification
     if: >-
       (github.event_name == 'push' && contains(github.event.head_commit.message, '[measure]')) ||
       (github.event_name == 'workflow_dispatch' && inputs.run_measurement)
@@ -149,6 +150,18 @@ jobs:
           path: artifacts/packages/*
           if-no-files-found: error
           overwrite: true
+
+  formal-verification:
+    name: Formal verification (ubuntu-latest)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - *checkout
+      - uses: actions/setup-java@v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: pwsh -NoProfile -NonInteractive -File ./eng/verification/Test-Formal.ps1
 
   validation:
     name: Validate (ubuntu-latest, ${{ matrix.lane }})

@@ -1,0 +1,21 @@
+{
+  "runnerPolicy": "linux-only",
+  "allowedRunnerLabels": ["ubuntu-24.04"],
+  "maxSeconds": 900,
+  "requiredJobs": [
+    "build (ubuntu-latest)",
+    "Formal verification (ubuntu-latest)",
+    "Validate (ubuntu-latest, Source and CLI)",
+    "Validate (ubuntu-latest, MDX worker)",
+    "Validate (ubuntu-latest, Sample and browser)",
+    "Solution tests (ubuntu-24.04, net10.0, full)",
+    "Solution tests (ubuntu-24.04, net11.0, full)",
+    "Package consumers (ubuntu-latest)",
+    "Bilingual site (ubuntu-latest)",
+    "Candidate Firefox delivery (ubuntu-latest)",
+    "Installed extension with one VSIX on Linux / Produce immutable validation bundle",
+    "Installed extension with one VSIX on Linux / Packed 5.0.0 template with only SDK 10",
+    "Installed extension with one VSIX on Linux / Installed package (ubuntu-24.04, SDK 10)",
+    "Installed extension with one VSIX on Linux / Installed package (ubuntu-24.04, .NET 11 runtime only)"
+  ]
+}
