@@ -2,18 +2,27 @@
 
 [日本語](quickstart.ja.md)
 
-Use the .NET 10 SDK (minimum 10.0.300). Markdown-only Docs need no Node.js or
-React. Optional MDX uses Node.js 24.13.0 and an explicitly restored worker.
-The SDK supplies the ASP.NET Core shared framework used by `serve`.
+Install the .NET 10 SDK for the default `net10.0` site or the .NET 11 SDK to
+target `net11.0`. The SDK supplies the ASP.NET Core shared framework used by
+`serve`. Markdown-only Docs need no Node.js or React. Optional MDX uses Node.js
+24.13.0 and an explicitly restored worker.
 
 ## Create typed Markdown Docs
 
-Work in a new directory.
+Work in a new directory. These commands target 5.0.0. Check the
+[distribution guide](distribution.md) for availability.
 
 ```sh
-dotnet new install LithoSharp.ProjectTemplates::4.0.0
-dotnet tool install LithoSharp.Tool --version 4.0.0 --tool-path .tools
+dotnet new install LithoSharp.ProjectTemplates::5.0.0
+dotnet tool install LithoSharp.Tool --version 5.0.0 --tool-path .tools
 .tools/lithosharp new docs MyDocs -o MyDocs
+```
+
+To create the site for .NET 11, use the following creation command in place of
+the last command above.
+
+```sh
+.tools/lithosharp new docs MyDocs -o MyDocs --framework net11.0
 ```
 
 On Windows use `.tools/lithosharp.exe`. Template installation changes your user
@@ -163,7 +172,9 @@ dotnet build MyMdx -c Release
 .tools/lithosharp build MyMdx -c Release
 ```
 
-Worker restore is an explicit network operation and uses the packaged lockfile.
+If you create the MDX site with `--framework net11.0`, use
+`MyMdx/bin/Release/net11.0/worker` in the restore command. Worker restore is an
+explicit network operation and uses the packaged lockfile.
 Normal site builds do not install npm dependencies. Restore project dependencies
 separately if you add npm imports. Only build trusted MDX and components.
 
@@ -230,6 +241,6 @@ older browser sessions when updating an existing deployment.
 | Custom C# layout | `lithosharp new empty MySite -o MySite` |
 
 Tests are executable examples of advanced configurations, not additional template
-products. See [upgrading to 3.0](migration-3.0.md), [testing](testing.md),
+products. See [upgrading to 5.0](migration-5.0.md), [testing](testing.md),
 [performance](performance.md) and [Known limitations](known-limitations.md).
 The [2.x migration guide](migration-2.0.md) remains historical material for older upgrades.

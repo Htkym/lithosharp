@@ -2,22 +2,28 @@
 
 [日本語](mdx.ja.md)
 
-`LithoSharp.Mdx` is an optional .NET 10 package. Existing Markdown sites do not
-need Node.js or React. MDX sites compile with MDX 3.1.1, React 19.2.4 and esbuild
-0.28.2 on Node.js 24.13.0. The worker dependency graph is locked in its
-`package-lock.json`. Generated sites need only a static HTTP host.
+`LithoSharp.Mdx` 5.0.0 includes assets for .NET 10 and .NET 11. Existing
+Markdown sites do not need Node.js or React. MDX sites compile with MDX 3.1.1,
+React 19.2.4 and esbuild 0.28.2 on Node.js 24.13.0. The worker locks its
+dependencies in `package-lock.json`. Generated sites need only a static HTTP host.
 
 ## Start a site
 
+Use the .NET 10 SDK for the default template target. See
+[distribution](distribution.md) for 5.0.0 package availability.
+
 ```sh
-dotnet new install LithoSharp.ProjectTemplates::4.0.0
-dotnet tool install LithoSharp.Tool --version 4.0.0 --tool-path .tools
+dotnet new install LithoSharp.ProjectTemplates::5.0.0
+dotnet tool install LithoSharp.Tool --version 5.0.0 --tool-path .tools
 .tools/lithosharp new mdx MyDocs -o MyDocs
 dotnet build MyDocs -c Release
 .tools/lithosharp restore-mdx MyDocs/bin/Release/net10.0/worker
 .tools/lithosharp build MyDocs -c Release
 .tools/lithosharp serve MyDocs -c Release
 ```
+
+To target .NET 11, use the .NET 11 SDK, add `--framework net11.0` to the
+creation command and restore from `MyDocs/bin/Release/net11.0/worker`.
 
 On Windows the local executable is `.tools/lithosharp.exe`. Restore is an
 explicit network operation using `npm ci --ignore-scripts --no-audit --no-fund`.
@@ -49,9 +55,9 @@ published output.
 
 ## Markdown and MDX analysis boundaries
 
-The pinned Syntamark 2 runtime/Source pair supplies shared Markdown front-matter
-boundaries and the native Markdown path; it does not replace the MDX worker's
-JavaScript/JSX body parser. The product Markdown profile remains
+The pinned Syntamark 3.0.0 runtime/Source pair supplies shared Markdown front-matter
+boundaries and the native Markdown path. The MDX worker parses JavaScript and JSX
+in the body. The product Markdown profile remains
 `lithosharp-markdown/1`. The header-only scan allows 1 Mi UTF-16 code units for
 the header, excluding the body after a closing delimiter. Unavailable boundaries
 produce `LSM013` at runtime or `LSG002` for explicit generator inputs, not a

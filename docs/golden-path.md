@@ -3,17 +3,23 @@
 [日本語](golden-path.ja.md)
 
 Each workflow explains when dependencies are restored and project code runs.
-For existing sites, follow the [upgrade guide](migration-3.0.md).
+For existing sites, follow the [5.0 upgrade guide](migration-5.0.md).
 
 ## Markdown-only site
 
+Use the .NET 10 SDK for the default site. Check
+[distribution](distribution.md) for 5.0.0 availability.
+
 ```sh
-dotnet new install LithoSharp.ProjectTemplates::4.0.0
-dotnet tool install LithoSharp.Tool --version 4.0.0 --tool-path .tools
+dotnet new install LithoSharp.ProjectTemplates::5.0.0
+dotnet tool install LithoSharp.Tool --version 5.0.0 --tool-path .tools
 .tools/lithosharp new docs MyDocs -o MyDocs
 .tools/lithosharp build MyDocs -c Release
 .tools/lithosharp serve MyDocs -c Release --port 4317
 ```
+
+For .NET 11, install the .NET 11 SDK and add `--framework net11.0` to the
+creation command.
 
 New Docs use a C# schema, generated binder/catalog, typed references and
 `RenderDocs`. Quality is explicitly enabled at Error without external HTTP.
@@ -32,6 +38,9 @@ dotnet build MyMdx -c Release
 .tools/lithosharp build MyMdx -c Release
 .tools/lithosharp serve MyMdx -c Release --port 4317
 ```
+
+For a .NET 11 MDX site, add `--framework net11.0` to the creation command and
+restore from `MyMdx/bin/Release/net11.0/worker`.
 
 `restore-mdx` is the only step that installs npm dependencies
 (`npm ci --ignore-scripts --no-audit --no-fund` from the packaged lockfile).
@@ -55,13 +64,20 @@ caches; `cache clean -o <directory>` reclaims one output partition explicitly.
 
 ## VS Code extension
 
-Install [LithoSharp for VS Code](https://marketplace.visualstudio.com/items?itemName=htkym.lithosharp):
+Check the Marketplace for the 0.6.0 release before installing this version.
+[LithoSharp for VS Code](https://marketplace.visualstudio.com/items?itemName=htkym.lithosharp)
 
 ```sh
-code --install-extension htkym.lithosharp
+code --install-extension htkym.lithosharp@0.6.0
 ```
 
-Install the .NET 10 runtime for the bundled language server and LithoSharp.Tool with the .NET 10 SDK for builds. Run `LithoSharp: Select Project`, `LithoSharp: Build`, and `LithoSharp: Open Preview`. MDX diagnostics also require Node.js 24.13.0 and `LithoSharp: Restore MDX Worker`. Untrusted workspaces support detection only. See the [extension guide](../extensions/lithosharp-vscode/README.md) for settings and troubleshooting.
+The extension's bundled language server runs on .NET 10 or .NET 11. For build
+and preview commands, install LithoSharp.Tool 5.0.0 and the SDK for your site's
+target. Run `LithoSharp: Select Project`, `LithoSharp: Build`, and
+`LithoSharp: Open Preview`. MDX diagnostics also require Node.js 24.13.0 and
+`LithoSharp: Restore MDX Worker`. Untrusted workspaces support detection only.
+See the [extension guide](../extensions/lithosharp-vscode/README.md) for settings
+and troubleshooting.
 
 ## Multi-root workspace
 

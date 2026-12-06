@@ -13,8 +13,8 @@ Start with the Quick Start for requirements and installation, or the
    connect a C# model to generated references, Markdown, compiler diagnostics,
    editor feedback and checked HTML. Invalid and unproven examples stay outside normal content.
 3. [Golden Path](golden-path.md): repeat the build, edit, diagnose, fix and check workflow.
-4. [3.0 upgrade guide](migration-3.0.md): native YAML, image references, optional
-   PNG processing, Markdown profiles and acquired editor evidence.
+4. [5.0 migration guide](migration-5.0.md): upgrade from 4.x, choose a .NET
+   target, and review Syntamark 3.0.0 and .NET 11 runtime changes.
 
 ## Choose the content and presentation
 
@@ -55,6 +55,8 @@ Start with the Quick Start for requirements and installation, or the
   diagnostics, section outlines, project context and trusted commands.
 - [Testing](testing.md), [Testing API and migration map](Testing-v2-api.md):
   site fixtures, owned snapshots, supported selectors and migration examples.
+- [Formal verification](formal-verification.md): run the bounded model check
+  for watch queue loss, rebuild barriers and graceful shutdown.
 - [Generated output checks](generated-output-checks.md), [site quality](site-quality.md):
   artifacts, HTML, links, anchors and optional external HTTP checks.
 - [Incremental builds](incremental-builds.md), [build graph](build-graph.md):
@@ -88,9 +90,10 @@ Most user guides have an English/Japanese pair linked at the top. The
 language-server, Testing API, quality and layout guides. Code, API identifiers
 and executable fixtures retain their original notation.
 
-[Upgrade history](history/README.md) and the historical [2.x migration guide](migration-2.0.md)
-preserve earlier instructions, including the 1.x Testing `Document` to `Snapshot`
-migration. Use the 3.0 guide for the current upgrade.
+The [3.0 upgrade guide](migration-3.0.md) covers native YAML, image references
+and Markdown profiles. [Upgrade history](history/README.md) and the
+[2.x migration guide](migration-2.0.md) preserve earlier instructions, including
+the 1.x Testing `Document` to `Snapshot` migration.
 See [Security](../SECURITY.md) for private vulnerability reporting and
 [third-party notices](../THIRD-PARTY-NOTICES.md) for
 redistributed components.

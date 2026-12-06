@@ -20,15 +20,15 @@ For either version, validation and site generation require a quoted `okf_version
 - **Typed documentation and API references:** Model Markdown or YAML content with C# types and use XML .NET API documentation, OpenAPI 3 JSON, checked examples, and cross-references to keep authored guides connected to generated references.
 - **Knowledge bundles:** Inspect and validate local OKF Markdown and YAML metadata, preserve original bundle bytes, or render documents through the Docs pipeline. No model or external service is required.
 
-Start with the [adoption guide](https://github.com/Htkym/lithosharp/blob/main/docs/adoption-guide.md) if you are evaluating fit, the [4.0 OKF migration instructions](https://github.com/Htkym/lithosharp/blob/main/docs/open-knowledge-format.md#declare-the-bundle-version) if you have an existing OKF bundle, or the [3.0 migration guide](https://github.com/Htkym/lithosharp/blob/main/docs/migration-3.0.md) if you are migrating a site from an older release.
+Start with the [adoption guide](https://github.com/Htkym/lithosharp/blob/main/docs/adoption-guide.md) if you are evaluating fit, or the [5.0 migration guide](https://github.com/Htkym/lithosharp/blob/main/docs/migration-5.0.md) if you are upgrading a 4.x site.
 
 ## Quick Start: build and serve a Docs site
 
-Install the .NET 10 SDK (minimum **10.0.300**), then run these commands for **4.0.0**:
+These commands target LithoSharp 5.0.0. Check [NuGet](https://www.nuget.org/packages/LithoSharp.Tool) and the [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=htkym.lithosharp) for availability. Install the .NET 10 SDK for the default `net10.0` site.
 
 ```sh
-dotnet new install LithoSharp.ProjectTemplates::4.0.0
-dotnet tool install LithoSharp.Tool --version 4.0.0 --tool-path .tools
+dotnet new install LithoSharp.ProjectTemplates::5.0.0
+dotnet tool install LithoSharp.Tool --version 5.0.0 --tool-path .tools
 .tools/lithosharp new docs MyDocs -o MyDocs
 .tools/lithosharp build MyDocs -c Release
 .tools/lithosharp serve MyDocs -c Release
@@ -36,7 +36,13 @@ dotnet tool install LithoSharp.Tool --version 4.0.0 --tool-path .tools
 
 On Windows use `.tools/lithosharp.exe`. Edit `MyDocs/content` and `GuideFrontMatter.cs` to define your content. Configure the site in `DocsSiteFactory.cs`. The template checks site quality at Error severity without external HTTP requests. Build and check the site, then deploy `MyDocs/dist` to your static host.
 
-Existing .NET apps can install the library with `dotnet add package LithoSharp --version 4.0.0` and call it directly. See the [full Quick Start](https://github.com/Htkym/lithosharp/blob/main/docs/quickstart.md) for setup, Markdown authoring, and optional MDX components.
+To create a .NET 11 site, install the .NET 11 SDK and use this creation command:
+
+```sh
+.tools/lithosharp new docs MyDocs -o MyDocs --framework net11.0
+```
+
+Existing .NET 10 or .NET 11 apps can install the library with `dotnet add package LithoSharp --version 5.0.0`. See the [full Quick Start](https://github.com/Htkym/lithosharp/blob/main/docs/quickstart.md) for setup, Markdown authoring, and optional MDX components.
 
 | Docs sample, light theme | Blog sample, dark theme |
 | --- | --- |
@@ -112,6 +118,6 @@ No for Markdown-only authoring. The CLI development server uses ASP.NET Core fro
 | Add React components | [MDX sample](https://github.com/Htkym/lithosharp/blob/main/samples/LithoSharp.MdxSample/README.md) |
 | Inspect builds and deployment changes | [Build graph](https://github.com/Htkym/lithosharp/blob/main/docs/build-graph.md), [incremental builds](https://github.com/Htkym/lithosharp/blob/main/docs/incremental-builds.md), [site quality](https://github.com/Htkym/lithosharp/blob/main/docs/site-quality.md) |
 | Test sites and check performance | [Testing](https://github.com/Htkym/lithosharp/blob/main/docs/testing.md), [reference measurements](https://github.com/Htkym/lithosharp/blob/main/docs/performance.md) |
-| Upgrade an existing project | [4.0 OKF migration](https://github.com/Htkym/lithosharp/blob/main/docs/open-knowledge-format.md#declare-the-bundle-version), [3.0 migration guide](https://github.com/Htkym/lithosharp/blob/main/docs/migration-3.0.md), [older upgrade history](https://github.com/Htkym/lithosharp/blob/main/docs/history/README.md) |
+| Upgrade an existing project | [5.0 migration guide](https://github.com/Htkym/lithosharp/blob/main/docs/migration-5.0.md), [4.0 OKF migration](https://github.com/Htkym/lithosharp/blob/main/docs/open-knowledge-format.md#declare-the-bundle-version), [3.0 migration guide](https://github.com/Htkym/lithosharp/blob/main/docs/migration-3.0.md), [older upgrade history](https://github.com/Htkym/lithosharp/blob/main/docs/history/README.md) |
 
 MIT licensed. See [LICENSE](https://github.com/Htkym/lithosharp/blob/main/LICENSE) and [third-party notices](https://github.com/Htkym/lithosharp/blob/main/THIRD-PARTY-NOTICES.md).

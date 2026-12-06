@@ -2,6 +2,20 @@
 
 [日本語](CHANGELOG.ja.md)
 
+## 5.0.0
+
+This is the release target for all nine LithoSharp NuGet packages. The VS Code extension targets 0.6.0 on its own release schedule. Check [NuGet](https://www.nuget.org/packages/LithoSharp) and the [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=htkym.lithosharp) for availability. See the [5.0 migration guide](docs/migration-5.0.md) for upgrade steps and runtime compatibility.
+
+- Ship Core, Mdx, Images, Testing and Tool assets for both `net10.0` and `net11.0`. The `Framework` parameter defaults to `net10.0` in all four templates. Choose .NET 11 with `--framework net11.0`.
+- Adopt the official Syntamark 3.0.0 runtime/Source pair. The runtime includes assemblies for both targets and retains `InternalsVisibleTo` access for LithoSharp on .NET 11. Projects that compile `Syntamark.Source` directly now require C# 14 or later.
+- Bundle the `net10.0` language server with `RollForward=Major` in VS Code extension 0.6.0. It can run on machines with .NET 10, .NET 11, or both.
+- Use .NET 11 process APIs on the `net11.0` path to restrict handle inheritance and tie the MDX worker and site host to their parent on Windows and Linux. Exit handling bounds stdout and stderr draining, so trailing diagnostics can be truncated.
+- Use `System.Threading.Lock`, `GeneratedRegex` and selected C# 14 and C# 15 features internally. Keep the public API compatible with 4.0.0, with no public `union` or `closed` types. The PNG codec uses `ZLibEncoder` and `ZLibDecoder` on .NET 11 and `ZLibStream` on .NET 10.
+- Escape generated identifiers such as `union`, `closed` and `with` with `@`, and exercise the generators, analyzers and code fixes with C# 14 and 15 consumers. Compiler components retain `netstandard2.0` and Roslyn 4.14.0 for .NET 10 SDK compatibility.
+- Stabilize MDX browser bundle paths across targets and track package resolution inputs when reusing bundles. The repository website now targets `net11.0`, while samples retain `net10.0`.
+- Record watch queue overflow atomically with barrier admission and shutdown. Drain admitted changes and report pending loss on graceful stop. Check the ordering with the bounded TLA+ model and TLC 1.7.4 in CI. See [formal verification](docs/formal-verification.md).
+- Test both framework targets and check the installed tool and extension in CI, with a separate SDK 10-only job that builds a net10.0 site from the packed Docs template. Require Linux release verification before NuGet publication.
+
 ## 4.0.0
 
 - **Migration:** LithoSharp requires a quoted `okf_version: "0.2"` or `okf_version: "0.3"` in the OKF bundle’s root `index.md` for validation and site generation. Declare `"0.2"` to retain the existing rules. Ordinary Markdown is unaffected.
