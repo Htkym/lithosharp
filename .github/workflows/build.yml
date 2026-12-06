@@ -39,6 +39,8 @@ jobs:
       - validation
       - solution-tests
       - package-consumers-ubuntu
+      - bilingual-site-ubuntu
+      - candidate-firefox-delivery
     if: >-
       (github.event_name == 'push' && contains(github.event.head_commit.message, '[measure]')) ||
       (github.event_name == 'workflow_dispatch' && inputs.run_measurement)
@@ -53,6 +55,7 @@ jobs:
   build-ubuntu:
     name: build (ubuntu-latest)
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     steps:
 
       - &checkout
@@ -105,43 +108,6 @@ jobs:
             ./eng/Validate-Package.ps1 -PackageDirectory artifacts/packages -PackageId $id -ExpectedVersion $env:LITHOSHARP_CANDIDATE_VERSION
           }
 
-      - name: Check packed CodeFix consumer
-        shell: pwsh
-        run: |
-          Add-Type -AssemblyName System.IO.Compression.FileSystem
-          $feed = Join-Path $env:GITHUB_WORKSPACE 'artifacts/packages'
-          $env:RA01_NUPKG = Join-Path $feed "LithoSharp.Analyzers.$env:LITHOSHARP_CANDIDATE_VERSION.nupkg"
-          $env:RA01_EXPECTED_PACKAGE_VERSION = $env:LITHOSHARP_CANDIDATE_VERSION
-          $env:RA05_GENERATOR_NUPKG = Join-Path $feed "LithoSharp.Generators.$env:LITHOSHARP_CANDIDATE_VERSION.nupkg"
-          $env:RA06_CODEFIX_NUPKG = Join-Path $feed "LithoSharp.CodeFixes.$env:LITHOSHARP_CANDIDATE_VERSION.nupkg"
-          dotnet restore tests/LithoSharp.CodeFixes.Tests/LithoSharp.CodeFixes.Tests.csproj --locked-mode
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $archive = [IO.Compression.ZipFile]::OpenRead((Join-Path $feed "LithoSharp.$env:LITHOSHARP_CANDIDATE_VERSION.nupkg"))
-          try {
-            foreach ($framework in @('net10.0', 'net11.0')) {
-              $work = Join-Path $env:RUNNER_TEMP "ls-codefix-host/$framework"
-              $env:RA01_CORE_METADATA = Join-Path $work 'LithoSharp.dll'
-              $env:RA01_PAYLOAD_DIR = Join-Path $work 'payload'
-              $env:RA05_EVIDENCE_DIR = Join-Path $work 'evidence'
-              $null = New-Item -ItemType Directory -Path $env:RA05_EVIDENCE_DIR
-              $entry = $archive.GetEntry("lib/$framework/LithoSharp.dll")
-              if (!$entry) { throw "Candidate Core package has no $framework metadata assembly." }
-              [IO.Compression.ZipFileExtensions]::ExtractToFile($entry, $env:RA01_CORE_METADATA)
-              dotnet test --project tests/LithoSharp.CodeFixes.Tests/LithoSharp.CodeFixes.Tests.csproj --no-restore --configuration Release --framework $framework --report-trx --results-directory (Join-Path $work 'trx')
-              if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-            }
-          } finally { $archive.Dispose() }
-
-      - name: Preserve packed CodeFix evidence
-        if: always()
-        uses: actions/upload-artifact@v7.0.2
-        with:
-          name: codefix-package-host-ubuntu-24.04
-          path: |
-            ${{ runner.temp }}/ls-codefix-host/*/evidence
-            ${{ runner.temp }}/ls-codefix-host/*/trx/*.trx
-          if-no-files-found: ignore
-
       - name: Pack and validate CLI and project templates
         shell: pwsh
         run: |
@@ -191,6 +157,7 @@ jobs:
       matrix:
         lane: [Source and CLI, MDX worker, Sample and browser]
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     steps:
 
       - *checkout
@@ -474,6 +441,7 @@ jobs:
       matrix:
         framework: [net10.0, net11.0]
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     steps:
 
       - *checkout
@@ -556,6 +524,7 @@ jobs:
     name: Package consumers (ubuntu-latest)
     needs: build-ubuntu
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     steps:
 
       - *checkout
@@ -564,12 +533,50 @@ jobs:
       - *platform
       - *worker
 
-      - name: Obtain validated candidate packages
+      - &candidate-packages
+        name: Obtain validated candidate packages
         uses: actions/download-artifact@v8.0.2
         with:
           name: candidate-packages-${{ github.sha }}-ubuntu-24.04
           path: artifacts/packages
           digest-mismatch: error
+
+      - name: Check packed CodeFix consumer
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $feed = Join-Path $env:GITHUB_WORKSPACE 'artifacts/packages'
+          $env:RA01_NUPKG = Join-Path $feed "LithoSharp.Analyzers.$env:LITHOSHARP_CANDIDATE_VERSION.nupkg"
+          $env:RA01_EXPECTED_PACKAGE_VERSION = $env:LITHOSHARP_CANDIDATE_VERSION
+          $env:RA05_GENERATOR_NUPKG = Join-Path $feed "LithoSharp.Generators.$env:LITHOSHARP_CANDIDATE_VERSION.nupkg"
+          $env:RA06_CODEFIX_NUPKG = Join-Path $feed "LithoSharp.CodeFixes.$env:LITHOSHARP_CANDIDATE_VERSION.nupkg"
+          dotnet restore tests/LithoSharp.CodeFixes.Tests/LithoSharp.CodeFixes.Tests.csproj --locked-mode
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $archive = [IO.Compression.ZipFile]::OpenRead((Join-Path $feed "LithoSharp.$env:LITHOSHARP_CANDIDATE_VERSION.nupkg"))
+          try {
+            foreach ($framework in @('net10.0', 'net11.0')) {
+              $work = Join-Path $env:RUNNER_TEMP "ls-codefix-host/$framework"
+              $env:RA01_CORE_METADATA = Join-Path $work 'LithoSharp.dll'
+              $env:RA01_PAYLOAD_DIR = Join-Path $work 'payload'
+              $env:RA05_EVIDENCE_DIR = Join-Path $work 'evidence'
+              $null = New-Item -ItemType Directory -Path $env:RA05_EVIDENCE_DIR
+              $entry = $archive.GetEntry("lib/$framework/LithoSharp.dll")
+              if (!$entry) { throw "Candidate Core package has no $framework metadata assembly." }
+              [IO.Compression.ZipFileExtensions]::ExtractToFile($entry, $env:RA01_CORE_METADATA)
+              dotnet test --project tests/LithoSharp.CodeFixes.Tests/LithoSharp.CodeFixes.Tests.csproj --no-restore --configuration Release --framework $framework --report-trx --results-directory (Join-Path $work 'trx')
+              if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            }
+          } finally { $archive.Dispose() }
+
+      - name: Preserve packed CodeFix evidence
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: codefix-package-host-ubuntu-24.04
+          path: |
+            ${{ runner.temp }}/ls-codefix-host/*/evidence
+            ${{ runner.temp }}/ls-codefix-host/*/trx/*.trx
+          if-no-files-found: ignore
 
       - name: Check packed CLI and project templates
         shell: pwsh
@@ -596,6 +603,34 @@ jobs:
           Get-ChildItem artifacts/packages -File | Copy-Item -Destination $feed.FullName
           ./eng/Test-PackageDistribution.ps1 -SkipPack -Output $output -CandidatePackageVersion $env:LITHOSHARP_CANDIDATE_VERSION
 
+      - name: Check consumer compatibility
+        shell: pwsh
+        run: |
+          $baseline = Join-Path $env:RUNNER_TEMP 'baseline-packages'
+          $null = New-Item -ItemType Directory -Force -Path $baseline
+          $versions = @($env:LITHOSHARP_BASELINE_VERSION, '2.2.0', '3.0.0', '3.1.0',
+              $env:LITHOSHARP_PREVIOUS_STABLE_VERSION, $env:LITHOSHARP_PREVIOUS_MAJOR_VERSION, $env:LITHOSHARP_CURRENT_STABLE_VERSION)
+          foreach ($version in $versions | Select-Object -Unique) {
+            Invoke-WebRequest "https://api.nuget.org/v3-flatcontainer/lithosharp/$version/lithosharp.$version.nupkg" -OutFile (Join-Path $baseline "LithoSharp.$version.nupkg")
+            ./eng/Test-ConsumerCompatibility.ps1 -BaselinePackageDirectory $baseline -CandidatePackageDirectory artifacts/packages -BaselineVersion $version -CandidateVersion ${{ env.LITHOSHARP_CANDIDATE_VERSION }}
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+
+  bilingual-site-ubuntu:
+    name: Bilingual site (ubuntu-latest)
+    needs: build-ubuntu
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+
+      - *checkout
+      - *dotnet
+      - *node
+      - *platform
+      - *worker
+
+      - *candidate-packages
+
       - name: Check bilingual site from candidate packages
         shell: pwsh
         run: |
@@ -612,19 +647,20 @@ jobs:
             ${{ runner.temp }}/lsw/g
           if-no-files-found: ignore
 
-      # Retain the historical fixture and test upgrades from the previous stable release.
-      - name: Check consumer compatibility
-        shell: pwsh
-        run: |
-          $baseline = Join-Path $env:RUNNER_TEMP 'baseline-packages'
-          $null = New-Item -ItemType Directory -Force -Path $baseline
-          $versions = @($env:LITHOSHARP_BASELINE_VERSION, '2.2.0', '3.0.0', '3.1.0',
-              $env:LITHOSHARP_PREVIOUS_STABLE_VERSION, $env:LITHOSHARP_PREVIOUS_MAJOR_VERSION, $env:LITHOSHARP_CURRENT_STABLE_VERSION)
-          foreach ($version in $versions | Select-Object -Unique) {
-            Invoke-WebRequest "https://api.nuget.org/v3-flatcontainer/lithosharp/$version/lithosharp.$version.nupkg" -OutFile (Join-Path $baseline "LithoSharp.$version.nupkg")
-            ./eng/Test-ConsumerCompatibility.ps1 -BaselinePackageDirectory $baseline -CandidatePackageDirectory artifacts/packages -BaselineVersion $version -CandidateVersion ${{ env.LITHOSHARP_CANDIDATE_VERSION }}
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          }
+  candidate-firefox-delivery:
+    name: Candidate Firefox delivery (ubuntu-latest)
+    needs: build-ubuntu
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+
+      - *checkout
+      - *dotnet
+      - *node
+      - *platform
+      - *worker
+
+      - *candidate-packages
 
       - name: Restore candidate delivery Firefox
         working-directory: tests/fixtures/mdx-browser

@@ -19,7 +19,7 @@ jobs:
   package:
     name: Produce immutable validation bundle
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 15
     outputs:
       vsix-sha256: ${{ steps.manifest.outputs.vsix-sha256 }}
     steps:
@@ -132,7 +132,7 @@ jobs:
     name: Packed 5.0.0 template with only SDK 10
     needs: package
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 15
     env:
       SDK_VERSION: 10.0.115
     steps:
@@ -163,7 +163,7 @@ jobs:
       matrix:
         runtime-smoke: [false, true]
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: actions/setup-dotnet@v6.1.0
