@@ -6,5 +6,18 @@
   "name": "LithoSharp blog site",
   "shortName": "lithosharp-blog",
   "sourceName": "LithoSharpSite",
-  "preferNameDirectory": true
+  "preferNameDirectory": true,
+  "symbols": {
+    "Framework": {
+      "type": "parameter",
+      "datatype": "choice",
+      "description": "The target framework for the site.",
+      "choices": [
+        { "choice": "net10.0", "description": ".NET 10" },
+        { "choice": "net11.0", "description": ".NET 11" }
+      ],
+      "defaultValue": "net10.0",
+      "replaces": "net10.0"
+    }
+  }
 }
