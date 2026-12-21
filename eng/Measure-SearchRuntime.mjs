@@ -5,9 +5,11 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {runInNewContext} from 'node:vm';
 
-const usage = 'node --expose-gc eng/Measure-SearchRuntime.mjs --output <new-report.json> [--size 100|1000|10000 --seed 20261113 | --index <scoped.json> --collection <id> --version <version> --locale <locale>] [--query-policy fixture|core-browser] [--iterations 5 --warmup 1]';
+const usage = 'node --expose-gc eng/Measure-SearchRuntime.mjs --output <new-report.json> [--iterations 5 --warmup 1] ' +
+  '[--query-policy core-browser --index <dist/search-index.json> [--query text] | ' +
+  '--query-policy fixture [--size 100|1000|10000 --seed 20261113 | --index <scoped.json> --collection <id> --version <version> --locale <locale>]]';
 if (process.argv.includes('--help')) { console.log(usage); process.exit(0); }
-const options = new Map(), allowed = ['--output', '--size', '--seed', '--index', '--collection', '--version', '--locale', '--iterations', '--warmup', '--query-policy'];
+const options = new Map(), allowed = ['--output', '--size', '--seed', '--index', '--collection', '--version', '--locale', '--iterations', '--warmup', '--query-policy', '--query'];
 const args = process.argv.slice(2);
 for (let index = 0; index < args.length; index += 2) {
   if (!allowed.includes(args[index]) || args[index + 1] === undefined || options.has(args[index]))
@@ -30,15 +32,21 @@ const seed = integer('--seed', 20261113, 1, 0xffffffff);
 const actual = options.has('--index'), output = path.resolve(options.get('--output'));
 if (actual && (options.has('--size') || options.has('--seed'))) throw new Error('Actual input is not synthetic scale.');
 if (!actual && ['--collection', '--version', '--locale'].some(name => options.has(name))) throw new Error('Synthetic fixtures retain their original scopes.');
-if (actual && ['--collection', '--version', '--locale'].some(name => !options.get(name))) throw new Error('Declare all three fields of the actual scoped index.');
+if (actual && queryPolicy === 'fixture' && ['--collection', '--version', '--locale'].some(name => !options.get(name))) throw new Error('Declare all three fields of the actual scoped index.');
 try { await access(output); throw new Error('Use a new output file.'); } catch (error) { if (error.code !== 'ENOENT') throw error; }
 
 const digest = bytes => createHash('sha256').update(bytes).digest('hex');
 const runnerFile = fileURLToPath(import.meta.url);
 const queryFile = fileURLToPath(new URL('../src/LithoSharp/Search/query.mjs', import.meta.url));
 const fixtureFile = fileURLToPath(new URL('../tests/LithoSharp.Tests/Fixtures/Search/technical-search.json', import.meta.url));
-const [runnerBytes, queryBytes, fixtureBytes] = await Promise.all([readFile(runnerFile), readFile(queryFile), readFile(fixtureFile)]);
+const [runnerBytes, fixtureBytes] = await Promise.all([readFile(runnerFile), readFile(fixtureFile)]);
 const fixture = JSON.parse(fixtureBytes.toString('utf8'));
+if (queryPolicy === 'core-browser') {
+  await measurePublishedIndex();
+  process.exit(0);
+}
+if (options.has('--query')) throw new Error('--query requires --query-policy core-browser.');
+const queryBytes = await readFile(queryFile);
 const queryDocuments = runInNewContext(queryBytes.toString('utf8') + '\nqueryDocuments;', Object.create(null), {filename: queryFile});
 const documentsOf = value => Array.isArray(value) ? value : value.documents;
 const validate = documents => {
@@ -86,22 +94,13 @@ if (actual) {
 }
 const inputText = inputBytes.toString('utf8');
 const scope = actual ? Object.fromEntries(['collection', 'version', 'locale'].map(field => [field, options.get('--' + field)])) : null;
-let policySource = {path: fixtureFile, sha256: digest(fixtureBytes), contract: 'Each fixture case fuzzy/limit; actual input overrides only collection/version/locale.'};
-if (queryPolicy === 'core-browser') {
-  const file = fileURLToPath(new URL('../src/LithoSharp/SiteGenerator.cs', import.meta.url));
-  const bytes = await readFile(file);
-  const contract = 'queryDocuments(scopedDocs, query, {fuzzy: true, limit: Number.MAX_SAFE_INTEGER})';
-  const line = bytes.toString('utf8').split(/\r?\n/u).findIndex(value => value.includes(contract));
-  assert.ok(line >= 0, 'Core query contract changed; review this policy before measuring.');
-  policySource = {path: file, sha256: digest(bytes), line: line + 1, contract};
-}
-const cases = fixture.cases.flatMap((example, index) => {
-  const query = queryPolicy === 'core-browser' ? example.query.trim() : example.query;
-  if (queryPolicy === 'core-browser' && !query) return []; // Core bypasses the kernel for blank queries.
-  return [{index, query, options: queryPolicy === 'core-browser' ? {fuzzy: true, limit: Number.MAX_SAFE_INTEGER}
-    : {...(scope ?? {collection: example.collection, version: example.version, locale: example.locale}),
-      fuzzy: example.fuzzy ?? false, ...(example.limit === undefined ? {} : {limit: example.limit})}}];
-});
+const policySource = {path: fixtureFile, sha256: digest(fixtureBytes), contract: 'Each fixture case fuzzy/limit; actual input overrides only collection/version/locale.'};
+const cases = fixture.cases.map((example, index) => ({
+  index, query: example.query, options: {
+    ...(scope ?? {collection: example.collection, version: example.version, locale: example.locale}),
+    fuzzy: example.fuzzy ?? false, ...(example.limit === undefined ? {} : {limit: example.limit})
+  }
+}));
 const report = {
   schemaVersion: 1, status: 'running', acceptance: 'not-evaluated', benchmark: 'search-runtime-node',
   comparison: 'candidate-only-search-feature-cost',
@@ -116,7 +115,7 @@ const report = {
   iterations, warmup, cases, samples: [],
   measurementScope: {
     parse: 'JSON.parse only; file I/O, UTF8 decoding, validation, GC and fixture creation are excluded',
-    query: 'queryDocuments only with the recorded policy/options: fixture retains case fuzzy/limit; core-browser uses fuzzy=true and MAX_SAFE_INTEGER limit over the supplied documents. Core query trimming and blank-query bypass are outside the timer. Core UI prepare/tag filtering and UI result slicing/projection, DOM and transfer are not measured',
+    query: 'queryDocuments uses the fixture policy and per-case fuzzy match and limit settings. DOM projection and transfer are outside the measurement.',
     memory: 'process.memoryUsage snapshots after explicit global.gc; no peak or allocation measurement. Signed heap deltas include runtime/instrumentation and are observations, not exact object sizes.',
     resultRetention: 'Only query result URLs/counts remain in samples; parsed documents and result objects are released between iterations.',
     timing: 'Raw intervals only; no cutoff, regression threshold, speedup or automatic acceptance verdict'
@@ -172,3 +171,71 @@ await mkdir(path.dirname(output), {recursive: true});
 await writeFile(output, JSON.stringify(report, null, 2) + '\n', {flag: 'wx'});
 console.log(output);
 if (failed) throw failed;
+
+async function measurePublishedIndex() {
+  if (!actual || ['--collection', '--version', '--locale'].some(name => options.has(name)))
+    throw new Error('Use --index <dist/search-index.json> without scope fields for a published guide.');
+  const inputPath = path.resolve(options.get('--index'));
+  assert.equal(path.basename(inputPath), 'search-index.json');
+  const directory = path.dirname(inputPath);
+  const source = fileURLToPath(new URL('../src/LithoSharp/Search/client.mjs', import.meta.url));
+  const code = (await readFile(source, 'utf8')).replaceAll('\r\n', '\n');
+  const bytes = await readFile(path.join(directory, 'assets/search.js'));
+  assert.equal(digest(bytes), digest(code), 'Published assets/search.js differs from the checked-out client.');
+  const header = await readFile(inputPath);
+  const metadata = JSON.parse(header);
+  assert.ok(Number.isSafeInteger(metadata.pages) && metadata.pages > 0);
+  const cases = options.has('--query') ? [options.get('--query').trim()] : fixture.cases.map(c => c.query.trim()).filter(Boolean);
+  if (!cases.length || cases.some(query => !query)) throw new Error('Search queries must be nonempty.');
+  const result = {
+    schemaVersion: 2, status: 'running', acceptance: 'not-evaluated', benchmark: 'published-section-search',
+    node: process.version, platform: process.platform, architecture: process.arch, queryPolicy,
+    runner: {path: runnerFile, sha256: digest(runnerBytes)}, source: {path: source, sha256: digest(code)},
+    index: {path: inputPath, sha256: digest(header), pages: metadata.pages, bytes: header.length},
+    iterations, warmup, samples: [],
+    scope: 'The first query uses a fresh client and local file reads, gzip, JSON parsing and ranking. The second query uses the same client cache. Bytes count the script and requested payloads. Browser, DOM and HTTP overhead are excluded.'
+  };
+  const root = 'https://example.test/';
+  try {
+    for (let iteration = -warmup; iteration < iterations; iteration++) {
+      for (const query of cases) {
+        global.gc();
+        const requests = [];
+        const search = runInNewContext(code, {
+          atob, URL, Response, DecompressionStream,
+          async fetch(url) {
+            assert.ok(url.startsWith(root));
+            const name = url.slice(root.length);
+            assert.match(name, /^(?:search-index\.json|search\/[is]\d+\.bin)$/u);
+            const payload = await readFile(path.join(directory, name));
+            requests.push({name, bytes: payload.length});
+            return new Response(payload);
+          }
+        }, {filename: source});
+        const begin = performance.now();
+        const first = await search(root + 'search-index.json', query);
+        const coldMilliseconds = performance.now() - begin;
+        const initial = requests.length;
+        const warmStart = performance.now();
+        const second = await search(root + 'search-index.json', query);
+        const warmMilliseconds = performance.now() - warmStart;
+        assert.deepEqual(first, second);
+        assert.ok(first.total >= first.hits.length && first.hits.length <= 10);
+        assert.ok(first.hits.every(hit => hit.url.includes('#') && hit.body.length <= 180 && hit.body.isWellFormed()));
+        result.samples.push({iteration, warmup: iteration < 0, query, coldMilliseconds, warmMilliseconds,
+          initialBytes: bytes.length + requests.slice(0, initial).reduce((total, item) => total + item.bytes, 0),
+          initialRequests: initial, repeatRequests: requests.length - initial, requests,
+          total: first.total, urls: Array.from(first.hits, hit => hit.url)});
+      }
+    }
+    result.status = 'completed';
+  } catch (error) {
+    result.status = 'failed';
+    result.error = error.message;
+    throw error;
+  } finally {
+    await mkdir(path.dirname(output), {recursive: true});
+    await writeFile(output, JSON.stringify(result, null, 2) + '\n', {flag: 'wx'});
+  }
+  console.log(output);
+}

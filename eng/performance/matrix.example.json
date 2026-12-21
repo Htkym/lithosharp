@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "runId": "released-2.2.0-vs-candidate",
+  "runId": "baseline-vs-candidate",
   "dotnetSdk": "REPLACE_WITH_EXACT_SHARED_SDK",
   "comparisonKind": "feature-scope-difference",
   "taskId": "PERF-02",
@@ -14,18 +14,18 @@
   "evidenceRoot": "../../.local/performance/new-campaign",
   "targets": [
     {
-      "label": "released-2.2.0",
+      "label": "baseline",
       "role": "baseline",
-      "featureScope": "Blog corpus and 2.2.0 template; Quality disabled; no automatic 404.html; raw total-cost observation",
-      "root": "../../.local/performance/baseline-2.2.0",
-      "commit": "b6e315db13a5b07ddd77696c9c0a5eefe6e9341f",
+      "featureScope": "Blog profile with verified publication on the compatible baseline",
+      "root": "../../.local/performance/baseline",
+      "commit": "REPLACE_WITH_COMPATIBLE_BASELINE_SHA",
       "buildReceipt": "REPLACE_WITH_BASELINE_BUILD_STAGE_JSON",
       "harnessDll": "benchmarks/LithoSharp.Performance/bin/Release/net10.0/LithoSharp.Performance.dll"
     },
     {
       "label": "candidate",
       "role": "candidate",
-      "featureScope": "Blog corpus and 3.x template; Quality disabled; automatic 404.html included; raw total-cost observation",
+      "featureScope": "Blog profile with verified publication on the selected candidate",
       "root": "../..",
       "commit": "REPLACE_WITH_FULL_CANDIDATE_SHA",
       "buildReceipt": "REPLACE_WITH_CANDIDATE_BUILD_STAGE_JSON",
