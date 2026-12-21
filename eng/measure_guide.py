@@ -92,7 +92,7 @@ def preview(tool, site, count):
     return times
 
 
-def measure(tool, source, count):
+def measure(tool, source, count, interval):
     samples = {"cold": [], "warm": [], "sse": [], "http": []}
     baseline = None
     with tempfile.TemporaryDirectory(dir=source.parent) as temp:
@@ -100,6 +100,8 @@ def measure(tool, source, count):
             site = Path(temp) / str(i)
             shutil.copytree(source / "content", site / "content")
             shutil.copy(source / "lithosharp.json", site)
+            if interval:
+                time.sleep(interval)
             for phase, message in [("cold", b"Published"), ("warm", b"Up to date")]:
                 ms, output = run(tool, site)
                 assert output.startswith(message), output
@@ -123,5 +125,7 @@ if __name__ == "__main__":
     parser.add_argument("tool", type=Path)
     parser.add_argument("source", type=Path)
     parser.add_argument("--count", type=int, default=7)
+    parser.add_argument("--interval", type=float, default=0,
+                        help="seconds to leave the filesystem idle before each cold trial, outside both timers")
     args = parser.parse_args()
-    measure(args.tool.resolve(), args.source.resolve(), args.count)
+    measure(args.tool.resolve(), args.source.resolve(), args.count, args.interval)
