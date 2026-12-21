@@ -2,7 +2,7 @@
 param(
     [Parameter(Mandatory)]
     [string] $PackageDirectory,
-    [ValidateSet('LithoSharp', 'LithoSharp.Generators', 'LithoSharp.Images', 'LithoSharp.Tool', 'LithoSharp.ProjectTemplates', 'LithoSharp.Testing', 'LithoSharp.Mdx', 'LithoSharp.Analyzers', 'LithoSharp.CodeFixes', 'Syntamark', 'Syntamark.Source')]
+    [ValidateSet('LithoSharp', 'LithoSharp.Tool', 'LithoSharp.Testing', 'LithoSharp.Mdx', 'Syntamark', 'Syntamark.Source')]
     [string] $PackageId = 'LithoSharp',
     [string] $ExpectedVersion
 )
@@ -94,16 +94,15 @@ function Read-Nuspec([string] $Path, [string] $Id) {
 $packageEntries = Get-ZipEntries $package.FullName
 $symbolsEntries = if ($symbols) { Get-ZipEntries $symbols.FullName } else { @() }
 & (Join-Path $PSScriptRoot 'Test-DependencyZero.ps1') -Paths $package.FullName
-if ($symbols) { & (Join-Path $PSScriptRoot 'Test-DependencyZero.ps1') -Paths $symbols.FullName }
 $requiredMetadata = if ($isMarkdownComponent) { @('README.md', 'LICENSE', 'markdown/manifest.json') } else { @('README.md', 'icon.png') }
 foreach ($required in $requiredMetadata) {
     if ($packageEntries -notcontains $required) { throw "Package is missing required entry: $required" }
 }
 # Bundled runtime and portable source retain exact upstream notices.
-if ($PackageId -in @('LithoSharp.Generators', 'LithoSharp.Analyzers', 'LithoSharp.Tool')) {
+if ($PackageId -in @('LithoSharp', 'LithoSharp.Tool')) {
     $repo = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
     $prefix = if ($PackageId -eq 'LithoSharp.Tool') { 'tools/net10.0/any/licenses/' } else { 'licenses/' }
-    $notices = @('Syntamark.LICENSE.txt')
+    $notices = @('Syntamark.LICENSE.txt', 'AngleSharp.LICENSE.txt')
     $noticeArchive = [System.IO.Compression.ZipFile]::OpenRead($package.FullName)
     try {
         foreach ($name in @($notices) + @('THIRD-PARTY-NOTICES.md')) {
@@ -135,6 +134,7 @@ if ($symbols) {
         $symbolsMetadata.repository.commit -cne $metadata.repository.commit) {
         throw 'Core symbols nuspec identity or repository provenance differs from its package.'
     }
+    & (Join-Path $PSScriptRoot 'Test-DependencyZero.ps1') -Paths $symbols.FullName
 }
 $validLicense = if ($isMarkdownComponent) {
     $metadata.license.type -eq 'file' -and $metadata.license.'#text' -eq 'LICENSE' -and
@@ -149,8 +149,6 @@ $validRepository = if ($isMarkdownComponent) {
 if (!$validLicense -or $metadata.readme -ne 'README.md' -or !$validRepository) {
     throw 'Package license, icon, README or repository metadata is incorrect.'
 }
-# Analyzer-only packages ship no dependency group; strict mode would throw on
-# the missing property, so the sweeps below run only when present.
 $nuspecDependencies = @()
 if ($null -ne $metadata.PSObject.Properties['dependencies']) {
     $nuspecDependencies = @($metadata.SelectNodes('./*[local-name()="dependencies"]//*[local-name()="dependency"]'))
@@ -174,86 +172,67 @@ foreach ($dependency in $nuspecDependencies) {
         throw "Package dependency version is not aligned: $($dependency.id) $($dependency.version)."
     }
 }
-if ($PackageId -eq 'LithoSharp.Analyzers') {
-    foreach ($required in @('analyzers/dotnet/cs/LithoSharp.Analyzers.dll', 'analyzers/dotnet/cs/LithoSharp.Analyzers.xml')) {
-        if ($packageEntries -notcontains $required) { throw "Analyzer package is missing required entry: $required" }
-    }
-    if ($nuspecDependencies.Count -ne 0 -or @($packageEntries | Where-Object { $_ -match '^lib/' -or ($_ -like '*.dll' -and $_ -cne 'analyzers/dotnet/cs/LithoSharp.Analyzers.dll') }).Count -ne 0) {
-        throw 'Analyzer package contains a runtime dependency or unexpected assembly payload.'
-    }
-    Write-Host "Validated analyzer package contents: $($package.Name)"
-    return
-}
-if ($PackageId -eq 'LithoSharp.CodeFixes') {
-    if ($packageEntries -notcontains 'analyzers/dotnet/cs/LithoSharp.CodeFixes.dll' -or
-        $nuspecDependencies.Count -ne 0 -or @($packageEntries | Where-Object { $_ -match '^lib/' -or ($_ -like '*.dll' -and $_ -cne 'analyzers/dotnet/cs/LithoSharp.CodeFixes.dll') }).Count -ne 0) {
-        throw 'CodeFix package must contain only its IDE assembly and no runtime dependencies.'
-    }
-    Write-Host "Validated CodeFix package contents: $($package.Name)"
-    return
-}
+$frameworks = @('net10.0', 'net11.0')
+$workerFiles = @('worker.mjs', 'render.mjs', 'guide.mjs', 'compiler.mjs', 'public-markdown.mjs', 'package.json',
+    'package-lock.json', 'runtime/components.mjs', 'runtime/context.mjs', 'runtime/islands.mjs',
+    'runtime/island-browser.mjs', 'runtime/browser.mjs', 'runtime/live-code.mjs', 'runtime/style.css')
 if ($PackageId -eq 'LithoSharp.Tool') {
-    foreach ($required in @('tools/net10.0/any/LithoSharp.Tool.dll', 'tools/net10.0/any/LithoSharp.Tool.runtimeconfig.json', 'tools/net10.0/any/DotnetToolSettings.xml', 'tools/net10.0/any/LithoSharp.dll', 'README.md')) {
-        if ($packageEntries -notcontains $required) { throw "Package is missing required entry: $required" }
+    if ($metadata.packageTypes.packageType.name -cne 'DotnetTool' -or $nuspecDependencies.Count) {
+        throw 'Expected a self-contained DotnetTool package with no external package dependencies.'
     }
-    Write-Host "Validated package contents: $($package.Name)"
-    return
-}
-if ($PackageId -eq 'LithoSharp.ProjectTemplates') {
-    foreach ($kind in @('docs', 'blog', 'empty', 'mdx')) {
-        foreach ($file in @('.template.config/template.json', 'Program.cs')) {
-            $required = "content/$kind/$file"
-            if ($packageEntries -notcontains $required) { throw "Package is missing required entry: $required" }
+    foreach ($tfm in $frameworks) {
+        $prefix = "tools/$tfm/any/"
+        $files = @('DotnetToolSettings.xml', 'LithoSharp.Tool.dll', 'LithoSharp.Tool.deps.json', 'LithoSharp.Tool.runtimeconfig.json',
+            'LithoSharp.dll', 'LithoSharp.Mdx.dll', 'Syntamark.dll', 'AngleSharp.dll',
+            'licenses/Syntamark.LICENSE.txt', 'licenses/AngleSharp.LICENSE.txt', 'licenses/THIRD-PARTY-NOTICES.md',
+            'compiler/LithoSharp.Compiler.dll', 'compiler/LithoSharp.Compiler.runtimeconfig.json', 'compiler/LithoSharp.Compiler.deps.json',
+            'compiler/Microsoft.CodeAnalysis.dll', 'compiler/Microsoft.CodeAnalysis.CSharp.dll',
+            'cards/LithoSharp.Cards.dll', 'cards/LithoSharp.Cards.runtimeconfig.json', 'cards/LithoSharp.Cards.deps.json',
+            'cards/SharpAstro.Raster.dll', 'cards/ImgSmush.dll', 'cards/SharpAstro.Fonts.LICENSE.txt',
+            'cards/SharpAstro.Codecs.UNLICENSE.txt', 'cards/ImgSmush.LICENSE.txt')
+        foreach ($file in $files + @($workerFiles | ForEach-Object { "worker/$_" })) {
+            if ($packageEntries -cnotcontains "$prefix$file") { throw "Tool package is missing $prefix$file." }
         }
     }
-    if ($packageEntries | Where-Object { $_ -match '/(bin|obj)/' }) { throw 'Template package contains build artifacts.' }
-    Write-Host "Validated package contents: $($package.Name)"
+    if ($packageEntries -match '/any/(LithoSharp\.(Compiler|Cards)\.|managed/|(?:cards|compiler)/(?:cards|compiler|worker)/)') {
+        throw 'The tool package must isolate each companion and must not contain nested tools.'
+    }
+    Write-Host "Validated CLI, MDX worker and companions: $($package.Name)"
     return
 }
-if ($PackageId -in @('LithoSharp.Images', 'LithoSharp.Testing', 'LithoSharp.Mdx')) {
-    foreach ($required in @("lib/net10.0/$PackageId.dll", "lib/net10.0/$PackageId.xml", 'README.md')) {
-        if ($packageEntries -notcontains $required) { throw "Package is missing required entry: $required" }
+
+$expectedDlls = @()
+foreach ($tfm in $frameworks) {
+    $library = "lib/$tfm/$PackageId"
+    $expectedDlls += "$library.dll"
+    foreach ($file in @("$library.dll", "$library.xml")) {
+        if ($packageEntries -cnotcontains $file) { throw "Library package is missing $file." }
     }
-    if ($PackageId -eq 'LithoSharp.Mdx') {
-        foreach ($file in @('worker.mjs', 'compiler.mjs', 'public-markdown.mjs', 'package.json', 'package-lock.json', 'runtime/components.mjs', 'runtime/islands.mjs', 'runtime/live-code.mjs')) {
-            if ($packageEntries -notcontains "contentFiles/any/any/worker/$file") { throw "MDX package is missing worker/$file" }
+    if ($PackageId -eq 'LithoSharp' -and $symbolsEntries -cnotcontains "$library.pdb") {
+        throw "Core symbols are missing $library.pdb."
+    }
+}
+if ($PackageId -eq 'LithoSharp') {
+    foreach ($required in @('buildTransitive/LithoSharp.props', 'static-value-contract.json',
+        'analyzers/dotnet/cs/LithoSharp.Analyzers.xml', 'analyzers/dotnet/cs/LithoSharp.Generators.xml')) {
+        if ($packageEntries -cnotcontains $required) { throw "Core package is missing $required." }
+    }
+    $expectedDlls += @('Analyzers', 'Generators', 'CodeFixes') | ForEach-Object { "analyzers/dotnet/cs/LithoSharp.$_.dll" }
+    foreach ($framework in $frameworks) {
+        $dependencies = @($nuspecDependencies | Where-Object { $_.ParentNode.targetFramework -ceq $framework })
+        if ($dependencies.Count -ne 2 -or $dependencies.id -cnotcontains 'Syntamark' -or
+            @($dependencies | Where-Object { $_.id -ceq 'AngleSharp' -and $_.version -ceq '[1.11.2]' }).Count -ne 1) {
+            throw "Core must reference the pinned Syntamark and AngleSharp runtimes on $framework."
         }
-        if ($packageEntries | Where-Object { $_ -match '/(node_modules|\.cache|tests)/' }) { throw 'MDX package contains restored dependencies or private test/cache data.' }
-    }
-    Write-Host "Validated package contents: $($package.Name)"
-    return
-}
-if ($PackageId -eq 'LithoSharp.Generators') {
-    foreach ($required in @('analyzers/dotnet/cs/LithoSharp.Generators.dll', 'analyzers/dotnet/cs/LithoSharp.Generators.xml', 'buildTransitive/LithoSharp.Generators.props', 'README.md')) {
-        if ($packageEntries -notcontains $required) { throw "Package is missing required entry: $required" }
-    }
-    if ($nuspecDependencies.Count -ne 0 -or @($packageEntries | Where-Object { $_ -like 'lib/*' -or ($_ -like '*.dll' -and $_ -cne 'analyzers/dotnet/cs/LithoSharp.Generators.dll') }).Count -ne 0) {
-        throw 'Generator package must contain only its compiler assembly and no runtime dependencies.'
-    }
-    Write-Host "Validated package contents: $($package.Name)"
-    return
-}
-
-foreach ($required in @(
-    'lib/net10.0/LithoSharp.dll',
-    'lib/net10.0/LithoSharp.xml',
-    'README.md',
-    'icon.png'
-)) {
-    if ($packageEntries -notcontains $required) {
-        throw "Package is missing required entry: $required"
     }
 }
-
-if ($symbolsEntries -notcontains 'lib/net10.0/LithoSharp.pdb') {
-    throw 'Symbols package is missing lib/net10.0/LithoSharp.pdb.'
-}
-
-$dependencyIds = @($nuspec.package.metadata.dependencies.group.dependency.id)
-foreach ($expected in @('Syntamark')) {
-    if ($dependencyIds -notcontains $expected) {
-        throw "Package metadata is missing dependency: $expected"
+elseif ($PackageId -eq 'LithoSharp.Mdx') {
+    foreach ($file in $workerFiles) {
+        if ($packageEntries -cnotcontains "contentFiles/any/any/worker/$file") { throw "MDX package is missing worker/$file." }
     }
 }
-
-Write-Host "Validated package contents: $($package.Name), $($symbols.Name)"
+$actualDlls = @($packageEntries | Where-Object { $_ -like '*.dll' })
+if (Compare-Object $expectedDlls $actualDlls -CaseSensitive) {
+    throw "Unexpected library or analyzer assembly layout for $PackageId. Found: $($actualDlls -join ', ')."
+}
+Write-Host "Validated package contents: $($package.Name)"

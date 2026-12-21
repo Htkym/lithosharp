@@ -24,20 +24,14 @@ foreach ($workflow in @('build.yml', 'publish-nuget.yml')) {
         throw "Previous-stable consumer baseline differs from the matrix: $workflow"
     }
 }
-$projects = @(
-    'src/LithoSharp/LithoSharp.csproj',
-    'src/LithoSharp.Mdx/LithoSharp.Mdx.csproj',
-    'src/LithoSharp.Images/LithoSharp.Images.csproj',
-    'src/LithoSharp.Testing/LithoSharp.Testing.csproj',
-    'src/LithoSharp.Generators/LithoSharp.Generators.csproj',
-    'src/LithoSharp.Analyzers/LithoSharp.Analyzers.csproj',
-    'src/LithoSharp.CodeFixes/LithoSharp.CodeFixes.csproj',
-    'src/LithoSharp.Tool/LithoSharp.Tool.csproj',
-    'templates/LithoSharp.ProjectTemplates/LithoSharp.ProjectTemplates.csproj'
-)
-foreach ($relative in $projects) {
+$packages = @(Get-Content -LiteralPath (Join-Path $repo 'eng/release-packages.json') -Raw | ConvertFrom-Json)
+$expected = @('LithoSharp', 'LithoSharp.Tool', 'LithoSharp.Mdx', 'LithoSharp.Testing')
+if (Compare-Object $expected $packages.id -CaseSensitive) { throw 'The release manifest must contain exactly the four product packages.' }
+foreach ($package in $packages) {
+    $relative = $package.project
     $project = [xml](Get-Content -LiteralPath (Join-Path $repo $relative) -Raw)
-    if ($project.SelectSingleNode('/Project/PropertyGroup/Version').InnerText -cne $matrix.lithosharpTarget) {
+    if ($project.SelectSingleNode('/Project/PropertyGroup/PackageId').InnerText -cne $package.id -or
+        $project.SelectSingleNode('/Project/PropertyGroup/Version').InnerText -cne $matrix.lithosharpTarget) {
         throw "Package version differs from the development matrix: $relative"
     }
 }
@@ -53,12 +47,6 @@ $props = [xml](Get-Content -LiteralPath (Join-Path $repo 'Directory.Build.props'
 if ($pair.componentVersion -cne $matrix.selectedSyntamarkCandidate -or $props.Project.PropertyGroup.SyntamarkComponentVersion -cne $pair.componentVersion) {
     throw 'Selected runtime/Source pair differs from the matrix.'
 }
-foreach ($project in Get-ChildItem -LiteralPath (Join-Path $repo 'templates/LithoSharp.ProjectTemplates/content') -Filter LithoSharpSite.csproj -Recurse) {
-    $xml = [xml](Get-Content -LiteralPath $project.FullName -Raw)
-    if ($xml.SelectSingleNode('/Project/PropertyGroup/LithoSharpVersion').InnerText -cne $matrix.lithosharpTarget) {
-        throw "Template default version differs from the matrix: $($project.FullName)"
-    }
-}
 foreach ($relative in @('site/Directory.Build.props', 'site/LithoSharp.Website.csproj')) {
     $xml = [xml](Get-Content -LiteralPath (Join-Path $repo $relative) -Raw)
     $versions = @($xml.SelectNodes('/Project/PropertyGroup/LithoSharpVersion') | ForEach-Object { $_.InnerText } |
@@ -69,7 +57,7 @@ foreach ($relative in @('site/Directory.Build.props', 'site/LithoSharp.Website.c
 }
 if ($PackageDirectory) {
     if (!$PackageVersion) { $PackageVersion = $matrix.lithosharpTarget }
-    foreach ($id in @('LithoSharp', 'LithoSharp.Mdx', 'LithoSharp.Images', 'LithoSharp.Testing')) {
+    foreach ($id in @('LithoSharp', 'LithoSharp.Mdx', 'LithoSharp.Testing')) {
         $path = Join-Path $PackageDirectory "$id.$PackageVersion.nupkg"
         $archive = [IO.Compression.ZipFile]::OpenRead((Resolve-Path -LiteralPath $path).Path)
         try {
@@ -79,6 +67,6 @@ if ($PackageDirectory) {
             }
         } finally { $archive.Dispose() }
     }
-    Write-Host "Verified both library target frameworks in all four $PackageVersion packages."
+    Write-Host "Verified both library target frameworks in all three $PackageVersion library packages."
 }
 Write-Host 'Development version matrix passed. This does not establish formal publication.'

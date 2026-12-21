@@ -9,13 +9,13 @@ on:
         type: boolean
         default: false
       baseline:
-        description: Optional full baseline commit SHA (default released 4.0.0)
+        description: Optional full baseline commit SHA (default released 5.0.0)
         required: false
         type: string
   pull_request:
   push:
     branches:
-      - '**'
+      - main
 
 permissions:
   contents: read
@@ -25,11 +25,11 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  LITHOSHARP_CANDIDATE_VERSION: ${{ format('5.0.0-ci.{0}', github.run_id) }}
+  LITHOSHARP_CANDIDATE_VERSION: ${{ format('6.0.0-ci.{0}', github.run_id) }}
   LITHOSHARP_BASELINE_VERSION: '1.1.0'
-  LITHOSHARP_PREVIOUS_STABLE_VERSION: '4.0.0'
-  LITHOSHARP_PREVIOUS_MAJOR_VERSION: '4.0.0'
-  LITHOSHARP_CURRENT_STABLE_VERSION: '4.0.0'
+  LITHOSHARP_PREVIOUS_STABLE_VERSION: '5.0.0'
+  LITHOSHARP_PREVIOUS_MAJOR_VERSION: '5.0.0'
+  LITHOSHARP_CURRENT_STABLE_VERSION: '5.0.0'
 
 jobs:
   site-generation-comparison:
@@ -86,54 +86,15 @@ jobs:
           if (!$IsLinux -or $arch -ne 'X64') { throw "Expected Linux X64, got $([System.Runtime.InteropServices.RuntimeInformation]::OSDescription) / $arch." }
           dotnet --info | Select-String -Pattern 'RID:|OS Architecture:'
           node -p "process.platform + '/' + process.arch"
-      - name: Pack
-        run: dotnet pack src/LithoSharp/LithoSharp.csproj --configuration Release --output artifacts/packages -p:EnablePackageValidation=true -p:Version=${{ env.LITHOSHARP_CANDIDATE_VERSION }} -p:RestoreLockedMode=true
-
-      - name: Validate package contents
-        shell: pwsh
-        run: ./eng/Validate-Package.ps1 -PackageDirectory artifacts/packages
-
-      - name: Pack and validate generator
+      - name: Pack and validate all release packages
         shell: pwsh
         run: |
-          dotnet pack src/LithoSharp.Generators/LithoSharp.Generators.csproj --configuration Release --output artifacts/packages -p:Version=${{ env.LITHOSHARP_CANDIDATE_VERSION }} -p:RestoreLockedMode=true
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          ./eng/Validate-Package.ps1 -PackageDirectory artifacts/packages -PackageId LithoSharp.Generators
-
-      - name: Pack and validate compiler packages
-        shell: pwsh
-        run: |
-          foreach ($id in @('LithoSharp.Analyzers', 'LithoSharp.CodeFixes')) {
-            dotnet pack "src/$id/$id.csproj" --configuration Release --output artifacts/packages -p:Version=${{ env.LITHOSHARP_CANDIDATE_VERSION }} -p:RestoreLockedMode=true
+          foreach ($package in (Get-Content eng/release-packages.json -Raw | ConvertFrom-Json)) {
+            dotnet pack $package.project -c Release -o artifacts/packages -p:EnablePackageValidation=true -p:Version=$env:LITHOSHARP_CANDIDATE_VERSION -p:RestoreLockedMode=true
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-            ./eng/Validate-Package.ps1 -PackageDirectory artifacts/packages -PackageId $id -ExpectedVersion $env:LITHOSHARP_CANDIDATE_VERSION
+            ./eng/Validate-Package.ps1 -PackageDirectory artifacts/packages -PackageId $package.id -ExpectedVersion $env:LITHOSHARP_CANDIDATE_VERSION
           }
-
-      - name: Pack and validate CLI and project templates
-        shell: pwsh
-        run: |
-          dotnet pack src/LithoSharp.Mdx/LithoSharp.Mdx.csproj --configuration Release --output artifacts/packages -p:Version=${{ env.LITHOSHARP_CANDIDATE_VERSION }} -p:RestoreLockedMode=true
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          ./eng/Validate-Package.ps1 -PackageDirectory artifacts/packages -PackageId LithoSharp.Mdx
-          dotnet pack src/LithoSharp.Tool/LithoSharp.Tool.csproj --configuration Release --output artifacts/packages -p:Version=${{ env.LITHOSHARP_CANDIDATE_VERSION }} -p:RestoreLockedMode=true
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          dotnet pack templates/LithoSharp.ProjectTemplates/LithoSharp.ProjectTemplates.csproj --configuration Release --output artifacts/packages -p:Version=${{ env.LITHOSHARP_CANDIDATE_VERSION }} -p:RestoreLockedMode=true
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          ./eng/Validate-Package.ps1 -PackageDirectory artifacts/packages -PackageId LithoSharp.Tool
-          ./eng/Validate-Package.ps1 -PackageDirectory artifacts/packages -PackageId LithoSharp.ProjectTemplates
-      - name: Pack and validate images
-        shell: pwsh
-        run: |
-          dotnet pack src/LithoSharp.Images/LithoSharp.Images.csproj --configuration Release --output artifacts/packages -p:Version=${{ env.LITHOSHARP_CANDIDATE_VERSION }} -p:RestoreLockedMode=true
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          ./eng/Validate-Package.ps1 -PackageDirectory artifacts/packages -PackageId LithoSharp.Images
-
-      - name: Pack and validate testing
-        shell: pwsh
-        run: |
-          dotnet pack src/LithoSharp.Testing/LithoSharp.Testing.csproj --configuration Release --output artifacts/packages -p:Version=${{ env.LITHOSHARP_CANDIDATE_VERSION }} -p:RestoreLockedMode=true
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          ./eng/Validate-Package.ps1 -PackageDirectory artifacts/packages -PackageId LithoSharp.Testing
+          ./eng/Publish-NativeTool.ps1 -PackageDirectory artifacts/packages -Version $env:LITHOSHARP_CANDIDATE_VERSION -OutputDirectory artifacts/packages
 
       - name: Check package security gate controls
         shell: pwsh
@@ -222,7 +183,7 @@ jobs:
         run: |
           dotnet format style LithoSharp.slnx --diagnostics IDE2001 --exclude tests/LithoSharp.Tests/CompilerDiagnosticPreflightTests.cs --no-restore --verify-no-changes
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          dotnet format whitespace LithoSharp.slnx --exclude src/LithoSharp/HtmlParsing/HtmlCharacterReferences.g.cs tests/fixtures tests/LithoSharp.Tests/Fixtures templates tests/LithoSharp.Tests/CompilerDiagnosticPreflightTests.cs --no-restore --verify-no-changes
+          dotnet format whitespace LithoSharp.slnx --exclude tests/fixtures tests/LithoSharp.Tests/Fixtures tests/LithoSharp.Tests/CompilerDiagnosticPreflightTests.cs --no-restore --verify-no-changes
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           dotnet restore tests/LithoSharp.Tool.Tests/LithoSharp.Tool.Tests.csproj --locked-mode
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -248,7 +209,7 @@ jobs:
           path: artifacts/markdown-pair-consumers/**/*.json
           if-no-files-found: ignore
 
-      - name: Check bundled language server and editor units
+      - name: Check CLI language server and editor units
         if: matrix.lane == 'Source and CLI'
         shell: pwsh
         run: |
@@ -263,7 +224,7 @@ jobs:
             npm run vsix:stage
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           } finally { Pop-Location }
-          ./eng/Test-LspDistribution.ps1 -SkipPublish -PublishDirectory extensions/lithosharp-vscode/resources/language-server -Output artifacts/lsp-distribution
+          ./eng/Test-LspDistribution.ps1 -Output artifacts/lsp-distribution
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Check 1.x compatibility gates
@@ -554,32 +515,11 @@ jobs:
           path: artifacts/packages
           digest-mismatch: error
 
-      - name: Check packed CodeFix consumer
+      - name: Check packed compiler extensions and HTML portability
         shell: pwsh
         run: |
-          Add-Type -AssemblyName System.IO.Compression.FileSystem
           $feed = Join-Path $env:GITHUB_WORKSPACE 'artifacts/packages'
-          $env:RA01_NUPKG = Join-Path $feed "LithoSharp.Analyzers.$env:LITHOSHARP_CANDIDATE_VERSION.nupkg"
-          $env:RA01_EXPECTED_PACKAGE_VERSION = $env:LITHOSHARP_CANDIDATE_VERSION
-          $env:RA05_GENERATOR_NUPKG = Join-Path $feed "LithoSharp.Generators.$env:LITHOSHARP_CANDIDATE_VERSION.nupkg"
-          $env:RA06_CODEFIX_NUPKG = Join-Path $feed "LithoSharp.CodeFixes.$env:LITHOSHARP_CANDIDATE_VERSION.nupkg"
-          dotnet restore tests/LithoSharp.CodeFixes.Tests/LithoSharp.CodeFixes.Tests.csproj --locked-mode
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $archive = [IO.Compression.ZipFile]::OpenRead((Join-Path $feed "LithoSharp.$env:LITHOSHARP_CANDIDATE_VERSION.nupkg"))
-          try {
-            foreach ($framework in @('net10.0', 'net11.0')) {
-              $work = Join-Path $env:RUNNER_TEMP "ls-codefix-host/$framework"
-              $env:RA01_CORE_METADATA = Join-Path $work 'LithoSharp.dll'
-              $env:RA01_PAYLOAD_DIR = Join-Path $work 'payload'
-              $env:RA05_EVIDENCE_DIR = Join-Path $work 'evidence'
-              $null = New-Item -ItemType Directory -Path $env:RA05_EVIDENCE_DIR
-              $entry = $archive.GetEntry("lib/$framework/LithoSharp.dll")
-              if (!$entry) { throw "Candidate Core package has no $framework metadata assembly." }
-              [IO.Compression.ZipFileExtensions]::ExtractToFile($entry, $env:RA01_CORE_METADATA)
-              dotnet test --project tests/LithoSharp.CodeFixes.Tests/LithoSharp.CodeFixes.Tests.csproj --no-restore --configuration Release --framework $framework --report-trx --results-directory (Join-Path $work 'trx')
-              if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-            }
-          } finally { $archive.Dispose() }
+          ./eng/Test-CompilerPackage.ps1 -Package (Join-Path $feed "LithoSharp.$env:LITHOSHARP_CANDIDATE_VERSION.nupkg") -Version $env:LITHOSHARP_CANDIDATE_VERSION -OutputDirectory (Join-Path $env:RUNNER_TEMP 'ls-codefix-host')
 
       - name: Preserve packed CodeFix evidence
         if: always()
@@ -588,10 +528,10 @@ jobs:
           name: codefix-package-host-ubuntu-24.04
           path: |
             ${{ runner.temp }}/ls-codefix-host/*/evidence
-            ${{ runner.temp }}/ls-codefix-host/*/trx/*.trx
+            ${{ runner.temp }}/ls-codefix-host/*/trx/**/*.trx
           if-no-files-found: ignore
 
-      - name: Check packed CLI and project templates
+      - name: Check installed CLI initialization, publishing and preview
         shell: pwsh
         run: |
           ./eng/Test-Templates.ps1 -PackageDirectory artifacts/packages -CandidateVersion ${{ env.LITHOSHARP_CANDIDATE_VERSION }}
@@ -621,7 +561,7 @@ jobs:
         run: |
           $baseline = Join-Path $env:RUNNER_TEMP 'baseline-packages'
           $null = New-Item -ItemType Directory -Force -Path $baseline
-          $versions = @($env:LITHOSHARP_BASELINE_VERSION, '2.2.0', '3.0.0', '3.1.0',
+          $versions = @($env:LITHOSHARP_BASELINE_VERSION, '2.2.0', '3.0.0', '3.1.0', '4.0.0',
               $env:LITHOSHARP_PREVIOUS_STABLE_VERSION, $env:LITHOSHARP_PREVIOUS_MAJOR_VERSION, $env:LITHOSHARP_CURRENT_STABLE_VERSION)
           foreach ($version in $versions | Select-Object -Unique) {
             Invoke-WebRequest "https://api.nuget.org/v3-flatcontainer/lithosharp/$version/lithosharp.$version.nupkg" -OutFile (Join-Path $baseline "LithoSharp.$version.nupkg")

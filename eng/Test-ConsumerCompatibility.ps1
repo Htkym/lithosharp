@@ -18,18 +18,13 @@ separately:
 
 The package directories and NuGet cache are passed in, so the check works with
 the published packages, an isolated feed or a local build.
-
-.EXAMPLE
-& ./eng/Test-ConsumerCompatibility.ps1 `
-    -BaselinePackageDirectory .local/verification/1.1.0/v110-00-20260923/B0/packages `
-    -CandidatePackageDirectory .local/verification/1.1.0/v110-02-20260923/packages
 #>
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)] [string] $BaselinePackageDirectory,
     [Parameter(Mandatory)] [string] $CandidatePackageDirectory,
-    [Alias('LithoSharpVersion')] [ValidateNotNullOrEmpty()] [string] $BaselineVersion = '1.0.0',
-    [ValidateNotNullOrEmpty()] [string] $CandidateVersion = '1.1.0'
+    [Alias('LithoSharpVersion')] [ValidateNotNullOrEmpty()] [string] $BaselineVersion = '5.0.0',
+    [ValidateNotNullOrEmpty()] [string] $CandidateVersion = '6.0.0'
 )
 
 $ErrorActionPreference = 'Stop'

@@ -19,7 +19,7 @@ $native = Join-Path $work 'native'
 $stage = Join-Path $work 'distribution'
 $null = New-Item -ItemType Directory -Path $native, $stage
 $project = Join-Path $repo 'src/LithoSharp.Tool/LithoSharp.Tool.csproj'
-dotnet publish $project -c Release -f net11.0 -r $rid --self-contained -o $native "-p:Version=$Version" "-p:NuGetLockFilePath=obj/publish.$rid.lock.json"
+dotnet publish $project -c Release -f net11.0 -r $rid --self-contained --artifacts-path (Join-Path $work 'artifacts') -o $native "-p:Version=$Version" "-p:NuGetLockFilePath=obj/publish.$rid.lock.json"
 if ($LASTEXITCODE) { throw "NativeAOT publish failed for $rid." }
 
 $extension = if ($IsWindows) { '.exe' } else { '' }
@@ -43,7 +43,7 @@ $archive = Join-Path $work 'tool.zip'
 $installed = Join-Path $work 'installed'
 [IO.Compression.ZipFile]::ExtractToDirectory($archive, $installed)
 foreach ($name in @('managed/LithoSharp.Tool.dll', 'compiler/LithoSharp.Compiler.dll', 'cards/LithoSharp.Cards.dll',
-    'worker/render.mjs', 'worker/package-lock.json', 'licenses/Syntamark.LICENSE.txt')) {
+    'worker/guide.mjs', 'worker/render.mjs', 'worker/package-lock.json', 'licenses/Syntamark.LICENSE.txt', 'licenses/AngleSharp.LICENSE.txt')) {
     if (!(Test-Path -LiteralPath (Join-Path $installed $name) -PathType Leaf)) { throw "Missing native tool payload: $name" }
 }
 $tool = Join-Path $installed "lithosharp$extension"

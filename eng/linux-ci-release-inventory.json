@@ -14,7 +14,7 @@
     "Bilingual site (ubuntu-latest)",
     "Candidate Firefox delivery (ubuntu-latest)",
     "Installed extension with one VSIX on Linux / Produce immutable validation bundle",
-    "Installed extension with one VSIX on Linux / Packed 5.0.0 template with only SDK 10",
+    "Installed extension with one VSIX on Linux / Packed Core and compiler extensions with only SDK 10",
     "Installed extension with one VSIX on Linux / Installed package (ubuntu-24.04, SDK 10)",
     "Installed extension with one VSIX on Linux / Installed package (ubuntu-24.04, .NET 11 runtime only)"
   ]

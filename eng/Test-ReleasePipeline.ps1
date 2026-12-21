@@ -61,7 +61,7 @@ function Test-CoreTag {
     if ($nuget -notmatch 'does not match tag version') {
         Fail 'publish-nuget.yml lost its wrong-tag version guard.'
     }
-    Write-Host "Core tag series: v* triggers NuGet publish, 9 packages align at $($distinct[0])."
+    Write-Host "Core tag series: v* triggers NuGet publish, $($projects.Count) packages align at $($distinct[0])."
 }
 
 function Test-ExtensionTag {

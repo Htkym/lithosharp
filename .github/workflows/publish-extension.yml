@@ -129,7 +129,7 @@ jobs:
         run: |
           npm ci --prefix eng/vsix-packager --ignore-scripts --no-audit --no-fund
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          node -e "if(require('./eng/vsix-packager/node_modules/@vscode/vsce/package.json').version !== '4.0.0') throw Error('Expected VSCE 4.0.0');"
+          node -e "if(require('./eng/vsix-packager/node_modules/@vscode/vsce/package.json').version !== '4.1.1') throw Error('Expected VSCE 4.1.1');"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node eng/vsix-packager/node_modules/@vscode/vsce/vsce publish --packagePath $env:VSIX_PATH --azure-credential
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

@@ -20,7 +20,7 @@ PAGES = 100
 HARNESS = Path("benchmarks/LithoSharp.Performance")
 PROJECT = HARNESS / "LithoSharp.Performance.csproj"
 ORDER = ("baseline", "candidate", "candidate", "baseline")
-RELEASE_BASELINE = "23acf58e3dde884acbd0a8a683cff17943f2dfce"
+RELEASE_BASELINE = "aba89217e8177fb73371c19290cedcb6cfa5425b"
 WORKLOADS = ("clean", "warm-cache", "no-op", "single-page-change", "layout-change")
 
 
@@ -94,7 +94,7 @@ def resolve_baseline(repo, supplied):
             subprocess.run(["git", "fetch", "--no-tags", "origin", supplied],
                            cwd=repo, check=True, timeout=120)
         return capture(["git", "rev-parse", supplied + "^{commit}"], repo), "requested-or-push-before"
-    return capture(["git", "rev-parse", RELEASE_BASELINE + "^{commit}"], repo), "released-4.0.0"
+    return capture(["git", "rev-parse", RELEASE_BASELINE + "^{commit}"], repo), "released-5.0.0"
 
 
 def summarize(report):

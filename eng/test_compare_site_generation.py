@@ -83,8 +83,8 @@ class RunnerContractTests(unittest.TestCase):
         with patch.object(runner, "capture", return_value=runner.RELEASE_BASELINE) as capture:
             for supplied in ("", "0" * 40):
                 sha, reason = runner.resolve_baseline(Path("unused"), supplied)
-                self.assertEqual(sha, "23acf58e3dde884acbd0a8a683cff17943f2dfce")
-                self.assertEqual(reason, "released-4.0.0")
+                self.assertEqual(sha, "aba89217e8177fb73371c19290cedcb6cfa5425b")
+                self.assertEqual(reason, "released-5.0.0")
                 self.assertEqual(capture.call_args.args[0][-1], sha + "^{commit}")
 
     def test_net10_comparison_retains_single_target_baseline(self):
