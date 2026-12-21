@@ -7,7 +7,7 @@ using System.Xml;
 using LithoSharp.Build;
 using LithoSharp.Content;
 using LithoSharp.Diagnostics;
-using Syntamark.Compilation;
+using Syntamark;
 
 namespace LithoSharp.Documentation;
 

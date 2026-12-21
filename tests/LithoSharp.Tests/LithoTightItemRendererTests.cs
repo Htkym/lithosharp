@@ -1,5 +1,5 @@
 using LithoSharp.Content.Compilation;
-using Syntamark.Compilation;
+using Syntamark;
 
 namespace LithoSharp.Tests;
 
@@ -8,12 +8,12 @@ public sealed class LithoTightItemRendererTests
     [Test]
     public async Task TightItemsPreserveEmptyChildrenAndParagraphLineFeeds()
     {
-        LithoBlock[] blocks =
+        MarkdownBlock[] blocks =
         [
-            new LithoList(false, 1,
+            new MarkdownListNode(false, 1,
             [
-                new LithoItem([], null, default),
-                new LithoItem([new LithoParagraph([new LithoText("tail\n", default)], default), null!], null, default)
+                new MarkdownItemNode([], null, default),
+                new MarkdownItemNode([new MarkdownParagraphNode([new MarkdownHtmlInlineNode("tail\n", default)], default), null!], null, default)
             ], true, default)
         ];
 
@@ -24,17 +24,17 @@ public sealed class LithoTightItemRendererTests
     [Test]
     public async Task TightBlockChildrenShareHeadingTraversalWithFollowingBlocks()
     {
-        LithoBlock[] blocks =
+        MarkdownBlock[] blocks =
         [
-            new LithoList(false, 1,
+            new MarkdownListNode(false, 1,
             [
-                new LithoItem(
+                new MarkdownItemNode(
                 [
-                    new LithoHeading(2, [new LithoText("inside", default)], default),
-                    new LithoQuote([new LithoHeading(3, [new LithoText("nested", default)], default)], default)
+                    new MarkdownHeadingNode(2, [new MarkdownHtmlInlineNode("inside", default)], default),
+                    new MarkdownQuoteNode([new MarkdownHeadingNode(3, [new MarkdownHtmlInlineNode("nested", default)], default)], default)
                 ], null, default)
             ], true, default),
-            new LithoHeading(2, [new LithoText("after", default)], default)
+            new MarkdownHeadingNode(2, [new MarkdownHtmlInlineNode("after", default)], default)
         ];
 
         await Assert.That(LithoHtmlRenderer.RenderHtml(blocks, ["first", "nested", "last"]))
@@ -46,12 +46,12 @@ public sealed class LithoTightItemRendererTests
     [Test]
     public async Task DistinctEqualHeadingsKeepTheirAssignedIds()
     {
-        LithoInline[] inlines = [new LithoText("same", default)];
+        MarkdownInline[] inlines = [new MarkdownHtmlInlineNode("same", default)];
         var span = new SourceSpan(7, 4);
-        LithoBlock[] blocks =
+        MarkdownBlock[] blocks =
         [
-            new LithoHeading(2, inlines, span),
-            new LithoHeading(2, inlines, span)
+            new MarkdownHeadingNode(2, inlines, span),
+            new MarkdownHeadingNode(2, inlines, span)
         ];
 
         await Assert.That(LithoHtmlRenderer.RenderHtml(blocks, ["first", "second"]))
@@ -61,10 +61,10 @@ public sealed class LithoTightItemRendererTests
     [Test]
     public async Task TightParagraphNullInlinesKeepTheArgumentName()
     {
-        LithoBlock[] blocks =
+        MarkdownBlock[] blocks =
         [
-            new LithoList(false, 1,
-                [new LithoItem([new LithoParagraph(null!, default)], null, default)], true, default)
+            new MarkdownListNode(false, 1,
+                [new MarkdownItemNode([new MarkdownParagraphNode(null!, default)], null, default)], true, default)
         ];
         ArgumentNullException? failure = null;
         try

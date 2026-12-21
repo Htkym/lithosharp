@@ -29,11 +29,11 @@
           "Microsoft.NETCore.Platforms": "1.1.0"
         }
       },
-      "Syntamark.Source": {
+      "Syntamark": {
         "type": "Direct",
-        "requested": "[3.0.0, 3.0.0]",
-        "resolved": "3.0.0",
-        "contentHash": "kiWX4l07yhGniu9qMEOU13/NkTjVntcHOjbHvBIQ2Yv9qJEF//jl4Gnk/LkW4QnVZo8Gz69QoOosm0cgiCaZpA=="
+        "requested": "[4.0.1, 4.0.1]",
+        "resolved": "4.0.1",
+        "contentHash": "dMashh+TX6fspQI9FBIGQmYiu+HYHzqXgPn/pLynqMpLaLAFvba3LOMSWRg+1JuhnzKOEMRp7cyfBkCH6EXDpA=="
       },
       "Microsoft.CodeAnalysis.Analyzers": {
         "type": "Transitive",

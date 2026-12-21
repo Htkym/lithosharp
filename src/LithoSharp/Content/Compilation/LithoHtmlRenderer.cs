@@ -1,4 +1,4 @@
-using Syntamark.Compilation;
+using Syntamark;
 using System.Text;
 
 namespace LithoSharp.Content.Compilation;
@@ -7,7 +7,7 @@ internal readonly record struct MarkdownLinkProjection(string? Url, string? Orig
 
 internal static partial class LithoHtmlRenderer
 {
-    public static string RenderHtml(IReadOnlyList<LithoBlock> blocks, IReadOnlyList<string> headingIds,
+    public static string RenderHtml(IReadOnlyList<MarkdownBlock> blocks, IReadOnlyList<string> headingIds,
         Func<string, bool, MarkdownLinkProjection?>? resolveLink = null,
         IReadOnlyDictionary<int, string>? componentHtml = null, MarkdownFootnoteRenderPlan? footnotes = null,
         ICollection<MarkdownRenderOrigin>? origins = null)
@@ -28,8 +28,8 @@ internal static partial class LithoHtmlRenderer
 
     private sealed class RenderState
     {
-        private readonly Dictionary<LithoHeading, string> headingIds = new(ReferenceEqualityComparer.Instance);
-        internal RenderState(IReadOnlyList<LithoBlock> blocks, IReadOnlyList<string> ids,
+        private readonly Dictionary<MarkdownHeadingNode, string> headingIds = new(ReferenceEqualityComparer.Instance);
+        internal RenderState(IReadOnlyList<MarkdownBlock> blocks, IReadOnlyList<string> ids,
             Func<string, bool, MarkdownLinkProjection?>? resolveLink, IReadOnlyDictionary<int, string>? componentHtml,
             MarkdownFootnoteRenderPlan footnotes, ICollection<MarkdownRenderOrigin>? origins)
         {
@@ -48,10 +48,10 @@ internal static partial class LithoHtmlRenderer
         internal IReadOnlyDictionary<int, string>? ComponentHtml { get; }
         internal MarkdownFootnoteRenderPlan Footnotes { get; }
         internal ICollection<MarkdownRenderOrigin>? Origins { get; }
-        internal string IdFor(LithoHeading heading) => headingIds.GetValueOrDefault(heading, "section");
+        internal string IdFor(MarkdownHeadingNode heading) => headingIds.GetValueOrDefault(heading, "section");
     }
 
-    public static string RenderInlines(IReadOnlyList<LithoInline> inlines)
+    public static string RenderInlines(IReadOnlyList<MarkdownInline> inlines)
     {
         ArgumentNullException.ThrowIfNull(inlines);
         var writer = new StringBuilder();
@@ -60,19 +60,19 @@ internal static partial class LithoHtmlRenderer
         return writer.ToString();
     }
 
-    public static string RenderPlainText(IReadOnlyList<LithoBlock> blocks) => LithoLegacyTextPolicy.Plain(blocks);
+    public static string RenderPlainText(IReadOnlyList<MarkdownBlock> blocks) => MarkdownText.Plain(blocks);
 
-    private static void RenderBlock(LithoBlock block, StringBuilder writer, RenderState state)
+    private static void RenderBlock(MarkdownBlock block, StringBuilder writer, RenderState state)
     {
         switch (block)
         {
-            case LithoParagraph paragraph:
+            case MarkdownParagraphNode paragraph:
                 writer.Append("<p>");
                 RenderInlineTree(paragraph.Inlines, writer, state.ResolveLink, state.Footnotes, state.Origins);
 
                 writer.Append("</p>\n");
                 break;
-            case LithoHeading heading:
+            case MarkdownHeadingNode heading:
                 var id = state.IdFor(heading);
                 writer.Append($"<h{heading.Level} id=\"");
                 var idStart = writer.Length;
@@ -83,11 +83,11 @@ internal static partial class LithoHtmlRenderer
 
                 writer.Append($"</h{heading.Level}>\n");
                 break;
-            case LithoCode code:
+            case MarkdownCodeNode code:
                 RenderCode(code, writer);
                 break;
-            case LithoAdmonition admonition:
-                writer.Append($"<aside class=\"mdx-admonition mdx-{admonition.Kind}\" role=\"note\">");
+            case MarkdownAdmonitionNode admonition:
+                writer.Append($"<aside class=\"mdx-admonition mdx-{admonition.Name}\" role=\"note\">");
                 writer.Append("<strong>");
                 AppendEncoded(writer, admonition.Title);
                 writer.Append("</strong>\n");
@@ -98,7 +98,7 @@ internal static partial class LithoHtmlRenderer
 
                 writer.Append("</aside>\n");
                 break;
-            case LithoDirective directive:
+            case MarkdownDirectiveNode directive:
                 if (state.ComponentHtml?.TryGetValue(directive.Span.Start, out var html) == true)
                 {
                     var componentStart = writer.Length;
@@ -124,12 +124,12 @@ internal static partial class LithoHtmlRenderer
 
                 writer.Append("</div>\n");
                 break;
-            case LithoMath math:
+            case MarkdownMathNode math:
                 writer.Append("<div class=\"math\">\n\\[\n");
-                AppendEncoded(writer, math.Content);
+                AppendEncoded(writer, math.Formula);
                 writer.Append("\n\\]</div>\n");
                 break;
-            case LithoQuote quote:
+            case MarkdownQuoteNode quote:
                 writer.Append("<blockquote>\n");
                 foreach (var child in quote.Children)
                 {
@@ -138,7 +138,7 @@ internal static partial class LithoHtmlRenderer
 
                 writer.Append("</blockquote>\n");
                 break;
-            case LithoList list:
+            case MarkdownListNode list:
                 writer.Append(list.Ordered
                     ? list.Start == 1 ? "<ol>\n" : $"<ol start=\"{list.Start}\">\n"
                     : AnyTask(list) ? "<ul class=\"contains-task-list\">\n" : "<ul>\n");
@@ -149,7 +149,7 @@ internal static partial class LithoHtmlRenderer
 
                 writer.Append(list.Ordered ? "</ol>\n" : "</ul>\n");
                 break;
-            case LithoTable table:
+            case MarkdownTableNode table:
                 writer.Append("<table>\n<thead>\n<tr>\n");
                 RenderRow(table.Rows[0], table.Align, true, writer, state);
                 writer.Append("</tr>\n</thead>\n<tbody>\n");
@@ -162,20 +162,20 @@ internal static partial class LithoHtmlRenderer
 
                 writer.Append("</tbody>\n</table>\n");
                 break;
-            case LithoBreak:
+            case MarkdownBreakNode:
                 writer.Append("<hr />\n");
                 break;
-            case LithoHtmlBlock rawHtml:
+            case MarkdownHtmlBlockNode rawHtml:
                 writer.Append("<p>");
-                AppendEncoded(writer, rawHtml.Text);
+                AppendEncoded(writer, rawHtml.Text.TrimEnd('\r', '\n'));
                 writer.Append("</p>\n");
                 break;
-            case LithoFootnoteDefinition:
+            case MarkdownFootnoteDefinitionNode:
                 break;
         }
     }
 
-    private static void RenderCode(LithoCode code, StringBuilder writer)
+    private static void RenderCode(MarkdownCodeNode code, StringBuilder writer)
     {
         if (string.Equals(code.Info, "mermaid", StringComparison.Ordinal))
         {
@@ -234,7 +234,7 @@ internal static partial class LithoHtmlRenderer
         writer.Append("</code></pre>\n");
     }
 
-    private static bool AnyTask(LithoList list)
+    private static bool AnyTask(MarkdownListNode list)
     {
         foreach (var item in list.Items)
         {
@@ -247,7 +247,7 @@ internal static partial class LithoHtmlRenderer
         return false;
     }
 
-    private static void RenderItem(LithoItem item, bool tight, StringBuilder writer, RenderState state)
+    private static void RenderItem(MarkdownItemNode item, bool tight, StringBuilder writer, RenderState state)
     {
         writer.Append(item.Checked is null ? "<li>" : "<li class=\"task-list-item\">");
         if (item.Checked is not null)
@@ -267,7 +267,7 @@ internal static partial class LithoHtmlRenderer
                     writer.Append('\n');
                 }
 
-                if (child is LithoParagraph paragraph)
+                if (child is MarkdownParagraphNode paragraph)
                 {
                     ArgumentNullException.ThrowIfNull(paragraph.Inlines, "inlines");
                     RenderInlineTree(paragraph.Inlines, writer, state.ResolveLink, state.Footnotes, state.Origins);
@@ -302,7 +302,7 @@ internal static partial class LithoHtmlRenderer
     }
 
     private static void RenderRow(
-        IReadOnlyList<IReadOnlyList<LithoInline>> cells,
+        IReadOnlyList<IReadOnlyList<MarkdownInline>> cells,
         IReadOnlyList<string> align,
         bool header,
         StringBuilder writer, RenderState state)

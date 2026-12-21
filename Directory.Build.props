@@ -3,8 +3,7 @@
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
     <!-- Keep XML documentation output while suppressing only missing public XML comments. -->
     <NoWarn>$(NoWarn);CS1591</NoWarn>
-    <SyntamarkComponentVersion>3.0.0</SyntamarkComponentVersion>
-    <SyntamarkSourceVersion Condition="'$(SyntamarkSourceVersion)' == ''">$(SyntamarkComponentVersion)</SyntamarkSourceVersion>
+    <SyntamarkComponentVersion>4.0.1</SyntamarkComponentVersion>
     <RepositoryUrl>https://github.com/Htkym/lithosharp</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
     <PackageProjectUrl>https://github.com/Htkym/lithosharp</PackageProjectUrl>

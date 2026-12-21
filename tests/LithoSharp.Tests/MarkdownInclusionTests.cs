@@ -1,4 +1,4 @@
-using Syntamark.Compilation;
+using Syntamark;
 using LithoSharp.Content;
 using LithoSharp.Content.Compilation;
 using LithoSharp.Pages;

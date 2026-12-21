@@ -43,6 +43,8 @@ internal sealed class DocumentLinkInfo
         Location = location;
     }
 
+    internal (Syntamark.SourceSpan Link, Syntamark.SourceSpan Target)? InlineTarget { get; init; }
+
     public string RawText { get; }
 
     public string Url { get; }
@@ -82,12 +84,11 @@ internal sealed class DocumentComponentInfo
 
 internal sealed class DocumentInspectionOptions
 {
-    /// <summary>Optional Markdown override; null uses the acquired project profile or the legacy default. YAML binding remains independent.</summary>
     public LithoSharp.Content.MarkdownOptions? Markdown { get; init; }
 
     internal LithoSharp.Content.MarkdownOptions EffectiveMarkdown => Markdown ?? new()
     {
-        ProfileId = Project?.MarkdownProfileId ?? LithoSharp.Content.MarkdownOptions.LegacyProfile,
+        ProfileId = Project?.MarkdownProfileId ?? LithoSharp.Content.MarkdownOptions.DocumentationProfile,
     };
 
     public string? DocumentId { get; init; }
@@ -136,7 +137,8 @@ internal sealed record DocumentBodyInfo(
     IReadOnlyList<DocumentLinkInfo> Links,
     IReadOnlyList<DocumentAssetInfo> Assets,
     IReadOnlyList<DocumentSectionInfo> Sections,
-    IReadOnlyList<SiteDiagnostic> Diagnostics);
+    IReadOnlyList<SiteDiagnostic> Diagnostics,
+    bool HasLeadingH1);
 
 internal sealed class DocumentInfo
 {
@@ -186,10 +188,9 @@ internal sealed class DocumentInfo
 
     internal FrontMatterSchemaSnapshot? StaticSchema { get; init; }
 
-    internal Syntamark.Compilation.MdAnalysisResult? MarkdownSyntax { get; init; }
+    internal Syntamark.MarkdownAnalysisResult? MarkdownSyntax { get; init; }
 
-    internal DocumentIncrementalAnalysis? IncrementalAnalysis { get; init; }
-
+    internal ReadOnlyMemory<char> BodyText { get; init; }
     internal int BodyStartOffset { get; init; }
     internal int BodyStartLine { get; init; }
 

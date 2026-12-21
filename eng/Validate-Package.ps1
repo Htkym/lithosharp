@@ -2,7 +2,7 @@
 param(
     [Parameter(Mandatory)]
     [string] $PackageDirectory,
-    [ValidateSet('LithoSharp', 'LithoSharp.Tool', 'LithoSharp.Testing', 'LithoSharp.Mdx', 'Syntamark', 'Syntamark.Source')]
+    [ValidateSet('LithoSharp', 'LithoSharp.Tool', 'LithoSharp.Testing', 'LithoSharp.Mdx', 'Syntamark')]
     [string] $PackageId = 'LithoSharp',
     [string] $ExpectedVersion
 )
@@ -10,8 +10,8 @@ param(
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.IO.Compression
 $repo = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
-$markdownPair = Get-Content -LiteralPath (Join-Path $repo 'eng/markdown/component-pair.json') -Raw | ConvertFrom-Json
-$isMarkdownComponent = $PackageId -in @('Syntamark', 'Syntamark.Source')
+$markdownComponent = Get-Content -LiteralPath (Join-Path $repo 'eng/markdown/component.json') -Raw | ConvertFrom-Json
+$isMarkdownComponent = $PackageId -eq 'Syntamark'
 
 $matchingPackages = @(Get-ChildItem -LiteralPath $PackageDirectory -Filter '*.nupkg' |
     Where-Object { $_.Name -match ('^' + [regex]::Escape($PackageId) + '\.\d') -and $_.Name -notlike '*.symbols.nupkg' -and
@@ -91,32 +91,39 @@ function Read-Nuspec([string] $Path, [string] $Id) {
     finally { $archive.Dispose() }
 }
 
+function Assert-EntryHash([IO.Compression.ZipArchive] $Archive, [string] $Path, [string] $ExpectedHash) {
+    $entry = $Archive.GetEntry($Path)
+    if ($null -eq $entry) { throw "Package is missing $Path." }
+    $stream = $entry.Open()
+    try { $actual = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($stream)) }
+    finally { $stream.Dispose() }
+    if ($actual -ne $ExpectedHash) { throw "Package file differs from upstream source: $Path" }
+}
+
 $packageEntries = Get-ZipEntries $package.FullName
 $symbolsEntries = if ($symbols) { Get-ZipEntries $symbols.FullName } else { @() }
 & (Join-Path $PSScriptRoot 'Test-DependencyZero.ps1') -Paths $package.FullName
-$requiredMetadata = if ($isMarkdownComponent) { @('README.md', 'LICENSE', 'markdown/manifest.json') } else { @('README.md', 'icon.png') }
+$requiredMetadata = if ($isMarkdownComponent) { @('README.md', 'LICENSE', 'icon.png', '.signature.p7s') } else { @('README.md', 'icon.png') }
 foreach ($required in $requiredMetadata) {
     if ($packageEntries -notcontains $required) { throw "Package is missing required entry: $required" }
 }
-# Bundled runtime and portable source retain exact upstream notices.
+$frameworks = @('net10.0', 'net11.0')
 if ($PackageId -in @('LithoSharp', 'LithoSharp.Tool')) {
-    $repo = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
-    $prefix = if ($PackageId -eq 'LithoSharp.Tool') { 'tools/net10.0/any/licenses/' } else { 'licenses/' }
-    $notices = @('Syntamark.LICENSE.txt', 'AngleSharp.LICENSE.txt')
-    $noticeArchive = [System.IO.Compression.ZipFile]::OpenRead($package.FullName)
+    $isTool = $PackageId -eq 'LithoSharp.Tool'
+    $bundledFrameworks = if ($isTool) { $frameworks } else { 'netstandard2.0' }
+    $notices = @('Syntamark.LICENSE.txt', 'Unicode.LICENSE.txt', 'WHATWG.LICENSE.txt', 'AngleSharp.LICENSE.txt', 'THIRD-PARTY-NOTICES.md')
+    $archive = [IO.Compression.ZipFile]::OpenRead($package.FullName)
     try {
-        foreach ($name in @($notices) + @('THIRD-PARTY-NOTICES.md')) {
-            $entry = $noticeArchive.GetEntry($prefix + $name)
-            if ($null -eq $entry) { throw "Package is missing redistribution notice: $prefix$name" }
-            $source = if ($name -eq 'THIRD-PARTY-NOTICES.md') { Join-Path $repo $name } else { Join-Path $repo "licenses/$name" }
-            $stream = $entry.Open()
-            try { $actual = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($stream)) }
-            finally { $stream.Dispose() }
-            if ($actual -cne (Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash) {
-                throw "Package redistribution notice differs from upstream source: $name"
+        foreach ($tfm in $bundledFrameworks) {
+            $prefix = if ($isTool) { "tools/$tfm/any/" } else { '' }
+            $assembly = if ($isTool) { $prefix + 'Syntamark.dll' } else { 'analyzers/dotnet/cs/Syntamark.dll' }
+            Assert-EntryHash $archive $assembly $markdownComponent.assemblySha256.$tfm
+            foreach ($name in $notices) {
+                $source = if ($name -eq 'THIRD-PARTY-NOTICES.md') { Join-Path $repo $name } else { Join-Path $repo "licenses/$name" }
+                Assert-EntryHash $archive ($prefix + 'licenses/' + $name) (Get-FileHash -LiteralPath $source).Hash
             }
         }
-    } finally { $noticeArchive.Dispose() }
+    } finally { $archive.Dispose() }
 }
 $nuspec = Read-Nuspec $package.FullName $PackageId
 $metadata = $nuspec.package.metadata
@@ -138,13 +145,13 @@ if ($symbols) {
 }
 $validLicense = if ($isMarkdownComponent) {
     $metadata.license.type -eq 'file' -and $metadata.license.'#text' -eq 'LICENSE' -and
-        $metadata.version -ceq $markdownPair.componentVersion -and $metadata.repository.commit -ceq $markdownPair.sourceCommit
+        $metadata.version -ceq $markdownComponent.componentVersion
 } else { $metadata.license.type -eq 'expression' -and $metadata.license.'#text' -eq 'MIT' -and $metadata.icon -eq 'icon.png' }
 $validRepository = if ($isMarkdownComponent) {
     $metadata.repository.type -ceq 'git' -and
         $metadata.repository.url -ceq 'https://github.com/Htkym/syntamark' -and
-        $metadata.repository.url -ceq $markdownPair.sourceRepository.url -and
-        $metadata.repository.commit -ceq $markdownPair.sourceCommit
+        $metadata.repository.url -ceq $markdownComponent.sourceRepository -and
+        $metadata.repository.commit -ceq $markdownComponent.sourceCommit
 } else { $metadata.repository.type -eq 'git' -and $metadata.repository.url -eq 'https://github.com/Htkym/lithosharp' }
 if (!$validLicense -or $metadata.readme -ne 'README.md' -or !$validRepository) {
     throw 'Package license, icon, README or repository metadata is incorrect.'
@@ -157,22 +164,21 @@ if ($nuspecDependencies.Count -gt 0 -and $nuspecDependencies.id -contains 'Markd
     throw 'Package metadata must not reference Markdig.'
 }
 if ($isMarkdownComponent) {
-    & node (Join-Path $repo 'eng/markdown/Verify-FixedPair.mjs') verify-fixed-package $package.FullName
-    if ($LASTEXITCODE -ne 0) { throw 'Fixed Markdown artifact/source verification failed.' }
-    if ($nuspecDependencies.Count -ne 0) { throw 'Fixed Markdown runtime and Source artifacts must have no package dependencies.' }
+    & node (Join-Path $repo 'eng/markdown/Verify-FixedPackage.mjs') verify-fixed-package $package.FullName
+    if ($LASTEXITCODE -ne 0) { throw 'Pinned Syntamark package verification failed.' }
+    if ($nuspecDependencies.Count -ne 0) { throw 'Syntamark must have no package dependencies.' }
     Write-Host "Validated fixed Markdown component: $($package.Name)"
     return
 }
 foreach ($dependency in $nuspecDependencies) {
     if ($dependency.id -eq 'Syntamark') {
-        if ($dependency.version -cne "[$($markdownPair.componentVersion)]") { throw "Markdown runtime dependency must match the exact fixed pair: $($dependency.version)." }
+        if ($dependency.version -cne "[$($markdownComponent.componentVersion)]") { throw "The Syntamark dependency must use the exact pinned version: $($dependency.version)." }
         continue
     }
     if ($dependency.id -like 'LithoSharp*' -and $dependency.version -notin @($metadata.version, "[$($metadata.version), )")) {
         throw "Package dependency version is not aligned: $($dependency.id) $($dependency.version)."
     }
 }
-$frameworks = @('net10.0', 'net11.0')
 $workerFiles = @('worker.mjs', 'render.mjs', 'guide.mjs', 'compiler.mjs', 'public-markdown.mjs', 'package.json',
     'package-lock.json', 'runtime/components.mjs', 'runtime/context.mjs', 'runtime/islands.mjs',
     'runtime/island-browser.mjs', 'runtime/browser.mjs', 'runtime/live-code.mjs', 'runtime/style.css')
@@ -218,6 +224,7 @@ if ($PackageId -eq 'LithoSharp') {
         'analyzers/dotnet/cs/LithoSharp.Analyzers.xml', 'analyzers/dotnet/cs/LithoSharp.Generators.xml')) {
         if ($packageEntries -cnotcontains $required) { throw "Core package is missing $required." }
     }
+    $expectedDlls += 'analyzers/dotnet/cs/Syntamark.dll'
     $expectedDlls += @('Analyzers', 'Generators', 'CodeFixes') | ForEach-Object { "analyzers/dotnet/cs/LithoSharp.$_.dll" }
     foreach ($framework in $frameworks) {
         $dependencies = @($nuspecDependencies | Where-Object { $_.ParentNode.targetFramework -ceq $framework })

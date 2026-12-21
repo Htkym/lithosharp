@@ -2,7 +2,6 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using LithoSharp.Inspection;
 using Syntamark;
-using Syntamark.Compilation;
 
 namespace LithoSharp.LanguageServer;
 
@@ -77,7 +76,7 @@ public sealed partial class LspServer
         }, TaskScheduler.Default);
     }
 
-    private sealed record SchemaCursor(JsonElement Scope, YamlNode? Mapping, string? Key, bool IsValue, RawSpan? Span, JsonElement? ScalarSchema = null);
+    private sealed record SchemaCursor(JsonElement Scope, YamlNode? Mapping, string? Key, bool IsValue, SourceSpan? Span, JsonElement? ScalarSchema = null);
 
     private static JsonNode? SchemaResult(DocumentInfo info, string text, int offset, bool hover)
     {
@@ -132,7 +131,7 @@ public sealed partial class LspServer
                 : GeneratedFrontMatterSchema.Text(scalar, "type") == "boolean" ? ["true", "false"] : [];
             if (GeneratedFrontMatterSchema.AllowsNull(valueSchema))
                 values = values.Concat(["null"]).ToArray();
-            var span = cursor.Span ?? new RawSpan(position, 0);
+            var span = cursor.Span ?? new SourceSpan(position, 0);
             return new JsonArray(values.Select(value => new JsonObject
             {
                 ["label"] = value,
@@ -211,7 +210,7 @@ public sealed partial class LspServer
         return new JsonObject { ["start"] = At(start), ["end"] = At(start + length) };
     }
 
-    private static RawSpan WordAt(string text, int offset)
+    private static SourceSpan WordAt(string text, int offset)
     {
         var start = offset;
         var end = offset;
@@ -219,7 +218,7 @@ public sealed partial class LspServer
             start--;
         while (end < text.Length && Word(text[end]))
             end++;
-        return new RawSpan(start, end - start);
+        return new SourceSpan(start, end - start);
     }
 
     private static bool Word(char value) => char.IsLetterOrDigit(value) || value is '_' or '-';

@@ -30,9 +30,9 @@ function Invoke-Proofread([string[]] $Arguments, [int] $ExpectedExit, [string] $
 }
 
 $options = @('--python', $PythonExecutable, '--yomiyasu', ([IO.Path]::GetFullPath($LintScript)),
-    '--profile', 'syntamark-docs/2', '--protect', 'System.String')
+    '--profile', 'syntamark/4', '--protect', 'System.String')
 $result = Invoke-Proofread (@($source) + $options + @('--preview', '0:3:1', '--replacement', '絵')) 0
-if ($result.state -ne 'Complete' -or !$result.wasRun -or !$result.toolVersion.StartsWith('3.')) { throw 'The actual supported Yomiyasu did not complete.' }
+if (!$result.hasSyntax -or !$result.isComplete -or $result.state -ne 'Complete' -or !$result.wasRun -or !$result.toolVersion.StartsWith('3.')) { throw 'The actual supported Yomiyasu did not complete.' }
 $emoji = @($result.diagnostics | Where-Object { $_.message.StartsWith('emoji_prohibited:') })
 if ($emoji.Count -ne 1 -or $emoji[0].location.line -ne 4 -or $emoji[0].location.column -ne 6 -or
     $emoji[0].location.endColumn -ne 8 -or $emoji[0].mappingPrecision -ne 'Exact') {

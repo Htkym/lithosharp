@@ -23,7 +23,7 @@ internal sealed partial class ProjectInspectionSnapshot
         DateTimeOffset acquiredAt,
         string? projectHash = null,
         IReadOnlyList<FrontMatterSchemaSnapshot>? schemas = null,
-        string markdownProfileId = MarkdownOptions.LegacyProfile,
+        string markdownProfileId = MarkdownOptions.DocumentationProfile,
         IReadOnlyList<MarkdownComponentSchema>? markdownComponents = null,
         DocumentSemanticSnapshot? semantics = null,
         IReadOnlyDictionary<string, DocumentSemanticRuleSet>? semanticRules = null,

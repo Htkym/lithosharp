@@ -1,43 +1,54 @@
 using LithoSharp.Content;
 using LithoSharp.Content.Compilation;
-using Syntamark.Compilation;
+using Syntamark;
 
 namespace LithoSharp;
 
-internal sealed record Heading(string Text, string Id, int Level);
+internal sealed record Heading(string Text, string Id, int Level, string? Slug = null, bool Explicit = false);
 internal sealed record Directive(string Name, IReadOnlyDictionary<string, object?> Attributes);
 
 internal sealed record GuidePage(string Path, string Title, string? Route, string Description,
-    string Body, int FirstLine, IReadOnlyList<LithoBlock> Blocks,
-    IReadOnlyDictionary<LithoHeading, Heading> Headings, string[] Aliases, string[] Symbols)
+    string Body, int FirstLine, IReadOnlyList<MarkdownBlock> Blocks,
+    IReadOnlyDictionary<MarkdownHeadingNode, Heading> Headings, string[] Aliases, string[] Symbols)
 {
     internal Dictionary<string, string>? ApiSymbols { get; init; }
     internal IReadOnlyDictionary<int, Directive>? Directives { get; init; }
     internal IReadOnlyDictionary<string, string> OldIds { get; init; } = new Dictionary<string, string>();
+    internal int FirstColumnOffset { get; init; }
+    internal MarkdownDocument? Document { get; init; }
     internal GuideSource? Source { get; init; }
     internal HtmlNode? Component { get; init; }
-    internal string? MainId => Blocks.FirstOrDefault() is LithoHeading { Level: 1 } h ? Headings[h].Id : null;
+    internal string? MainId => Blocks.FirstOrDefault() is MarkdownHeadingNode { Level: 1 } h ? Headings[h].Id : null;
 
     internal string Position(int offset)
     {
-        var (line, column) = new SourceText(Body).GetLineAndColumn(offset);
-        return $"{Path}({line + FirstLine - 1},{column})";
+        var (line, column) = (Document?.Coordinates ?? new TextCoordinateIndex(Body)).GetLinePosition(offset);
+        return $"{Path}({line + FirstLine - 1},{column + (line == 1 ? FirstColumnOffset : 0)})";
     }
 }
 
 internal static class ContentLoader
 {
-    private static readonly MdOptions Options = MarkdownAnalysisAdapter.BodyOptionsFor(
+    private static readonly MarkdownParseOptions Options = MarkdownAnalysisAdapter.BodyOptionsFor(
         new MarkdownOptions { ProfileId = MarkdownOptions.DocumentationProfile });
+
+    internal static string Fingerprint => $"{LithoMarkdownCompiler.ImplementationVersion}/{SyntamarkInfo.ParserVersion}/{Options.ProfileId}/{Options.Hash}";
 
     internal static GuidePage? Load(string path, string text, CancellationToken token, string? explicitTitle = null)
     {
         RouteGraph.ValidatePath(path);
         var split = FrontMatterSplitter.TrySplit(text, token);
-        if (split.Status is FrontMatterSplitStatus.UnterminatedFrontMatter or FrontMatterSplitStatus.Incomplete)
+        if (split.Status == FrontMatterSplitStatus.Incomplete)
+        {
+            var error = FrontMatterSplitter.IncompleteDiagnostic(split, text, path);
+            throw new InvalidDataException($"{path}({error.Location?.Line ?? 1},{error.Location?.Column ?? 1}): {error.Id} {error.Message}");
+        }
+        if (split.Status == FrontMatterSplitStatus.UnterminatedFrontMatter)
             throw new InvalidDataException($"{path}({split.FailureLine},1): LMD001 Invalid YAML header.");
-        var body = split.Status == FrontMatterSplitStatus.MissingFrontMatter ? text : split.Body;
-        var firstLine = text.AsSpan(0, split.BodyStartOffset).Count('\n') + 1;
+        var body = split.Body;
+        var header = text.AsSpan(0, split.BodyStartOffset);
+        var firstLine = 1 + header.Count('\n') + header.Count('\r') - header.Count("\r\n");
+        var firstColumnOffset = firstLine == 1 ? split.BodyStartOffset : 0;
         var meta = Metadata(split.Yaml, path, token);
         if (meta.TryGetValue("draft", out var rawDraft))
         {
@@ -46,28 +57,18 @@ internal static class ContentLoader
             if (draft)
                 return null;
         }
-        var parts = body.Contains(":::component", StringComparison.Ordinal) ? MdAnalysisParts.Syntax : MdAnalysisParts.None;
-        var analysis = MarkdownAnalysisAdapter.AnalyzeBody(body, path, Options, parts, token);
-        if (MarkdownAnalysisAdapter.IncompleteDiagnostic(analysis, path, firstLine) is { } failure)
-            throw new InvalidDataException($"{path}({firstLine},1): {failure.Id} {failure.Message}");
-        var blocks = analysis.Blocks ?? [];
-        var headings = new Dictionary<LithoHeading, Heading>(ReferenceEqualityComparer.Instance);
+        var syntax = MarkdownParser.ParseWithSyntax(body, "lithosharp", path, options: Options, cancellationToken: token);
+        if (MarkdownAnalysisAdapter.IncompleteDiagnostic(syntax.Facts, path, firstLine) is { } failure)
+            throw new InvalidDataException($"{path}({failure.Location?.Line ?? firstLine},{(failure.Location?.Column ?? 1) + (failure.Location?.Line == 1 ? firstColumnOffset : 0)}): {failure.Id} {failure.Message}");
+        if (syntax.Root is null)
+            throw new InvalidDataException($"{path}({firstLine},1): LSM013 Markdown syntax is unavailable.");
+        var blocks = syntax.Root.Children as IReadOnlyList<MarkdownBlock> ?? syntax.Root.Children.Cast<MarkdownBlock>().ToArray();
+        var headings = new Dictionary<MarkdownHeadingNode, Heading>(ReferenceEqualityComparer.Instance);
         var ids = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var h in LithoMarkdownCompiler.WalkHeadings(blocks))
-        {
-            var title = MarkdownAnalysisAdapter.HeadingText(h, MarkdownOptions.DocumentationProfile, token);
-            headings.Add(h, CreateHeading(title, h.Level, ids));
-        }
-        var originals = LegacyHeadingIds(headings.Values);
-        var aliases = new Dictionary<string, string>();
-        var index = 0;
-        foreach (var heading in headings.Values)
-        {
-            var old = originals[index++];
-            if (!ids.Contains(old))
-                aliases.Add(old, heading.Id);
-        }
-        var first = blocks.FirstOrDefault() as LithoHeading;
+        foreach (var (node, fact) in LithoMarkdownCompiler.HeadingFacts(blocks, syntax.Facts))
+            headings.Add(node, CreateHeading(fact.Text.Text ?? string.Empty, fact.RawLevel, ids, MarkdownAnalysisAdapter.HeadingId(fact, syntax.Facts)));
+        var aliases = HeadingAliases(headings.Values);
+        var first = blocks.FirstOrDefault() as MarkdownHeadingNode;
         var pageTitle = explicitTitle ?? Scalar(meta, "title", path)
             ?? (first?.Level == 1 ? headings[first].Text : System.IO.Path.GetFileNameWithoutExtension(path));
         if (string.IsNullOrWhiteSpace(pageTitle))
@@ -82,14 +83,16 @@ internal static class ContentLoader
             ?? Scalar(meta, "summary", path) ?? "", body, firstLine, blocks, headings, Strings(meta, "aliases", path), symbols)
         {
             OldIds = aliases,
-            Directives = analysis.Root is null ? null : Components(analysis.Root, path)
+            FirstColumnOffset = firstColumnOffset,
+            Document = syntax.Facts,
+            Directives = syntax.Facts.Directives.Count == 0 ? null : Components(syntax.Root, path)
         };
     }
 
-    private static Dictionary<int, Directive> Components(MdSyntaxNode root, string path)
+    private static Dictionary<int, Directive> Components(MarkdownSyntaxNode root, string path)
     {
         var items = new Dictionary<int, Directive>();
-        var pending = new Stack<MdSyntaxNode>();
+        var pending = new Stack<MarkdownSyntaxNode>();
         pending.Push(root);
         while (pending.TryPop(out var node))
         {
@@ -109,13 +112,71 @@ internal static class ContentLoader
         return items;
     }
 
-    internal static bool HasLeadingH1(MdAnalysisResult? analysis) =>
-        analysis?.Blocks?.FirstOrDefault() is LithoHeading { Level: 1 };
+    internal static bool HasLeadingH1(MarkdownAnalysisResult? analysis) =>
+        analysis?.Blocks?.FirstOrDefault() is MarkdownHeadingNode { Level: 1 };
 
-    internal static IReadOnlyList<string> LegacyHeadingIds(IEnumerable<Heading> headings) =>
-        LithoSlug.Assign(headings.Select(heading => heading.Text).ToArray());
+    internal static IEnumerable<string> LegacyHeadingIds(IEnumerable<Heading> headings) => HeadingAliases(headings).Keys;
 
-    internal static Heading CreateHeading(string title, int level, HashSet<string> ids)
+    internal static Dictionary<string, string> HeadingAliases(IEnumerable<Heading> headings)
+    {
+        var canonical = headings.Select(h => h.Id).ToHashSet(StringComparer.Ordinal);
+        var aliases = new Dictionary<string, string>(StringComparer.Ordinal);
+        var oldSlugs = new Dictionary<string, int>(StringComparer.Ordinal);
+        var oldIds = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var heading in headings)
+        {
+            var legacy = LegacySlug(heading.Text);
+            Add(Unique(oldSlugs, legacy), heading.Id);
+            Add(Unique(oldIds, heading.Explicit
+                ? heading.Id : heading.Text.All(char.IsAscii) ? legacy : AnchorId(heading.Text)), heading.Id);
+            if (heading.Slug is { Length: > 0 } slug)
+                Add(slug, heading.Id);
+        }
+        return aliases;
+
+        void Add(string alias, string id)
+        {
+            if (!canonical.Contains(alias))
+                aliases.TryAdd(alias, id);
+        }
+
+        static string Unique(Dictionary<string, int> used, string root)
+        {
+            if (used.TryAdd(root, 1))
+                return root;
+            string next;
+            do
+                next = $"{root}-{used[root]++}";
+            while (!used.TryAdd(next, 1));
+            return next;
+        }
+    }
+
+    private static string LegacySlug(string text)
+    {
+        var slug = new System.Text.StringBuilder();
+        var separator = '\0';
+        foreach (var c in text.Normalize(System.Text.NormalizationForm.FormD))
+        {
+            if (c == '.')
+                separator = '.';
+            else if (c == '-' || char.IsWhiteSpace(c))
+                separator = separator == '.' ? '.' : '-';
+            else if (char.IsAsciiLetterOrDigit(c) || c == '_')
+            {
+                if (slug.Length != 0 && separator != '\0')
+                    slug.Append(separator);
+                slug.Append(char.ToLowerInvariant(c));
+                separator = '\0';
+            }
+        }
+        var start = 0;
+        while (start < slug.Length && char.IsAsciiDigit(slug[start]))
+            start++;
+        return start == slug.Length ? "section" : slug.ToString(start, slug.Length - start);
+    }
+
+    internal static Heading CreateHeading(string title, int level, HashSet<string> ids, string? slug = null)
     {
         var suffix = title.LastIndexOf(" {#", StringComparison.Ordinal);
         if (suffix >= 0 && title.EndsWith('}'))
@@ -123,19 +184,19 @@ internal static class ContentLoader
             var custom = title[(suffix + 3)..^1];
             if (custom.Length == 0 || custom.Any(char.IsWhiteSpace) || !ids.Add(custom))
                 throw new InvalidDataException($"Invalid or duplicate heading ID '{custom}'.");
-            return new(title[..suffix], custom, level);
+            return new(title[..suffix], custom, level, slug, true);
         }
-        var root = AnchorId(title);
+        var root = string.IsNullOrEmpty(slug) ? AnchorId(title) : slug;
         var id = root;
         for (var n = 1; !ids.Add(id); n++)
             id = $"{root}-{n}";
-        return new(title, id, level);
+        return new(title, id, level, slug);
     }
 
     internal static string AnchorId(string title)
     {
         if (title.All(char.IsAscii))
-            return LithoSlug.Slugify(title);
+            return MarkdownSlug.Slugify(title) is { Length: > 0 } ascii ? ascii : "section";
         var id = new System.Text.StringBuilder();
         foreach (var rune in title.Normalize().EnumerateRunes())
         {

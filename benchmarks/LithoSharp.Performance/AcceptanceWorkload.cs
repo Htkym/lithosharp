@@ -85,7 +85,6 @@ internal static partial class AcceptanceWorkload
     private static object EditorCounters(DocumentInfo info, DocumentInfo? previous = null) => new
     {
         reusedSnapshot = ReferenceEquals(info, previous),
-        analysis = ReferenceEquals(info, previous) ? null : info.IncrementalAnalysis,
         status = info.MarkdownSyntax?.Status.ToString(), diagnostics = info.Diagnostics.Count,
         headings = info.Headings.Count, links = info.Links.Count,
     };
@@ -113,11 +112,10 @@ internal static partial class AcceptanceWorkload
             ("editor-large-paste", original + string.Concat(Enumerable.Repeat("Pasted paragraph 😀.\n\n", count))),
         })
         {
-            var change = Difference(text, updated);
-            await Measure(name, iteration, updated, async () => EditorCounters(current = await workspace.InspectVersionedEditsAsync(path,
-                updated, ++version, 1, new DocumentChangeSet(version - 1, text, [change]))));
+            await Measure(name, iteration, updated, async () =>
+                EditorCounters(current = await workspace.InspectVersionedAsync(path, updated, ++version, 1)));
             if (InspectionValues(current!) != InspectionValues(DocumentInspection.Inspect(path, updated)))
-                throw new InvalidOperationException("Incremental/fresh inspection differs: " + name);
+                throw new InvalidOperationException("Versioned and fresh inspections differ for " + name);
             text = updated;
         }
         workspace.Remove(path);
@@ -154,15 +152,6 @@ internal static partial class AcceptanceWorkload
         }
     }
 
-    private static DocumentTextChange Difference(string before, string after)
-    {
-        var start = 0;
-        while (start < before.Length && start < after.Length && before[start] == after[start]) start++;
-        var suffix = 0;
-        while (suffix < before.Length - start && suffix < after.Length - start && before[before.Length - suffix - 1] == after[after.Length - suffix - 1]) suffix++;
-        return new(start, before.Length - start - suffix, after.Substring(start, after.Length - start - suffix));
-    }
-
     private static async Task Yaml(BenchmarkArguments arguments, int count, int iteration)
     {
         const string small = "title: Page\ntags: [one, two]\nverified: {by: human:reviewer, at: 2026-11-13T00:00:00Z}\n";
@@ -190,29 +179,31 @@ internal static partial class AcceptanceWorkload
                     throw new InvalidOperationException("Typed binding changed.");
             return Task.FromResult<object>(new { repeats = count, scope = "Core YAML parser and typed metadata binding" });
         });
-        if (arguments.GeneratorAssembly is null) throw new ArgumentException("YAML acceptance requires --generator-assembly for the actual embedded Source consumer.");
-        var assembly = AssemblyLoadContext.Default.LoadFromAssemblyPath(Path.GetFullPath(arguments.GeneratorAssembly));
-        var parser = assembly.GetType("Syntamark.Compilation.MdYamlParser", true)!;
-        var parse = parser.GetMethods(BindingFlags.Static | BindingFlags.NonPublic).Single(method => method.Name == "Parse"
+        if (arguments.PortableAssembly is null) throw new ArgumentException("YAML acceptance requires --portable-assembly pointing to the generator’s Syntamark.dll.");
+        var context = new AssemblyLoadContext("Portable YAML", isCollectible: true);
+        var assembly = context.LoadFromAssemblyPath(Path.GetFullPath(arguments.PortableAssembly));
+        if (assembly.GetCustomAttribute<System.Runtime.Versioning.TargetFrameworkAttribute>()?.FrameworkName != ".NETStandard,Version=v2.0")
+            throw new ArgumentException("Expected the netstandard2.0 Syntamark assembly.");
+        var parser = assembly.GetType("Syntamark.YamlParser", true)!;
+        var parse = parser.GetMethods(BindingFlags.Static | BindingFlags.Public).Single(method => method.Name == "Parse"
             && method.GetParameters().Length == 3 && method.GetParameters()[0].ParameterType == typeof(string));
-        var sourceFixture = parse.Invoke(null, [small, null, CancellationToken.None])!;
-        if (YamlContract(sourceFixture) != YamlContract(YamlParser.Parse(small)))
-            throw new InvalidOperationException("Runtime and embedded Source YAML fixture values, status, diagnostics or spans differ.");
-        await Measure("yaml-source-small-many", iteration, small, () =>
+        var portableFixture = parse.Invoke(null, [small, null, CancellationToken.None])!;
+        if (YamlContract(portableFixture) != YamlContract(YamlParser.Parse(small)))
+            throw new InvalidOperationException("Runtime and netstandard2.0 YAML fixture values, status, diagnostics or spans differ.");
+        await Measure("yaml-portable-small-many", iteration, small, () =>
         {
             object? result = null;
             for (var index = 0; index < count; index++) result = parse.Invoke(null, [small, null, CancellationToken.None]);
-            var status = result!.GetType().GetProperty("Status", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public)!.GetValue(result)?.ToString();
-            if (status != "Complete") throw new InvalidOperationException("Source YAML fixture was incomplete.");
-            return Task.FromResult<object>(new { repeats = count, status, source = BenchmarkIdentity.AssemblyIdentity(assembly),
-                sourceRuntimeFixtureParity = "matched-values-status-diagnostics-spans",
-                scope = "actual embedded Source YAML parse including reflection invocation; not full Generator or C# compilation" });
+            var status = result!.GetType().GetProperty("Status", BindingFlags.Instance | BindingFlags.Public)!.GetValue(result)?.ToString();
+            if (status != "Complete") throw new InvalidOperationException("Portable YAML fixture was incomplete.");
+            return Task.FromResult<object>(new { repeats = count, status, portable = BenchmarkIdentity.AssemblyIdentity(assembly),
+                portableRuntimeFixtureParity = "matched-values-status-diagnostics-spans",
+                scope = "actual netstandard2.0 YAML parse including reflection invocation; not full Generator or C# compilation" });
         });
+        context.Unload();
     }
 
-    private static object? Property(object value, string name) => value.GetType().GetProperty(name,
-        BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)?.GetValue(value)
-        ?? value.GetType().GetField(name, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)?.GetValue(value);
+    private static object? Property(object value, string name) => value.GetType().GetProperty(name)!.GetValue(value);
     private static object? YamlNodeContract(object? node) => node is null ? null : new
     {
         kind = Property(node, "Kind")?.ToString(), scalarKind = Property(node, "ScalarKind")?.ToString(), value = Property(node, "Value"),

@@ -3,14 +3,17 @@
 LithoSharp redistributes, or depends on, the following third-party packages.
 Each remains under its own license.
 
-## Syntamark and Syntamark.Source
+## Syntamark
 
-- License: MIT
-- Project: https://github.com/Htkym/syntamark
-- The selected runtime/Source pair supplies Markdown, native YAML and raw source facts.
-  Compiler packages embed the selected portable source; the CLI and bundled
-  language server redistribute the runtime. The unchanged upstream notice is
-  retained in `licenses/Syntamark.LICENSE.txt`.
+LithoSharp uses [Syntamark 4.0.1](https://github.com/Htkym/syntamark/tree/v4.0.1)
+under the MIT license. The compiler extensions ship the netstandard2.0 DLL.
+The CLI and language server use the runtime build. The original license is in
+`licenses/Syntamark.LICENSE.txt`.
+
+The parser includes character references from the WHATWG HTML Living Standard
+under the BSD 3-Clause license and case-folding data from Unicode 15.1.0.
+See `licenses/WHATWG.LICENSE.txt` and `licenses/Unicode.LICENSE.txt`.
+The separate notice for LithoSharp's HTML data is in `licenses/WHATWG.HTML.LICENSE.txt`.
 
 ## AngleSharp
 
@@ -42,10 +45,6 @@ in `licenses/Roslyn.LICENSE.txt` and the packages’ original notices in
   assets. The repository retains the original notices for historical provenance.
 
 ## Bundled redistribution notices
-
-The generator and analyzer embed Syntamark portable source. The CLI and language
-server redistribute its runtime. These distributions retain the upstream notice
-in `licenses/Syntamark.LICENSE.txt` alongside `THIRD-PARTY-NOTICES.md`.
 
 Historical repository-only notices are `licenses/YamlDotNet.LICENSE.txt` from
 upstream v18.1.0 and `licenses/SkiaSharp.LICENSE.txt` and

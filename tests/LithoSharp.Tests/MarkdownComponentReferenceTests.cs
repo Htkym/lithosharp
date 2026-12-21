@@ -53,10 +53,10 @@ public sealed class MarkdownComponentReferenceTests
             new DocumentInspectionOptions { Project = reloaded });
         await Assert.That(inspected.Diagnostics.Any(static item => item.Id == "LSDOC211")).IsTrue();
         await Assert.That(inspected.Diagnostics.Any(static item => item.Id == MarkdownComponentDiagnosticIds.ReferenceContextUnavailable)).IsFalse();
-        var explicitlyLegacy = DocumentInspection.Inspect("source.md", "---\ntitle: Source\n---\n" + missing,
-            new DocumentInspectionOptions { Project = reloaded, Markdown = new MarkdownOptions() });
-        await Assert.That(explicitlyLegacy.Components).IsEmpty();
-        await Assert.That(explicitlyLegacy.Diagnostics.Any(static item => item.Id == "LSDOC211")).IsFalse();
+        var commonMark = DocumentInspection.Inspect("source.md", "---\ntitle: Source\n---\n" + missing,
+            new DocumentInspectionOptions { Project = reloaded, Markdown = new MarkdownOptions { ProfileId = MarkdownOptions.CommonMarkProfile } });
+        await Assert.That(commonMark.Components).IsEmpty();
+        await Assert.That(commonMark.Diagnostics.Any(static item => item.Id == "LSDOC211")).IsFalse();
     }
 
     [Test]

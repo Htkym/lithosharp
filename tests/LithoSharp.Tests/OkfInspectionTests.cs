@@ -74,14 +74,14 @@ public sealed class OkfInspectionTests
     }
 
     [Test]
-    public async Task InputPolicyChangeInvalidatesIncrementalReuseAndSchemaNameDoesNotSelectOkf()
+    public async Task InputPolicyChangeRechecksTheHeaderAndSchemaNameDoesNotSelectOkf()
     {
         const string text = "# Contents\n\nParagraph.\n";
         await using var workspace = new DocumentWorkspace();
         var first = await workspace.InspectVersionedAsync(Source("index.md"), text, 1, 1, new() { Project = Snapshot() });
         await Assert.That(first.Diagnostics.Any(diagnostic => diagnostic.Id == MarkdownContentDiagnosticIds.MissingFrontMatter)).IsFalse();
         var changed = await workspace.InspectVersionedAsync(Source("index.md"), text + "Changed.\n", 2, 2, new() { Project = Snapshot(2, okf: false) });
-        await Assert.That(changed.IncrementalAnalysis!.Mode).IsEqualTo("Full");
+        await Assert.That(changed.MarkdownSyntax!.SourceVersion).IsEqualTo("2");
         await Assert.That(changed.Diagnostics.Select(diagnostic => diagnostic.Id)).Contains(MarkdownContentDiagnosticIds.MissingFrontMatter);
         var nameOnly = ProjectInspectionSnapshot.Create("name-only", 1, "knowledge", "markdown", "okf", "current", "en");
         var syntax = DocumentInspection.Inspect(Source("index.md"), text, new() { Project = nameOnly });

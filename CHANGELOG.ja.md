@@ -11,7 +11,8 @@ LithoSharp 6 の配布対象は NuGet パッケージ 4 件と VS Code 拡張機
 - 先頭の H1 をタイトルに使い、元のアンカーを残します。原稿間の相対リンクは公開 URL に変換し、参照先がなければ原稿内の位置を報告します。ナビゲーション、見出し単位の検索、Markdown 版の出力には同じ描画結果を使います。
 - プロジェクトやソリューションから API ページを生成し、`sharpdeps.symbols` でガイドと結び付けます。`csharp verify` を指定したコード例はコンパイルして検査します。Agent Ready に全文出力とページごとの推定トークン数を追加しました。ソーシャルカードの既定形式は SVG です。
 - エディターは編集した範囲を言語サーバーに送ります。校正の指摘箇所を原稿上で確認し、置換のプレビューや SARIF 出力を利用できます。
-- ソースジェネレーター、静的解析、コード修正、画像機能を `LithoSharp` に統合しました。用途に合わせて `LithoSharp.Tool`、`LithoSharp.Mdx`、`LithoSharp.Testing` を追加してください。Syntamark は 3.0.0 のままです。
+- ソースジェネレーター、静的解析、コード修正、画像機能を `LithoSharp` に統合しました。用途に合わせて `LithoSharp.Tool`、`LithoSharp.Mdx`、`LithoSharp.Testing` を追加してください。
+- サイト生成、コンパイラー拡張、エディターの診断、校正に Syntamark 4.0.1 を採用しました。既定のプロファイルは `syntamark/4` です。移行時に[見出しの ID と脚注](docs/syntamark-contracts.ja.md)を確認してください。
 
 ## 5.0.0
 

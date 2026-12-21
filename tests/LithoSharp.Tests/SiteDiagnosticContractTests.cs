@@ -1,4 +1,4 @@
-using Syntamark.Compilation;
+using Syntamark;
 using System.Text.Json;
 using LithoSharp.Content.Compilation;
 using LithoSharp.Diagnostics;
@@ -32,7 +32,7 @@ public sealed class SiteDiagnosticContractTests
     [Test]
     public async Task SourceSpanMapsToStartAndEnd()
     {
-        var source = new SourceText("ab\ncd");
+        var source = new TextCoordinateIndex("ab\ncd");
         var location = new SourceSpan(0, 5).ToSourceLocation("doc.md", source);
 
         await Assert.That(location.Line).IsEqualTo(1);

@@ -1,6 +1,6 @@
 using LithoSharp.Content.Compilation;
 using LithoSharp.Diagnostics;
-using Syntamark.Compilation;
+using Syntamark;
 
 namespace LithoSharp.Tests;
 
@@ -50,6 +50,7 @@ public sealed class MarkdownBodyAnalysisSnapshotTests
     [Arguments("document-options")]
     [Arguments("larger-options")]
     [Arguments("profile")]
+    [Arguments("features")]
     [Arguments("parts")]
     [Arguments("superset-parts")]
     [Arguments("scope")]
@@ -61,30 +62,32 @@ public sealed class MarkdownBodyAnalysisSnapshotTests
         const string body = "# Guide\n\nSee [^note].";
         var options = difference switch
         {
-            "document-options" => new MdOptions(),
-            "larger-options" => new MdOptions(MdInputKind.Body, maxInputUtf16: 8 * 1024 * 1024),
-            "profile" => new MdOptions(MdInputKind.Body, profileId: "commonmark/0.31.2"),
-            _ => new MdOptions(MdInputKind.Body),
+            "document-options" => new MarkdownParseOptions(profileId: MarkdownProfile.Documentation),
+            "larger-options" => new MarkdownParseOptions(MarkdownInputKind.Body, maxInputUtf16: 8 * 1024 * 1024, profileId: MarkdownProfile.Documentation),
+            "profile" => new MarkdownParseOptions(MarkdownInputKind.Body, profileId: MarkdownProfile.CommonMark),
+            "features" => new MarkdownParseOptions(MarkdownInputKind.Body, profileId: MarkdownProfile.Documentation,
+                features: MarkdownFeatures.All & ~MarkdownFeatures.Tables),
+            _ => MarkdownAnalysisAdapter.BodyOptionsFor(new()),
         };
+        var expected = MarkdownAnalysisAdapter.BodyPartsFor(new());
         var parts = difference switch
         {
-            "parts" => MdAnalysisParts.Headings,
-            "superset-parts" => MdAnalysisParts.UnsupportedSyntax | MdAnalysisParts.Headings,
-            _ => MdAnalysisParts.UnsupportedSyntax,
+            "parts" => expected & ~MarkdownAnalysisParts.UnsupportedSyntax,
+            "missing-blocks" => expected & ~MarkdownAnalysisParts.Syntax,
+            "superset-parts" => expected | MarkdownAnalysisParts.Links,
+            _ => expected,
         };
         var scope = difference == "scope" ? "other" : "lithosharp";
         var path = difference == "source" ? "other.md" : "body.md";
         var version = difference == "version" ? "1" : null;
-        var analysis = difference == "missing-blocks"
-            ? MdParser.Analyze(body, parts, scope, path, version, options, CancellationToken.None)
-            : MdParser.AnalyzeWithBlocks(body, parts, scope, path, version, options, CancellationToken.None);
+        var analysis = MarkdownParser.Analyze(body, parts, scope, path, version, options, CancellationToken.None);
         var snapshot = new MarkdownBodyAnalysisSnapshot(analysis);
         var compiler = new LithoMarkdownCompiler();
         var compiled = compiler.Analyze(body, new DocumentSource("body.md", 0), CancellationToken.None, snapshot);
 
         await Assert.That(MarkdownAnalysisAdapter.RetainForBody(snapshot, body, "body.md")).IsNull();
         await Assert.That(compiler.ParseCount).IsEqualTo(1);
-        await Assert.That(compiled.Semantics!.Diagnostics.Single().Id).IsEqualTo(LithoLimits.UnsupportedFootnoteDiagnosticId);
+        await Assert.That(compiled.Semantics!.Diagnostics.Single().Id).IsEqualTo("LMD031");
     }
 
     [Test]
@@ -105,7 +108,7 @@ public sealed class MarkdownBodyAnalysisSnapshotTests
         var compiler = new LithoMarkdownCompiler();
         var compiled = compiler.Analyze(body, new DocumentSource("body.md", 0), CancellationToken.None, snapshot);
 
-        await Assert.That(analysis.Status == MdParseStatus.Complete).IsFalse();
+        await Assert.That(analysis.Status == MarkdownParseStatus.Complete).IsFalse();
         await Assert.That(MarkdownAnalysisAdapter.RetainForBody(snapshot, body, "body.md")).IsSameReferenceAs(snapshot);
         await Assert.That(compiler.ParseCount).IsEqualTo(0);
         await Assert.That(compiled.Semantics!.Diagnostics.Single().Id)

@@ -7,7 +7,7 @@ using System.Xml;
 using LithoSharp.Build;
 using LithoSharp.Content;
 using LithoSharp.Diagnostics;
-using Syntamark.Compilation;
+using Syntamark;
 
 namespace LithoSharp.Documentation;
 
@@ -19,20 +19,20 @@ internal static partial class DocumentationVerification
         var path = Path.GetFullPath(snippet.DocumentPath, root);
         var original = await ContentPath.ReadAllBytesAsync(root, path, cancellationToken).ConfigureAwait(false);
         var raw = SnippetUtf8.GetString(original);
-        var analysis = MdParser.Analyze(raw, MdAnalysisParts.Fences, "snippet-verification", snippet.DocumentPath,
-            null, new MdOptions(MdFrontMatterRecovery.TreatAsBody), cancellationToken);
-        if (analysis.Status != MdParseStatus.Complete || analysis.Fences is null)
+        var analysis = MarkdownParser.Analyze(raw, MarkdownAnalysisParts.Fences, "snippet-verification", snippet.DocumentPath,
+            null, new MarkdownParseOptions(MarkdownFrontMatterRecovery.TreatAsBody, profileId: MarkdownProfile.Documentation), cancellationToken);
+        if (analysis.Status != MarkdownParseStatus.Complete || analysis.Fences is null)
             return null;
         var fences = analysis.Fences.Where(fence => SnippetId().Matches(fence.Info ?? string.Empty)
             .Select(match => match.Groups[1].Value.Normalize(NormalizationForm.FormC)).Contains(snippet.Id, StringComparer.Ordinal)).ToArray();
         if (fences.Length != 1 || !fences[0].Closed || SnippetId().Matches(fences[0].Info ?? string.Empty).Count != 1)
             return null;
         var fence = fences[0];
-        var source = new SourceText(raw);
+        var source = analysis.Document.Coordinates;
         SiteSourceLocation Locate(int start, int length)
         {
-            var from = source.GetLineAndColumn(start);
-            var to = source.GetLineAndColumn(checked(start + length));
+            var from = source.GetLinePosition(start);
+            var to = source.GetLinePosition(checked(start + length));
             return new SiteSourceLocation(snippet.DocumentPath, from.Line, from.Column, to.Line, to.Column);
         }
         var location = Locate(fence.RawSpan.Start, fence.RawSpan.Length);
@@ -52,9 +52,9 @@ internal static partial class DocumentationVerification
                 {
                     if (origin.Source.SourceId != selectedInclude.TargetRelativePath)
                         continue;
-                    var targetSource = new SourceText(origin.Source.Text);
-                    var from = targetSource.GetLineAndColumn(origin.Span.Start);
-                    var to = targetSource.GetLineAndColumn(origin.Span.End);
+                    var targetSource = new TextCoordinateIndex(origin.Source.Text);
+                    var from = targetSource.GetLinePosition(origin.Span.Start);
+                    var to = targetSource.GetLinePosition(origin.Span.End);
                     related.Add(new SiteSourceLocation(origin.Source.SourceId, from.Line, from.Column, to.Line, to.Column));
                 }
             }
@@ -89,7 +89,7 @@ internal static partial class DocumentationVerification
             apiReferences = snippet.ApiReferences.OrderBy(static key => key.ToString(), StringComparer.Ordinal),
             configuration,
             sdk = sdk.Output.Trim(),
-            parser = MdParserVersion.Value,
+            parser = SyntamarkInfo.ParserVersion,
             inputs = hashes,
         })));
         return new(snippet, fingerprint, location, related);

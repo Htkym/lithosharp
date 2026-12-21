@@ -1,7 +1,7 @@
 using LithoSharp.Diagnostics;
 using LithoSharp.Inspection;
 using LithoSharp.Documentation;
-using Syntamark.Compilation;
+using Syntamark;
 
 namespace LithoSharp.Content.Compilation;
 
@@ -22,18 +22,18 @@ internal sealed record MarkdownComponentRenderPlan(
 
 internal static class MarkdownComponentRendering
 {
-    internal static MarkdownComponentRenderPlan Prepare(MdAnalysisResult analysis, DocumentSource source,
+    internal static MarkdownComponentRenderPlan Prepare(MarkdownAnalysisResult analysis, DocumentSource source,
         MarkdownComponentRegistry registry, ComponentRenderingContext? context, bool renderHtml, CancellationToken cancellationToken)
         => PrepareCore(analysis, source, registry, registry.Schemas.ToDictionary(static schema => schema.Name, StringComparer.Ordinal),
             context, renderHtml, cancellationToken, context?.Document, context?.DocumentSemantics);
 
-    internal static MarkdownComponentRenderPlan Inspect(MdAnalysisResult analysis, DocumentSource source,
+    internal static MarkdownComponentRenderPlan Inspect(MarkdownAnalysisResult analysis, DocumentSource source,
         IReadOnlyList<MarkdownComponentSchema> schemas, CancellationToken cancellationToken,
         DocumentSemanticDocument? document = null, DocumentSemanticSnapshot? semantics = null) =>
         PrepareCore(analysis, source, null, schemas.ToDictionary(static schema => schema.Name, StringComparer.Ordinal), null, false,
             cancellationToken, document, semantics);
 
-    private static MarkdownComponentRenderPlan PrepareCore(MdAnalysisResult analysis, DocumentSource source,
+    private static MarkdownComponentRenderPlan PrepareCore(MarkdownAnalysisResult analysis, DocumentSource source,
         MarkdownComponentRegistry? registry, IReadOnlyDictionary<string, MarkdownComponentSchema> schemas,
         ComponentRenderingContext? context, bool renderHtml, CancellationToken cancellationToken,
         DocumentSemanticDocument? document, DocumentSemanticSnapshot? semantics)
@@ -43,8 +43,8 @@ internal static class MarkdownComponentRendering
         var diagnostics = new List<SiteDiagnostic>();
         if (analysis.Root is null)
             return new MarkdownComponentRenderPlan(html, components, diagnostics);
-        var text = new SourceText(analysis.RawText);
-        var pending = new Stack<MdSyntaxNode>();
+        var text = analysis.Document.Coordinates;
+        var pending = new Stack<MarkdownSyntaxNode>();
         pending.Push(analysis.Root);
         while (pending.TryPop(out var node))
         {
@@ -59,7 +59,7 @@ internal static class MarkdownComponentRendering
             var selectors = directive.Attributes.Where(static attribute => attribute.Name == "name").ToArray();
             var name = selectors.Length == 1 ? selectors[0].Value?.Text : null;
             components.Add(new DocumentComponent(name ?? string.Empty,
-                new SourceSpan(source.BodyStartOffset + envelope.Start, envelope.Length)));
+                envelope.Shift(source.BodyStartOffset)));
             if (!directive.IsComplete)
             {
                 var failures = directive.Diagnostics;
@@ -159,10 +159,7 @@ internal static class MarkdownComponentRendering
                 var result = registration.Render(located, location, context);
                 diagnostics.AddRange(result.Diagnostics);
                 if (result.IsSuccess)
-                {
-                    var start = envelope.Start - (analysis.BodySpan?.Start ?? 0);
-                    html.Add(start, result.Value!);
-                }
+                    html.Add(envelope.Start, result.Value!);
             }
             catch (Exception failure) when (failure is ArgumentException or FormatException or InvalidOperationException)
             {
@@ -172,15 +169,15 @@ internal static class MarkdownComponentRendering
         }
         return new MarkdownComponentRenderPlan(html, components, diagnostics);
 
-        void Error(string message, MdRawRange span) => diagnostics.Add(new SiteDiagnostic(
+        void Error(string message, SourceSpan span) => diagnostics.Add(new SiteDiagnostic(
             MarkdownComponentDiagnosticIds.InvalidInvocation, SiteDiagnosticSeverity.Error, message, Locate(span)));
 
-        SiteSourceLocation? Locate(MdRawRange span)
+        SiteSourceLocation? Locate(SourceSpan span)
         {
             if (string.IsNullOrWhiteSpace(source.FilePath))
                 return null;
-            var (line, column) = text.GetLineAndColumn(span.Start);
-            var (endLine, endColumn) = text.GetLineAndColumn(span.End);
+            var (line, column) = text.GetLinePosition(span.Start);
+            var (endLine, endColumn) = text.GetLinePosition(span.End);
             return new SiteSourceLocation(source.FilePath, source.BodyStartLine + line - 1, column,
                 source.BodyStartLine + endLine - 1, endColumn);
         }

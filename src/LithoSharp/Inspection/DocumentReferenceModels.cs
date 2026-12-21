@@ -60,8 +60,8 @@ internal sealed class DocumentReferenceOccurrence
     public DocumentReferenceDocument Document { get; }
     public MarkdownLink? Link { get; }
     public MarkdownHeading? Heading { get; }
-    public RawSpan Range => Link?.RawSpan ?? Heading!.RawSpan;
-    public RawSpan? TargetSpan => Link?.TargetRawSpan;
+    public SourceSpan Range => Link?.RawSpan ?? Heading!.RawSpan;
+    public SourceSpan? TargetSpan => Link?.TargetRawSpan;
 }
 
 internal sealed class DocumentReferenceResolution

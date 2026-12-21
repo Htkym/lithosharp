@@ -106,19 +106,22 @@ The compiler fingerprint records original C# and AdditionalText buffers, relevan
 
 ## Markdown parsing
 
-The generator embeds the matched Syntamark 3.0.0 Source artifact for Markdown and
-native YAML parsing. It does not depend on YamlDotNet.
-It does not load the Core or Syntamark runtime DLL into the compiler host.
+The generator uses Syntamark 4.0.1 to read Markdown headers and parse YAML.
+The compiler loads the `netstandard2.0` build of `Syntamark.dll` from
+`analyzers/dotnet/cs` in the package. It loads neither Core nor YamlDotNet.
 See the [migration guide](https://github.com/Htkym/lithosharp/blob/main/docs/migration-6.0.md)
 for attributes, supported YAML and package versions.
 
-The header-only `frontmatter-scan/1` analysis stops at a closing delimiter. Its
-1,048,576 UTF-16-code-unit header limit excludes the following body. `Closed`
-establishes header delimiters and Unicode, not YAML/schema validity or body validity.
-YAML/schema errors are `LSG005/006`; unavailable header analysis is `LSG002` and
-keeps the generated lookup Open. Original BOM/CRLF-aware locations are retained.
-Invalid body Unicode can also leave the manifest fingerprint unavailable even
-when header/schema validation succeeds, so it does not establish a Closed lookup.
+`ScanFrontMatter` (`frontmatter-scan/1`) stops at the closing delimiter.
+The header limit of 1,048,576 UTF-16 code units excludes the body.
+`Closed` confirms that both delimiters exist and the header contains valid Unicode.
+The generator then validates the YAML and schema.
+
+YAML and schema errors produce `LSG005` or `LSG006`. An incomplete header scan
+produces `LSG002`. Diagnostics preserve original locations, including BOM and CRLF.
+Each error leaves the generated manifest lookup `Open`. Even after a successful
+header check, invalid Unicode in the body can prevent fingerprinting and leave
+the lookup `Open`.
 
 ## Fixed full HTML plans
 

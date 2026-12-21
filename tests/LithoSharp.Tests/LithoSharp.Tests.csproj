@@ -10,6 +10,8 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="Syntamark" Version="[$(SyntamarkComponentVersion)]" PrivateAssets="all" GeneratePathProperty="true" />
+    <None Include="$(PkgSyntamark)/lib/netstandard2.0/Syntamark.dll" Link="Compiler/Syntamark.dll" CopyToOutputDirectory="PreserveNewest" />
     <PackageReference Include="TUnit" Version="1.95.9" />
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.13.0" />
   </ItemGroup>

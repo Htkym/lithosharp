@@ -1,13 +1,13 @@
-using Syntamark.Compilation;
+using Syntamark;
 namespace LithoSharp.Content.Compilation;
 
 internal sealed partial class LithoMarkdownCompiler : IMarkdownCompiler
 {
     private int _parseCount;
-    private readonly MdOptions bodyOptions;
-    private readonly MdAnalysisParts bodyParts;
+    private readonly MarkdownParseOptions bodyOptions;
+    private readonly MarkdownAnalysisParts bodyParts;
 
-    internal const string ImplementationVersion = "5";
+    internal const string ImplementationVersion = "6";
 
     internal const string SpecVersion = "commonmark-0.31.2+gfm-0.29";
 
@@ -23,7 +23,7 @@ internal sealed partial class LithoMarkdownCompiler : IMarkdownCompiler
         bodyOptions = MarkdownAnalysisAdapter.BodyOptionsFor(Options.Markdown);
         bodyParts = MarkdownAnalysisAdapter.BodyPartsFor(Options.Markdown, Options.RetainAgentReadyFacts);
 
-        Fingerprint = $"lithosharp/{ImplementationVersion}/spec={SpecVersion}/parser={MdParserVersion.Value}/runtime={typeof(LithoBlockParser).Module.ModuleVersionId:N}/profile={Options.Markdown.ProfileId}/options={bodyOptions.Hash}/syntax={Options.SyntaxProfile}/output={Options.OutputProfile}/components={Options.Markdown.Components?.Fingerprint ?? "none"}"
+        Fingerprint = $"lithosharp/{ImplementationVersion}/spec={SpecVersion}/parser={SyntamarkInfo.ParserVersion}/runtime={typeof(MarkdownParser).Module.ModuleVersionId:N}/profile={Options.Markdown.ProfileId}/options={bodyOptions.Hash}/syntax={Options.SyntaxProfile}/output={Options.OutputProfile}/components={Options.Markdown.Components?.Fingerprint ?? "none"}"
             + (Options.RetainAgentReadyFacts ? $"/agent-ready=1/parts={(int)bodyParts}" : string.Empty);
     }
 
@@ -35,17 +35,10 @@ internal sealed partial class LithoMarkdownCompiler : IMarkdownCompiler
 
     public int ParseCount => Volatile.Read(ref _parseCount);
 
-    public MarkdownCompilationResult Compile(string markdown)
-    {
-        if (Options.Markdown.ProfileId == MarkdownOptions.DocumentationProfile)
-            return CompileComponents(markdown, null);
-        var prepared = PrepareTree(Parse(markdown), default, Options.Markdown.ProfileId);
-        return new MarkdownCompilationResult(RenderHtml(prepared));
-    }
+    public MarkdownCompilationResult Compile(string markdown) => CompileComponents(markdown, null);
 
     public MarkdownCompilationResult Compile(string markdown, ComponentRenderingContext context) =>
-        Options.Markdown.ProfileId != MarkdownOptions.DocumentationProfile ? Compile(markdown)
-            : CompileComponents(markdown, context, context.Cancellation);
+        CompileComponents(markdown, context, context.Cancellation);
 
     private MarkdownCompilationResult CompileComponents(string markdown, ComponentRenderingContext? context,
         CancellationToken cancellationToken = default)
@@ -94,9 +87,9 @@ internal sealed partial class LithoMarkdownCompiler : IMarkdownCompiler
             Interlocked.Increment(ref _parseCount);
             analysis = MarkdownAnalysisAdapter.AnalyzeBody(markdown, resolved.FilePath, bodyOptions, bodyParts, sourceVersion, cancellationToken);
         }
-        var prepared = PrepareTree(analysis.Blocks ?? [], cancellationToken, Options.Markdown.ProfileId);
+        var prepared = PrepareTree(analysis, cancellationToken);
         var (syntax, semantics) = Map(prepared, analysis, resolved, cancellationToken);
-        var componentPlan = Options.Markdown.ProfileId == MarkdownOptions.DocumentationProfile
+        var componentPlan = Options.Markdown.ProfileId == MarkdownOptions.DocumentationProfile && markdown.Contains(":::", StringComparison.Ordinal)
             ? MarkdownComponentRendering.Prepare(analysis, resolved, Options.Markdown.Components ?? MarkdownComponentRegistry.Empty,
                 context, renderHtml, cancellationToken) : null;
         if (componentPlan is not null)
@@ -112,103 +105,103 @@ internal sealed partial class LithoMarkdownCompiler : IMarkdownCompiler
     }
 
     private readonly record struct PreparedTree(
-        IReadOnlyList<LithoBlock> Blocks,
+        IReadOnlyList<MarkdownBlock> Blocks,
         List<string> HeadingTexts,
         IReadOnlyList<string> HeadingIds,
         MarkdownFootnoteRenderPlan Footnotes);
 
-    private static PreparedTree PrepareTree(IReadOnlyList<LithoBlock> blocks, CancellationToken cancellationToken,
-        string profileId)
+    private static PreparedTree PrepareTree(MarkdownAnalysisResult analysis, CancellationToken cancellationToken)
     {
+        var blocks = analysis.Blocks ?? [];
         var texts = new List<string>();
-        CollectHeadingTexts(blocks, texts, cancellationToken, profileId);
-        var ids = AssignIds(texts);
+        var ids = new List<string>();
+        foreach (var (_, fact) in HeadingFacts(blocks, analysis.Document))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            texts.Add(fact.Text.Text ?? string.Empty);
+            ids.Add(MarkdownAnalysisAdapter.HeadingId(fact, analysis.Document));
+        }
         return new PreparedTree(blocks, texts, ids, MarkdownFootnoteRenderPlan.Create(blocks, ids, cancellationToken));
     }
 
-    private static string RenderHtml(PreparedTree prepared) =>
-        LithoHtmlRenderer.RenderHtml(prepared.Blocks, prepared.HeadingIds, footnotes: prepared.Footnotes);
+    public string RenderPlainText(string markdown) => MarkdownText.Plain(Parse(markdown));
 
-    public string RenderPlainText(string markdown) =>
-        LithoLegacyTextPolicy.Plain(Parse(markdown));
+    public IReadOnlyList<MarkdownBlock> Parse(string markdown, CancellationToken cancellationToken = default) =>
+        ParseSyntax(markdown, cancellationToken).Blocks ?? [];
 
-    public IReadOnlyList<LithoBlock> Parse(string markdown, CancellationToken cancellationToken = default)
+    private MarkdownAnalysisResult ParseSyntax(string markdown, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(markdown);
         Interlocked.Increment(ref _parseCount);
-        if (Options.Markdown.ProfileId == MarkdownOptions.LegacyProfile)
-            return LithoBlockParser.ParseBlocks(markdown, cancellationToken).Blocks;
-        var options = new MdOptions(MdInputKind.Body, maxInputUtf16: 8 * 1024 * 1024,
-            maxOutputItems: 1024 * 1024, maxScanUnits: 512 * 1024 * 1024, profileId: Options.Markdown.ProfileId);
-        var analysis = MarkdownAnalysisAdapter.AnalyzeBody(markdown, null, options, MdAnalysisParts.None, cancellationToken);
+        var analysis = MarkdownAnalysisAdapter.AnalyzeBody(markdown, null, MarkdownAnalysisAdapter.EditorBodyOptionsFor(Options.Markdown),
+            MarkdownAnalysisParts.Syntax | MarkdownAnalysisParts.Headings, null, cancellationToken);
         if (MarkdownAnalysisAdapter.IncompleteDiagnostic(analysis, null) is { } incomplete)
             throw new Quality.SiteQualityValidationException(new Quality.SiteQualityReport([incomplete]));
-        return analysis.Blocks ?? [];
+        return analysis;
     }
 
-    internal (IReadOnlyList<LithoBlock> Tree, IReadOnlyList<string> HeadingIds) PrepareRender(string markdown)
+    internal (IReadOnlyList<MarkdownBlock> Tree, IReadOnlyList<string> HeadingIds) PrepareRender(string markdown)
     {
-        ArgumentNullException.ThrowIfNull(markdown);
-        var tree = Parse(markdown);
-        var texts = new List<string>();
-        CollectHeadingTexts(tree, texts, CancellationToken.None, Options.Markdown.ProfileId);
-        return (tree, AssignIds(texts));
+        var tree = PrepareTree(ParseSyntax(markdown, default), default);
+        return (tree.Blocks, tree.HeadingIds);
     }
 
-    internal static string RenderTree(IReadOnlyList<LithoBlock> tree, IReadOnlyList<string> headingIds)
+    internal static string RenderTree(IReadOnlyList<MarkdownBlock> tree, IReadOnlyList<string> headingIds)
     {
         ArgumentNullException.ThrowIfNull(tree);
         ArgumentNullException.ThrowIfNull(headingIds);
         return LithoHtmlRenderer.RenderHtml(tree, headingIds);
     }
 
-    private static IReadOnlyList<string> AssignIds(List<string> texts) => LithoSlug.Assign(texts);
-
-    private static void CollectHeadingTexts(IReadOnlyList<LithoBlock> blocks, List<string> texts, CancellationToken cancellationToken,
-        string profileId)
+    internal static IEnumerable<(MarkdownHeadingNode Node, MarkdownHeading Fact)> HeadingFacts(
+        IReadOnlyList<MarkdownBlock> blocks, MarkdownDocument document)
     {
-        foreach (var heading in WalkHeadings(blocks))
+        var index = 0;
+        foreach (var node in WalkHeadings(blocks))
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            texts.Add(MarkdownAnalysisAdapter.HeadingText(heading, profileId, cancellationToken));
+            while (index < document.Headings.Count && document.Headings[index].RawSpan.Start < node.Span.Start)
+                index++;
+            if (index == document.Headings.Count || document.Headings[index].RawSpan != node.Span)
+                throw new InvalidDataException("The Markdown heading has no matching source span.");
+            yield return (node, document.Headings[index++]);
         }
     }
 
-    internal static IEnumerable<LithoHeading> WalkHeadings(IReadOnlyList<LithoBlock> blocks)
+    internal static IEnumerable<MarkdownHeadingNode> WalkHeadings(IReadOnlyList<MarkdownBlock> blocks)
     {
         foreach (var block in blocks)
         {
             switch (block)
             {
-                case LithoHeading heading:
+                case MarkdownHeadingNode heading:
                     yield return heading;
                     break;
-                case LithoQuote quote:
+                case MarkdownQuoteNode quote:
                     foreach (var nested in WalkHeadings(quote.Children))
                     {
                         yield return nested;
                     }
 
                     break;
-                case LithoFootnoteDefinition { IsDuplicate: false, Number: not null } footnote:
+                case MarkdownFootnoteDefinitionNode { IsDuplicate: false, Number: not null } footnote:
                     foreach (var nested in WalkHeadings(footnote.Children))
                         yield return nested;
                     break;
-                case LithoAdmonition admonition:
+                case MarkdownAdmonitionNode admonition:
                     foreach (var nested in WalkHeadings(admonition.Children))
                     {
                         yield return nested;
                     }
 
                     break;
-                case LithoDirective directive:
+                case MarkdownDirectiveNode directive:
                     foreach (var nested in WalkHeadings(directive.Children))
                     {
                         yield return nested;
                     }
 
                     break;
-                case LithoList list:
+                case MarkdownListNode list:
                     foreach (var item in list.Items)
                     {
                         foreach (var nested in WalkHeadings(item.Children))

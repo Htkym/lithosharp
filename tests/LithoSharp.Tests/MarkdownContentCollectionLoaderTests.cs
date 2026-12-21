@@ -324,16 +324,16 @@ public sealed class MarkdownContentCollectionLoaderTests
         """;
 
     [Test]
-    public async Task LoadAsync_WarnsWhenFootnoteSyntaxStaysLiteral()
+    public async Task LoadAsync_WarnsWhenFootnoteIsUnresolved()
     {
         using var workspace = new TemporaryWorkspace();
-        await WriteAsync(workspace.Root, "note.md", Document("Note", "Note[^a]\n\n[^a]: footnote text\n"));
+        await WriteAsync(workspace.Root, "note.md", Document("Note", "Note[^a]\n"));
 
         var result = await Loader<TypedFrontMatter>(workspace.Root).LoadAsync();
 
         await Assert.That(result.IsSuccess).IsTrue();
         var diagnostic = result.Diagnostics.Single(item =>
-            item.Id == LithoSharp.Content.Compilation.LithoLimits.UnsupportedFootnoteDiagnosticId);
+            item.Id == "LMD031");
         await Assert.That(diagnostic.Location!.FilePath).IsEqualTo("note.md");
     }
 

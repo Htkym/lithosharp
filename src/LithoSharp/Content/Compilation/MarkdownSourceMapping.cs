@@ -1,5 +1,5 @@
 using LithoSharp.Diagnostics;
-using Syntamark.Compilation;
+using Syntamark;
 
 namespace LithoSharp.Content.Compilation;
 
@@ -17,7 +17,7 @@ internal static class MarkdownSourceMapping
         }
         if (inclusion.SourceMap is not { } original)
         {
-            var position = new SourceText(inclusion.Body).GetLineAndColumn(start);
+            var position = new TextCoordinateIndex(inclusion.Body).GetLinePosition(start);
             return new DocumentSource(filePath, bodyStartOffset + start)
             {
                 ExactBody = finalBody,
@@ -28,16 +28,16 @@ internal static class MarkdownSourceMapping
         var map = original;
         if (!string.Equals(finalBody, inclusion.Body, StringComparison.Ordinal))
         {
-            var output = new MdSourceSnapshot("lithosharp:rendered:" + filePath, MdHash.Compute(finalBody), finalBody);
-            map = new MdSourceMap(output, finalBody.Length == 0 ? [] :
-                [new MdSourceMapSegment(new MdRawRange(0, finalBody.Length),
-                    new MdSourceRange(original.Output, new MdRawRange(start, finalBody.Length)), MdSegmentKind.Linear)])
+            var output = new SourceSnapshot("lithosharp:rendered:" + filePath, MarkdownDocumentFingerprints.ExactBodyCacheHash(finalBody), finalBody);
+            map = new SourceMap(output, finalBody.Length == 0 ? [] :
+                [new SourceMapSegment(new SourceSpan(0, finalBody.Length),
+                    new SourceRange(original.Output, new SourceSpan(start, finalBody.Length)), MarkdownSegmentKind.Linear)])
                 .Compose([original]);
         }
         var origins = inclusion.Origins.Where(origin => origin.OutputSpan.End > start
                 && origin.OutputSpan.Start < start + finalBody.Length)
             .Select(origin => new MarkdownInclusionOrigin(
-                new MdRawRange(Math.Max(start, origin.OutputSpan.Start) - start,
+                new SourceSpan(Math.Max(start, origin.OutputSpan.Start) - start,
                     Math.Min(start + finalBody.Length, origin.OutputSpan.End) - Math.Max(start, origin.OutputSpan.Start)),
                 origin.Directive)).ToArray();
         return new DocumentSource(filePath, bodyStartOffset)
@@ -74,16 +74,16 @@ internal static class MarkdownSourceMapping
             || !TryOffset(map.Output.Text, (location.EndLine ?? line) - source.BodyStartLine + 1,
                 location.EndColumn ?? column, out var end) || end < start)
             return diagnostic;
-        var span = new MdRawRange(start, end - start);
+        var span = new SourceSpan(start, end - start);
         var result = map.Map(span);
         var origins = result.Origins.Select(origin =>
         {
-            var text = new SourceText(origin.Source.Text);
-            var from = text.GetLineAndColumn(origin.Span.Start);
-            var to = text.GetLineAndColumn(origin.Span.End);
+            var text = new TextCoordinateIndex(origin.Source.Text);
+            var from = text.GetLinePosition(origin.Span.Start);
+            var to = text.GetLinePosition(origin.Span.End);
             return new SiteSourceLocation(OriginPath(source, origin.Source.SourceId), from.Line, from.Column, to.Line, to.Column);
         }).ToArray();
-        var exact = result.Precision is MdMappingPrecision.Exact or MdMappingPrecision.CoveringTokens;
+        var exact = result.Precision is MarkdownMappingPrecision.Exact or MarkdownMappingPrecision.CoveringTokens;
         var related = diagnostic.RelatedLocations.Concat(exact ? origins.Skip(1) : origins)
             .Concat(source.InclusionOrigins.Where(origin => span.Start < origin.OutputSpan.End
                     && span.End >= origin.OutputSpan.Start)

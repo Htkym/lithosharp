@@ -205,7 +205,7 @@ internal sealed partial class ProjectInspectionSnapshot
                         : throw new ArgumentException("The project schema snapshots must be an array.", nameof(json))
                     : [],
                 root.TryGetProperty("markdownProfileId", out var profile) && profile.ValueKind == JsonValueKind.String
-                    ? profile.GetString()! : MarkdownOptions.LegacyProfile,
+                    ? profile.GetString()! : MarkdownOptions.DocumentationProfile,
                 root.TryGetProperty("markdownComponents", out var components)
                     ? components.ValueKind == JsonValueKind.Array ? components.EnumerateArray().Select(component => new MarkdownComponentSchema(
                         GeneratedFrontMatterSchema.Text(component, "name") ?? "",

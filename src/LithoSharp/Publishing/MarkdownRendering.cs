@@ -1,4 +1,4 @@
-using Syntamark.Compilation;
+using Syntamark;
 
 namespace LithoSharp;
 
@@ -53,7 +53,7 @@ internal static class MarkdownRendering
 
     private static string WithoutLeadingHeading(GuidePage page, bool stripLeadingH1)
     {
-        if (page.MainId is null || !stripLeadingH1 && page.Headings[(LithoHeading)page.Blocks[0]].Text != page.Title)
+        if (page.MainId is null || !stripLeadingH1 && page.Headings[(MarkdownHeadingNode)page.Blocks[0]].Text != page.Title)
             return page.Body;
         var span = page.Blocks[0].Span;
         var chars = page.Body.ToCharArray();

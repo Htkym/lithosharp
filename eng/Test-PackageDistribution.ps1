@@ -168,7 +168,7 @@ $report = [ordered]@{
     })
     feed = $feed
     markdownComponentFeed = $componentFeed
-    markdownComponent = (Get-Content -LiteralPath (Join-Path $repo 'eng/markdown/component-pair.json') -Raw | ConvertFrom-Json).artifacts.runtime
+    markdownComponent = Get-Content -LiteralPath (Join-Path $repo 'eng/markdown/component.json') -Raw | ConvertFrom-Json
     tool = Join-Path $toolPath $(if ($IsWindows) { 'lithosharp.exe' } else { 'lithosharp' })
     site = $site
     siteNet11 = $siteNet11

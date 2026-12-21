@@ -12,7 +12,7 @@ $repo = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 $packages = [IO.Path]::GetFullPath($PackageDirectory, $repo)
 $worker = [IO.Path]::GetFullPath($WorkerDirectory, $repo)
 $output = [IO.Path]::GetFullPath($OutputDirectory, $repo)
-$pair = Get-Content -LiteralPath (Join-Path $repo 'eng/markdown/component-pair.json') -Raw | ConvertFrom-Json
+$component = Get-Content -LiteralPath (Join-Path $repo 'eng/markdown/component.json') -Raw | ConvertFrom-Json
 if ($CandidateVersion -notmatch '^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$') { throw 'Use one exact candidate version.' }
 if (Test-Path -LiteralPath $output) { throw 'OutputDirectory must be new.' }
 foreach ($id in @('LithoSharp', 'LithoSharp.Mdx')) {
@@ -39,7 +39,7 @@ $content = Join-Path $work 'input'
 $longest = (Join-Path $project 'obj/Release/net10.0/DeliveryBrowserFixture.AssemblyInfoInputs.cache').Length
 foreach ($packageFile in @((Get-Item -LiteralPath (Join-Path $packages "LithoSharp.$CandidateVersion.nupkg")),
     (Get-Item -LiteralPath (Join-Path $packages "LithoSharp.Mdx.$CandidateVersion.nupkg")),
-    (Get-Item -LiteralPath (Join-Path $repo "eng/markdown/feed/Syntamark.$($pair.componentVersion).nupkg")))) {
+    (Get-Item -LiteralPath (Join-Path $repo "eng/markdown/feed/$($component.fileName)")))) {
     $archive = [IO.Compression.ZipFile]::OpenRead($packageFile.FullName)
     try {
         foreach ($entry in $archive.Entries) {
@@ -138,11 +138,11 @@ $assets = Get-Content -LiteralPath (Join-Path $project 'obj/project.assets.json'
 $resolved = [ordered]@{}
 $hashes = [ordered]@{}
 foreach ($id in @('LithoSharp', 'LithoSharp.Mdx', 'Syntamark')) {
-    $expected = if ($id -eq 'Syntamark') { $pair.componentVersion } else { $CandidateVersion }
+    $expected = if ($id -eq 'Syntamark') { $component.componentVersion } else { $CandidateVersion }
     $key = "$id/$expected"
     if (!$assets.libraries.ContainsKey($key) -or $assets.libraries[$key].type -cne 'package') { throw "Expected package consumer: $key" }
     $resolved[$id] = $expected
-    $packagePath = if ($id -eq 'Syntamark') { Join-Path $repo ("eng/markdown/feed/$id.$expected.nupkg") } else { Join-Path $packages "$id.$expected.nupkg" }
+    $packagePath = if ($id -eq 'Syntamark') { Join-Path $repo "eng/markdown/feed/$($component.fileName)" } else { Join-Path $packages "$id.$expected.nupkg" }
     $hashes[$id] = (Get-FileHash -LiteralPath $packagePath -Algorithm SHA256).Hash.ToLowerInvariant()
     $installed = Join-Path $work ('n/' + $assets.libraries[$key].path)
     $archive = Join-Path $installed "$id.$expected.nupkg".ToLowerInvariant()

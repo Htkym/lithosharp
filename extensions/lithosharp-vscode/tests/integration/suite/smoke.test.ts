@@ -115,19 +115,20 @@ describe('lithosharp smoke', () => {
     assert.equal(document.languageId, 'markdown', 'Fixture was not recognized as Markdown.');
     await waitFor(() => {
       const diagnostics = vscode.languages.getDiagnostics(uri);
-      return diagnostics.some((item) => String(item.code) === 'LIT001');
-    }, 'LIT001 never appeared');
+      return diagnostics.some((item) => String(item.code) === 'LMD031');
+    }, 'LMD031 never appeared');
     // Wait for a stable single diagnostic: under load a second publish can
     // briefly overlap the first, so require three consecutive quiet polls.
     let stable = 0;
     await waitFor(() => {
-      const count = vscode.languages.getDiagnostics(uri).filter((item) => String(item.code) === 'LIT001').length;
+      const count = vscode.languages.getDiagnostics(uri).filter((item) => String(item.code) === 'LMD031').length;
       stable = count === 1 ? stable + 1 : 0;
       return stable >= 3;
-    }, 'LIT001 did not settle to a single diagnostic');
-    const first = vscode.languages.getDiagnostics(uri).filter((item) => String(item.code) === 'LIT001');
+    }, 'LMD031 did not settle to a single diagnostic');
+    const first = vscode.languages.getDiagnostics(uri).filter((item) => String(item.code) === 'LMD031');
     assert.equal(first.length, 1);
     assert.equal(first[0]!.severity, vscode.DiagnosticSeverity.Warning);
+    assert.equal(document.getText(first[0]!.range), 'a');
     let symbolResponseLogged = false;
     await waitFor(async () => {
       const symbols = await vscode.commands.executeCommand<vscode.DocumentSymbol[]>('vscode.executeDocumentSymbolProvider', uri);
@@ -150,7 +151,7 @@ describe('lithosharp smoke', () => {
       await vscode.commands.executeCommand('lithosharp.restartServer');
       await waitFor(async () => readyCount(await ownedOutput()) > readyBefore,
         'Restart did not complete a new language server handshake');
-      await waitFor(() => vscode.languages.getDiagnostics(uri).some((item) => String(item.code) === 'LIT001'),
+      await waitFor(() => vscode.languages.getDiagnostics(uri).some((item) => String(item.code) === 'LMD031'),
         'Restart did not reanalyze the already-open Markdown document');
     }
 
@@ -164,8 +165,8 @@ describe('lithosharp smoke', () => {
     });
     await waitFor(() => {
       const diagnostics = vscode.languages.getDiagnostics(uri);
-      return !diagnostics.some((item) => String(item.code) === 'LIT001');
-    }, 'stale LIT001 survived the fix');
+      return !diagnostics.some((item) => String(item.code) === 'LMD031');
+    }, 'stale LMD031 survived the fix');
     if (verifyRestart) {
       await waitFor(async () => {
         const symbols = await vscode.commands.executeCommand<vscode.DocumentSymbol[]>('vscode.executeDocumentSymbolProvider', uri);
@@ -182,8 +183,8 @@ describe('lithosharp smoke', () => {
     });
     await waitFor(() => {
       const diagnostics = vscode.languages.getDiagnostics(uri);
-      return diagnostics.some((item) => String(item.code) === 'LIT001');
-    }, 'LIT001 did not return after reintroducing the error');
+      return diagnostics.some((item) => String(item.code) === 'LMD031');
+    }, 'LMD031 did not return after reintroducing the error');
     if (verifyRestart) {
       await waitFor(async () => {
         const symbols = await vscode.commands.executeCommand<vscode.DocumentSymbol[]>('vscode.executeDocumentSymbolProvider', uri);

@@ -53,9 +53,11 @@ NuGet は必要な Analyzer メタデータを `buildTransitive` でインポー
 
 ## Markdown の解析
 
-ジェネレーターは Markdown とネイティブ YAML の解析用に、対応する Syntamark 3.0.0 の Source 成果物を埋め込みます。YamlDotNet には依存しません。Core や Syntamark のランタイム DLL をコンパイラーホストに読み込みません。属性、対応する YAML、パッケージのバージョンは[移行ガイド](https://github.com/Htkym/lithosharp/blob/main/docs/migration-6.0.ja.md)を参照してください。
+ジェネレーターは Syntamark 4.0.1 の公開 API で Markdown のヘッダーを読み、YAML を解析します。コンパイラーはパッケージの `analyzers/dotnet/cs` に同梱した `netstandard2.0` 版の `Syntamark.dll` を読み込みます。Core や YamlDotNet は読み込みません。属性、対応する YAML、パッケージのバージョンは[移行ガイド](https://github.com/Htkym/lithosharp/blob/main/docs/migration-6.0.ja.md)を参照してください。
 
-ヘッダーだけを対象とする `frontmatter-scan/1` の解析は、閉じ区切りで停止します。ヘッダーの上限である 1,048,576 UTF-16 コード単位に、後続の本文は含みません。`Closed` が証明するのはヘッダーの区切りと Unicode であり、YAML／スキーマや本文の妥当性ではありません。YAML／スキーマのエラーは `LSG005/006`、ヘッダーを解析できない場合は `LSG002` となり、生成される検索対象は Open のままです。元の BOM／CRLF に対応した位置を維持します。ヘッダー／スキーマの検証が成功しても、本文の Unicode が不正なためにマニフェストのフィンガープリントを取得できない場合があります。その場合、検索対象が Closed であることは証明できません。
+`ScanFrontMatter`（`frontmatter-scan/1`）はヘッダーだけを走査します。ヘッダーの上限は 1,048,576 UTF-16 コード単位で、本文は含みません。`Closed` はヘッダーの開始と終了の区切りを検出し、ヘッダーの Unicode が有効であることを示します。ジェネレーターはその後で YAML とスキーマを検証します。
+
+YAML とスキーマのエラーは `LSG005` または `LSG006`、ヘッダーを解析できない場合は `LSG002` として報告します。診断の位置には原稿の BOM や CRLF も反映されます。いずれの場合も、生成したマニフェストの検索範囲は `Open` のままです。ヘッダーとスキーマの検証に成功しても、本文の Unicode が不正だとフィンガープリントを計算できない場合があります。その場合も検索範囲は `Open` のままです。
 
 ## 固定された完全な HTML プラン
 

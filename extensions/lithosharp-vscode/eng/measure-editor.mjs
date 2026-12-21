@@ -60,7 +60,7 @@ const identity = {
   harnessSha256: hash(import.meta.filename), sourceCommit: command('git', ['-C', repoRoot, 'rev-parse', 'HEAD']),
   dotnetSdk: command('dotnet', ['--version']), node: process.version,
   workerLockSha256: languages.includes('mdx') ? hash(path.join(options.worker, 'package-lock.json')) : null,
-  loadedSyntamark: { status: 'unavailable', reason: 'The LSP protocol does not expose loaded runtime/embedded Source identity. See paired site/Generator provenance; do not infer this from package declarations.' },
+  loadedSyntamark: { status: 'unavailable', reason: 'The server did not report the loaded Syntamark assembly version.' },
 };
 function rss(pid) {
   if (!Number.isInteger(pid)) return { pid: null, bytes: null, status: 'unavailable' };

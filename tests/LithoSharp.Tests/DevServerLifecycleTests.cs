@@ -51,6 +51,7 @@ public sealed class DevServerLifecycleTests
         project.Add(XElement.Parse($"""
             <ItemGroup>
               <Analyzer Include="{typeof(Generators.StaticContentGenerator).Assembly.Location}" />
+              <Analyzer Include="{Path.Combine(AppContext.BaseDirectory, "Compiler", "Syntamark.dll")}" />
               <CompilerVisibleProperty Include="MSBuildProjectDirectory" />
               <CompilerVisibleItemMetadata Include="AdditionalFiles" MetadataName="LithoSharpCollection" />
               <CompilerVisibleItemMetadata Include="AdditionalFiles" MetadataName="LithoSharpId" />

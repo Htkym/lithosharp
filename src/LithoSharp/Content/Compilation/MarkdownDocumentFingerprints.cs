@@ -13,6 +13,19 @@ internal static class MarkdownDocumentFingerprints
 {
     private static readonly UTF8Encoding StrictCacheUtf8 = new(false, true);
 
+    internal static bool IsValidUnicode(string text)
+    {
+        try
+        {
+            StrictCacheUtf8.GetByteCount(text);
+            return true;
+        }
+        catch (EncoderFallbackException)
+        {
+            return false;
+        }
+    }
+
     /// <summary>
     /// Keeps valid UTF-8 cache hashes unchanged while distinguishing malformed UTF-16
     /// from literal replacement characters before any successful cache can be reused.

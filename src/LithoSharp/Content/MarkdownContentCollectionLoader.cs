@@ -307,7 +307,7 @@ public sealed partial class MarkdownContentCollectionLoader<TFrontMatter>
         }
 
         var bodyStartOffset = text.Length - document.Body.Length;
-        var bodyStartLine = new Syntamark.Compilation.SourceText(text).GetLineAndColumn(bodyStartOffset).Line;
+        var bodyStartLine = new Syntamark.TextCoordinateIndex(text).GetLinePosition(bodyStartOffset).Line;
         var originalAnalysis = Compilation.MarkdownAnalysisAdapter.AnalyzeOriginalBody(
             document.Body, relativePath, cancellationToken);
         var compilerDiagnostics = Compilation.MarkdownAnalysisAdapter.BodyDiagnostics(

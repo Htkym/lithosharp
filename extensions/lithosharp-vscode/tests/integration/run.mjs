@@ -241,8 +241,8 @@ if (goldenPath) {
   const config = path.join(workspace, 'NuGet.Config');
   const componentFeed = path.join(owned, 'markdown-fixed');
   const repo = path.resolve(root, '..', '..');
-  const pair = JSON.parse(await fs.readFile(path.join(repo, 'eng', 'markdown', 'component-pair.json'), 'utf8'));
-  assert.deepEqual(report.markdownComponent, pair.artifacts.runtime, 'Producer fixed runtime differs from the checked-out immutable pair.');
+  const markdownComponent = JSON.parse(await fs.readFile(path.join(repo, 'eng', 'markdown', 'component.json'), 'utf8'));
+  assert.deepEqual(report.markdownComponent, markdownComponent, 'Producer Syntamark package differs from the checked-out manifest.');
   await exec('pwsh', ['-NoProfile', '-File', path.join(repo, 'eng', 'markdown', 'Copy-FixedRuntime.ps1'), '-PackageDirectory', componentFeed],
     { env: { ...process.env, ...isolatedEnv }, windowsHide: true, timeout: 120000, maxBuffer: 8 * 1024 * 1024 });
   await fs.writeFile(config, '<?xml version="1.0" encoding="utf-8"?><configuration><packageSources><clear/><add key="candidate" value="'
@@ -296,7 +296,7 @@ if (goldenPath) {
   await fs.writeFile(path.join(userData, 'User', 'settings.json'), JSON.stringify(settings));
   packageProvenance = { version: packageVersion, feed, packageHashes, tool, shimHash: await fileHash(tool),
     toolDll, toolPayloadHashes, expectedSiteCoreAssemblyHash: coreAssemblyHash,
-    nugetPackages: isolatedEnv.NUGET_PACKAGES, markdownComponentFeed: componentFeed, markdownComponent: pair.artifacts.runtime,
+    nugetPackages: isolatedEnv.NUGET_PACKAGES, markdownComponentFeed: componentFeed, markdownComponent,
     sourceMapping: 'LithoSharp* from exact candidate feed; Syntamark from verified fixed component feed' };
   await fs.writeFile(path.join(owned, 'package-provenance.json'), JSON.stringify(packageProvenance, null, 2));
 }

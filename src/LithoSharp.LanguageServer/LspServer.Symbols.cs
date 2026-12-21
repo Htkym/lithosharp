@@ -18,6 +18,7 @@ public sealed partial class LspServer
 
         DocumentBuffer buffer;
         ProjectContextEntry? context;
+        long generation;
         lock (stateGate)
         {
             if (!buffers.TryGetValue(uri, out buffer!))
@@ -27,6 +28,7 @@ public sealed partial class LspServer
             }
 
             context = ContextFor(uri);
+            generation = clientContextGeneration;
         }
 
         var source = new CancellationTokenSource();
@@ -48,7 +50,14 @@ public sealed partial class LspServer
             }
             else
             {
-                Reply(rawId, completed.Result);
+                lock (stateGate)
+                {
+                    if (!buffers.TryGetValue(uri, out var latest) || !ReferenceEquals(latest, buffer)
+                        || !ReferenceEquals(ContextFor(uri), context) || clientContextGeneration != generation)
+                        ReplyError(rawId, -32800, "Editor inputs changed before the symbols could be published.");
+                    else
+                        Reply(rawId, completed.Result);
+                }
             }
         }, TaskScheduler.Default);
     }

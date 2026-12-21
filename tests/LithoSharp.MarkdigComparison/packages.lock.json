@@ -98,8 +98,8 @@
       },
       "Syntamark": {
         "type": "Transitive",
-        "resolved": "3.0.0",
-        "contentHash": "oVku+xejiBI1+5F+gxU3FpdWtfhVUIOqwKUB6B4BsgkSfACqy0SfJle6w/hOX8K5Llc1DEUCNbMVnCW1D2w+/A=="
+        "resolved": "4.0.1",
+        "contentHash": "dMashh+TX6fspQI9FBIGQmYiu+HYHzqXgPn/pLynqMpLaLAFvba3LOMSWRg+1JuhnzKOEMRp7cyfBkCH6EXDpA=="
       },
       "TUnit.Assertions": {
         "type": "Transitive",
@@ -126,7 +126,7 @@
         "type": "Project",
         "dependencies": {
           "AngleSharp": "[1.11.2, 1.11.2]",
-          "Syntamark": "[3.0.0, 3.0.0]"
+          "Syntamark": "[4.0.1, 4.0.1]"
         }
       }
     },
@@ -227,8 +227,8 @@
       },
       "Syntamark": {
         "type": "Transitive",
-        "resolved": "3.0.0",
-        "contentHash": "oVku+xejiBI1+5F+gxU3FpdWtfhVUIOqwKUB6B4BsgkSfACqy0SfJle6w/hOX8K5Llc1DEUCNbMVnCW1D2w+/A=="
+        "resolved": "4.0.1",
+        "contentHash": "dMashh+TX6fspQI9FBIGQmYiu+HYHzqXgPn/pLynqMpLaLAFvba3LOMSWRg+1JuhnzKOEMRp7cyfBkCH6EXDpA=="
       },
       "TUnit.Assertions": {
         "type": "Transitive",
@@ -255,7 +255,7 @@
         "type": "Project",
         "dependencies": {
           "AngleSharp": "[1.11.2, 1.11.2]",
-          "Syntamark": "[3.0.0, 3.0.0]"
+          "Syntamark": "[4.0.1, 4.0.1]"
         }
       }
     }

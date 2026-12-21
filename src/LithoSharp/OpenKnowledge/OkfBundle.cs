@@ -260,7 +260,7 @@ internal sealed partial class OkfBundle
         if (index?.Yaml is not { Status: MarkdownParseStatus.Complete, Root.Kind: MarkdownYamlKind.Mapping } yaml)
             return null;
         var node = OkfMetadata.Field(yaml.Root, "okf_version");
-        return node is not null && node.GetRawText().TrimStart() is ['\'' or '"', ..]
+        return node?.ScalarStyle is YamlScalarStyle.SingleQuoted or YamlScalarStyle.DoubleQuoted
             && OkfMetadata.String(node) is { Length: > 0 } value
             && VersionNumberRegex().IsMatch(value)
             ? value : null;
@@ -286,8 +286,7 @@ internal sealed partial class OkfBundle
         var syntax = MarkdownParser.AnalyzeFootnotes(raw, "okf", file.Path, file.Sha256, cancellationToken: token);
         var analysis = syntax.Analysis;
         var frontMatter = analysis.FrontMatter;
-        var yaml = frontMatter?.GetYamlSyntax(token);
-        var yamlOffset = frontMatter?.YamlSpan?.Start ?? 0;
+        var yaml = frontMatter?.YamlSyntax;
         if (yaml is not null)
             foreach (var diagnostic in yaml.Diagnostics)
                 Add(diagnostics, "OKF002", SiteDiagnosticSeverity.Error, diagnostic.Kind switch
@@ -297,7 +296,7 @@ internal sealed partial class OkfBundle
                     YamlDiagnosticKind.Canceled => OkfDiagnosticCategory.Canceled,
                     _ => OkfDiagnosticCategory.Structure,
                 }, diagnostic.Reason + ": " + diagnostic.Message, file.Path, analysis,
-                    new RawSpan(yamlOffset + diagnostic.RawSpan.Start, diagnostic.RawSpan.Length));
+                    diagnostic.RawSpan);
         foreach (var diagnostic in analysis.Diagnostics.Where(diagnostic => diagnostic.Id != "LMD005" || yaml is null || yaml.Diagnostics.Count == 0))
         {
             var category = diagnostic.Origin == "resource" || diagnostic.Id is "LMD002" or "LMD003" ? OkfDiagnosticCategory.ResourceLimit
@@ -306,7 +305,7 @@ internal sealed partial class OkfBundle
                 category, diagnostic.Reason + ": " + diagnostic.Message, file.Path, analysis, diagnostic.RawSpan);
         }
         var metadata = validateProfile ? OkfDocumentValidation.FrontMatter(file.Kind, file.Path,
-            frontMatter?.State, yaml, yamlOffset,
+            frontMatter?.State, yaml, 0,
             frontMatter?.OpeningSpan, frontMatter?.YamlSpan, asOf,
             (id, severity, category, message, span) => Add(diagnostics, id, severity, category, message, file.Path, analysis, span), isVersion03) : null;
         if (validateProfile && file.Kind == ContentInputKind.Log && analysis.Headings is { } headings)
@@ -338,7 +337,7 @@ internal sealed partial class OkfBundle
     }
 
     internal static void Add(List<SiteDiagnostic> diagnostics, string id, SiteDiagnosticSeverity severity,
-        OkfDiagnosticCategory category, string message, string path, MarkdownAnalysisResult? analysis = null, RawSpan? span = null)
+        OkfDiagnosticCategory category, string message, string path, MarkdownAnalysisResult? analysis = null, SourceSpan? span = null)
     {
         SiteSourceLocation location;
         if (analysis is not null && span is { } range && range.End <= (analysis.BodySpan?.End ?? int.MaxValue))

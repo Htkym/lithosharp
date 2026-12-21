@@ -130,6 +130,8 @@ The policy does not certify whole-site publication, anchors or assets. See the
 | `LMD003` | Resolve the relative path from the source document and check that the target exists. |
 | `LMD004` | Replace an empty or duplicate anchor ID. |
 | `LMD005` | Check the published page, asset or fragment target. |
+| `LMD030` | A footnote label has multiple definitions. Keep one definition per label. |
+| `LMD031` | A footnote reference has no matching definition. Check the indicated label. |
 | `LMD101` | Use H2 or a deeper heading for an additional H1 inside the article. |
 
 Run `lithosharp build --dry-run` to check sources without replacing published output. A `csharp verify` fence can also report C# compiler diagnostics. See [verified snippets](code-example-verification.md).

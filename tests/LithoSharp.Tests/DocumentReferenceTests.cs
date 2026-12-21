@@ -182,6 +182,43 @@ public sealed class DocumentReferenceTests
     }
 
     [Test]
+    public async Task HeadingRenamePreservesExplicitIdsAndAvoidsEmptyOrOccupiedAnchors()
+    {
+        var source = Document("source.md", "[Install](target.md#setup) [Alias](target.md#install) [Other](target.md#old)");
+        var target = Document("target.md", "\uFEFF## Install {#setup}\r\n\r\n## Old\r\n\r\n## Section\r\n");
+        var project = Project(Route("content/source.md", "/source/"), Route("content/target.md", "/target/"));
+        var snapshot = new DocumentReferenceSnapshot(project, [source, target], catalogComplete: true);
+        await Assert.That(snapshot.Complete(source.SourcePath, "target.md#").Select(s => s.InsertText))
+            .IsEquivalentTo(["target.md#setup", "target.md#old", "target.md#section"]);
+        var renamed = snapshot.PlanHeadingRename(source.SourcePath, source.Text.IndexOf("setup", StringComparison.Ordinal), "準備");
+        await Assert.That(renamed.TryApply([source, target], out var changed)).IsTrue();
+        await Assert.That(changed[target.SourcePath]).StartsWith("\uFEFF## 準備 {#setup}\r\n");
+        await Assert.That(changed[source.SourcePath]).Contains("[Alias](target.md#setup)");
+        var mark = snapshot.PlanHeadingRename(target.SourcePath, target.Text.IndexOf("Old", StringComparison.Ordinal), "😀");
+        await Assert.That(mark.TryApply([source, target], out changed)).IsTrue();
+        await Assert.That(changed[source.SourcePath]).Contains("[Other](target.md#section-1)");
+        await Assert.That(changed[target.SourcePath]).Contains("## 😀\r\n");
+    }
+
+    [Test]
+    public async Task EncodedAnchorsRespectUnicodeAndExistingNumberedHeadings()
+    {
+        const string title = "案内 e\u0301";
+        var fragment = Uri.EscapeDataString("案内-e\u0301-2");
+        var source = Document("source.md", $"[Jump](target.md#{fragment}) [Escaped](target.md#{Uri.EscapeDataString(fragment)})");
+        var target = Document("target.md", $"\uFEFF---\r\ntitle: 例\r\n---\r\n# {title}\r\n## {title}-1\r\n## {title}\r\n");
+        var snapshot = new DocumentReferenceSnapshot(Project(Route("content/source.md", "/source/"), Route("content/target.md", "/target/")),
+            [source, target], catalogComplete: true);
+        var jump = snapshot.ResolveAt(source.SourcePath, source.Text.IndexOf("Jump", StringComparison.Ordinal));
+        await Assert.That(jump.State).IsEqualTo(DocumentReferenceState.Resolved);
+        await Assert.That(jump.Candidates.Single().Location!.Start).IsEqualTo(target.Text.LastIndexOf(title, StringComparison.Ordinal));
+        var escaped = snapshot.ResolveAt(source.SourcePath, source.Text.IndexOf("Escaped", StringComparison.Ordinal));
+        await Assert.That(escaped.State).IsEqualTo(DocumentReferenceState.Unresolved);
+        await Assert.That(snapshot.Complete(source.SourcePath, "target.md#").Select(item => item.InsertText))
+            .IsEquivalentTo(["target.md#案内-e\u0301", "target.md#案内-e\u0301-1", "target.md#案内-e\u0301-2"]);
+    }
+
+    [Test]
     public async Task MovesPreserveLabelsEscapingNewlinesAndRebaseOutgoingRelativePaths()
     {
         var source = Document("source.md", "---\r\ntitle: Source\r\n---\r\n[Label](./target.md#details \"Title\")\r\n[Public](/target/#details)\r\n");

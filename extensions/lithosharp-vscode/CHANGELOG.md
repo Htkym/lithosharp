@@ -4,6 +4,7 @@
 
 - Start `lithosharp lsp` from the selected CLI and discover `lithosharp.json` sites.
 - Send incremental changes immediately and refresh diagnostics for links to changed headings.
+- Use the Syntamark 4 documentation profile and report unresolved footnotes at the original label.
 - Apply F2 renames through the same version-checked confirmation as the dedicated command.
 - Offer Quick Fix for uniquely mapped Yomiyasu findings on request.
 

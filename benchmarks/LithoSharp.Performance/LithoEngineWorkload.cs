@@ -1,7 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using LithoSharp.Content.Compilation;
-using Syntamark.Compilation;
+using Syntamark;
 using static LithoSharp.Performance.EngineWorkload;
 
 namespace LithoSharp.Performance;
@@ -53,7 +53,7 @@ internal static class LithoEngineWorkload
             _ = compiler.Parse(corpus.Markdown);
         });
 
-        var preParsed = new (IReadOnlyList<LithoBlock> Tree, IReadOnlyList<string> HeadingIds)[iterations];
+        var preParsed = new (IReadOnlyList<MarkdownBlock> Tree, IReadOnlyList<string> HeadingIds)[iterations];
         for (var i = 0; i < iterations; i++)
         {
             preParsed[i] = compiler.PrepareRender(corpus.Markdown);

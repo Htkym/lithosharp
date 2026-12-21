@@ -40,7 +40,7 @@ public sealed partial class AnalyzerPackageHostTests
             var expected = new TextSpan(source.IndexOf("\"file:///tmp/private\"", StringComparison.Ordinal), "\"file:///tmp/private\"".Length);
             Check(diagnostics[0].Location.SourceSpan == expected && diagnostics[0].Location.SourceTree?.FilePath == "canary.cs", "Original argument UTF16 span");
             var allLoaded = AppDomain.CurrentDomain.GetAssemblies().Select(a => a.GetName().Name!).ToArray();
-            Check(!allLoaded.Any(Forbidden), "Core/Markdown/Node/MSBuild/Skia must not be loaded into the host");
+            Check(!allLoaded.Any(Forbidden), "Core/Node/MSBuild/Skia must not be loaded into the host");
             var evidence = new
             {
                 task = "RA-01",
@@ -57,7 +57,8 @@ public sealed partial class AnalyzerPackageHostTests
                 loadedDuringCanary = loaded.Distinct().Order().ToArray(),
                 forbiddenLoaded = allLoaded.Where(Forbidden).ToArray(),
                 analyzerReferences = package.Assembly.GetReferencedAssemblies().Select(a => a.FullName).ToArray(),
-                selectedSourceMode = "bundled",
+                syntamarkLoads = allLoaded.Count(name => name == "Syntamark"),
+                syntamarkSha256 = Sha(File.ReadAllBytes(Path.Combine(Required("RA01_PAYLOAD_DIR"), "Syntamark.dll"))),
                 hostRuntime = System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription
             };
             File.WriteAllText(Required("RA01_HOST_PROOF"), JsonSerializer.Serialize(evidence, new JsonSerializerOptions { WriteIndented = true }));

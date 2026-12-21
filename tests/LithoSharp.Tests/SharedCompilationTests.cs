@@ -1,4 +1,4 @@
-using Syntamark.Compilation;
+using Syntamark;
 using System.Text.Json;
 using LithoSharp;
 using LithoSharp.Configuration;

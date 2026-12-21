@@ -35,4 +35,12 @@ lithosharp verify-dist --output candidate --base-url https://example.org/manual/
 
 URL には設定済みのサブディレクトリも含めます。[移行前の基準と比較](generated-output-checks.ja.md)し、言語の切り替え、検索、[Markdown 出力](agent-ready.ja.md)の公開範囲を確認します。配信マニフェストに記録されたファイルを公開します。`.lithosharp/` は非公開にしてください。
 
-Syntamark は 3.0.0 を引き続き使います。ネイティブ版と .NET 版の導入方法は[配布ガイド](distribution.ja.md)で確認できます。
+## Markdown の設定と原稿を更新する
+
+LithoSharp 6 は [Syntamark 4.0.1](syntamark-contracts.ja.md) を使います。既定のプロファイルは `syntamark/4` です。エディターのマニフェストや校正コマンドでプロファイルを指定する場合は、`syntamark/4` か `commonmark/0.31.2` を選んでください。古いマニフェストは生成し直します。コンパイラーのプロジェクトでソースパッケージを読み込んでいた場合は、その設定を削除して依存関係を復元してください。
+
+- 同名の見出しや、記号や日本語を含む見出しへのリンクを確認します。アンカーを固定するには `{#setup}` のように指定します。
+- 参照リンクの定義と直前の段落の間には空行を入れてください。
+- 脚注で `LMD030` または `LMD031` が出た場合は、原稿のラベルを確認します。
+
+ネイティブ版と .NET 版の導入方法は[配布ガイド](distribution.ja.md)で確認できます。

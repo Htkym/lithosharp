@@ -1,4 +1,4 @@
-using Syntamark.Compilation;
+using Syntamark;
 
 namespace LithoSharp.Content.Compilation;
 

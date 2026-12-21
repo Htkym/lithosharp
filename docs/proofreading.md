@@ -24,6 +24,8 @@ The language server converts code-point offsets to UTF-16 positions in the origi
 
 For a CLI preview, supply `--preview segment:start:length --replacement text`. The segment number and decoded code-point offset are zero-based. This operation reports the original and proposed text without writing to the document.
 
+The JSON report includes `parserStatus`, `hasSyntax` and `isComplete`. A `Partial` result means the parser or source mapping could not cover all the input. A complete document that contains only excluded content returns `NotRun`. Both cases return a nonzero exit code. Check the source before accepting a report with zero findings.
+
 ## Export a CI report
 
 ```sh

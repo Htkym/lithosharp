@@ -45,7 +45,7 @@ public sealed partial class LspServer
                 var token = source.Token;
                 var info = await InspectionForAsync(buffer, context, token).ConfigureAwait(false);
                 var snapshot = new SourceSnapshot(info.SourcePath, version.ToString(CultureInfo.InvariantCulture), buffer.Text);
-                var selection = MarkdownProofreading.Select(snapshot, context?.Snapshot.MarkdownProfileId ?? MarkdownOptions.LegacyProfile,
+                var selection = MarkdownProofreading.Select(snapshot, context?.Snapshot.MarkdownProfileId ?? MarkdownOptions.DocumentationProfile,
                     cancellationToken: token);
                 var result = await YomiyasuProofreader.CheckAsync(selection, executable.Python, executable.Script, token).ConfigureAwait(false);
                 lock (stateGate)

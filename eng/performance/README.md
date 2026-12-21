@@ -22,13 +22,13 @@ Use `Run-PerformanceMatrix.ps1` to compare compatible revisions that can build i
 
 Build `benchmarks/LithoSharp.Performance` with `-p:EnableMajorAcceptanceBenchmark=true` and use `Measure-AcceptanceWorkloads.ps1` with a fresh evidence directory. The image codecs are part of Core, so the default project lock applies.
 
-- The `editor` family compares incremental inspection with a fresh document and measures cancellation of unfinished or deeply nested input. These timings end at `DocumentWorkspace` completion.
-- The `yaml` family covers typed binding, small documents, long scalars, deep nesting and unknown metadata. Supply `-GeneratorAssembly` to compare embedded Source and runtime parser values, spans, status and diagnostics.
+- The `editor` family compares the final versioned inspection with a freshly opened document and measures cancellation of unfinished or deeply nested input. These timings end at `DocumentWorkspace` completion.
+- The `yaml` family covers typed binding, small documents, long scalars, deep nesting and unknown metadata. Supply `-PortableAssembly` with the generator’s `netstandard2.0/Syntamark.dll` to compare its values, spans, status and diagnostics with the runtime parser.
 - The `site` family measures bound Markdown input and in-memory DocsSite rendering. Body, layout, metadata schema and component edits check parser reuse and fresh output.
 - The `images` family measures PNG decoding and encoding, resizing, compositing, public file copying and output cache reuse. The first PNG publication includes creating the resized asset.
 - The `factory` family loads a built official site from `-FactoryAssembly` and reads `-FactoryDirectory`. For verified C# examples, put the matching tool package's `compiler/` directory next to the harness DLL. Output and build state stay in the measurement directory. The final sample observes the managed heap after the definition and dependency resolver are released.
 
-The `--mode generator` substage measures the embedded Source header scan, including reflection. The `--mode agent-ready` workload compares the same 100 linked pages with public Markdown export disabled and enabled. It validates the mirror files and metadata after timing. Use `-DistributionPath` to record package sizes and hashes separately from runtime allocations.
+The `--mode generator` substage measures the generator’s header scan over Roslyn source text, including reflection. The `--mode agent-ready` workload compares the same 100 linked pages with public Markdown export disabled and enabled. It validates the mirror files and metadata after timing. Use `-DistributionPath` to record package sizes and hashes separately from runtime allocations.
 
 ## Native CLI and live preview
 

@@ -101,15 +101,15 @@ public sealed class DocumentInspectionTests
     }
 
     [Test]
-    [Arguments("\n", "See [^note]", "LIT001")]
-    [Arguments("\r\n", "See $x$", "LIT002")]
-    public async Task Inspect_BodyDiagnosticsUseOriginalFileLines(string newline, string body, string id)
+    [Arguments("\n", "See [^note]", "LMD031", 7)]
+    [Arguments("\r\n", "See $x$", "LIT002", 5)]
+    public async Task Inspect_BodyDiagnosticsUseOriginalFileLines(string newline, string body, string id, int column)
     {
         var info = DocumentInspection.Inspect("a.md", string.Join(newline, "---", "title: Test", "---", "", body));
 
         var diagnostic = info.Diagnostics.Single(item => item.Id == id);
         await Assert.That(diagnostic.Location?.Line).IsEqualTo(5);
-        await Assert.That(diagnostic.Location?.Column).IsEqualTo(5);
+        await Assert.That(diagnostic.Location?.Column).IsEqualTo(column);
     }
 
     [Test]

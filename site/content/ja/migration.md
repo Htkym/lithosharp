@@ -19,7 +19,7 @@ CLI とサイトが使用するパッケージをまとめて更新します。�
 
 ## 4.x から更新する
 
-SDK と描画処理の変更は [5.0 への移行手順](/reference/ja/migration-5.0/)で確認してください。6.0 でも Syntamark 3.0.0 を使用します。
+SDK と描画処理の変更は [5.0 への移行手順](/reference/ja/migration-5.0/)で確認してください。6.0 では [Syntamark 4.0.1](/reference/ja/syntamark-contracts/) を使います。移行後に見出しの ID と脚注のリンクを確認してください。
 
 ## 3.x から更新する
 

@@ -1,5 +1,5 @@
 using LithoSharp.Content.Compilation;
-using Syntamark.Compilation;
+using Syntamark;
 
 namespace LithoSharp.Tests;
 
@@ -21,13 +21,13 @@ public sealed class LithoHtmlRendererTests
             (ampersands, string.Concat(Enumerable.Repeat("&amp;", 4096)), string.Concat(Enumerable.Repeat("&amp;", 4096)))
         })
         {
-            await Assert.That(LithoHtmlRenderer.RenderInlines([new LithoText(text, default)]))
+            await Assert.That(LithoHtmlRenderer.RenderInlines([new MarkdownHtmlInlineNode(text, default)]))
                 .IsEqualTo(encoded);
-            await Assert.That(LithoHtmlRenderer.RenderHtml([new LithoCode(text, null, true, default)], []))
+            await Assert.That(LithoHtmlRenderer.RenderHtml([new MarkdownCodeNode(text, null, true, default)], []))
                 .IsEqualTo("<pre><code>" + encoded + "</code></pre>\n");
-            await Assert.That(LithoHtmlRenderer.RenderHtml([new LithoCode(text, "mermaid", true, default)], []))
+            await Assert.That(LithoHtmlRenderer.RenderHtml([new MarkdownCodeNode(text, "mermaid", true, default)], []))
                 .IsEqualTo("<pre class=\"mermaid\">" + diagram + "</pre>\n");
-            await Assert.That(LithoHtmlRenderer.RenderHtml([new LithoCode(text, "nomnoml", true, default)], []))
+            await Assert.That(LithoHtmlRenderer.RenderHtml([new MarkdownCodeNode(text, "nomnoml", true, default)], []))
                 .IsEqualTo("<div class=\"nomnoml\">" + diagram + "</div>\n");
         }
     }
@@ -37,13 +37,13 @@ public sealed class LithoHtmlRendererTests
     {
         const string text = "&<>\"'é😀\uD800x\uDC00";
         const string encoded = "&amp;&lt;&gt;&quot;'é😀\uD800x\uDC00";
-        LithoInline[] inlines =
+        MarkdownInline[] inlines =
         [
-            new LithoCodeSpan(text, default),
-            new LithoLink([new LithoText(text, default)], text, text, true, default),
-            new LithoLink([new LithoText(text, default)], text, text, false, default),
-            new LithoAutolink(text, text, default),
-            new LithoMathInline(text, default)
+            new MarkdownCodeSpanNode(text, default),
+            new MarkdownLinkNode([new MarkdownHtmlInlineNode(text, default)], text, text, true, default),
+            new MarkdownLinkNode([new MarkdownHtmlInlineNode(text, default)], text, text, false, default),
+            new MarkdownAutolinkNode(text, text, default),
+            new MarkdownMathInlineNode(text, default)
         ];
         await Assert.That(LithoHtmlRenderer.RenderInlines(inlines)).IsEqualTo(
             "<code>" + encoded + "</code>"
@@ -52,12 +52,12 @@ public sealed class LithoHtmlRendererTests
             + "<a href=\"" + encoded + "\">" + encoded + "</a>"
             + "<span class=\"math\">\\(" + encoded + "\\)</span>");
 
-        LithoBlock[] blocks =
+        MarkdownBlock[] blocks =
         [
-            new LithoAdmonition("note", text, [], default),
-            new LithoDirective(text, [], default),
-            new LithoMath(text, default),
-            new LithoCode(text, text, true, default, new(text, text, true, 5))
+            new MarkdownAdmonitionNode("note", text, [], default),
+            new MarkdownDirectiveNode(text, [], default),
+            new MarkdownMathNode(text, default),
+            new MarkdownCodeNode(text, text, true, default, new(text, text, true, 5))
         ];
         await Assert.That(LithoHtmlRenderer.RenderHtml(blocks, [])).IsEqualTo(
             "<aside class=\"mdx-admonition mdx-note\" role=\"note\"><strong>" + encoded + "</strong>\n</aside>\n"

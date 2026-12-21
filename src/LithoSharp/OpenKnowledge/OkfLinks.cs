@@ -34,8 +34,8 @@ internal sealed record OkfPathReference(string SourcePath, string Field, string 
 
 internal sealed class OkfCitation
 {
-    internal OkfCitation(MarkdownFootnoteReference reference, OkfSource? source) => (Reference, Source) = (reference, source);
-    public MarkdownFootnoteReference Reference { get; }
+    internal OkfCitation(MarkdownFootnoteReferenceNode reference, OkfSource? source) => (Reference, Source) = (reference, source);
+    public MarkdownFootnoteReferenceNode Reference { get; }
     public OkfSource? Source { get; }
 }
 
@@ -188,9 +188,9 @@ internal sealed partial class OkfBundle
             var fragmentAt = suffix.IndexOf('#');
             if (markdownLink && fragmentAt >= 0 && suffix.Length > fragmentAt + 1 && kind != OkfLinkKind.Auxiliary)
             {
-                var fragment = Uri.UnescapeDataString(suffix[(fragmentAt + 1)..]);
+                var fragment = suffix[fragmentAt..];
                 if (document?.Syntax?.Analysis.Status != MarkdownParseStatus.Complete
-                    || !(document.Syntax.Analysis.Headings?.Any(heading => heading.Anchor == fragment) ?? false))
+                    || document.Syntax.Analysis.Document.ResolveAnchor(fragment) is null)
                     return new(OkfLinkKind.Unresolved, relative, conceptId);
             }
             return new(kind, relative, conceptId, catalog.GetInput(normalized).Route.PublicPath + suffix);
@@ -269,10 +269,10 @@ internal sealed partial class OkfBundle
         var fragmentAt = suffix.IndexOf('#');
         if (fragmentAt >= 0 && suffix.Length > fragmentAt + 1 && entry.Kind != ContentInputKind.Auxiliary)
         {
-            var fragment = Uri.UnescapeDataString(suffix[(fragmentAt + 1)..]);
+            var fragment = suffix[fragmentAt..];
             var targetDocument = Documents.FirstOrDefault(doc => doc.Path == originalPath);
             if (targetDocument?.Syntax?.Analysis.Status != MarkdownParseStatus.Complete
-                || !(targetDocument.Syntax.Analysis.Headings?.Any(heading => heading.Anchor == fragment) ?? false))
+                || targetDocument.Syntax.Analysis.Document.ResolveAnchor(fragment) is null)
                 return new(document.Path, link, originalPath, originalConceptId, null, OkfLinkKind.Unresolved);
         }
         return new(document.Path, link, originalPath, originalConceptId, entry.Route.PublicPath + suffix, kind);

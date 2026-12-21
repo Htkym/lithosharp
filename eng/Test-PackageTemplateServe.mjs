@@ -4,7 +4,7 @@ import path from 'node:path';
 import net from 'node:net';
 import { fileURLToPath } from 'node:url';
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const markdownPair = JSON.parse(await fs.readFile(path.join(repo, 'eng/markdown/component-pair.json'), 'utf8'));
+const markdownComponent = JSON.parse(await fs.readFile(path.join(repo, 'eng/markdown/component.json'), 'utf8'));
 import { spawn, execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { PackageServeProcesses } from './package-serve-processes.mjs';
@@ -22,11 +22,11 @@ if (projects.length) {
   for (const [name, library] of Object.entries(assets.libraries)) {
     if (!/^(?:LithoSharp(?:[./])|Syntamark\/)/.test(name) || name.startsWith('LithoSharp.FixtureExtension/')) continue;
     const [id, resolvedVersion] = name.split('/');
-    assert.equal(resolvedVersion, id === 'Syntamark' ? markdownPair.componentVersion : version, `Unexpected package: ${name}`);
+    assert.equal(resolvedVersion, id === 'Syntamark' ? markdownComponent.componentVersion : version, `Unexpected package: ${name}`);
     assert.equal(library.type, 'package', `Source project escape: ${name}`);
   }
   assert.ok(assets.libraries[`LithoSharp/${version}`], 'Candidate Core was not resolved');
-  assert.ok(assets.libraries[`Syntamark/${markdownPair.componentVersion}`], 'Fixed Markdown runtime was not resolved');
+  assert.ok(assets.libraries[`Syntamark/${markdownComponent.componentVersion}`], 'Fixed Markdown runtime was not resolved');
 } else {
   assert.ok((await fs.stat(path.join(project, 'lithosharp.json'))).isFile());
   for (const directory of ['bin', 'obj']) await assert.rejects(fs.stat(path.join(project, directory)), {code: 'ENOENT'});

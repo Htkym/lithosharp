@@ -1,4 +1,4 @@
-using Syntamark.Compilation;
+using Syntamark;
 using LithoSharp.Content.Compilation;
 
 namespace LithoSharp.Tests;
@@ -7,7 +7,6 @@ namespace LithoSharp.Tests;
 public sealed class LithoParserLimitsTests
 {
     [Test]
-    [Arguments("See [^a] here.\n\n[^a]: note\n", "[^a]")]
     [Arguments("Term\n\n: definition\n", ": definition")]
     [Arguments("\"\"cite\"\" here.\n", "cite")]
     public async Task UnsupportedConstructs_StayLiteral(string markdown, string marker)
@@ -26,12 +25,12 @@ public sealed class LithoParserLimitsTests
     }
 
     [Test]
-    public async Task FootnoteSyntax_ReportsWarningDiagnostic()
+    public async Task UnresolvedFootnoteReportsLabelWarning()
     {
-        var analyzed = new LithoMarkdownCompiler().Analyze("Note[^a]\n\n[^a]: footnote text\n");
+        var analyzed = new LithoMarkdownCompiler().Analyze("Note[^a]\n");
 
         var diagnostic = analyzed.Semantics!.Diagnostics.Single();
-        await Assert.That(diagnostic.Id).IsEqualTo(LithoLimits.UnsupportedFootnoteDiagnosticId);
+        await Assert.That(diagnostic.Id).IsEqualTo("LMD031");
         await Assert.That(diagnostic.Severity).IsEqualTo(LithoSharp.Diagnostics.SiteDiagnosticSeverity.Warning);
     }
 

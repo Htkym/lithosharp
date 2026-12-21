@@ -145,8 +145,8 @@ internal sealed record ProvenanceMetadata(
                 ["TargetFramework"] = "net10.0",
 #endif
                 ["Runtime"] = RuntimeInformation.FrameworkDescription,
-                ["SyntamarkRuntimeAssembly"] = typeof(Syntamark.Compilation.MdParser).Assembly.FullName ?? "unavailable",
-                ["SyntamarkParserVersion"] = Syntamark.Compilation.MdParserVersion.Value,
+                ["SyntamarkRuntimeAssembly"] = typeof(Syntamark.MarkdownParser).Assembly.FullName ?? "unavailable",
+                ["SyntamarkParserVersion"] = Syntamark.SyntamarkInfo.ParserVersion,
                 ["MarkdownProfile"] = LithoSharp.Content.MarkdownOptions.DocumentationProfile,
             },
             args.ToArray(),

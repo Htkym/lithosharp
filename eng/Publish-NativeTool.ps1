@@ -43,7 +43,8 @@ $archive = Join-Path $work 'tool.zip'
 $installed = Join-Path $work 'installed'
 [IO.Compression.ZipFile]::ExtractToDirectory($archive, $installed)
 foreach ($name in @('managed/LithoSharp.Tool.dll', 'compiler/LithoSharp.Compiler.dll', 'cards/LithoSharp.Cards.dll',
-    'worker/guide.mjs', 'worker/render.mjs', 'worker/package-lock.json', 'licenses/Syntamark.LICENSE.txt', 'licenses/AngleSharp.LICENSE.txt')) {
+    'worker/guide.mjs', 'worker/render.mjs', 'worker/package-lock.json', 'licenses/Syntamark.LICENSE.txt',
+    'licenses/Unicode.LICENSE.txt', 'licenses/WHATWG.LICENSE.txt', 'licenses/AngleSharp.LICENSE.txt')) {
     if (!(Test-Path -LiteralPath (Join-Path $installed $name) -PathType Leaf)) { throw "Missing native tool payload: $name" }
 }
 $tool = Join-Path $installed "lithosharp$extension"

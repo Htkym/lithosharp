@@ -1,4 +1,4 @@
-using Syntamark.Compilation;
+using Syntamark;
 
 namespace LithoSharp.Content.Compilation;
 
@@ -46,7 +46,7 @@ internal static partial class LithoLimits
 
     private static Diagnostics.SiteDiagnostic BrowserAsset(string body, string? filePath, int offset, int bodyStartLine)
     {
-        var (line, column) = new SourceText(body).GetLineAndColumn(offset);
+        var (line, column) = new TextCoordinateIndex(body).GetLinePosition(offset);
         Diagnostics.SiteSourceLocation? location = null;
         if (!string.IsNullOrWhiteSpace(filePath))
         {

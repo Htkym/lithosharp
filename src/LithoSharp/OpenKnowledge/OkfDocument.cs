@@ -54,7 +54,7 @@ internal sealed class OkfDocument
     public string? ConceptId => IsConcept ? Path[..^3] : null;
     public string? RawText { get; }
     public MarkdownFootnoteDocument? Syntax { get; }
-    public YamlDocument? Yaml => Syntax?.Analysis.FrontMatter?.GetYamlSyntax();
+    public YamlDocument? Yaml => Syntax?.Analysis.FrontMatter?.YamlSyntax;
     public OkfMetadata? Metadata { get; }
     public IReadOnlyList<OkfCitation> Citations { get; }
     private IReadOnlyList<OkfCitation> CreateCitations()

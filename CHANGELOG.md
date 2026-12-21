@@ -11,7 +11,8 @@ LithoSharp 6 targets four NuGet packages and version 0.7.0 of the VS Code extens
 - Page titles preserve the leading H1 anchor. Relative Markdown links resolve to published URLs, with source locations for missing targets. Navigation, section search and Markdown mirrors share the rendered content.
 - Generate API pages from projects or solutions, connect guides with `sharpdeps.symbols` and compile `csharp verify` examples. Agent Ready adds a full Markdown export and per-page estimates. Social cards use SVG by default.
 - The editor sends incremental changes. Proofreading can report exact source ranges, preview replacements and write SARIF.
-- Source generators, analyzers, code fixes and image support ship with `LithoSharp`. Choose `LithoSharp.Tool`, `LithoSharp.Mdx` and `LithoSharp.Testing` as needed. Syntamark remains at 3.0.0.
+- Source generators, analyzers, code fixes and image support ship with `LithoSharp`. Choose `LithoSharp.Tool`, `LithoSharp.Mdx` and `LithoSharp.Testing` as needed.
+- Use Syntamark 4.0.1 across site builds, compiler extensions, editor diagnostics and proofreading. The default profile is `syntamark/4`. Check [heading IDs and footnotes](docs/syntamark-contracts.md) during migration.
 
 ## 5.0.0
 

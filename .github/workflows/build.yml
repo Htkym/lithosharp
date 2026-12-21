@@ -162,11 +162,11 @@ jobs:
       - name: Build
         if: matrix.lane != 'MDX worker'
         run: dotnet build LithoSharp.slnx --no-restore --configuration Release
-      - name: Verify immutable Markdown component pair
+      - name: Verify pinned Syntamark package
         if: matrix.lane == 'Source and CLI'
         run: |
-          node --test eng/markdown/Verify-FixedPair.test.mjs
-          node eng/markdown/Verify-FixedPair.mjs verify-fixed eng/markdown/feed
+          node --test eng/markdown/Verify-FixedPackage.test.mjs
+          node eng/markdown/Verify-FixedPackage.mjs verify-fixed eng/markdown/feed
 
       - name: Verify search excerpts and autocomplete
         if: matrix.lane == 'Source and CLI'
@@ -196,10 +196,10 @@ jobs:
         shell: pwsh
         run: ./eng/Test-DependencyZero.ps1 -RepositoryGraph -Output artifacts/dependency-zero-graph.json
 
-      - name: Check actual runtime and Source consumers
+      - name: Check Syntamark runtime and compiler consumers
         if: matrix.lane == 'Source and CLI'
         shell: pwsh
-        run: ./eng/markdown/Test-FixedPairConsumers.ps1
+        run: ./eng/markdown/Test-FixedPackageConsumers.ps1
 
       - name: Compare supported Markdown with the isolated reference renderer
         if: matrix.lane == 'Source and CLI'
@@ -207,12 +207,12 @@ jobs:
           dotnet restore tests/LithoSharp.MarkdigComparison --locked-mode
           dotnet test --project tests/LithoSharp.MarkdigComparison --configuration Release --no-restore
 
-      - name: Preserve runtime and Source consumer evidence
+      - name: Preserve Syntamark consumer evidence
         if: matrix.lane == 'Source and CLI' && (always())
         uses: actions/upload-artifact@v7.0.2
         with:
-          name: markdown-pair-consumers-ubuntu-24.04-${{ github.run_attempt }}
-          path: artifacts/markdown-pair-consumers/**/*.json
+          name: markdown-package-consumers-ubuntu-24.04-${{ github.run_attempt }}
+          path: artifacts/markdown-package-consumers/**/*.json
           if-no-files-found: ignore
 
       - name: Check CLI language server and editor units

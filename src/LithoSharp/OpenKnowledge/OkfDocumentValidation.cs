@@ -8,13 +8,13 @@ namespace LithoSharp.OpenKnowledge;
 internal static class OkfDocumentValidation
 {
     internal static OkfMetadata? FrontMatter(ContentInputKind kind, string inputPath, MarkdownFrontMatterState? state, YamlDocument? yaml,
-        int yamlOffset, RawSpan? openingSpan, RawSpan? yamlSpan, DateTimeOffset asOf,
-        Action<string, SiteDiagnosticSeverity, OkfDiagnosticCategory, string, RawSpan?> report, bool isVersion03 = false)
+        int yamlOffset, SourceSpan? openingSpan, SourceSpan? yamlSpan, DateTimeOffset asOf,
+        Action<string, SiteDiagnosticSeverity, OkfDiagnosticCategory, string, SourceSpan?> report, bool isVersion03 = false)
     {
         var metadata = yaml is { Status: MarkdownParseStatus.Complete, Root.Kind: MarkdownYamlKind.Mapping }
             ? new OkfMetadata(yaml.Root, asOf, (id, message, node) => report(id, SiteDiagnosticSeverity.Warning,
                 OkfDiagnosticCategory.Quality, message,
-                node is null ? null : new RawSpan(yamlOffset + node.RawSpan.Start, node.RawSpan.Length)), isVersion03) : null;
+                node?.RawSpan.Shift(yamlOffset)), isVersion03) : null;
         if (kind == ContentInputKind.Concept)
         {
             if (isVersion03 && (state is null or MarkdownFrontMatterState.Absent
@@ -33,7 +33,7 @@ internal static class OkfDocumentValidation
             else if (metadata is not null && string.IsNullOrWhiteSpace(metadata.Type))
                 report("OKF005", SiteDiagnosticSeverity.Error, OkfDiagnosticCategory.Structure,
                     "A concept requires a nonempty string type; scalar coercion is not applied.",
-                    metadata.GetField("type") is { } type ? new RawSpan(yamlOffset + type.RawSpan.Start, type.RawSpan.Length) : yamlSpan);
+                    metadata.GetField("type") is { } type ? type.RawSpan.Shift(yamlOffset) : yamlSpan);
         }
         else if (kind == ContentInputKind.Index && state != MarkdownFrontMatterState.Absent)
         {

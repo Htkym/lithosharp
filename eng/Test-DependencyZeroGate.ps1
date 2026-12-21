@@ -121,8 +121,10 @@ try {
     $zip.Dispose()
     Add-Entry $clean 'DependencyGate.nuspec' '<package><metadata><id>DependencyGate</id><version>2.0.0</version><dependencies><group targetFramework="net10.0" /></dependencies></metadata></package>'
     $cleanProject = Join-Path $Output 'clean.csproj'
-    [IO.File]::WriteAllText($cleanProject, '<Project><ItemGroup><PackageReference Include="Syntamark" Version="2.0.0" /></ItemGroup></Project>')
-    $positive = Invoke-Scanner 'positive-fixture' @($clean, $cleanProject)
+    $component = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'markdown/component.json') -Raw | ConvertFrom-Json
+    $pinned = Join-Path $PSScriptRoot "markdown/feed/$($component.fileName)"
+    [IO.File]::WriteAllText($cleanProject, ('<Project><ItemGroup><PackageReference Include="Syntamark" Version="[{0}]" /></ItemGroup></Project>' -f $component.componentVersion))
+    $positive = Invoke-Scanner 'positive-fixture' @($clean, $cleanProject, $pinned)
     if ($positive.exitCode -ne 0) { throw 'Clean dependency fixture failed.' }
     $results.Add([ordered]@{ name = 'positive-fixture'; passed = $true; exitCode = 0 })
     $external = Copy-Candidate 'external-inspection' $clean
@@ -236,6 +238,9 @@ try {
     $yamlNotice = Copy-Candidate 'yaml-license' $candidate
     Add-Entry $yamlNotice 'licenses/YamlDotNet.LICENSE.txt' 'Removed YAML dependency fixture'
     Assert-Rejected 'negative-yaml-license' @($yamlNotice) 'bundled-removed-dependency'
+    $repacked = Copy-Candidate 'repacked-syntamark' $pinned
+    Add-Entry $repacked 'extra.txt' 'Repacked fixture'
+    Assert-Rejected 'negative-repacked-syntamark' @($repacked) 'bundled-removed-dependency'
 } catch {
     $results.Add([ordered]@{ name = 'gate-error'; passed = $false; detail = $_.Exception.Message })
     Write-Host $_.Exception.Message

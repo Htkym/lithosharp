@@ -1,4 +1,4 @@
-using Syntamark.Compilation;
+using Syntamark;
 using LithoSharp.Diagnostics;
 
 namespace LithoSharp.Content.Compilation;
@@ -9,7 +9,7 @@ namespace LithoSharp.Content.Compilation;
 internal sealed record DocumentSource(string? FilePath, int BodyStartOffset)
 {
     internal int BodyStartLine { get; init; } = 1;
-    internal MdSourceMap? SourceMap { get; init; }
+    internal SourceMap? SourceMap { get; init; }
     internal string? ExactBody { get; init; }
     internal int BodyFirstColumnOffset { get; init; }
     internal string? OriginalSourceId { get; init; }

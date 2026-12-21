@@ -13,11 +13,12 @@ internal sealed partial class DocumentReferenceSnapshot
     {
         cancellationToken.ThrowIfCancellationRequested();
         var sources = SourceRoutes(document.Document);
+        var headingId = occurrence.Heading is { } heading ? Uri.EscapeDataString(document.Headings[heading].Id) : null;
         if (sources.Count != 1)
             return new(sources.Count > 1 ? DocumentReferenceState.Ambiguous : DocumentReferenceState.Unavailable,
-                occurrence, sources.Select(route => Target(route, occurrence.Heading?.Anchor)));
-        if (occurrence.Heading is { } heading)
-            return new(DocumentReferenceState.Resolved, occurrence, [Target(sources[0], heading.Anchor)]);
+                occurrence, sources.Select(route => Target(route, headingId)));
+        if (headingId is not null)
+            return new(DocumentReferenceState.Resolved, occurrence, [Target(sources[0], headingId)]);
         if (sources[0].InputProfile == ContentInputProfile.OpenKnowledgeFormat && occurrence.Link is { } link)
         {
             var relations = sources[0].Relations.Where(relation => relation.Target == link.Target && relation.IsImage == link.Image)
@@ -114,7 +115,7 @@ internal sealed partial class DocumentReferenceSnapshot
     private static string? Fragment(string? destination)
     {
         var hash = destination?.IndexOf('#') ?? -1;
-        return hash < 0 || hash == destination!.Length - 1 ? null : Decode(destination[(hash + 1)..]);
+        return hash < 0 || hash == destination!.Length - 1 ? null : destination[(hash + 1)..];
     }
 
     private static bool SameInputRoot(ProjectRouteCandidate left, ProjectRouteCandidate right) =>
@@ -125,10 +126,16 @@ internal sealed partial class DocumentReferenceSnapshot
     private DocumentReferenceTarget Target(ProjectRouteCandidate route, string? anchor)
     {
         var document = FindProjectDocument(route.SourcePath);
-        var heading = anchor is null ? null : document?.Syntax.Facts.Headings.FirstOrDefault(heading => heading.Anchor == anchor);
-        var span = heading?.TextRawSpan ?? heading?.RawSpan;
-        return new(route, anchor, document is null || anchor is not null && span is null ? null
-            : new DocumentReferenceLocation(document.Document.SourcePath, span?.Start ?? 0, span?.Length ?? 0));
+        var id = anchor is null ? null : Uri.UnescapeDataString(anchor);
+        if (id is null || document is null)
+            return new(route, id, document is null ? null : new DocumentReferenceLocation(document.Document.SourcePath, 0, 0));
+        var heading = document.Anchors.GetValueOrDefault(id);
+        if (heading is null)
+            return new(route, id, null);
+        var span = heading.TextRawSpan ?? heading.RawSpan;
+        var published = document.Headings[heading];
+        return new(route, published.Id, new DocumentReferenceLocation(document.Document.SourcePath, span.Start,
+            published.Explicit ? published.Text.Length : span.Length));
     }
 
     private ProjectRouteCandidate RouteFor(Documentation.DocumentPage page) => Project.Routes.FirstOrDefault(route =>
@@ -151,7 +158,7 @@ internal sealed partial class DocumentReferenceSnapshot
     private Parsed? FindDocument(string sourcePath) => parsed.FirstOrDefault(item => PathComparer.Equals(PathKey(item.Document.SourcePath), PathKey(sourcePath)));
     private Parsed? FindProjectDocument(string projectPath) => parsed.FirstOrDefault(item => PathComparer.Equals(item.Document.ProjectPath, PathKey(projectPath)));
     internal static string PathKey(string path) => path.Replace('\\', '/').Normalize(NormalizationForm.FormC);
-    private static bool Contains(RawSpan span, int offset) => span.Start <= offset && offset <= span.End;
+    private static bool Contains(SourceSpan span, int offset) => span.Start <= offset && offset <= span.End;
     private static string? Decode(string value)
     {
         try

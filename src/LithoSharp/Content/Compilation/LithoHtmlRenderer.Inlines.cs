@@ -1,21 +1,21 @@
-using Syntamark.Compilation;
+using Syntamark;
 using System.Text;
 
 namespace LithoSharp.Content.Compilation;
 
 internal static partial class LithoHtmlRenderer
 {
-    private static void RenderInlineTree(IReadOnlyList<LithoInline> inlines, StringBuilder writer,
+    private static void RenderInlineTree(IReadOnlyList<MarkdownInline> inlines, StringBuilder writer,
         Func<string, bool, MarkdownLinkProjection?>? resolveLink = null, MarkdownFootnoteRenderPlan? footnotes = null,
         ICollection<MarkdownRenderOrigin>? origins = null)
     {
         var linkClosings = new Stack<string>();
-        var deferredFootnotes = new Stack<List<LithoFootnoteReference>>();
-        foreach (var (inline, exit) in LithoInline.Walk(inlines, includeImageLabels: false))
+        var deferredFootnotes = new Stack<List<MarkdownFootnoteReferenceNode>>();
+        foreach (var (inline, exit) in MarkdownInline.Walk(inlines, includeImageLabels: false))
         {
             if (exit)
             {
-                if (inline is LithoLink)
+                if (inline is MarkdownLinkNode)
                 {
                     writer.Append(linkClosings.Pop());
                     var references = deferredFootnotes.Pop();
@@ -28,30 +28,30 @@ internal static partial class LithoHtmlRenderer
                 }
                 writer.Append(inline switch
                 {
-                    LithoEmphasis { Level: 2 } => "</strong>",
-                    LithoEmphasis => "</em>",
-                    LithoStrike => "</del>",
+                    MarkdownEmphasisNode { Level: 2 } => "</strong>",
+                    MarkdownEmphasisNode => "</em>",
+                    MarkdownStrikeNode => "</del>",
                     _ => string.Empty,
                 });
                 continue;
             }
             switch (inline)
             {
-                case LithoText text:
+                case MarkdownTextNode text:
                     AppendEncoded(writer, text.Text);
                     break;
-                case LithoEmphasis emphasis:
+                case MarkdownEmphasisNode emphasis:
                     writer.Append(emphasis.Level == 2 ? "<strong>" : "<em>");
                     break;
-                case LithoStrike strike:
+                case MarkdownStrikeNode strike:
                     writer.Append("<del>");
                     break;
-                case LithoCodeSpan code:
+                case MarkdownCodeSpanNode code:
                     writer.Append("<code>");
                     AppendEncoded(writer, code.Code);
                     writer.Append("</code>");
                     break;
-                case LithoLink link:
+                case MarkdownLinkNode link:
                     var projection = resolveLink?.Invoke(link.Url, link.Image);
                     if (projection is { Url: null } unavailable)
                     {
@@ -77,8 +77,8 @@ internal static partial class LithoHtmlRenderer
                         var sourceStart = writer.Length;
                         AppendEncoded(writer, target);
                         MarkdownRenderOrigin.Capture(origins, sourceStart, writer.Length,
-                            link.LinkSyntax?.Target is { Length: > 0 } imageTarget ? imageTarget : link.Span,
-                            tokenOnly: link.LinkSyntax?.Target is not { Length: > 0 });
+                            link.TargetRawSpan is { Length: > 0 } imageTarget ? imageTarget : link.Span,
+                            tokenOnly: link.TargetRawSpan is not { Length: > 0 });
                         writer.Append("\" alt=\"");
                         AppendEncoded(writer, RenderLabelText(link.Label));
                         writer.Append('"');
@@ -99,8 +99,8 @@ internal static partial class LithoHtmlRenderer
                         var targetStart = writer.Length;
                         AppendEncoded(writer, target);
                         MarkdownRenderOrigin.Capture(origins, targetStart, writer.Length,
-                            link.LinkSyntax?.Target is { Length: > 0 } linkTarget ? linkTarget : link.Span,
-                            tokenOnly: link.LinkSyntax?.Target is not { Length: > 0 });
+                            link.TargetRawSpan is { Length: > 0 } linkTarget ? linkTarget : link.Span,
+                            tokenOnly: link.TargetRawSpan is not { Length: > 0 });
                         writer.Append('"');
                         if (link.Title is not null)
                         {
@@ -113,7 +113,7 @@ internal static partial class LithoHtmlRenderer
                     }
 
                     break;
-                case LithoAutolink autolink:
+                case MarkdownAutolinkNode autolink:
                     var autolinkProjection = resolveLink?.Invoke(autolink.Href, false);
                     if (autolinkProjection is { Url: null } unavailableAutolink)
                     {
@@ -132,33 +132,33 @@ internal static partial class LithoHtmlRenderer
                     AppendEncoded(writer, autolink.Text);
                     writer.Append("</a>");
                     break;
-                case LithoMathInline math:
+                case MarkdownMathInlineNode math:
                     writer.Append("<span class=\"math\">\\(");
-                    AppendEncoded(writer, math.Content);
+                    AppendEncoded(writer, math.Formula);
                     writer.Append("\\)</span>");
                     break;
-                case LithoLineBreak lineBreak:
+                case MarkdownLineBreakNode lineBreak:
                     writer.Append(lineBreak.Hard ? "<br />\n" : "\n");
                     break;
-                case LithoFootnoteReference reference:
+                case MarkdownFootnoteReferenceNode reference:
                     if (reference.Number is { } number && footnotes?.ReferenceId(number, reference.Occurrence) is not null
                         && deferredFootnotes.TryPeek(out var deferred))
                         deferred.Add(reference);
                     else
                         RenderFootnoteReference(reference, writer, footnotes);
                     break;
-                case LithoHtmlInline html:
+                case MarkdownHtmlInlineNode html:
                     AppendEncoded(writer, html.Text);
                     break;
-                case LithoRawText:
+                default:
                     throw new InvalidOperationException("Unresolved raw text reached the renderer.");
             }
         }
     }
 
-    private static string RenderLabelText(IReadOnlyList<LithoInline> label) => LithoLegacyTextPolicy.Label(label);
+    private static string RenderLabelText(IReadOnlyList<MarkdownInline> label) => MarkdownText.Label(label);
 
-    private static void RenderFootnoteReference(LithoFootnoteReference reference, StringBuilder writer,
+    private static void RenderFootnoteReference(MarkdownFootnoteReferenceNode reference, StringBuilder writer,
         MarkdownFootnoteRenderPlan? footnotes)
     {
         if (reference.Number is { } number && footnotes?.DefinitionId(number) is { } definitionId

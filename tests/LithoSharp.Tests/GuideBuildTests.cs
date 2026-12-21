@@ -42,6 +42,86 @@ public sealed class GuideBuildTests
     }
 
     [Test]
+    public async Task PublishedAnchorsMatchTheTocAndKeepExistingFragmentsReachable()
+    {
+        using var work = new TemporaryWorkspace();
+        var request = Setup(work);
+        File.WriteAllText(Path.Combine(work.Root, "content", "guide.md"), """
+            # Guide
+
+            ## 日本語
+
+            ## 日本語-1
+
+            ## 日本語
+
+            ## A & B
+
+            ## Café
+
+            ## 公開 {#pinned}
+
+            ## fn-1
+
+            [同名](#%E6%97%A5%E6%9C%AC%E8%AA%9E-2) [旧](#section) [旧英](#a-b) [固定](#pinned) [別名](#公開-pinned)
+
+            See[^one]. Missing[^unknown].
+
+            [Self *link[^one]*](#guide).
+
+            [^one]: First
+
+            [^unused]: Unused
+            """);
+        var result = await new SiteBuild().RunAsync(request, default);
+        var html = System.Net.WebUtility.HtmlDecode(File.ReadAllText(Path.Combine(result.Directory, "guide.html")));
+        foreach (var id in new[] { "日本語", "日本語-1", "日本語-2", "a--b", "café", "pinned", "fn-1" })
+        {
+            await Assert.That(html).Contains($"<h2 id=\"{id}\">");
+            await Assert.That(html).Contains($"href=\"#{id}\" class=\"level-2\"");
+        }
+        foreach (var alias in new[] { "section", "a-b", "cafe" })
+            await Assert.That(html).Contains($"id=\"{alias}\" aria-hidden=\"true\"");
+        await Assert.That(html).Contains("href=\"#fn-1-2\"");
+        await Assert.That(html).Contains("id=\"fn-1-2\"");
+        await Assert.That(html).Contains("Missing[^unknown]");
+        await Assert.That(html).Contains("""<a href="#guide">Self <em>link</em></a><a href="#fn-1-2">one</a>""");
+        await Assert.That(result.Warnings.Single()).Contains("guide.md(19,21): LMD031");
+        await Assert.That(html).DoesNotContain("Unused");
+    }
+
+    [Test]
+    public async Task LimitedMarkdownDoesNotReplaceTheLastSuccessfulBuild()
+    {
+        using var work = new TemporaryWorkspace();
+        var request = Setup(work);
+        var source = Path.Combine(work.Root, "content", "guide.md");
+        var build = new SiteBuild();
+        File.WriteAllText(source, "# Stable\n\n本文");
+        var result = await build.RunAsync(request, default);
+        var target = Path.Combine(result.Directory, "guide.html");
+        var saved = File.ReadAllBytes(target);
+        File.WriteAllText(source, "---\ntitle: Limit\n---\n" + new string('字', 1024 * 1024 + 1));
+        var error = await Assert.That(() => build.RunAsync(request, default)).Throws<InvalidDataException>();
+        await Assert.That(error!.Message).Contains("guide.md(4,1): LSM013");
+        await Assert.That(File.ReadAllBytes(target).AsSpan().SequenceEqual(saved)).IsTrue();
+        File.WriteAllText(source, "---\ntitle: " + new string('字', 1024 * 1024) + "\n---\nBody");
+        var header = await Assert.That(() => build.RunAsync(request, default)).Throws<InvalidDataException>();
+        await Assert.That(header!.Message).Contains("LSM013");
+        await Assert.That(File.ReadAllBytes(target).AsSpan().SequenceEqual(saved)).IsTrue();
+        File.WriteAllText(source, "---\rtitle: Title\r---\r# Title\r\r[bad](#absent)");
+        var position = await Assert.That(() => build.RunAsync(request, default)).Throws<InvalidDataException>();
+        await Assert.That(position!.Message).Contains("guide.md(6,7): LMD005");
+        await Assert.That(File.ReadAllBytes(target).AsSpan().SequenceEqual(saved)).IsTrue();
+        File.WriteAllText(source, "\uFEFF[bad](#absent)");
+        var bom = await Assert.That(() => build.RunAsync(request, default)).Throws<InvalidDataException>();
+        await Assert.That(bom!.Message).Contains("guide.md(1,8): LMD005");
+        File.WriteAllText(source, "# Updated\n\n本文");
+        await build.RunAsync(request, default);
+        await Assert.That(File.ReadAllText(target)).Contains("Updated");
+    }
+
+    [Test]
     public async Task InvalidEditReportsSourceAndLeavesLastGoodOutputIntact()
     {
         using var work = new TemporaryWorkspace();

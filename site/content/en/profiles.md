@@ -3,7 +3,7 @@ title: Markdown and components
 supported_version: "6.0"
 ---
 
-The documentation renderer uses Syntamark 3.0.0 to turn Markdown into structured nodes. It reads headings, links, tables, code, footnotes and component directives. A leading H1 can provide the document title.[^title]
+The documentation renderer uses Syntamark 4.0.1 to turn Markdown into structured nodes. It reads headings, links, tables, code, footnotes and component directives. A leading H1 can provide the document title.[^title]
 
 ## Render a version badge
 

@@ -1,5 +1,5 @@
 using System.Globalization;
-using Syntamark.Compilation;
+using Syntamark;
 
 namespace LithoSharp.Content.Compilation;
 
@@ -7,15 +7,15 @@ internal sealed class MarkdownFootnoteRenderPlan
 {
     private readonly Dictionary<int, string> definitionIds = new();
     private readonly Dictionary<(int Number, int Occurrence), string> referenceIds = new();
-    private readonly Dictionary<int, IReadOnlyList<LithoFootnoteReference>> referencesByNumber;
+    private readonly Dictionary<int, IReadOnlyList<MarkdownFootnoteReferenceNode>> referencesByNumber;
 
-    private MarkdownFootnoteRenderPlan(IReadOnlyList<LithoFootnoteDefinition> definitions,
-        IReadOnlyList<LithoFootnoteReference> references, IReadOnlyList<string> headingIds)
+    private MarkdownFootnoteRenderPlan(IReadOnlyList<MarkdownFootnoteDefinitionNode> definitions,
+        IReadOnlyList<MarkdownFootnoteReferenceNode> references, IReadOnlyList<string> headingIds)
     {
         Definitions = definitions;
         References = references;
         referencesByNumber = references.GroupBy(static reference => reference.Number!.Value)
-            .ToDictionary(static group => group.Key, static group => (IReadOnlyList<LithoFootnoteReference>)group.ToArray());
+            .ToDictionary(static group => group.Key, static group => (IReadOnlyList<MarkdownFootnoteReferenceNode>)group.ToArray());
         var used = headingIds.ToHashSet(StringComparer.Ordinal);
         foreach (var definition in definitions)
             definitionIds.Add(definition.Number!.Value, Allocate("fn-" + Number(definition.Number.Value)));
@@ -35,61 +35,61 @@ internal sealed class MarkdownFootnoteRenderPlan
         }
     }
 
-    internal IReadOnlyList<LithoFootnoteDefinition> Definitions { get; }
-    internal IReadOnlyList<LithoFootnoteReference> References { get; }
+    internal IReadOnlyList<MarkdownFootnoteDefinitionNode> Definitions { get; }
+    internal IReadOnlyList<MarkdownFootnoteReferenceNode> References { get; }
     internal string? DefinitionId(int number) => definitionIds.GetValueOrDefault(number);
     internal string? ReferenceId(int number, int occurrence) => referenceIds.GetValueOrDefault((number, occurrence));
-    internal IReadOnlyList<LithoFootnoteReference> ReferencesFor(int number) => referencesByNumber.GetValueOrDefault(number) ?? [];
+    internal IReadOnlyList<MarkdownFootnoteReferenceNode> ReferencesFor(int number) => referencesByNumber.GetValueOrDefault(number) ?? [];
     internal static string Number(int number) => number.ToString(CultureInfo.InvariantCulture);
 
-    internal static MarkdownFootnoteRenderPlan Create(IReadOnlyList<LithoBlock> blocks,
+    internal static MarkdownFootnoteRenderPlan Create(IReadOnlyList<MarkdownBlock> blocks,
         IReadOnlyList<string> headingIds, CancellationToken cancellationToken = default)
     {
         var definitions = Walk(blocks, descendDefinitions: true)
-            .OfType<LithoFootnoteDefinition>().Where(static item => !item.IsDuplicate && item.Number.HasValue)
+            .OfType<MarkdownFootnoteDefinitionNode>().Where(static item => !item.IsDuplicate && item.Number.HasValue)
             .OrderBy(static item => item.Number).ToArray();
-        var references = new List<LithoFootnoteReference>();
+        var references = new List<MarkdownFootnoteReferenceNode>();
         Collect(blocks);
         foreach (var definition in definitions)
             Collect(definition.Children);
         references.Sort(static (left, right) => left.Span.Start.CompareTo(right.Span.Start));
         return new MarkdownFootnoteRenderPlan(definitions, references, headingIds);
 
-        void Collect(IReadOnlyList<LithoBlock> group)
+        void Collect(IReadOnlyList<MarkdownBlock> group)
         {
             foreach (var block in Walk(group, descendDefinitions: false))
             {
-                IEnumerable<IReadOnlyList<LithoInline>> inlines = block switch
+                IEnumerable<IReadOnlyList<MarkdownInline>> inlines = block switch
                 {
-                    LithoParagraph paragraph => [paragraph.Inlines],
-                    LithoHeading heading => [heading.Inlines],
-                    LithoTable table => table.Rows.SelectMany(static row => row),
+                    MarkdownParagraphNode paragraph => [paragraph.Inlines],
+                    MarkdownHeadingNode heading => [heading.Inlines],
+                    MarkdownTableNode table => table.Rows.SelectMany(static row => row),
                     _ => [],
                 };
                 foreach (var inlineGroup in inlines)
                 {
                     ArgumentNullException.ThrowIfNull(inlineGroup, "inlines");
-                    foreach (var (inline, exit) in LithoInline.Walk(inlineGroup, includeImageLabels: false, cancellationToken: cancellationToken))
-                        if (!exit && inline is LithoFootnoteReference { Number: not null } reference)
+                    foreach (var (inline, exit) in MarkdownInline.Walk(inlineGroup, includeImageLabels: false, cancellationToken: cancellationToken))
+                        if (!exit && inline is MarkdownFootnoteReferenceNode { Number: not null } reference)
                             references.Add(reference);
                 }
             }
         }
 
-        IEnumerable<LithoBlock> Walk(IReadOnlyList<LithoBlock> group, bool descendDefinitions)
+        IEnumerable<MarkdownBlock> Walk(IReadOnlyList<MarkdownBlock> group, bool descendDefinitions)
         {
-            var pending = new Stack<LithoBlock>(group.Reverse());
+            var pending = new Stack<MarkdownBlock>(group.Reverse());
             while (pending.TryPop(out var block))
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 yield return block;
                 var children = block switch
                 {
-                    LithoFootnoteDefinition definition when descendDefinitions => definition.Children,
-                    LithoQuote quote => quote.Children,
-                    LithoAdmonition admonition => admonition.Children,
-                    LithoDirective directive => directive.Children,
-                    LithoList list => list.Items.SelectMany(static item => item.Children).ToArray(),
+                    MarkdownFootnoteDefinitionNode definition when descendDefinitions => definition.Children,
+                    MarkdownQuoteNode quote => quote.Children,
+                    MarkdownAdmonitionNode admonition => admonition.Children,
+                    MarkdownDirectiveNode directive => directive.Children,
+                    MarkdownListNode list => list.Items.SelectMany(static item => item.Children).ToArray(),
                     _ => null,
                 };
                 if (children is not null)

@@ -108,12 +108,10 @@ public sealed class WorkspaceLinkTests
             var publication = await Message("textDocument/publishDiagnostics", version);
             var codes = publication.GetProperty("params").GetProperty("diagnostics").EnumerateArray()
                 .Select(item => item.GetProperty("code").GetString()).ToArray();
-            await Assert.That(codes.Contains("LIT001")).IsTrue();
+            await Assert.That(codes.Contains("LMD031")).IsTrue();
             await Assert.That(codes.Contains("LMD005")).IsEqualTo(broken);
             var status = await Message("lithosharp/analysisStatus", version);
-            if (version > 1)
-                await Assert.That(status.GetProperty("params").GetProperty("incremental").GetProperty("mode").GetString())
-                    .IsEqualTo("ParagraphDelta");
+            await Assert.That(status.GetProperty("params").GetProperty("state").GetString()).IsEqualTo("ready");
         }
 
         Task<JsonElement> Message(string name, int version) => client.WaitForAsync(message =>
@@ -173,7 +171,7 @@ public sealed class WorkspaceLinkTests
     }
 
     [Test]
-    public async Task HeaderEditsRefreshAliasesAndOnlyRebaseUnchangedBodyWhenItsLineMoves()
+    public async Task HeaderEditsRefreshAliasesAndPreserveBodyDiagnosticPositions()
     {
         await using var client = LspTestClient.Start();
         var id = client.NextId();
@@ -205,7 +203,7 @@ public sealed class WorkspaceLinkTests
             var diagnostics = message.GetProperty("params").GetProperty("diagnostics").EnumerateArray()
                 .ToDictionary(item => item.GetProperty("code").GetString()!,
                     item => item.GetProperty("range").GetProperty("start").GetProperty("line").GetInt32());
-            await Assert.That(diagnostics["LIT001"]).IsEqualTo(footnote);
+            await Assert.That(diagnostics["LMD031"]).IsEqualTo(footnote);
             await Assert.That(diagnostics.GetValueOrDefault("LMD005", -1)).IsEqualTo(missing ?? -1);
         }
     }

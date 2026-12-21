@@ -276,11 +276,11 @@ public sealed class DocumentWorkspaceTests
 
         await Assert.That(second.SourcePath).IsEqualTo(newPath);
         await Assert.That(second.Headings[0].Location?.FilePath).IsEqualTo(newPath);
-        await Assert.That(second.Diagnostics.Single(item => item.Id == "LIT001").Location?.FilePath).IsEqualTo(newPath);
+        await Assert.That(second.Diagnostics.Single(item => item.Id == "LMD031").Location?.FilePath).IsEqualTo(newPath);
         await Assert.That(second.DocumentId).IsEqualTo("same-path");
         await Assert.That(first.SourcePath).IsEqualTo("docs/old.md");
         await Assert.That(first.Headings[0].Location?.FilePath).IsEqualTo("docs/old.md");
-        await Assert.That(first.Diagnostics.Single(item => item.Id == "LIT001").Location?.FilePath).IsEqualTo("docs/old.md");
+        await Assert.That(first.Diagnostics.Single(item => item.Id == "LMD031").Location?.FilePath).IsEqualTo("docs/old.md");
     }
 
     [Test]

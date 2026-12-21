@@ -71,7 +71,12 @@ internal sealed class RouteGraph
         var end = link.AsSpan().IndexOfAny('?', '#');
         var target = end < 0 ? link : link[..end];
         if (target.Length == 0)
+        {
+            if (link.StartsWith('#') && page.Document?.ResolveAnchor(link) is { } heading
+                && page.OldIds.TryGetValue(heading.Slug, out var id))
+                return "#" + id;
             return link;
+        }
         if (config.RewriteRelativeMarkdownLinks && !target.StartsWith('/') &&
             Path.GetExtension(target).ToLowerInvariant() is ".md" or ".mdx")
         {

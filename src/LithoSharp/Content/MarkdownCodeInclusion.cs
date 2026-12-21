@@ -1,4 +1,4 @@
-using Syntamark.Compilation;
+using Syntamark;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -7,7 +7,7 @@ using LithoSharp.Diagnostics;
 
 namespace LithoSharp.Content;
 
-internal sealed record MarkdownInclusionOrigin(MdRawRange OutputSpan, SiteSourceLocation Directive);
+internal sealed record MarkdownInclusionOrigin(SourceSpan OutputSpan, SiteSourceLocation Directive);
 
 internal static class MarkdownInclusionDiagnosticIds
 {
@@ -25,13 +25,13 @@ internal static partial class MarkdownCodeInclusion
         IReadOnlyList<ResolvedInclusion> Resolved,
         IReadOnlyList<SiteDiagnostic> Diagnostics)
     {
-        internal MdSourceMap? SourceMap { get; init; }
+        internal SourceMap? SourceMap { get; init; }
         internal string? OriginalSourceId { get; init; }
         internal IReadOnlyList<MarkdownInclusionOrigin> Origins { get; init; } = [];
     }
 
     private sealed record IncludeTarget(string Content, string RelativePath, string RawHash,
-        MdSourceSnapshot Source, MdRawRange SourceSpan);
+        SourceSnapshot Source, SourceSpan SourceSpan);
 
     private sealed record BodyLine(string Text, int Offset, string Break);
 
@@ -62,11 +62,11 @@ internal static partial class MarkdownCodeInclusion
             };
         }
 
-        var original = new MdSourceSnapshot(relativePath, MdHash.Compute(fileText), fileText);
-        var source = new SourceText(fileText);
+        var original = new SourceSnapshot(relativePath, MarkdownDocumentFingerprints.ExactBodyCacheHash(fileText), fileText);
+        var source = new TextCoordinateIndex(fileText);
         var resolved = new List<ResolvedInclusion>(fences.Count);
         var diagnostics = new List<SiteDiagnostic>();
-        var segments = new List<MdSourceMapSegment>();
+        var segments = new List<SourceMapSegment>();
         var origins = new List<MarkdownInclusionOrigin>();
         var builder = new StringBuilder(body.Length);
         var cursor = 0;
@@ -74,15 +74,15 @@ internal static partial class MarkdownCodeInclusion
         {
             if (length == 0)
                 return;
-            segments.Add(new MdSourceMapSegment(new MdRawRange(builder.Length, length),
-                new MdSourceRange(original, new MdRawRange(bodyOffset + start, length)), MdSegmentKind.Linear));
+            segments.Add(new SourceMapSegment(new SourceSpan(builder.Length, length),
+                new SourceRange(original, new SourceSpan(bodyOffset + start, length)), MarkdownSegmentKind.Linear));
             builder.Append(body, start, length);
         }
         foreach (var fence in fences)
         {
             cancellationToken.ThrowIfCancellationRequested();
             AppendOriginal(cursor, fence.ContentStart - cursor);
-            var (line, column) = source.GetLineAndColumn(
+            var (line, column) = source.GetLinePosition(
                 Math.Min(bodyOffset + fence.FenceStart, fileText.Length));
             var location = new SiteSourceLocation(relativePath, line, column);
             var target = await ReadTargetAsync(
@@ -95,15 +95,15 @@ internal static partial class MarkdownCodeInclusion
             {
                 var start = builder.Length;
                 if (target.Content.Length != 0)
-                    segments.Add(new MdSourceMapSegment(new MdRawRange(start, target.Content.Length),
-                        new MdSourceRange(target.Source, target.SourceSpan), MdSegmentKind.Linear));
+                    segments.Add(new SourceMapSegment(new SourceSpan(start, target.Content.Length),
+                        new SourceRange(target.Source, target.SourceSpan), MarkdownSegmentKind.Linear));
                 builder.Append(target.Content);
                 if (target.Content.Length > 0 && target.Content[^1] is not ('\r' or '\n'))
                 {
-                    segments.Add(new MdSourceMapSegment(new MdRawRange(builder.Length, 1), null, MdSegmentKind.Unknown));
+                    segments.Add(new SourceMapSegment(new SourceSpan(builder.Length, 1), null, MarkdownSegmentKind.Unknown));
                     builder.Append('\n');
                 }
-                origins.Add(new MarkdownInclusionOrigin(new MdRawRange(start, builder.Length - start), location));
+                origins.Add(new MarkdownInclusionOrigin(new SourceSpan(start, builder.Length - start), location));
                 resolved.Add(new ResolvedInclusion(
                     Encoding.UTF8.GetBytes(target.Content), fence.FenceStart, fence.ContentEnd - fence.FenceStart,
                     target.RelativePath, target.RawHash));
@@ -117,8 +117,8 @@ internal static partial class MarkdownCodeInclusion
         return new InclusionResult(finalBody, resolved, diagnostics)
         {
             OriginalSourceId = relativePath,
-            SourceMap = new MdSourceMap(new MdSourceSnapshot("lithosharp:included:" + relativePath,
-                MdHash.Compute(finalBody), finalBody), segments),
+            SourceMap = new SourceMap(new SourceSnapshot("lithosharp:included:" + relativePath,
+                MarkdownDocumentFingerprints.ExactBodyCacheHash(finalBody), finalBody), segments),
             Origins = origins.AsReadOnly(),
         };
     }

@@ -6,7 +6,7 @@ Use these boundaries when deciding what to validate in a project or deployment.
 
 ## Markdown compatibility
 
-LithoSharp pins Syntamark 3.0.0. The Docs renderer supports structured Markdown, including tables, lists, headings, directives and footnotes. Test syntax borrowed from another renderer. Raw HTML in ordinary Markdown is emitted as text. Use a registered component or trusted MDX for custom markup.
+LithoSharp pins Syntamark 4.0.1. The Docs renderer supports structured Markdown, including tables, lists, headings, directives and footnotes. Test syntax borrowed from another renderer. Raw HTML in ordinary Markdown is emitted as text. Use a registered component or trusted MDX for custom markup.
 
 ## Build cost and platform coverage
 

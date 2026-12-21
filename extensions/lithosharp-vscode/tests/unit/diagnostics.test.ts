@@ -6,11 +6,11 @@ test('diagnostic identity survives the VS Code boundary', () => {
   const adapted = toVsDiagnostic({
     range: { start: { line: 3, character: 4 }, end: { line: 3, character: 9 } },
     severity: 2,
-    code: 'LIT001',
+    code: 'LMD031',
     source: 'lithosharp',
     message: 'Undefined footnote.',
   });
-  assert.equal(adapted.code, 'LIT001');
+  assert.equal(adapted.code, 'LMD031');
   assert.equal(adapted.source, 'lithosharp');
   assert.equal(adapted.message, 'Undefined footnote.');
   assert.deepEqual(adapted.range, { start: { line: 3, character: 4 }, end: { line: 3, character: 9 } });
@@ -50,7 +50,7 @@ test('LSP severity converts to VS Code numbering', () => {
     toVsDiagnostic({
       range: { start: { line: 0, character: 0 }, end: { line: 0, character: 1 } },
       severity,
-      code: 'LIT001',
+      code: 'LMD031',
       source: 'lithosharp',
       message: 'm',
     }).severity;

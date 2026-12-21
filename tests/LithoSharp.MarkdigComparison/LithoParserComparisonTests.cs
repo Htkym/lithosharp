@@ -17,7 +17,13 @@ public sealed class LithoParserComparisonTests
         var expected = Reference.Analyze(body);
         var actual = Subject.Analyze(body);
 
-        await Assert.That(Normalize(actual.Html)).IsEqualTo(Normalize(expected.Html));
+        var headings = expected.Semantics!.Headings;
+        var ids = Syntamark.MarkdownSlug.Assign(headings.Select(h => h.Text).ToArray());
+        var html = expected.Html;
+        for (var i = 0; i < headings.Count; i++)
+            html = html.Replace($"id=\"{headings[i].Id}\"", $"id=\"{ids[i]}\"", StringComparison.Ordinal);
+        await Assert.That(Normalize(actual.Html)).IsEqualTo(Normalize(html));
+        await Assert.That(actual.Semantics!.Headings.Select(h => h.Id).SequenceEqual(ids)).IsTrue();
         await Assert.That(actual.Semantics!.PlainText).IsEqualTo(expected.Semantics!.PlainText);
         await Assert.That(Heads(actual)).IsEqualTo(Heads(expected));
         await Assert.That(Links(actual)).IsEqualTo(Links(expected));
@@ -25,7 +31,7 @@ public sealed class LithoParserComparisonTests
     }
 
     private static string Heads(MarkdownCompilationResult result) => string.Join("|",
-        result.Semantics!.Headings.Select(h => $"{h.RawLevel}/{h.OutputLevel}/{h.Id}/{h.Text}"));
+        result.Semantics!.Headings.Select(h => $"{h.RawLevel}/{h.OutputLevel}/{h.Text}"));
 
     private static string Links(MarkdownCompilationResult result) => string.Join("|",
         result.Semantics!.Links.Select(l => $"{l.Url}/{l.Title}/{l.IsImage}"));

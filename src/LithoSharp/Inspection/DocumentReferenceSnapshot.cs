@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using LithoSharp.Content;
+using LithoSharp.Content.Compilation;
 using LithoSharp.OpenKnowledge;
 using Syntamark;
 
@@ -9,7 +10,32 @@ namespace LithoSharp.Inspection;
 
 internal sealed partial class DocumentReferenceSnapshot
 {
-    private sealed record Parsed(DocumentReferenceDocument Document, MarkdownSyntaxDocument Syntax, int BodyStart);
+    private sealed class Parsed(DocumentReferenceDocument document, MarkdownSyntaxDocument syntax, int bodyStart)
+    {
+        internal DocumentReferenceDocument Document => document;
+        internal MarkdownSyntaxDocument Syntax => syntax;
+        internal int BodyStart => bodyStart;
+        internal Dictionary<MarkdownHeading, Heading> Headings { get; } = [];
+        internal Dictionary<string, MarkdownHeading> Anchors { get; } = new(StringComparer.Ordinal);
+        internal IReadOnlyList<MarkdownLink> Links { get; private set; } = [];
+
+        internal void Index(CancellationToken token)
+        {
+            var ids = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var fact in MarkdownAnalysisAdapter.Published(syntax.Root, syntax.Facts, syntax.Facts.Headings, h => h.RawSpan, token))
+            {
+                token.ThrowIfCancellationRequested();
+                var heading = ContentLoader.CreateHeading(fact.Text.Text ?? string.Empty, fact.RawLevel, ids,
+                    MarkdownAnalysisAdapter.HeadingId(fact, syntax.Facts));
+                Headings.Add(fact, heading);
+                Anchors.Add(heading.Id, fact);
+            }
+            foreach (var (alias, id) in ContentLoader.HeadingAliases(Headings.Values))
+                Anchors.Add(alias, Anchors[id]);
+            Links = MarkdownAnalysisAdapter.Published(syntax.Root, syntax.Facts, syntax.Facts.Links, l => l.RawSpan, token);
+        }
+    }
+
     private readonly IReadOnlyList<Parsed> parsed;
     private readonly IReadOnlyList<string> manualScopes;
     private readonly MarkdownParseOptions options;
@@ -54,7 +80,7 @@ internal sealed partial class DocumentReferenceSnapshot
                 scopes.Add("The bounded editor reference input budget was exceeded: " + document.SourcePath);
                 continue;
             }
-            var header = MarkdownParser.ScanFrontMatter(document.Text, cancellationToken: cancellationToken);
+            var header = MarkdownParser.ScanFrontMatter(document.Text, FrontMatterSplitter.HeaderOptions, cancellationToken);
             if (header.Status != MarkdownParseStatus.Complete
                 || header.State is MarkdownFrontMatterScanState.Unterminated or MarkdownFrontMatterScanState.Unknown)
             {
@@ -66,7 +92,7 @@ internal sealed partial class DocumentReferenceSnapshot
                 scopes.Add("The header has no confirmed body range: " + document.SourcePath);
                 continue;
             }
-            var bodyStart = header.State == MarkdownFrontMatterScanState.Closed ? header.BodySpan!.Value.Start : 0;
+            var bodyStart = header.BodySpan?.Start ?? 0;
             var syntax = ParseDocument(document, bodyStart, cancellationToken);
             var count = syntax.Root?.DescendantsAndSelf(cancellationToken).Take(262145 - nodes).Count() ?? 0;
             if (nodes + count > 262144)
@@ -76,7 +102,16 @@ internal sealed partial class DocumentReferenceSnapshot
             }
             nodes += count;
             textBytes += 2L * document.Text.Length;
-            available.Add(new Parsed(document, syntax, bodyStart));
+            var captured = new Parsed(document, syntax, bodyStart);
+            try
+            {
+                captured.Index(cancellationToken);
+                available.Add(captured);
+            }
+            catch (InvalidDataException failure)
+            {
+                scopes.Add(document.SourcePath + ": " + failure.Message);
+            }
             if (syntax.Facts.Status != MarkdownParseStatus.Complete || syntax.Root is null)
                 scopes.Add("Incomplete Markdown analysis cannot certify all references: " + document.SourcePath);
         }
@@ -130,11 +165,11 @@ internal sealed partial class DocumentReferenceSnapshot
         var document = FindDocument(sourcePath);
         if (document is null || offset < 0 || offset > document.Document.Text.Length)
             return new(DocumentReferenceState.Unavailable, null, []);
-        var link = document.Syntax.Facts.Links.Where(link => link.RawSpan.Start >= document.BodyStart && Contains(link.RawSpan, offset))
+        var link = document.Links.Where(link => link.RawSpan.Start >= document.BodyStart && Contains(link.RawSpan, offset))
             .OrderBy(static link => link.RawSpan.Length).FirstOrDefault();
         if (link is not null)
             return Resolve(document, new(document.Document, link, null), cancellationToken);
-        var heading = document.Syntax.Facts.Headings.FirstOrDefault(heading => heading.RawSpan.Start >= document.BodyStart && Contains(heading.RawSpan, offset));
+        var heading = document.Headings.Keys.FirstOrDefault(heading => heading.RawSpan.Start >= document.BodyStart && Contains(heading.RawSpan, offset));
         return heading is null ? new(DocumentReferenceState.Unavailable, null, [])
             : Resolve(document, new(document.Document, null, heading), cancellationToken);
     }
@@ -173,12 +208,12 @@ internal sealed partial class DocumentReferenceSnapshot
                 var document = FindProjectDocument(target.Route.SourcePath);
                 if (document?.Syntax.Facts.Status != MarkdownParseStatus.Complete)
                     continue;
-                foreach (var heading in document.Syntax.Facts.Headings)
+                foreach (var heading in document.Headings.Values)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
-                    var text = destination + "#" + heading.Anchor;
+                    var text = destination + "#" + heading.Id;
                     if (text.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
-                        suggestions.Add(new(heading.Text.Text ?? heading.Anchor, text, Target(target.Route, heading.Anchor)));
+                        suggestions.Add(new(heading.Text, text, Target(target.Route, Uri.EscapeDataString(heading.Id))));
                 }
             }
         }
@@ -229,7 +264,7 @@ internal sealed partial class DocumentReferenceSnapshot
         var target = resolution.Candidates[0];
         var locations = new List<DocumentReferenceLocation>();
         foreach (var document in parsed)
-            foreach (var link in document.Syntax.Facts.Links)
+            foreach (var link in document.Links)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 var candidate = Resolve(document, new(document.Document, link, null), cancellationToken);

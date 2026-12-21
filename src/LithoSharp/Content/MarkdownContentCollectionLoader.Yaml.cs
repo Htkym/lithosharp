@@ -73,7 +73,7 @@ public sealed partial class MarkdownContentCollectionLoader<TFrontMatter>
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var source = new Syntamark.Compilation.SourceText(document.RawText);
+        var source = new Syntamark.TextCoordinateIndex(document.RawText);
         var diagnostics = document.Diagnostics.Select(diagnostic => new SiteDiagnostic(
             diagnostic.Reason switch
             {
@@ -107,7 +107,7 @@ public sealed partial class MarkdownContentCollectionLoader<TFrontMatter>
     private static ContentParseResult<object> ProjectYamlNode(
         YamlNode node,
         string relativePath,
-        Syntamark.Compilation.SourceText source,
+        Syntamark.TextCoordinateIndex source,
         int yamlStartLine,
         CancellationToken cancellationToken)
     {
@@ -159,13 +159,13 @@ public sealed partial class MarkdownContentCollectionLoader<TFrontMatter>
 
     private static SiteSourceLocation YamlLocation(
         string relativePath,
-        Syntamark.Compilation.SourceText source,
+        Syntamark.TextCoordinateIndex source,
         int offset,
         int length,
         int yamlStartLine)
     {
-        var position = source.GetLineAndColumn(offset);
-        var end = source.GetLineAndColumn(checked(offset + length));
+        var position = source.GetLinePosition(offset);
+        var end = source.GetLinePosition(checked(offset + length));
         return new SiteSourceLocation(relativePath, position.Line + yamlStartLine - 1, position.Column,
             end.Line + yamlStartLine - 1, end.Column);
     }

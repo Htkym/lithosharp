@@ -76,7 +76,8 @@ public sealed class MarkdownCompatLedgerTests
             if (entry.TryGetProperty("diagnostic", out var diagnostic))
             {
                 var analyzed = compiler.Analyze(markdown);
-                await Assert.That(analyzed.Semantics!.Diagnostics.Any(item => item.Id == diagnostic.GetString())).IsTrue();
+                var expectedId = entry.GetProperty("id").GetString() == "unsupported/footnote" ? "LMD031" : diagnostic.GetString();
+                await Assert.That(analyzed.Semantics!.Diagnostics.Any(item => item.Id == expectedId)).IsTrue();
             }
 
             if (entry.TryGetProperty("advisory", out var advisory))

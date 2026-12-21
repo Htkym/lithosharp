@@ -3,7 +3,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using LithoSharp.Internal;
-using Syntamark.Compilation;
+using Syntamark;
 
 namespace LithoSharp;
 
@@ -16,24 +16,24 @@ internal sealed record CodeExcerpt(int Index, string Code);
 
 internal static partial class CompilerBridge
 {
-    internal static async Task<(Dictionary<LithoCode, string> Excerpts, bool Compiled)> ExpandAsync(
+    internal static async Task<(Dictionary<MarkdownCodeNode, string> Excerpts, bool Compiled)> ExpandAsync(
         string root, DocsSite site, List<GuidePage> pages, CancellationToken token)
     {
-        var excerpts = new Dictionary<LithoCode, string>(ReferenceEqualityComparer.Instance);
+        var excerpts = new Dictionary<MarkdownCodeNode, string>(ReferenceEqualityComparer.Instance);
         var snippets = new List<VerifySnippet>();
-        var fences = new List<LithoCode>();
+        var fences = new List<MarkdownCodeNode>();
         foreach (var page in pages)
         {
-            foreach (var code in Descendants(page.Blocks).OfType<LithoCode>())
+            foreach (var code in Descendants(page.Blocks).OfType<MarkdownCodeNode>())
             {
                 var start = code.Span.Start;
-                var end = page.Body.IndexOf('\n', start);
-                if (end < 0)
+                var length = page.Body.AsSpan(start).IndexOfAny('\r', '\n');
+                if (length < 0)
                     continue;
-                var header = page.Body[start..end].Trim().TrimStart((char)96, '~').Trim();
+                var header = page.Body.Substring(start, length).Trim().TrimStart((char)96, '~').Trim();
                 if (!VerifyHeader().IsMatch(header))
                     continue;
-                var (line, _) = new SourceText(page.Body).GetLineAndColumn(start);
+                var (line, _) = (page.Document?.Coordinates ?? new TextCoordinateIndex(page.Body)).GetLinePosition(start);
                 string? Option(string key) => FenceOption().Matches(header).FirstOrDefault(m =>
                     m.Groups[1].Value == key)?.Groups[2].Value.Trim('"', '\'');
                 snippets.Add(new(Path.Combine(site.ContentDir, page.Path), line + page.FirstLine, 1,
@@ -100,18 +100,18 @@ internal static partial class CompilerBridge
         return (result, process.ExitCode, error);
     }
 
-    private static IEnumerable<LithoBlock> Descendants(IReadOnlyList<LithoBlock> blocks)
+    private static IEnumerable<MarkdownBlock> Descendants(IReadOnlyList<MarkdownBlock> blocks)
     {
         foreach (var block in blocks)
         {
             yield return block;
-            IReadOnlyList<LithoBlock> children = block switch
+            IReadOnlyList<MarkdownBlock> children = block switch
             {
-                LithoAdmonition a => a.Children,
-                LithoDirective d => d.Children,
-                LithoQuote q => q.Children,
-                LithoList l => l.Items.SelectMany(i => i.Children).ToArray(),
-                LithoFootnoteDefinition f => f.Children,
+                MarkdownAdmonitionNode a => a.Children,
+                MarkdownDirectiveNode d => d.Children,
+                MarkdownQuoteNode q => q.Children,
+                MarkdownListNode l => l.Items.SelectMany(i => i.Children).ToArray(),
+                MarkdownFootnoteDefinitionNode f => f.Children,
                 _ => []
             };
             foreach (var child in Descendants(children))

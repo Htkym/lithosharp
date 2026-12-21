@@ -17,7 +17,7 @@ internal sealed class SiteBuild
 {
     private static readonly UTF8Encoding Strict = new(false, true);
     private static readonly string CompilerVersion =
-        typeof(SiteBuild).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion;
+        typeof(SiteBuild).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion + "/" + ContentLoader.Fingerprint;
     private BuildOutput? snapshot;
     private string? snapshotStamp;
     private readonly Dictionary<string, (string Hash, GuidePage? Page)> parsed = new(StringComparer.Ordinal);
@@ -154,7 +154,7 @@ internal sealed class SiteBuild
                 Interlocked.Increment(ref reused);
                 return;
             }
-            var text = Strict.GetString(inputs[key]).TrimStart('\uFEFF');
+            var text = Strict.GetString(inputs[key]);
             var page = ContentLoader.Load(key[2..], text, token, definition?.Title);
             pages[i] = page is null || definition is null ? page :
                 page with { Source = definition, Route = definition.Route ?? page.Route };

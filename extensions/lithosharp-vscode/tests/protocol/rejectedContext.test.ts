@@ -117,7 +117,7 @@ function fixture(): {
     },
   };
 }
-function snapshot(coreVersion = '1.1.0'): object {
+function snapshot(coreVersion = '6.0.0'): object {
   return { schemaVersion: '1.0', projectId: 'docs', projectGeneration: 1, coreVersion,
     collection: 'docs', language: 'markdown', schema: 'document', version: 'v1', locale: 'en',
     acquiredAt: '2026-10-05T00:00:00Z', routes: [] };
@@ -142,15 +142,15 @@ for (const rejection of ['non-object', 'unreadable', 'incompatible'] as const) {
       f.client.didChange(uri, 2, text + 'See [^missing].\n');
       await f.client.requestSymbols(uri); // Flush the real debounced edit; no sleeps or fake response.
       const current = await f.wait(2, 2);
-      assert.equal(code(current, 'LSC101'), true); assert.equal(code(current, 'LIT001'), true);
-      assert.ok(f.visible.get(uri)?.some((item) => item.code === 'LIT001'));
-      console.log('PROTOCOL_CHECKPOINT ' + JSON.stringify({ rejection, stage: 'current', version: current.wire.version, context: current.wire.lithosharpContextGeneration, LSC101: code(current, 'LSC101'), LIT001: code(current, 'LIT001') }));
+      assert.equal(code(current, 'LSC101'), true); assert.equal(code(current, 'LMD031'), true);
+      assert.ok(f.visible.get(uri)?.some((item) => item.code === 'LMD031'));
+      console.log('PROTOCOL_CHECKPOINT ' + JSON.stringify({ rejection, stage: 'current', version: current.wire.version, context: current.wire.lithosharpContextGeneration, LSC101: code(current, 'LSC101'), LMD031: code(current, 'LMD031') }));
       f.client.sendProjectContext('docs', ['file:///proj'], null);
       const beforeAccepted = f.accepted.length; f.injectHeldActual(current.wire);
       assert.equal(f.accepted.length, beforeAccepted); assert.equal(f.visible.has(uri), false);
       const withdrawn = await f.wait(2, 3);
-      assert.equal(code(withdrawn, 'LSC101'), false); assert.equal(code(withdrawn, 'LIT001'), true);
-      console.log('PROTOCOL_CHECKPOINT ' + JSON.stringify({ rejection, stage: 'withdrawn', version: withdrawn.wire.version, context: withdrawn.wire.lithosharpContextGeneration, LSC101: code(withdrawn, 'LSC101'), LIT001: code(withdrawn, 'LIT001') }));
+      assert.equal(code(withdrawn, 'LSC101'), false); assert.equal(code(withdrawn, 'LMD031'), true);
+      console.log('PROTOCOL_CHECKPOINT ' + JSON.stringify({ rejection, stage: 'withdrawn', version: withdrawn.wire.version, context: withdrawn.wire.lithosharpContextGeneration, LSC101: code(withdrawn, 'LSC101'), LMD031: code(withdrawn, 'LMD031') }));
     } catch (error) { primary = error; }
     try { await f.close(); }
     catch (error) { if (primary instanceof Error) primary = new AggregateError([primary, error], String(primary) + '; Owned cleanup also failed: ' + String(error)); else if (!primary) primary = error; }

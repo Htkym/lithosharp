@@ -40,8 +40,8 @@
     },
     {
       "id": "migration",
-      "sourceSha256": "cd27c2f3851b215dd685765cba094322fc5a65433807caa5499ec684875cfb3b",
-      "translationSha256": "b1d6f41ff1592a7558521c72aef11674d993789e0827b1fe0c5a91961358132c"
+      "sourceSha256": "a286785d8e8e1d262338466c5edcdbd11a681779e78222abe5286a4d749818b7",
+      "translationSha256": "cf56bffd2ad889ce5955f61775f82307006e4efe6a66e495bcbd3489e6194560"
     },
     {
       "id": "operations",
@@ -50,8 +50,8 @@
     },
     {
       "id": "profiles",
-      "sourceSha256": "2a44eaacf1368d559cb7d04cfbe016d054f0e0de560bef5fc9388133e2063c61",
-      "translationSha256": "4abeb71709c04a346fae372fde99c8fbaddcea1674ec34f6563545949f8cef0a"
+      "sourceSha256": "6d12ccd9f71d4760b9640115d3f3d4d7b3b349925d56f20affe961c7bad4aedb",
+      "translationSha256": "43aecf88c32b9916660507da4f44fda4b7c2d0e1fae6d267c095bba15972fb5d"
     },
     {
       "id": "quickstart",
@@ -78,6 +78,24 @@
       "sourceSha256": "844a5a1906f4a92417332fb43434606ccf83e7432c18e6902a74637f9a0d31c3",
       "translationSha256": "0834705ebab4a83f5bcf7c594cad244b1a4c1ebecbb1fa223fe1106601e440ec",
       "scope": "Removed internal coverage IDs and revision/source-inventory review mechanics from the final two paragraphs. Kept guide/example navigation, API origin and the non-exhaustive-test caveat. The changed EN/JP text was independently compared; local Yomiyasu source/material checks and final-byte verification completed. Unchanged text retains its prior review. AGY proofreading remains a separate pending publication gate."
+    },
+    {
+      "id": "migration",
+      "reviewedAt": "2026-12-21",
+      "previousSourceSha256": "cd27c2f3851b215dd685765cba094322fc5a65433807caa5499ec684875cfb3b",
+      "previousTranslationSha256": "b1d6f41ff1592a7558521c72aef11674d993789e0827b1fe0c5a91961358132c",
+      "sourceSha256": "a286785d8e8e1d262338466c5edcdbd11a681779e78222abe5286a4d749818b7",
+      "translationSha256": "cf56bffd2ad889ce5955f61775f82307006e4efe6a66e495bcbd3489e6194560",
+      "scope": "Matched the v4 guide link and the heading and footnote checks."
+    },
+    {
+      "id": "profiles",
+      "reviewedAt": "2026-12-21",
+      "previousSourceSha256": "2a44eaacf1368d559cb7d04cfbe016d054f0e0de560bef5fc9388133e2063c61",
+      "previousTranslationSha256": "4abeb71709c04a346fae372fde99c8fbaddcea1674ec34f6563545949f8cef0a",
+      "sourceSha256": "6d12ccd9f71d4760b9640115d3f3d4d7b3b349925d56f20affe961c7bad4aedb",
+      "translationSha256": "43aecf88c32b9916660507da4f44fda4b7c2d0e1fae6d267c095bba15972fb5d",
+      "scope": "Matched Syntamark 4.0.1 and the supported documentation elements."
     }
   ],
   "comparison": "v6 English and Japanese handbook checked together by the authoring agent"

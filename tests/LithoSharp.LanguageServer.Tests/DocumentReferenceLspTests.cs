@@ -147,7 +147,7 @@ public sealed class DocumentReferenceLspTests
         private readonly string root = Path.GetFullPath(Path.Combine("reference-editor", Guid.NewGuid().ToString("N")));
         private readonly Dictionary<string, string> texts = new(StringComparer.Ordinal)
         {
-            ["source.md"] = "---\ntitle: Source\n---\n[Target](target.md#intro)\n\n[Shared][go]\n[go]: target.md#intro\n\n`[Code](target.md#intro)`\n",
+            ["source.md"] = "---\ntitle: Source\n---\n[Target](target.md#intro)\n\n[Shared][go]\n\n[go]: target.md#intro\n\n`[Code](target.md#intro)`\n",
             ["target.md"] = "---\ntitle: Target\n---\n# Intro\n\nText.\n",
         };
         private readonly Dictionary<string, long> versions = new() { ["source.md"] = 1, ["target.md"] = 1 };

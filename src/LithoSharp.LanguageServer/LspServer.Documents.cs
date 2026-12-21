@@ -1,5 +1,4 @@
 using System.Text.Json;
-using LithoSharp.Inspection;
 
 namespace LithoSharp.LanguageServer;
 
@@ -33,7 +32,7 @@ public sealed partial class LspServer
                 File = FileName(uri) is { } file ? new(file, WorkspaceRoot(file)) : null,
                 LanguageId = languageId,
                 Version = version,
-                Source = text,
+                Text = text,
                 OpenGeneration = openGeneration,
             };
         }
@@ -73,27 +72,14 @@ public sealed partial class LspServer
                 return;
             }
 
-            if (changes.GetArrayLength() == 1 && buffer.Facts is not null
-                && buffer.InspectionGeneration == clientContextGeneration
-                && ReferenceEquals(buffer.InspectionContext, ContextFor(uri))
-                && EditLine(buffer, version, changes[0]) is { } incremental)
-            {
-                CancelDocumentAnalysis(uri);
-                buffers[uri] = incremental;
-                PublishMarkdown(incremental, clientContextGeneration);
-                return;
-            }
-
             var current = buffer.Text;
-            var edits = new List<DocumentTextChange>();
             foreach (var change in changes.EnumerateArray())
             {
-                if (!ApplyChange(ref current, change, out var edit))
+                if (!ApplyChange(ref current, change))
                 {
                     StdioTransport.Log($"Ignoring a textDocument/didChange batch with an invalid range for '{uri}'.");
                     return;
                 }
-                edits.Add(edit);
             }
 
             var next = new DocumentBuffer
@@ -102,9 +88,8 @@ public sealed partial class LspServer
                 File = buffer.File,
                 LanguageId = buffer.LanguageId,
                 Version = version,
-                Source = current,
+                Text = current,
                 OpenGeneration = buffer.OpenGeneration,
-                Changes = new DocumentChangeSet(buffer.Version, buffer.Text, edits),
             };
             buffers[uri] = next;
         }
@@ -286,11 +271,7 @@ public sealed partial class LspServer
     }
 
     internal static bool ApplyChange(ref string text, JsonElement change)
-        => ApplyChange(ref text, change, out _);
-
-    private static bool ApplyChange(ref string text, JsonElement change, out DocumentTextChange edit)
     {
-        edit = default;
         if (change.ValueKind != JsonValueKind.Object
             || !change.TryGetProperty("text", out var textValue)
             || textValue.ValueKind != JsonValueKind.String)
@@ -301,7 +282,6 @@ public sealed partial class LspServer
         var replacement = textValue.GetString()!;
         if (!change.TryGetProperty("range", out var range))
         {
-            edit = new DocumentTextChange(0, text.Length, replacement);
             text = replacement;
             return true;
         }
@@ -311,7 +291,14 @@ public sealed partial class LspServer
             return false;
         }
 
-        return ApplyRange(ref text, change, start, end, replacement, out edit);
+        if (!TryOffset(text, start, out var startOffset)
+            || !TryOffset(text, end, out var endOffset)
+            || startOffset > endOffset
+            || change.TryGetProperty("rangeLength", out var length) && (length.ValueKind != JsonValueKind.Number
+                || !length.TryGetInt32(out var value) || value != endOffset - startOffset))
+            return false;
+        text = string.Concat(text.AsSpan(0, startOffset), replacement, text.AsSpan(endOffset));
+        return true;
     }
 
     private static bool TryPosition(JsonElement range, string name, out (int Line, int Character) position)

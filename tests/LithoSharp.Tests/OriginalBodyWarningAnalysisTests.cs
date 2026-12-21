@@ -3,7 +3,7 @@ using LithoSharp.Content.Compilation;
 using LithoSharp.Diagnostics;
 using LithoSharp.Pages;
 using LithoSharp.Routing;
-using Syntamark.Compilation;
+using Syntamark;
 
 namespace LithoSharp.Tests;
 
@@ -140,7 +140,7 @@ public sealed class OriginalBodyWarningAnalysisTests
         var snapshot = MarkdownAnalysisAdapter.AnalyzeOriginalBody(body, "original.md", CancellationToken.None);
         var diagnostics = MarkdownAnalysisAdapter.BodyDiagnostics(snapshot, "original.md", bodyStartLine: 7);
         var diagnostic = diagnostics.Single();
-        var (line, column) = new SourceText(body).GetLineAndColumn(body.Length - 1);
+        var (line, column) = new TextCoordinateIndex(body).GetLinePosition(body.Length - 1);
 
         await Assert.That(diagnostic.Id).IsEqualTo(MarkdownAnalysisAdapter.IncompleteAnalysisDiagnosticId);
         await Assert.That(diagnostic.Severity).IsEqualTo(SiteDiagnosticSeverity.Error);
@@ -193,14 +193,14 @@ public sealed class OriginalBodyWarningAnalysisTests
     {
         await Assert.That(diagnostics.Count).IsEqualTo(2);
         await AssertDiagnosticPositionAsync(
-            diagnostics.Single(diagnostic => diagnostic.Id == LithoLimits.UnsupportedFootnoteDiagnosticId), raw, path, "[^note]");
+            diagnostics.Single(diagnostic => diagnostic.Id == "LMD031"), raw, path, "note]");
         await AssertDiagnosticPositionAsync(
             diagnostics.Single(diagnostic => diagnostic.Id == LithoLimits.BrowserAssetDiagnosticId), raw, path, "$x$");
     }
 
     private static async Task AssertDiagnosticPositionAsync(SiteDiagnostic diagnostic, string raw, string path, string marker)
     {
-        var (line, column) = new SourceText(raw).GetLineAndColumn(raw.IndexOf(marker, StringComparison.Ordinal));
+        var (line, column) = new TextCoordinateIndex(raw).GetLinePosition(raw.IndexOf(marker, StringComparison.Ordinal));
         await Assert.That(diagnostic.Location!.FilePath).IsEqualTo(path);
         await Assert.That((diagnostic.Location.Line, diagnostic.Location.Column)).IsEqualTo(((int?)line, (int?)column));
     }

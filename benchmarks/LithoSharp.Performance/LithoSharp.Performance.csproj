@@ -10,6 +10,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.Common" Version="[5.0.0]" PrivateAssets="all" />
     <ProjectReference Include="..\..\src\LithoSharp\LithoSharp.csproj" />
     <Compile Include="../../eng/performance/BenchmarkIdentity.cs" Link="BenchmarkIdentity.cs" />
   </ItemGroup>

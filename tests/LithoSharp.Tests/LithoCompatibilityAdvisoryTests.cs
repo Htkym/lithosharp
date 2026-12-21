@@ -1,4 +1,4 @@
-using Syntamark.Compilation;
+using Syntamark;
 using LithoSharp.Content.Compilation;
 using LithoSharp.Diagnostics;
 using LithoSharp.Inspection;
@@ -116,12 +116,14 @@ public sealed class LithoCompatibilityAdvisoryTests
     {
         const string raw = "\uFEFF---\r\ntitle: \"[^yaml] $z$\"\r\n---\r\n\U0001F600 [^a] and [^b]\r\n\r\n> Inline $x$ here.\r\n";
         var diagnostics = DocumentInspection.Inspect("a.md", raw).Diagnostics;
-        var footnote = diagnostics.Single(item => item.Id == "LIT001");
+        var missing = diagnostics.Where(item => item.Id == "LMD031").ToArray();
+        await Assert.That(missing.Select(item => item.Location!.Column)).IsEquivalentTo(new int?[] { 6, 15 });
+        var footnote = missing[0];
         var browser = diagnostics.Single(item => item.Id == "LIT002");
 
         await Assert.That(footnote.Severity).IsEqualTo(SiteDiagnosticSeverity.Warning);
         await Assert.That(footnote.Location?.Line).IsEqualTo(4);
-        await Assert.That(footnote.Location?.Column).IsEqualTo(4);
+        await Assert.That(footnote.Location?.Column).IsEqualTo(6);
         await Assert.That(browser.Severity).IsEqualTo(SiteDiagnosticSeverity.Info);
         await Assert.That(browser.Location?.Line).IsEqualTo(6);
         await Assert.That(browser.Location?.Column).IsEqualTo(10);
@@ -196,11 +198,11 @@ public sealed class LithoCompatibilityAdvisoryTests
     }
 
     [Test]
-    public async Task AdvisoryOn_FootnoteKeepsExistingWarning()
+    public async Task AdvisoryOn_ReportsMissingFootnoteAndUnsupportedDefinitionList()
     {
         var info = Inspect("See [^a] here.\n\nTerm\n\n: def\n", advisory: true);
 
-        await Assert.That(info.Diagnostics.Count(item => item.Id == "LIT001")).IsEqualTo(1);
+        await Assert.That(info.Diagnostics.Count(item => item.Id == "LMD031")).IsEqualTo(1);
         await Assert.That(info.Diagnostics.Count(item => item.Id == "LIT003")).IsEqualTo(1);
     }
 

@@ -24,15 +24,13 @@ public sealed partial class LspServer
 
     private sealed record IndexedLink(LinkTarget Target, string? Anchor)
     {
-        internal readonly HashSet<DocumentLinkInfo> Occurrences = [];
+        internal readonly List<DocumentLinkInfo> Occurrences = [];
     }
 
     private sealed record IndexedDocument(DocumentBuffer Buffer, HashSet<string>? Headings, SiteDiagnostic[] Errors,
-        Dictionary<string, IndexedLink> Links, Dictionary<LinkTarget, int> Targets, SiteDirectory? Configuration)
+        Dictionary<string, IndexedLink> Links, HashSet<LinkTarget> Targets)
     {
-        internal DocumentInfo Facts { get; } = Buffer.Facts!;
-        internal ParagraphInspection? Paragraph { get; } = Buffer.Paragraph;
-        internal ProjectContextEntry? Context { get; } = Buffer.InspectionContext;
+        internal DocumentInfo Facts { get; } = Buffer.Inspection!;
     }
 
     private static string? FileName(string uri)
@@ -156,8 +154,7 @@ public sealed partial class LspServer
             if (file.Length <= 8 * 1024 * 1024)
             {
                 using var reader = new StreamReader(file, new UTF8Encoding(false, true));
-                var inspection = DocumentInspection.Inspect(path, reader.ReadToEnd(),
-                    new DocumentInspectionOptions { Markdown = new MarkdownOptions { ProfileId = MarkdownOptions.DocumentationProfile } }, token);
+                var inspection = DocumentInspection.Inspect(path, reader.ReadToEnd(), cancellationToken: token);
                 headings = Headings(inspection, []);
                 page = PageRoute.From(inspection);
             }
@@ -202,7 +199,7 @@ public sealed partial class LspServer
         {
             try
             {
-                headings.Add(ContentLoader.CreateHeading(heading.Text, heading.RawLevel, ids));
+                headings.Add(ContentLoader.CreateHeading(heading.Text, heading.RawLevel, ids, heading.Id));
             }
             catch (InvalidDataException error)
             {
@@ -210,7 +207,7 @@ public sealed partial class LspServer
             }
         }
         ids.UnionWith(ContentLoader.LegacyHeadingIds(headings));
-        if (!ContentLoader.HasLeadingH1(info.MarkdownSyntax))
+        if (!info.Body.HasLeadingH1)
             ids.Add("page-title");
         if (info.FrontMatter.TryGetValue("aliases", out var aliases))
         {
@@ -250,63 +247,19 @@ public sealed partial class LspServer
     {
         if (buffer.File is not { } file)
         {
-            PublishLinks(new IndexedDocument(buffer, null, [], [], [], null));
+            PublishLinks(new IndexedDocument(buffer, null, [], [], []));
             return;
         }
         var path = file.Path;
-        var info = buffer.Facts!;
-        liveDocuments.TryGetValue(path, out var previous);
-        HashSet<string>? ids;
-        SiteDiagnostic[] errors;
-        if (previous is not null && ReferenceEquals(previous.Facts.Body, info.Body)
-            && Equals(previous.Facts.FrontMatter.GetValueOrDefault("aliases"), info.FrontMatter.GetValueOrDefault("aliases")))
-        {
-            ids = previous.Headings;
-            errors = previous.Errors;
-        }
-        else
-        {
-            var issues = new List<SiteDiagnostic>();
-            ids = Headings(info, issues);
-            errors = issues.ToArray();
-        }
-        IndexedDocument current;
-        var site = file.Root is { } root ? sites.GetValueOrDefault(root) : null;
-        if (previous is not null && ReferenceEquals(previous.Configuration, site) && ReferenceEquals(previous.Context, buffer.InspectionContext)
-            && ReferenceEquals(previous.Facts.Body, info.Body)
-            && (previous.Paragraph is null || previous.Paragraph.Line == buffer.Paragraph?.Line))
-        {
-            current = new(buffer, ids, errors, previous.Links, previous.Targets, site);
-            if (buffer.Paragraph is { } changed && !ReferenceEquals(previous.Paragraph, changed))
-            {
-                foreach (var old in previous.Paragraph?.Links ?? info.Links)
-                    if (old.Location?.Line == changed.Line && current.Links.TryGetValue(old.Url, out var edge)
-                        && edge.Occurrences.Remove(old) && edge.Occurrences.Count == 0)
-                    {
-                        current.Links.Remove(old.Url);
-                        var target = edge.Target;
-                        if (--current.Targets[target] == 0)
-                        {
-                            current.Targets.Remove(target);
-                            RemoveBacklink(target, path);
-                        }
-                    }
-                foreach (var link in changed.Links)
-                    Add(link);
-            }
-        }
-        else
-        {
-            if (previous is not null)
-                ForgetLinks(path, previous);
-            current = new(buffer, ids, errors, new(StringComparer.Ordinal), [], site);
+        var info = buffer.Inspection!;
+        if (liveDocuments.TryGetValue(path, out var previous))
+            ForgetLinks(path, previous);
+        var issues = new List<SiteDiagnostic>();
+        var ids = Headings(info, issues);
+        var current = new IndexedDocument(buffer, ids, issues.ToArray(), new(StringComparer.Ordinal), []);
+        if (ids is not null)
             foreach (var link in info.Links)
-                if (buffer.Paragraph is null || link.Location?.Line != buffer.Paragraph.Line)
-                    Add(link);
-            if (buffer.Paragraph is { } paragraph)
-                foreach (var link in paragraph.Links)
-                    Add(link);
-        }
+                Add(link);
         liveDocuments[path] = current;
         var address = ReferenceEquals(previous?.Facts, info) ? default : SetRoute(path, PageRoute.From(info));
         PublishLinks(current);
@@ -319,11 +272,14 @@ public sealed partial class LspServer
                 return;
             if (!current.Links.TryGetValue(link.Url, out var resolved))
             {
+                if (link.Url.StartsWith('#') && info.MarkdownSyntax?.Document.ResolveAnchor(link.Url) is { } heading
+                    && ids?.Contains(heading.Slug) == true)
+                    return;
                 var (destination, anchor) = ResolveLink(file, buffer.InspectionContext, link.Url);
                 if (destination is not { } target)
                     return;
                 current.Links.Add(link.Url, resolved = new IndexedLink(target, anchor));
-                current.Targets[target] = current.Targets.GetValueOrDefault(target) + 1;
+                current.Targets.Add(target);
                 if (!backlinks.TryGetValue(target, out var sources))
                     backlinks[target] = sources = new HashSet<string>(FileNames);
                 sources.Add(path);
@@ -335,7 +291,7 @@ public sealed partial class LspServer
     private void ForgetLinks(string path, IndexedDocument document)
     {
         liveDocuments.Remove(path);
-        foreach (var target in document.Targets.Keys)
+        foreach (var target in document.Targets)
             RemoveBacklink(target, path);
     }
 

@@ -24,36 +24,23 @@
     <Compile Include="../Shared/ContentInputPolicy.cs" Link="Shared/ContentInputPolicy.cs" />
     <Compile Include="../Shared/ContentMemberNaming.cs" Link="Shared/ContentMemberNaming.cs" />
     <Compile Include="../Shared/FixedHtmlPlanModel.cs" Link="Shared/FixedHtmlPlanModel.cs" />
-    <Compile Include="..\..\eng\markdown\MarkdownYamlIdentity.cs" Link="Hosting\MarkdownYamlIdentity.cs" />
     <Compile Include="..\LithoSharp\Routing\SiteRoute.cs" Link="Shared\SiteRoute.cs" />
     <Compile Include="..\LithoSharp\Routing\SiteRoute.Segments.cs" Link="Shared\SiteRoute.Segments.cs" />
+    <PackageReference Include="Syntamark" Version="[$(SyntamarkComponentVersion)]" PrivateAssets="all" />
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.0.0" PrivateAssets="all" />
   </ItemGroup>
   <ItemGroup>
     <None Include="buildTransitive\LithoSharp.Generators.props" Pack="true" PackagePath="buildTransitive\" />
     <None Include="README.md" Pack="true" PackagePath="README.md" />
-    <None Include="$(TargetPath)" Pack="true" PackagePath="analyzers\dotnet\cs" Visible="false" />
-    <None Include="$(TargetDir)$(TargetName).xml" Pack="true" PackagePath="analyzers\dotnet\cs" Visible="false" />
   </ItemGroup>
   <ItemGroup><None Include="../LithoSharp/icon.png" Pack="true" PackagePath="/" /></ItemGroup>
   <ItemGroup>
-    <None Include="../../licenses/Syntamark.LICENSE.txt" Pack="true" PackagePath="licenses/" />
+    <None Include="../../licenses/Syntamark.LICENSE.txt;../../licenses/Unicode.LICENSE.txt;../../licenses/WHATWG.LICENSE.txt" Pack="true" PackagePath="licenses/" />
     <None Include="../../THIRD-PARTY-NOTICES.md" Pack="true" PackagePath="licenses/" />
   </ItemGroup>
-  <!-- The component pair selects the exact default source version in Directory.Build.props. -->
-  <PropertyGroup Condition="'$(SyntamarkSourceVersion)' != ''">
-    <SyntamarkIncludeSource>true</SyntamarkIncludeSource>
-  </PropertyGroup>
-  <ItemGroup Condition="'$(SyntamarkSourceVersion)' != ''">
-    <PackageReference Include="Syntamark.Source" Version="[$(SyntamarkSourceVersion)]"
-                      PrivateAssets="all" IncludeAssets="build" />
-  </ItemGroup>
-  <Target Name="CheckMarkdownSourceSelection" BeforeTargets="CollectPackageReferences;PrepareForBuild">
-    <Error Condition="'$(SyntamarkSourceVersion)' != '$(SyntamarkComponentVersion)'"
-           Text="Markdown source hosts must use the same immutable component pair as the runtime consumers." />
-    <Error Condition="'$(SyntamarkSourceVersion)' != '' and !$([System.Text.RegularExpressions.Regex]::IsMatch('$(SyntamarkSourceVersion)', '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z]+([.-][0-9A-Za-z]+)*)?$'))"
-           Text="Markdown source version must be one fixed full version, without wildcard or range syntax." />
-    <Error Condition="'$(SyntamarkIncludeSource)' == 'true' and '$(SyntamarkSourceVersion)' == ''"
-           Text="Select an immutable SyntamarkSourceVersion before enabling Markdown source." />
+  <Target Name="PackCompilerExtension" BeforeTargets="_GetPackageFiles">
+    <ItemGroup>
+      <None Include="$(TargetPath);$(TargetDir)$(TargetName).xml;$(TargetDir)Syntamark.dll" Pack="true" PackagePath="analyzers/dotnet/cs/" />
+    </ItemGroup>
   </Target>
 </Project>

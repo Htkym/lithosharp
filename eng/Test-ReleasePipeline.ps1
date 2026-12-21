@@ -18,12 +18,12 @@ function Get-Workflow([string] $Name) {
     return Get-Content -LiteralPath $path -Raw
 }
 
-function Test-StableComponentPair([string] $Version) {
+function Test-StableComponent([string] $Version) {
     if ($Tag -and $Version -notmatch '-') {
-        $component = Get-Content -LiteralPath (Join-Path $repo 'eng/markdown/component-pair.json') -Raw | ConvertFrom-Json
-        if ($component.componentVersion -match '-') { Fail 'Stable publication requires an approved stable Syntamark pair; the fixed preview pair must not be repacked or relabeled.' }
+        $component = Get-Content -LiteralPath (Join-Path $repo 'eng/markdown/component.json') -Raw | ConvertFrom-Json
+        if ($component.componentVersion -match '-') { Fail 'Stable publication requires the approved stable Syntamark package.' }
         & (Join-Path $repo 'eng/Test-VersionMatrix.ps1')
-        & node (Join-Path $repo 'eng/markdown/Verify-FixedPair.mjs') verify-published-stable (Join-Path $repo 'eng/markdown/feed')
+        & node (Join-Path $repo 'eng/markdown/Verify-FixedPackage.mjs') verify-published-stable (Join-Path $repo 'eng/markdown/feed')
         if ($LASTEXITCODE -ne 0) { Fail 'Stable Syntamark publication, source provenance or exact official archive verification failed.' }
     }
 }
@@ -52,7 +52,7 @@ function Test-CoreTag {
     if ($distinct.Count -ne 1) {
         Fail ("Core package versions are not aligned: " + (($versions.GetEnumerator() | ForEach-Object { "$($_.Key)=$($_.Value)" }) -join ', '))
     }
-    Test-StableComponentPair $distinct[0]
+    Test-StableComponent $distinct[0]
     if ($nuget -notmatch [regex]::Escape('artifacts/packages/*.nupkg') -or $nuget -notmatch 'dotnet nuget push') {
         Fail 'publish-nuget.yml lost its pack-then-push shape.'
     }
@@ -113,7 +113,7 @@ function Test-ExtensionTag {
     if ([string]$package.publisher -cne 'htkym') { Fail 'extension must use the existing htkym publisher identity.' }
     $expectedTag = "extension/lithosharp-vscode/$version"
     if ($Tag -and $Tag -cne $expectedTag) { Fail "extension tag '$Tag' does not match package version $version (expected '$expectedTag')." }
-    Test-StableComponentPair $version
+    Test-StableComponent $version
     foreach ($script in @('eng/Test-VsixContents.ps1')) {
         $text = Get-Content -LiteralPath (Join-Path $repo $script) -Raw
         if ($text -match 'vsce publish|nuget push') { Fail "$script mixes packaging with publishing." }

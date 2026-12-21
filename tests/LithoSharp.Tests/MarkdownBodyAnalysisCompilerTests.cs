@@ -4,7 +4,7 @@ using LithoSharp.Content;
 using LithoSharp.Content.Compilation;
 using LithoSharp.Diagnostics;
 using LithoSharp.Quality;
-using Syntamark.Compilation;
+using Syntamark;
 
 namespace LithoSharp.Tests;
 
@@ -38,7 +38,7 @@ public sealed class MarkdownBodyAnalysisCompilerTests
 
         await Assert.That(analyzed.Html).IsEqualTo(new LithoMarkdownCompiler().Compile(body).Html);
         await Assert.That(headings.Count).IsEqualTo(2);
-        await Assert.That(headings.All(heading => heading.Text == @"A  \(x\) &")).IsTrue();
+        await Assert.That(headings.All(heading => heading.Text == "A  x &")).IsTrue();
         await Assert.That(headings[0].Id == headings[1].Id).IsFalse();
         await Assert.That(headings.All(heading => heading.RawLevel == 1 && heading.OutputLevel == 2)).IsTrue();
         await Assert.That(analyzed.Semantics.Assets.Count).IsEqualTo(2);
@@ -66,7 +66,7 @@ public sealed class MarkdownBodyAnalysisCompilerTests
         var compiler = new LithoMarkdownCompiler();
         var analyzed = compiler.Analyze(body, source);
         var semantics = analyzed.Semantics!;
-        var locator = new SourceText(body);
+        var locator = new TextCoordinateIndex(body);
 
         await Assert.That(compiler.ParseCount).IsEqualTo(1);
         await Assert.That(semantics.Headings.Single().Span.Start)
@@ -75,12 +75,12 @@ public sealed class MarkdownBodyAnalysisCompilerTests
             .IsEqualTo(source.BodyStartOffset + body.IndexOf("[go]", StringComparison.Ordinal));
         foreach (var (id, token) in new[]
         {
-            (LithoLimits.UnsupportedFootnoteDiagnosticId, "[^note]"),
+            ("LMD031", "note"),
             (LithoLimits.BrowserAssetDiagnosticId, "$x$"),
         })
         {
             var diagnostic = semantics.Diagnostics.Single(item => item.Id == id);
-            var (line, column) = locator.GetLineAndColumn(body.IndexOf(token, StringComparison.Ordinal));
+            var (line, column) = locator.GetLinePosition(body.IndexOf(token, StringComparison.Ordinal));
             await Assert.That(diagnostic.Location!.FilePath).IsEqualTo(source.FilePath);
             await Assert.That((diagnostic.Location.Line, diagnostic.Location.Column))
                 .IsEqualTo(((int?)(source.BodyStartLine + line - 1), (int?)column));
@@ -94,7 +94,7 @@ public sealed class MarkdownBodyAnalysisCompilerTests
         var source = new DocumentSource("body.md", 31) { BodyStartLine = 7 };
         var analyzed = new LithoMarkdownCompiler().Analyze(body, source);
         var diagnostic = analyzed.Semantics!.Diagnostics.Single();
-        var (line, column) = new SourceText(body).GetLineAndColumn(body.Length - 1);
+        var (line, column) = new TextCoordinateIndex(body).GetLinePosition(body.Length - 1);
 
         await Assert.That(diagnostic.Id).IsEqualTo(MarkdownAnalysisAdapter.IncompleteAnalysisDiagnosticId);
         await Assert.That(diagnostic.Severity).IsEqualTo(SiteDiagnosticSeverity.Error);
@@ -106,7 +106,7 @@ public sealed class MarkdownBodyAnalysisCompilerTests
     }
 
     [Test]
-    public async Task InputLimitKeepsUnknownLocationAndRenderOnlyCompilationAvailable()
+    public async Task InputLimitKeepsUnknownLocationAndRejectsRendering()
     {
         var body = new string('x', 1024 * 1024 + 1);
         var analyzed = new LithoMarkdownCompiler().Analyze(body, new DocumentSource("body.md", 19) { BodyStartLine = 5 });
@@ -116,21 +116,20 @@ public sealed class MarkdownBodyAnalysisCompilerTests
         await Assert.That(diagnostic.Location!.FilePath).IsEqualTo("body.md");
         await Assert.That(diagnostic.Location.Line).IsNull();
         await Assert.That(diagnostic.Location.Column).IsNull();
-        await Assert.That(new LithoMarkdownCompiler().Compile(body).Html.Length).IsGreaterThan(body.Length);
+        await Assert.That(() => new LithoMarkdownCompiler().Compile(body)).Throws<Quality.SiteQualityValidationException>();
     }
 
     [Test]
-    public async Task PartialAnalysisRetainsRenderingBlocksAndReportsUnavailableFacts()
+    public async Task PartialAnalysisReportsUnavailableSyntaxAndRetainsKnownHeadings()
     {
         const string body = "# Guide\n\nA paragraph.\n";
-        var analysis = MdParser.AnalyzeWithBlocks(body, MdAnalysisParts.Headings | MdAnalysisParts.Syntax,
-            "lithosharp", "body.md", null, new MdOptions(MdInputKind.Body, maxOutputItems: 4), CancellationToken.None);
+        var analysis = MarkdownParser.Analyze(body, MarkdownAnalysisParts.Headings | MarkdownAnalysisParts.Syntax,
+            "lithosharp", "body.md", null, new MarkdownParseOptions(MarkdownInputKind.Body, maxOutputItems: 4), CancellationToken.None);
 
-        await Assert.That(analysis.Status).IsEqualTo(MdParseStatus.Partial);
-        await Assert.That(analysis.Blocks).IsNotNull();
-        await Assert.That(analysis.Root).IsNull();
-        await Assert.That(LithoMarkdownCompiler.RenderTree(analysis.Blocks!, ["guide"]))
-            .IsEqualTo(new LithoMarkdownCompiler().Compile(body).Html);
+        await Assert.That(analysis.Status).IsEqualTo(MarkdownParseStatus.Partial);
+        await Assert.That(analysis.Blocks).IsNull();
+        await Assert.That(analysis.GetAvailability(MarkdownAnalysisParts.Syntax)).IsEqualTo(MarkdownAnalysisAvailability.Unavailable);
+        await Assert.That(analysis.Headings!.Single().Slug).IsEqualTo("guide");
         var diagnostic = MarkdownAnalysisAdapter.IncompleteDiagnostic(analysis, "body.md")!;
         await Assert.That(diagnostic.Id).IsEqualTo(MarkdownAnalysisAdapter.IncompleteAnalysisDiagnosticId);
         await Assert.That(diagnostic.Location!.Line).IsNull();
@@ -141,11 +140,11 @@ public sealed class MarkdownBodyAnalysisCompilerTests
     {
         var analysis = MarkdownAnalysisAdapter.AnalyzeBody("# Body", null, CancellationToken.None);
 
-        await Assert.That(analysis.ProfileId).IsEqualTo("lithosharp-markdown/1");
+        await Assert.That(analysis.ProfileId).IsEqualTo("syntamark/4");
         await Assert.That(analysis.OptionsHash).IsEqualTo(MarkdownAnalysisAdapter.BodyOptionsHash);
-        await Assert.That(analysis.OptionsHash == new MdOptions().Hash).IsFalse();
-        await Assert.That(analysis.RequestedParts).IsEqualTo(MdAnalysisParts.UnsupportedSyntax);
-        await Assert.That(analysis.Root).IsNull();
+        await Assert.That(analysis.OptionsHash == new MarkdownParseOptions().Hash).IsFalse();
+        await Assert.That(analysis.RequestedParts).IsEqualTo(MarkdownAnalysisAdapter.BodyPartsFor(new()));
+        await Assert.That(analysis.Root).IsNotNull();
         await Assert.That(new LithoMarkdownCompiler().Fingerprint)
             .Contains($"/options={analysis.OptionsHash}/");
     }

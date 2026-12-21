@@ -1,36 +1,18 @@
-using Syntamark.Compilation;
+using Syntamark;
 using System.Text;
 
 namespace LithoSharp.Content.Compilation;
 
-/// <summary>Site text presentation over the shared syntax; contains no HTML rendering.</summary>
-internal static class LithoLegacyTextPolicy
+internal static class MarkdownText
 {
-    // Legacy headings omit image labels and include the visible inline math delimiters.
-    // Generic Markdown facts keep their independent decoded text/mapping contract.
-    internal static string Heading(IReadOnlyList<LithoInline> inlines, CancellationToken cancellationToken)
-    {
-        var writer = new StringBuilder();
-        foreach (var (inline, exit) in LithoInline.Walk(inlines, includeImageLabels: false, cancellationToken: cancellationToken))
-        {
-            if (exit)
-                continue;
-            if (inline is LithoMathInline math)
-                writer.Append(@"\(").Append(math.Content).Append(@"\)");
-            else
-                writer.Append(MdInlineFacts.LeafText(inline));
-        }
-        return writer.ToString();
-    }
-
-    internal static string Label(IReadOnlyList<LithoInline> inlines)
+    internal static string Label(IReadOnlyList<MarkdownInline> inlines)
     {
         var writer = new StringBuilder();
         LabelInto(inlines, writer);
         return writer.ToString();
     }
 
-    internal static string Plain(IReadOnlyList<LithoBlock> blocks)
+    internal static string Plain(IReadOnlyList<MarkdownBlock> blocks)
     {
         ArgumentNullException.ThrowIfNull(blocks);
         var writer = new StringBuilder();
@@ -39,63 +21,63 @@ internal static class LithoLegacyTextPolicy
         return writer.ToString();
     }
 
-    private static void LabelInto(IReadOnlyList<LithoInline> inlines, StringBuilder writer)
+    private static void LabelInto(IReadOnlyList<MarkdownInline> inlines, StringBuilder writer)
     {
-        foreach (var (inline, exit) in LithoInline.Walk(inlines))
+        foreach (var (inline, exit) in MarkdownInline.Walk(inlines))
             if (!exit)
-                writer.Append(MdInlineFacts.LeafText(inline));
+                writer.Append(inline.Text);
     }
 
-    private static void BlockInto(LithoBlock block, StringBuilder writer)
+    private static void BlockInto(MarkdownBlock block, StringBuilder writer)
     {
         switch (block)
         {
-            case LithoParagraph paragraph:
+            case MarkdownParagraphNode paragraph:
                 LabelInto(paragraph.Inlines, writer);
                 writer.Append('\n');
                 break;
-            case LithoHeading heading:
+            case MarkdownHeadingNode heading:
                 LabelInto(heading.Inlines, writer);
                 writer.Append('\n');
                 break;
-            case LithoCode code:
+            case MarkdownCodeNode code:
                 writer.Append(code.Text.TrimEnd('\n'));
                 writer.Append('\n');
                 break;
-            case LithoQuote quote:
+            case MarkdownQuoteNode quote:
                 foreach (var child in quote.Children)
                 {
                     BlockInto(child, writer);
                 }
 
                 break;
-            case LithoAdmonition admonition:
+            case MarkdownAdmonitionNode admonition:
                 foreach (var child in admonition.Children)
                 {
                     BlockInto(child, writer);
                 }
 
                 break;
-            case LithoDirective directive:
+            case MarkdownDirectiveNode directive:
                 foreach (var child in directive.Children)
                 {
                     BlockInto(child, writer);
                 }
 
                 break;
-            case LithoFootnoteDefinition { IsDuplicate: false, Number: not null } footnote:
+            case MarkdownFootnoteDefinitionNode { IsDuplicate: false, Number: not null } footnote:
                 foreach (var child in footnote.Children)
                     BlockInto(child, writer);
                 break;
-            case LithoHtmlBlock html:
+            case MarkdownHtmlBlockNode html:
                 writer.Append(html.Text);
                 writer.Append('\n');
                 break;
-            case LithoMath math:
-                writer.Append(math.Content);
+            case MarkdownMathNode math:
+                writer.Append(math.Formula);
                 writer.Append('\n');
                 break;
-            case LithoList list:
+            case MarkdownListNode list:
                 foreach (var item in list.Items)
                 {
                     if (item.Checked is true)
@@ -114,7 +96,7 @@ internal static class LithoLegacyTextPolicy
                 }
 
                 break;
-            case LithoTable table:
+            case MarkdownTableNode table:
                 foreach (var row in table.Rows)
                 {
                     foreach (var cell in row)
@@ -125,7 +107,7 @@ internal static class LithoLegacyTextPolicy
                 }
 
                 break;
-            case LithoBreak:
+            case MarkdownBreakNode:
                 break;
         }
     }

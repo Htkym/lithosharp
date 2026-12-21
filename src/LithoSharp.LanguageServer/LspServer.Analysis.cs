@@ -1,5 +1,4 @@
 using LithoSharp.Build;
-using LithoSharp.Content;
 using LithoSharp.Content.Compilation;
 using LithoSharp.Diagnostics;
 using LithoSharp.Documentation;
@@ -106,16 +105,9 @@ public sealed partial class LspServer
             if (IsMarkdown(buffer.LanguageId, buffer.Uri))
             {
                 var generation = entry?.Snapshot.ProjectGeneration ?? contextGeneration;
-                var inspectionOptions = entry is null ? null : new DocumentInspectionOptions
-                {
-                    Project = entry.Snapshot,
-                    Markdown = new MarkdownOptions { ProfileId = entry.Snapshot.MarkdownProfileId },
-                };
-                inspection = buffer.Changes is { } changes
-                    ? workspace.InspectVersionedEditsAsync(path, buffer.Text, version, generation, changes,
-                        inspectionOptions, cancellationToken)
-                    : workspace.InspectVersionedAsync(path, buffer.Text, version, generation,
-                        inspectionOptions, cancellationToken);
+                var inspectionOptions = entry is null ? null : new DocumentInspectionOptions { Project = entry.Snapshot };
+                inspection = workspace.InspectVersionedAsync(path, buffer.Text, version, generation,
+                    inspectionOptions, cancellationToken);
             }
         }
 
@@ -143,17 +135,15 @@ public sealed partial class LspServer
             if (buffer.InspectionGeneration != contextGeneration || !ReferenceEquals(buffer.InspectionContext, entry))
                 buffer.Proofreading = null;
             buffer.Inspection = info;
-            buffer.Paragraph = null;
             buffer.InspectionGeneration = contextGeneration;
             buffer.InspectionContext = entry;
-            buffer.Changes = null;
             PublishMarkdown(buffer, contextGeneration);
         }
     }
 
     private void PublishMarkdown(DocumentBuffer buffer, long contextGeneration)
     {
-        var info = buffer.Facts!;
+        var info = buffer.Inspection!;
         SiteDiagnostic? incomplete = null;
         foreach (var diagnostic in info.Diagnostics)
         {
@@ -255,7 +245,7 @@ public sealed partial class LspServer
     {
         var language = IsMdx(buffer.LanguageId, buffer.Uri) ? "mdx" : "markdown";
         var context = buffer.InspectionContext?.Snapshot;
-        var inspection = language == "markdown" ? buffer.Facts : null;
+        var inspection = language == "markdown" ? buffer.Inspection : null;
         Notify("lithosharp/analysisStatus", writer =>
         {
             writer.WriteStartObject();
@@ -274,20 +264,6 @@ public sealed partial class LspServer
             writer.WriteString("schemaHash", inspection?.StaticSchema?.SchemaHash);
             writer.WriteString("schemaInputSetHash", inspection?.StaticSchema?.InputSetHash);
             WriteNumber(writer, "semanticDeferred", inspection?.SemanticAssessments.Count(item => item.State == DocumentSemanticState.Deferred));
-            if ((buffer.Paragraph?.Metrics ?? inspection?.IncrementalAnalysis) is { } metrics)
-            {
-                writer.WriteStartObject("incremental");
-                writer.WriteString("mode", metrics.Mode);
-                writer.WriteString("fallback", metrics.Fallback);
-                writer.WriteNumber("reusedBlocks", metrics.ReusedBlocks);
-                writer.WriteNumber("rebasedBlocks", metrics.RebasedBlocks);
-                writer.WriteNumber("parsedBlocks", metrics.ParsedBlocks);
-                writer.WriteNumber("scanUnits", metrics.ScanUnits);
-                writer.WriteNumber("outputItems", metrics.OutputItems);
-                writer.WriteEndObject();
-            }
-            else
-                writer.WriteNull("incremental");
             if (context is null)
                 writer.WriteNull("contextAcquiredAt");
             else

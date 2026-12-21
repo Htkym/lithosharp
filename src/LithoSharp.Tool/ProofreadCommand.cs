@@ -48,7 +48,7 @@ internal static class ProofreadCommand
                 throw new IOException("The proofreading input changed while it was captured.");
         }
         var source = new SourceSnapshot(path, Convert.ToHexStringLower(SHA256.HashData(raw)), new UTF8Encoding(false, true).GetString(raw));
-        var selection = MarkdownProofreading.Select(source, values.GetValueOrDefault("--profile", MarkdownOptions.LegacyProfile), identifiers, cancellationToken);
+        var selection = MarkdownProofreading.Select(source, values.GetValueOrDefault("--profile", MarkdownOptions.DocumentationProfile), identifiers, cancellationToken);
         var result = await YomiyasuProofreader.CheckAsync(selection, values["--python"], values["--yomiyasu"], cancellationToken).ConfigureAwait(false);
         ProofreadingEditPreview? preview = null;
         if (values.TryGetValue("--preview", out var range))
@@ -72,6 +72,8 @@ internal static class ProofreadCommand
                 selection.ProfileId,
                 selection.ParserVersion,
                 parserStatus = selection.ParseStatus.ToString(),
+                selection.HasSyntax,
+                selection.IsComplete,
                 result.State,
                 result.WasRun,
                 result.ToolVersion,

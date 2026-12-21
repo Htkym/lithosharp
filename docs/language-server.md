@@ -4,7 +4,7 @@
 
 Run `lithosharp lsp` to start the server. It speaks LSP 3.17 over stdio with Content-Length framing and UTF-16 positions. VS Code uses the same server from the [installed CLI](distribution.md).
 
-The server keeps workspace Markdown paths, headings and incoming links in memory. Open buffers take precedence over saved files. When a heading changes, the server also refreshes diagnostics in the documents that reference it. Markdown uses Syntamark 3.0.0. MDX analysis requires a separately restored Node.js worker.
+The server keeps workspace Markdown paths, headings and incoming links in memory. Open buffers take precedence over saved files. When a heading changes, the server also refreshes diagnostics in the documents that reference it. Markdown uses Syntamark 4.0.1. MDX analysis requires a separately restored Node.js worker.
 
 ## Protocol subset (advertised == implemented)
 

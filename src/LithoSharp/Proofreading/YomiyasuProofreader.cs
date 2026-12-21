@@ -49,7 +49,7 @@ internal sealed class ProofreadingFinding
     private readonly ProseMapping mapping;
 
     internal ProofreadingFinding(string rule, string severity, string message, ProseMapping mapping,
-        SourceSnapshot source, Syntamark.Compilation.SourceText sourceText, string? replacement)
+        SourceSnapshot source, TextCoordinateIndex sourceText, string? replacement)
     {
         Rule = rule;
         Severity = severity;
@@ -81,10 +81,10 @@ internal sealed class ProofreadingFinding
     internal ProofreadingEditPreview? SuggestedEdit { get; }
     public ProofreadingEditPreview PreviewReplacement(string replacement) => new(mapping, replacement);
 
-    private static SiteSourceLocation Location(SourceRange range, Syntamark.Compilation.SourceText text)
+    private static SiteSourceLocation Location(SourceRange range, TextCoordinateIndex text)
     {
-        var from = text.GetLineAndColumn(range.Span.Start);
-        var to = text.GetLineAndColumn(range.Span.End);
+        var from = text.GetLinePosition(range.Span.Start);
+        var to = text.GetLinePosition(range.Span.End);
         return new(range.Source.SourceId, from.Line, from.Column, to.Line, to.Column);
     }
 }
@@ -99,9 +99,8 @@ internal sealed class ProofreadingResult
         ToolVersion = toolVersion;
         WasRun = wasRun;
         Findings = Array.AsReadOnly(findings.ToArray());
-        State = !wasRun ? "NotRun" : selection.ParseStatus == MarkdownParseStatus.Complete
-            && selection.Exclusions.All(exclusion => exclusion.Range is not null && exclusion.Reason != "unknown-projection")
-            && findings.All(finding => finding.MappingPrecision is not ("Unknown" or "Partial")) ? "Complete" : "Partial";
+        State = !selection.IsComplete ? "Partial" : !wasRun ? "NotRun"
+            : findings.All(finding => finding.MappingPrecision is not ("Unknown" or "Partial")) ? "Complete" : "Partial";
     }
 
     public ProofreadingSelection Selection { get; }
@@ -114,7 +113,7 @@ internal sealed class ProofreadingResult
 /// <summary>Explicit optional Yomiyasu 3.x JSON-format-2 integration. No executable is discovered or installed automatically.</summary>
 internal static partial class YomiyasuProofreader
 {
-    private sealed record BatchSegment(int FirstLine, ProofreadingSegment Segment, YomiyasuCoordinates Coordinates);
+    private sealed record BatchSegment(int FirstLine, ProofreadingSegment Segment, TextCoordinateIndex Coordinates);
     private sealed record Batch(string Text, IReadOnlyList<BatchSegment> Segments, int LineCount);
 
     /// <summary>Runs the caller-selected local Python and lint script once, with no implicit timeout, word files or source writes.</summary>
@@ -229,7 +228,7 @@ internal static partial class YomiyasuProofreader
             || root.GetProperty("findings").ValueKind != JsonValueKind.Array)
             throw new InvalidDataException("Unsupported Yomiyasu output protocol.");
         var findings = new List<ProofreadingFinding>();
-        var sourceText = new Syntamark.Compilation.SourceText(selection.Source.Text);
+        var sourceText = new TextCoordinateIndex(selection.Source.Text);
         foreach (var finding in root.GetProperty("findings").EnumerateArray())
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -275,7 +274,7 @@ internal static partial class YomiyasuProofreader
         foreach (var segment in selection.Segments)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var coordinates = new YomiyasuCoordinates(segment.Text);
+            var coordinates = new TextCoordinateIndex(segment.Text, normalize: true);
             segments.Add(new(firstLine, segment, coordinates));
             foreach (var character in coordinates.Text)
             {

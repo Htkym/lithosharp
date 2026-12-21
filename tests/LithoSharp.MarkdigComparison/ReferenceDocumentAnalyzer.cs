@@ -1,4 +1,3 @@
-using Syntamark.Compilation;
 using System.Text.RegularExpressions;
 using LithoSharp.Content.Compilation;
 using Markdig;
@@ -154,7 +153,7 @@ internal static class ReferenceDocumentAnalyzer
             end++;
         }
 
-        return LithoDirectives.IsAdmonitionName(info[..end]);
+        return info[..end] is "note" or "tip" or "info" or "warning" or "danger" or "caution" or "important";
     }
 
     private static void CollectNestedHeadings(
@@ -181,10 +180,10 @@ internal static class ReferenceDocumentAnalyzer
         }
     }
 
-    private static Syntamark.Compilation.SourceSpan ToFileSpan(Markdig.Syntax.SourceSpan span, int bodyStartOffset) =>
+    private static Syntamark.SourceSpan ToFileSpan(Markdig.Syntax.SourceSpan span, int bodyStartOffset) =>
         span.IsEmpty
-            ? Syntamark.Compilation.SourceSpan.Empty
-            : Syntamark.Compilation.SourceSpan.FromInclusiveStartEnd(span.Start, span.End).Shift(bodyStartOffset);
+            ? Syntamark.SourceSpan.Empty
+            : Syntamark.SourceSpan.FromInclusiveStartEnd(span.Start, span.End).Shift(bodyStartOffset);
 
     private static string Slice(string body, Markdig.Syntax.SourceSpan span)
     {

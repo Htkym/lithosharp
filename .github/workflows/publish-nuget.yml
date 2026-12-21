@@ -121,16 +121,16 @@ jobs:
           path: artifacts/packages
           digest-mismatch: error
 
-      - name: Check actual runtime and Source consumers
+      - name: Check Syntamark runtime and compiler consumers
         shell: pwsh
-        run: ./eng/markdown/Test-FixedPairConsumers.ps1
+        run: ./eng/markdown/Test-FixedPackageConsumers.ps1
 
-      - name: Preserve runtime and Source consumer evidence
+      - name: Preserve Syntamark consumer evidence
         if: always()
         uses: actions/upload-artifact@v7.0.2
         with:
-          name: markdown-pair-consumers-publish-${{ github.run_attempt }}
-          path: artifacts/markdown-pair-consumers/**/*.json
+          name: markdown-package-consumers-publish-${{ github.run_attempt }}
+          path: artifacts/markdown-package-consumers/**/*.json
           if-no-files-found: ignore
 
       - name: Check final packaged compiler and C# consumers

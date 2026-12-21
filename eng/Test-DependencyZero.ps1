@@ -131,13 +131,15 @@ function Inspect-Assembly([IO.Stream] $Stream, [string] $Path) {
         return @{ kind = 'managed'; assemblyDefinition = $definitionName; assemblyReferences = @($references) }
     } finally { $reader.Dispose() }
 }
-function Inspect-Archive([string] $Path) {
+function Inspect-Archive([string] $Path, [string] $Sha256) {
     $archive = [IO.Compression.ZipFile]::OpenRead($Path)
     try {
         foreach ($entry in $archive.Entries) {
             $name = $entry.FullName
             $entryPath = "$Path!$name"
             if (ForbiddenFile $entryPath) {
+                if ($name -ceq 'licenses/YamlDotNet.LICENSE.txt' -and
+                    $Sha256 -ceq (Get-Content -LiteralPath (Join-Path $PSScriptRoot 'markdown/component.json') -Raw | ConvertFrom-Json).sha256) { continue }
                 FileFinding $entryPath ([IO.Path]::GetFileName($name))
             }
             $projectXml = $name -match '\.(csproj|props|targets)$'
@@ -188,14 +190,15 @@ try {
     if ($selected.Count -eq 0) { throw 'No shipping inputs selected.' }
     foreach ($path in @($selected | Sort-Object)) {
         $item = Get-Item -LiteralPath $path
-        $files.Add([ordered]@{ path = $path; bytes = $item.Length; sha256 = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant() })
+        $sha256 = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant()
+        $files.Add([ordered]@{ path = $path; bytes = $item.Length; sha256 = $sha256 })
         try {
             if (ForbiddenFile $path) {
                 FileFinding $path ([IO.Path]::GetFileName($path))
             }
             if ($path -match '\.txt$' -or $path -match '\.(so(?:\.[0-9]+)*|dylib)$') {
                 continue
-            } elseif ($path -match '\.(nupkg|snupkg|vsix)$') { Inspect-Archive $path }
+            } elseif ($path -match '\.(nupkg|snupkg|vsix)$') { Inspect-Archive $path $sha256 }
             elseif ($path -match '\.dll$') {
                 if (Forbidden ([IO.Path]::GetFileNameWithoutExtension($path)) $path) { FileFinding $path ([IO.Path]::GetFileName($path)) }
                 $stream = [IO.File]::OpenRead($path)

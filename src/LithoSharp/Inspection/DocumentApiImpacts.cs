@@ -7,7 +7,7 @@ namespace LithoSharp.Inspection;
 internal sealed class ApiChangeImpact
 {
     internal ApiChangeImpact(DocumentKey api, IReadOnlyList<ApiChange> changes, DocumentReferenceDocument document,
-        RawSpan range, string? snippetId)
+        SourceSpan range, string? snippetId)
     {
         Api = api;
         Changes = Array.AsReadOnly(changes.ToArray());
@@ -85,7 +85,7 @@ internal sealed partial class DocumentReferenceSnapshot
         foreach (var document in parsed)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            foreach (var link in document.Syntax.Facts.Links)
+            foreach (var link in document.Links)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 if (link.Image || link.Kind == MarkdownLinkKind.ReferenceDefinition || link.Target is not { } destination)

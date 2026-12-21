@@ -3,7 +3,7 @@ using LithoSharp.Configuration;
 using LithoSharp.Build;
 using LithoSharp.Content;
 using LithoSharp.Content.Compilation;
-using Syntamark.Compilation;
+using Syntamark;
 
 namespace LithoSharp.Tests;
 
@@ -51,7 +51,7 @@ public sealed class MarkdownCompilerTests
         await Assert.That(@default.Frontend).IsEqualTo("lithosharp");
         await Assert.That(@default.Fingerprint.StartsWith($"lithosharp/{LithoMarkdownCompiler.ImplementationVersion}/", StringComparison.Ordinal)).IsTrue();
         await Assert.That(@default.Fingerprint).Contains($"/spec={LithoMarkdownCompiler.SpecVersion}/");
-        await Assert.That(@default.Fingerprint).Contains($"/parser={MdParserVersion.Value}/runtime={typeof(LithoBlockParser).Module.ModuleVersionId:N}/profile=lithosharp-markdown/1/");
+        await Assert.That(@default.Fingerprint).Contains($"/parser={SyntamarkInfo.ParserVersion}/runtime={typeof(MarkdownParser).Module.ModuleVersionId:N}/profile=syntamark/4/");
         await Assert.That(repeated.Fingerprint).IsEqualTo(@default.Fingerprint);
         await Assert.That(changed.Fingerprint == @default.Fingerprint).IsFalse();
     }

@@ -64,10 +64,10 @@ $lock = Get-Content -LiteralPath (Join-Path $repo 'extensions/lithosharp-vscode/
 if ($extension.version -cne $matrix.vscodeExtensionTarget -or $lock['version'] -cne $extension.version -or $lock['packages']['']['version'] -cne $extension.version) {
     throw 'Extension package metadata differs from the matrix.'
 }
-$pair = Get-Content -LiteralPath (Join-Path $repo $matrix.selectedPairManifest) -Raw | ConvertFrom-Json
+$component = Get-Content -LiteralPath (Join-Path $repo 'eng/markdown/component.json') -Raw | ConvertFrom-Json
 $props = [xml](Get-Content -LiteralPath (Join-Path $repo 'Directory.Build.props') -Raw)
-if ($pair.componentVersion -cne $matrix.selectedSyntamarkCandidate -or $props.Project.PropertyGroup.SyntamarkComponentVersion -cne $pair.componentVersion) {
-    throw 'Selected runtime/Source pair differs from the matrix.'
+if ($component.componentVersion -cne $matrix.syntamarkTarget -or $props.Project.PropertyGroup.SyntamarkComponentVersion -cne $component.componentVersion) {
+    throw 'Selected Syntamark package differs from the matrix.'
 }
 foreach ($relative in @('site/Directory.Build.props', 'site/LithoSharp.Website.csproj')) {
     $xml = [xml](Get-Content -LiteralPath (Join-Path $repo $relative) -Raw)

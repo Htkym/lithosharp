@@ -35,4 +35,10 @@ lithosharp verify-dist --output candidate --base-url https://example.org/manual/
 
 Use your configured URL, including any subdirectory. Compare [the candidate with your baseline](generated-output-checks.md), inspect language links and search, and confirm what is exposed by [the Markdown mirrors](agent-ready.md). Publish the files listed in the deployment manifest. Keep `.lithosharp/` private.
 
-Syntamark stays at 3.0.0. Use the [distribution guide](distribution.md) for native and .NET installation options.
+## Update Markdown inputs
+
+LithoSharp 6 uses [Syntamark 4.0.1](syntamark-contracts.md) and the `syntamark/4` documentation profile. If you specify a Markdown profile in an editor manifest or proofreading command, select `syntamark/4` or `commonmark/0.31.2`. Regenerate old manifests. Remove any source-package import from the compiler project and restore its dependencies.
+
+Check links to repeated headings, punctuation and Japanese text. Use `{#setup}` for a stable public anchor. Separate reference definitions from the preceding paragraph with a blank line. Check the original label when a footnote reports `LMD030` or `LMD031`.
+
+Use the [distribution guide](distribution.md) for native and .NET installation options.

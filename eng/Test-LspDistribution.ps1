@@ -49,7 +49,7 @@ if (!$managed) {
         ForEach-Object { Join-Path $build $_ }
 }
 & (Join-Path $PSScriptRoot 'Test-DependencyZero.ps1') -Paths $inputs -Output (Join-Path $Output 'dependency-zero.json')
-foreach ($name in @('Syntamark.LICENSE.txt', 'THIRD-PARTY-NOTICES.md')) {
+foreach ($name in @('Syntamark.LICENSE.txt', 'Unicode.LICENSE.txt', 'WHATWG.LICENSE.txt', 'THIRD-PARTY-NOTICES.md')) {
     $published = Join-Path $publishDir "licenses/$name"
     if (!(Test-Path -LiteralPath $published -PathType Leaf)) { Fail "published server is missing redistribution notice '$name'." }
     $source = if ($name -eq 'THIRD-PARTY-NOTICES.md') { Join-Path $repo $name } else { Join-Path $repo "licenses/$name" }
@@ -247,6 +247,13 @@ function Invoke-Smoke([string] $Name, [string] $WorkerDirectory, [scriptblock] $
     Write-Host "$Name`: passed."
 }
 
+function Assert-MissingFootnote($Published) {
+    $issues = @($Published.diagnostics | Where-Object { $_.code -ceq 'LMD031' })
+    if ($issues.Count -ne 1 -or $issues[0].range.start.line -ne 3 -or $issues[0].range.start.character -ne 6) {
+        Fail "$($Published.uri) must report exactly one LMD031 at the missing footnote label."
+    }
+}
+
 $markdownDoc = "---`ntitle: Smoke`n---`nSee [^missing] here.`n"
 $mdxDoc = "---`ntitle: Smoke`n---`nimport Counter from './Counter.jsx';`n`n<Counter />`n"
 
@@ -256,9 +263,7 @@ Invoke-Smoke 'markdown-with-node' (Join-Path $publishDir 'worker') {
     Send-Lsp $session @{ jsonrpc = '2.0'; method = 'textDocument/didOpen'; params = @{
         textDocument = @{ uri = 'file:///smoke/note.md'; languageId = 'markdown'; version = 1; text = $markdownDoc } } }
     $published = Wait-Publish $session 'file:///smoke/note.md' 60000
-    if (@($published.diagnostics | Where-Object { $_.code -ceq 'LIT001' }).Count -ne 1) {
-        Fail "markdown diagnostics did not carry exactly one LIT001."
-    }
+    Assert-MissingFootnote $published
     Send-Lsp $session @{ jsonrpc = '2.0'; method = 'textDocument/didChange'; params = @{
         textDocument = @{ uri = 'file:///smoke/note.md'; version = 2 }
         contentChanges = @(@{ range = @{ start = @{ line = 3; character = 4 }; end = @{ line = 3; character = 14 } }; text = 'fixed' }) } }
@@ -282,9 +287,7 @@ Invoke-Smoke 'mdx-without-node' (Join-Path $publishDir 'worker') {
     Send-Lsp $session @{ jsonrpc = '2.0'; method = 'textDocument/didOpen'; params = @{
         textDocument = @{ uri = 'file:///smoke/after.md'; languageId = 'markdown'; version = 1; text = $markdownDoc } } }
     $later = Wait-Publish $session 'file:///smoke/after.md' 60000
-    if (@($later.diagnostics | Where-Object { $_.code -ceq 'LIT001' }).Count -ne 1) {
-        Fail 'server did not stay usable after node-less MDX analysis.'
-    }
+    Assert-MissingFootnote $later
     $later.diagnostics.code
 } -NodeExecutable $missingNode
 
@@ -302,9 +305,7 @@ Invoke-Smoke 'mdx-without-worker-deps' $emptyWorker {
     Send-Lsp $session @{ jsonrpc = '2.0'; method = 'textDocument/didOpen'; params = @{
         textDocument = @{ uri = 'file:///smoke/still.md'; languageId = 'markdown'; version = 1; text = $markdownDoc } } }
     $later = Wait-Publish $session 'file:///smoke/still.md' 60000
-    if (@($later.diagnostics | Where-Object { $_.code -ceq 'LIT001' }).Count -ne 1) {
-        Fail 'Markdown analysis broke after unrestored-worker MDX analysis.'
-    }
+    Assert-MissingFootnote $later
     $later.diagnostics.code
 }
 

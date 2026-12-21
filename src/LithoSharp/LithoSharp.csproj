@@ -40,7 +40,7 @@
     <ProjectReference Include="../LithoSharp.Analyzers/LithoSharp.Analyzers.csproj;../LithoSharp.CodeFixes/LithoSharp.CodeFixes.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" />
     <None Include="../LithoSharp.Generators/buildTransitive/LithoSharp.Generators.props" Pack="true" PackagePath="buildTransitive/LithoSharp.props" />
     <None Include="../LithoSharp.Analyzers/static-value-contract.json" Pack="true" PackagePath="/" />
-    <None Include="../../licenses/Syntamark.LICENSE.txt;../../licenses/AngleSharp.LICENSE.txt;../../THIRD-PARTY-NOTICES.md" Pack="true" PackagePath="licenses/" />
+    <None Include="../../licenses/Syntamark.LICENSE.txt;../../licenses/Unicode.LICENSE.txt;../../licenses/WHATWG.LICENSE.txt;../../licenses/AngleSharp.LICENSE.txt;../../THIRD-PARTY-NOTICES.md" Pack="true" PackagePath="licenses/" />
     <EmbeddedResource Include="Search/client.mjs" />
     <EmbeddedResource Include="Browser/code-copy.mjs" />
     <EmbeddedResource Include="Browser/navigation.mjs" />
@@ -64,9 +64,8 @@
     <Compile Include="../Shared/SiteQualityUrlRules.cs" Link="Internal/SiteQualityUrlRules.cs" />
     <Compile Include="../Shared/Html/*.cs" Link="Quality/Html/%(Filename)%(Extension)" />
     <EmbeddedResource Include="../Shared/Html/NamedCharacterReferences.txt" LogicalName="LithoSharp.NamedCharacterReferences" />
-    <Compile Include="..\..\eng\markdown\MarkdownYamlIdentity.cs" Link="Hosting\MarkdownYamlIdentity.cs" />
-    <!-- Immutable MD-05 runtime; component version is independent of the Core version. -->
-    <PackageReference Include="Syntamark" Version="[$(SyntamarkComponentVersion)]" />
+    <PackageReference Include="Syntamark" Version="[$(SyntamarkComponentVersion)]" GeneratePathProperty="true" />
+    <Analyzer Include="$(PkgSyntamark)/lib/netstandard2.0/Syntamark.dll" Condition="'$(TargetFramework)' != ''" />
     <PackageReference Include="AngleSharp" Version="[1.11.2]" ExcludeAssets="analyzers" />
   </ItemGroup>
 
@@ -83,6 +82,7 @@
     </MSBuild>
     <ItemGroup>
       <None Include="@(_CompilerExtension)" Pack="true" PackagePath="analyzers/dotnet/cs/" />
+      <None Include="@(_CompilerExtension->'%(RootDir)%(Directory)Syntamark.dll')" Condition="'%(_CompilerExtension.Filename)' == 'LithoSharp.Generators'" Pack="true" PackagePath="analyzers/dotnet/cs/" />
       <None Include="@(_CompilerExtension->'%(RootDir)%(Directory)%(Filename).xml')" Condition="'%(_CompilerExtension.Filename)' != 'LithoSharp.CodeFixes'" Pack="true" PackagePath="analyzers/dotnet/cs/" />
     </ItemGroup>
   </Target>

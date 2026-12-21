@@ -1,4 +1,3 @@
-using Syntamark.Compilation;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using LithoSharp.Build;
@@ -6,6 +5,7 @@ using LithoSharp.Content;
 using LithoSharp.Content.Compilation;
 using LithoSharp.Diagnostics;
 using LithoSharp.Inspection;
+using Syntamark;
 
 namespace LithoSharp.Mdx;
 
@@ -181,11 +181,11 @@ internal sealed class MdxInspectionSession : IAsyncDisposable
                 "Markdown document has no closing front matter marker.",
                 new SiteSourceLocation(sourcePath, split.FailureLine, 1)));
         }
-        var locator = new SourceText(text);
+        var locator = new TextCoordinateIndex(text);
         MdxDocument document = split.Status switch
         {
             FrontMatterSplitStatus.Ok or FrontMatterSplitStatus.EmptyFrontMatter => new MdxDocument(
-                split.Body, locator.GetLineAndColumn(split.BodyStartOffset).Line, split.BodyStartOffset),
+                split.Body, locator.GetLinePosition(split.BodyStartOffset).Line, split.BodyStartOffset),
             FrontMatterSplitStatus.MissingFrontMatter or FrontMatterSplitStatus.UnterminatedFrontMatter =>
                 new MdxDocument(text, 1, 0),
             _ => new MdxDocument(split.Body, 1, 0),
@@ -293,15 +293,15 @@ internal sealed class MdxInspectionSession : IAsyncDisposable
         return line is null ? new SiteSourceLocation(file) : new SiteSourceLocation(file, line, column);
     }
 
-    private static SiteSourceLocation? Locate(SourceText locator, string sourcePath, SourceSpan span)
+    private static SiteSourceLocation? Locate(TextCoordinateIndex locator, string sourcePath, SourceSpan span)
     {
         // Empty is the semantic model's unknown location, not a point at1:1.
         if (span.IsEmpty)
             return null;
         if (span.End <= locator.Text.Length)
         {
-            var (line, column) = locator.GetLineAndColumn(span.Start);
-            var (endLine, endColumn) = locator.GetLineAndColumn(span.End);
+            var (line, column) = locator.GetLinePosition(span.Start);
+            var (endLine, endColumn) = locator.GetLinePosition(span.End);
             return new SiteSourceLocation(sourcePath, line, column, endLine, endColumn);
         }
 

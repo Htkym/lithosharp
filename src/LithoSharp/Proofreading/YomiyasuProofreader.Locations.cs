@@ -28,7 +28,7 @@ internal static partial class YomiyasuProofreader
                     var length = literal.Length;
                     if (rule == "meta_filler" && text[(position + length)..].StartsWith("、"))
                         length++;
-                    var exact = entry.Segment.Map(new RawSpan(rawLine.Start + position, length), token);
+                    var exact = entry.Segment.Map(new SourceSpan(rawLine.Start + position, length), token);
                     return (exact, suggestion);
                 }
             }

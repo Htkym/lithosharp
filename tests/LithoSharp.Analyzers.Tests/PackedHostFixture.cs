@@ -38,7 +38,7 @@ public sealed partial class AnalyzerPackageHostTests
         return diagnostics;
     }
 
-    private static bool Forbidden(string name) => name is "LithoSharp" or "Syntamark" or "AngleSharp" or "SkiaSharp" or "YamlDotNet" or "Node"
+    private static bool Forbidden(string name) => name is "LithoSharp" or "AngleSharp" or "SkiaSharp" or "YamlDotNet" or "Node"
         || name.StartsWith("Microsoft.Build", StringComparison.Ordinal) || name.Contains("Workspaces", StringComparison.Ordinal);
     private static string Required(string key) => Environment.GetEnvironmentVariable(key) is { Length: > 0 } value
         ? value : throw new InvalidOperationException("Explicit canary input missing: " + key);
@@ -58,8 +58,8 @@ public sealed partial class AnalyzerPackageHostTests
             var bytes = File.ReadAllBytes(path);
             using var zip = new ZipArchive(new MemoryStream(bytes), ZipArchiveMode.Read);
             var version = Required("RA01_EXPECTED_PACKAGE_VERSION");
-            var analyzer = CompilerPackage.Analyzer(zip, version);
             var folder = Directory.CreateDirectory(Required("RA01_PAYLOAD_DIR")).FullName;
+            var analyzer = CompilerPackage.ExtractAnalyzer(zip, version, folder);
             string Extract(ZipArchiveEntry entry)
             {
                 var destination = System.IO.Path.Combine(folder, entry.Name);
@@ -72,7 +72,7 @@ public sealed partial class AnalyzerPackageHostTests
                 "Core metadata must come from the same candidate and target framework as the compiler extensions.");
             Check(!zip.Entries.Any(entry => entry.FullName.Contains("YamlDotNet", StringComparison.OrdinalIgnoreCase)),
                 "Compiler extensions have no YAML dependency payload");
-            var reference = new AnalyzerFileReference(Extract(analyzer), new Loader());
+            var reference = new AnalyzerFileReference(analyzer, new Loader());
             var failed = false;
             reference.AnalyzerLoadFailed += (_, _) => failed = true;
             var analyzers = reference.GetAnalyzers(LanguageNames.CSharp);

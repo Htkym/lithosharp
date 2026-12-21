@@ -1,11 +1,11 @@
-using Syntamark.Compilation;
+using Syntamark;
 namespace LithoSharp.Content.Compilation;
 
 internal sealed partial class LithoMarkdownCompiler
 {
     private static (DocumentSyntax Syntax, DocumentSemantics Semantics) Map(
         PreparedTree prepared,
-        MdAnalysisResult analysis,
+        MarkdownAnalysisResult analysis,
         DocumentSource source,
         CancellationToken cancellationToken)
     {
@@ -33,7 +33,7 @@ internal sealed partial class LithoMarkdownCompiler
             new DocumentSemantics(
                 source,
                 DocumentSemantics.TitleOf(headings),
-                LithoLegacyTextPolicy.Plain(document),
+                MarkdownText.Plain(document),
                 headings,
                 links,
                 assets,
@@ -47,7 +47,7 @@ internal sealed partial class LithoMarkdownCompiler
     }
 
     private static void MapInto(
-        IReadOnlyList<LithoBlock> blocks,
+        IReadOnlyList<MarkdownBlock> blocks,
         string body,
         int shift,
         List<SyntaxBlock> syntax,
@@ -63,34 +63,34 @@ internal sealed partial class LithoMarkdownCompiler
             cancellationToken.ThrowIfCancellationRequested();
             switch (block)
             {
-                case LithoHeading heading:
+                case MarkdownHeadingNode heading:
                     syntax.Add(new SyntaxBlock(BlockKind.Heading, heading.Span.Shift(shift), heading.Level));
                     break;
-                case LithoParagraph paragraph:
+                case MarkdownParagraphNode paragraph:
                     syntax.Add(new SyntaxBlock(BlockKind.Paragraph, paragraph.Span.Shift(shift), 0));
                     break;
-                case LithoCode code:
+                case MarkdownCodeNode code:
                     syntax.Add(new SyntaxBlock(BlockKind.Code, code.Span.Shift(shift), 0));
                     break;
-                case LithoQuote quote:
+                case MarkdownQuoteNode quote:
                     syntax.Add(new SyntaxBlock(BlockKind.Quote, quote.Span.Shift(shift), 0));
                     break;
-                case LithoAdmonition admonition:
+                case MarkdownAdmonitionNode admonition:
                     syntax.Add(new SyntaxBlock(BlockKind.Admonition, admonition.Span.Shift(shift), 0));
                     break;
-                case LithoDirective directive:
+                case MarkdownDirectiveNode directive:
                     syntax.Add(new SyntaxBlock(BlockKind.Directive, directive.Span.Shift(shift), 0));
                     break;
-                case LithoMath math:
+                case MarkdownMathNode math:
                     syntax.Add(new SyntaxBlock(BlockKind.Math, math.Span.Shift(shift), 0));
                     break;
-                case LithoList list:
+                case MarkdownListNode list:
                     syntax.Add(new SyntaxBlock(BlockKind.List, list.Span.Shift(shift), 0));
                     break;
-                case LithoTable table:
+                case MarkdownTableNode table:
                     syntax.Add(new SyntaxBlock(BlockKind.Table, table.Span.Shift(shift), 0));
                     break;
-                case LithoBreak:
+                case MarkdownBreakNode:
                     syntax.Add(new SyntaxBlock(BlockKind.ThematicBreak, block.Span.Shift(shift), 0));
                     break;
             }
@@ -100,7 +100,7 @@ internal sealed partial class LithoMarkdownCompiler
     }
 
     private static void CollectSemantics(
-        LithoBlock block,
+        MarkdownBlock block,
         string body,
         int shift,
         List<DocumentHeading> headings,
@@ -112,7 +112,7 @@ internal sealed partial class LithoMarkdownCompiler
     {
         switch (block)
         {
-            case LithoHeading heading:
+            case MarkdownHeadingNode heading:
                 {
                     var ordinal = headingIndex.Value++;
                     var id = ordinal < prepared.HeadingIds.Count ? prepared.HeadingIds[ordinal] : "section";
@@ -127,10 +127,10 @@ internal sealed partial class LithoMarkdownCompiler
                     break;
                 }
 
-            case LithoParagraph paragraph:
+            case MarkdownParagraphNode paragraph:
                 MapInlines(paragraph.Inlines, body, shift, links, assets, cancellationToken);
                 break;
-            case LithoQuote quote:
+            case MarkdownQuoteNode quote:
                 foreach (var child in quote.Children)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
@@ -138,7 +138,7 @@ internal sealed partial class LithoMarkdownCompiler
                 }
 
                 break;
-            case LithoAdmonition admonition:
+            case MarkdownAdmonitionNode admonition:
                 foreach (var child in admonition.Children)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
@@ -146,7 +146,7 @@ internal sealed partial class LithoMarkdownCompiler
                 }
 
                 break;
-            case LithoDirective directive:
+            case MarkdownDirectiveNode directive:
                 foreach (var child in directive.Children)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
@@ -154,11 +154,11 @@ internal sealed partial class LithoMarkdownCompiler
                 }
 
                 break;
-            case LithoFootnoteDefinition { IsDuplicate: false, Number: not null } footnote:
+            case MarkdownFootnoteDefinitionNode { IsDuplicate: false, Number: not null } footnote:
                 foreach (var child in footnote.Children)
                     CollectSemantics(child, body, shift, headings, links, assets, prepared, headingIndex, cancellationToken);
                 break;
-            case LithoList list:
+            case MarkdownListNode list:
                 foreach (var item in list.Items)
                 {
                     foreach (var child in item.Children)
@@ -169,7 +169,7 @@ internal sealed partial class LithoMarkdownCompiler
                 }
 
                 break;
-            case LithoTable table:
+            case MarkdownTableNode table:
                 foreach (var row in table.Rows)
                 {
                     foreach (var cell in row)
@@ -183,20 +183,20 @@ internal sealed partial class LithoMarkdownCompiler
     }
 
     private static void MapInlines(
-        IReadOnlyList<LithoInline> inlines,
+        IReadOnlyList<MarkdownInline> inlines,
         string body,
         int shift,
         List<DocumentLink> links,
         List<DocumentAsset> assets,
         CancellationToken cancellationToken)
     {
-        foreach (var (inline, exit) in LithoInline.Walk(inlines, cancellationToken: cancellationToken))
+        foreach (var (inline, exit) in MarkdownInline.Walk(inlines, cancellationToken: cancellationToken))
         {
             if (exit)
                 continue;
             switch (inline)
             {
-                case LithoLink link:
+                case MarkdownLinkNode link:
                     {
                         links.Add(new DocumentLink(
                             Slice(body, link.Span),
@@ -212,7 +212,7 @@ internal sealed partial class LithoMarkdownCompiler
                         break;
                     }
 
-                case LithoAutolink autolink:
+                case MarkdownAutolinkNode autolink:
                     links.Add(new DocumentLink(
                         autolink.Text, autolink.Href, null, false, autolink.Span.Shift(shift)));
                     break;

@@ -109,7 +109,7 @@ internal static class OkfWriter
             var raw = "---\n" + payload + "---\n" + body;
             var analysis = MarkdownParser.Analyze(raw, MarkdownAnalysisParts.All, "okf-new", document.Path,
                 options: new MarkdownParseOptions(profileId: MarkdownOptions.DocumentationProfile), cancellationToken: cancellationToken);
-            var yaml = analysis.FrontMatter?.GetYamlSyntax(cancellationToken);
+            var yaml = analysis.FrontMatter?.YamlSyntax;
             if (analysis.FrontMatter?.YamlSpan is { } yamlSpan
                 && !raw.AsSpan(yamlSpan.Start, yamlSpan.Length).SequenceEqual(payload))
             {
@@ -139,10 +139,9 @@ internal static class OkfWriter
             }
             _ = new OkfMetadata(yaml.Root, now, (id, message, node) =>
             {
-                var offset = analysis.FrontMatter!.YamlSpan!.Value.Start;
                 OkfBundle.Add(diagnostics, id, id == "OKF118" ? SiteDiagnosticSeverity.Error : SiteDiagnosticSeverity.Warning,
                     OkfDiagnosticCategory.Quality, message, document.Path, analysis,
-                    node is null ? null : new RawSpan(offset + node.RawSpan.Start, node.RawSpan.Length));
+                    node?.RawSpan);
             }, isVersion03: specificationVersion == "0.3");
             if (analysis.Root?.DescendantsAndSelf(cancellationToken).Any(static node => node.Kind == MarkdownSyntaxKind.Directive) == true)
                 Error("OKFW004", OkfDiagnosticCategory.Unsupported,

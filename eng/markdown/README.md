@@ -1,54 +1,64 @@
-# Fixed Syntamark pair
+# Verify the pinned Syntamark package
 
-Normal verification is offline:
+Run the commands from the repository root. [component.json](component.json)
+records the signed NuGet package, the source commit, both workflow runs and the
+SHA-256 hash of each assembly.
 
-```sh
-node --test eng/markdown/Verify-FixedPair.test.mjs
-node eng/markdown/Verify-FixedPair.mjs verify-fixed eng/markdown/feed
-```
-
-Stable selection requires the exact version in `eng/version-matrix.json`, a
-successful formal `Htkym/syntamark` producer run on main, its reviewed sealed
-manifest SHA256, the matching stable source tag, and both packages published on
-NuGet.org. Ingestion downloads the actual producer workflow artifact and official
-NuGet archives. Supply a new stage directory:
+## Check the local feed offline
 
 ```sh
-node eng/markdown/Verify-FixedPair.mjs stage-published-stable <version> <producer-run-id> <reviewed-manifest-sha256> <new-stage>
+node --test eng/markdown/Verify-FixedPackage.test.mjs
+node eng/markdown/Verify-FixedPackage.mjs verify-fixed eng/markdown/feed
 ```
 
-The result is `STAGED_NOT_ACCEPTED` with consumer acceptance `NOT_RUN`. The stage
-records official raw archive hashes and preserves the producer ZIP for later
-offline verification. NuGet may add `.signature.p7s`; all original payload entries
-must match the sealed pair. Signature presence does not verify a signature.
+The verifier compares the package against the saved CI archive
+`publication-artifact.zip`. NuGet adds `.signature.p7s`. Every original file
+must match, including the license notices and the three Syntamark assemblies.
+Use `dotnet nuget verify <nupkg> --all` to validate the signature itself.
 
-After reviewing a real published stage:
+## Check the consumers
 
-1. Select its `component-pair.json`, `release-provenance.json`,
-   `publication-artifact.zip`, and both `feed/*.nupkg` archives in this directory.
-   Preserve the prior immutable pair and its evidence.
-2. Align `Directory.Build.props`, `eng/version-matrix.json`,
-   `MarkdownYamlIdentity.cs`, any parser-stamp assertions, and the affected owned
-   NuGet lock files with that exact selection. Generate locks from the published
-   archives; keep runtime and Source paired.
-3. Run `eng/markdown/Test-FixedPairConsumers.ps1`. It reuses strict package XML
-   validation, the actual rebuilt Generator, and the existing Artifacts and
-   Portability consumers with a fresh short temporary package cache. Each attempt
-   has a separate JSON evidence directory under `artifacts/markdown-pair-consumers`.
-4. Run the required normal CI, including compiler, template, Golden Path, site,
-   and installed-extension consumers. Check the final LithoSharp package set with
-   `eng/Test-PackageDistribution.ps1`; publication uses `-SkipPack` on the exact
-   final archives already copied into its output `feed` directory.
-5. Run the live publication check before formal acceptance:
+```sh
+pwsh -NoProfile -File eng/markdown/Test-FixedPackageConsumers.ps1
+```
 
-   ```sh
-   node eng/markdown/Verify-FixedPair.mjs verify-published-stable eng/markdown/feed
-   ```
+The script restores locked dependencies into an empty cache and checks that
+NuGet selected `eng/markdown/feed` for Syntamark. It runs the portability tests
+on .NET 10 and .NET 11. The runtime uses its matching assembly. The analyzer
+and generator share one `netstandard2.0` assembly in `analyzers/dotnet/cs`.
 
-The live check verifies the qualifying producer run, actual stable tag, and exact
-NuGet.org archive bytes against the reviewed saved producer ZIP and receipt. It
-does not need an unexpired Actions artifact. Package publication verification and
-consumer acceptance remain separate checks.
+Review each run under `artifacts/markdown-package-consumers`. Run the compiler,
+template, site and installed-extension checks in normal CI. For release
+packages, use `eng/Test-PackageDistribution.ps1 -SkipPack` with the final
+archives in the output directory's `feed` subdirectory.
 
-Keep the active preview pair until those published inputs and selection checks
-are available. These commands do not merge or publish either repository.
+## Verify publication
+
+```sh
+node eng/markdown/Verify-FixedPackage.mjs verify-published-stable eng/markdown/feed
+```
+
+The release check verifies the [Syntamark](https://github.com/Htkym/syntamark)
+tag, the successful push build on `main` and the successful NuGet publication
+from that tag. It checks the GitHub release digest and downloads the exact
+NuGet.org archive for comparison. The local CI archive keeps this check usable
+after the GitHub Actions artifact expires.
+
+## Select a new stable release
+
+1. Set `syntamarkTarget` in `eng/version-matrix.json` to the published version.
+2. Review the CI archive's SHA-256 digest and both workflow run IDs.
+3. While the CI artifact remains available, set `GH_TOKEN` with read access to Syntamark Actions.
+4. Stage the package in a new directory.
+
+```sh
+node eng/markdown/Verify-FixedPackage.mjs stage-published-stable <version> <ci-run-id> <publish-run-id> <ci-archive-sha256> <new-directory>
+```
+
+`STAGED_NOT_ACCEPTED` means the downloaded package passed the publication checks.
+Review the staged files and verify the NuGet signature before selecting them.
+
+1. Preserve the previous manifest and CI archive under `history/<previous-version>`. Keep published packages in `feed`.
+2. Copy the staged `component.json`, `publication-artifact.zip` and `feed/Syntamark.<version>.nupkg` into `eng/markdown`.
+3. Update `SyntamarkComponentVersion` in `Directory.Build.props` and regenerate the affected NuGet lock files from the published package.
+4. Run the local, consumer and publication checks above. Review the changed lock files and license notices.

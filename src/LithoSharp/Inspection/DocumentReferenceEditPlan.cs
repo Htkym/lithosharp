@@ -8,7 +8,7 @@ namespace LithoSharp.Inspection;
 
 internal sealed class DocumentReferenceTextEdit
 {
-    internal DocumentReferenceTextEdit(DocumentReferenceDocument document, RawSpan span, string replacement)
+    internal DocumentReferenceTextEdit(DocumentReferenceDocument document, SourceSpan span, string replacement)
     {
         SourcePath = document.SourcePath;
         Version = document.Version;

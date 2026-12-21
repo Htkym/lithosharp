@@ -10,7 +10,7 @@ Version 6.0 consolidates site generation in `DocsSite`. Use the current [C# fact
 
 ## Markdown analysis and validation boundaries
 
-Markdown uses Syntamark 3.0.0. The renderer determines public IDs, links and HTML. A leading H1 normally supplies or matches the page title. Later H1 headings report `LMD101`. An editor diagnostic and a deployment inspection cover different inputs.
+Markdown uses Syntamark 4.0.1. The renderer determines public IDs, links and HTML. A leading H1 normally supplies or matches the page title. Later H1 headings report `LMD101`. An editor diagnostic and a deployment inspection cover different inputs.
 
 ## URL model
 

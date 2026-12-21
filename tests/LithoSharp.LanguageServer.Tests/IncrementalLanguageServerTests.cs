@@ -8,7 +8,7 @@ namespace LithoSharp.Tests;
 public sealed class IncrementalLanguageServerTests
 {
     [Test]
-    public async Task SequentialUtf16EditsReuseBlocksAndKeepDiagnosticPositionsAcrossContextAndReopen()
+    public async Task SequentialUtf16EditsKeepDiagnosticPositionsAcrossContextAndReopen()
     {
         await using var client = LspTestClient.Start();
         var initialize = client.NextId();
@@ -40,12 +40,12 @@ public sealed class IncrementalLanguageServerTests
             },
         });
         var changed = await Diagnostics(2, 11, 0);
-        var warning = changed.GetProperty("diagnostics").EnumerateArray().Single(item => item.GetProperty("code").GetString() == "LIT001");
+        var warning = changed.GetProperty("diagnostics").EnumerateArray().Single(item => item.GetProperty("code").GetString() == "LMD031");
         await Assert.That(warning.GetProperty("range").GetProperty("start").GetProperty("line").GetInt32()).IsEqualTo(3);
-        await Assert.That(warning.GetProperty("range").GetProperty("start").GetProperty("character").GetInt32()).IsEqualTo(7);
-        var reused = (await Status(2, 11, 0)).GetProperty("incremental");
-        await Assert.That(reused.GetProperty("mode").GetString()).IsEqualTo("Delta");
-        await Assert.That(reused.GetProperty("reusedBlocks").GetInt32()).IsGreaterThan(0);
+        await Assert.That(warning.GetProperty("range").GetProperty("start").GetProperty("character").GetInt32()).IsEqualTo(9);
+        await Assert.That(warning.GetProperty("range").GetProperty("end").GetProperty("character").GetInt32()).IsEqualTo(10);
+        var status = await Status(2, 11, 0);
+        await Assert.That(status.TryGetProperty("incremental", out _)).IsFalse();
 
         client.SendNotification("lithosharp/projectContext", new
         {
@@ -56,13 +56,13 @@ public sealed class IncrementalLanguageServerTests
         });
         var contextDiagnostics = await Diagnostics(2, 11, 1);
         await Assert.That(contextDiagnostics.GetProperty("diagnostics").GetRawText()).IsEqualTo(changed.GetProperty("diagnostics").GetRawText());
-        await Assert.That((await Status(2, 11, 1)).GetProperty("incremental").GetProperty("mode").GetString()).IsEqualTo("Full");
+        await Assert.That((await Status(2, 11, 1)).GetProperty("state").GetString()).IsEqualTo("ready");
 
         // A new open boundary permits a reset version, even without a preceding close notification.
         Open(1, expected, 12);
         var reopened = await Diagnostics(1, 12, 1);
         await Assert.That(reopened.GetProperty("diagnostics").GetRawText()).IsEqualTo(changed.GetProperty("diagnostics").GetRawText());
-        await Assert.That((await Status(1, 12, 1)).GetProperty("incremental").GetProperty("mode").GetString()).IsEqualTo("Full");
+        await Assert.That((await Status(1, 12, 1)).GetProperty("state").GetString()).IsEqualTo("ready");
 
         client.SendNotification("textDocument/didChange", new
         {
@@ -152,16 +152,16 @@ public sealed class IncrementalLanguageServerTests
         client.SendNotification("textDocument/didOpen", new { textDocument = new { uri, version = 1, text, languageId = "markdown" } });
         await Verify(1, false);
         Edit(2, 1, 10, 13, "longer-alias");
-        await Verify(2, true, "HeaderDelta");
+        await Verify(2, true);
         Edit(3, 1, 10, 22, "updated");
-        await Verify(3, true, "HeaderDelta");
+        await Verify(3, true);
         Edit(4, 5, 6, 9, "updated");
-        await Verify(4, false, "ParagraphDelta");
+        await Verify(4, false);
         Edit(5, 5, 13, 13, "-this-makes-the-line-much-longer");
-        await Verify(5, true, "ParagraphDelta");
+        await Verify(5, true);
         await Heading("Before");
         Edit(6, 5, 13, 45, "");
-        await Verify(6, false, "ParagraphDelta");
+        await Verify(6, false);
         Edit(7, 3, 2, 8, "After");
         await Verify(7, false);
         await Heading("After");
@@ -172,7 +172,7 @@ public sealed class IncrementalLanguageServerTests
             contentChanges = new[] { new { range = new { start = new { line, character = start }, end = new { line, character = end } }, text = value } },
         });
 
-        async Task Verify(int version, bool broken, string? mode = null)
+        async Task Verify(int version, bool broken)
         {
             var publication = await Message("textDocument/publishDiagnostics");
             var diagnostics = publication.GetProperty("params").GetProperty("diagnostics");
@@ -180,8 +180,7 @@ public sealed class IncrementalLanguageServerTests
             if (broken)
                 await Assert.That(diagnostics[0].GetProperty("code").GetString()).IsEqualTo("LMD005");
             var status = await Message("lithosharp/analysisStatus");
-            if (mode is not null)
-                await Assert.That(status.GetProperty("params").GetProperty("incremental").GetProperty("mode").GetString()).IsEqualTo(mode);
+            await Assert.That(status.GetProperty("params").GetProperty("state").GetString()).IsEqualTo("ready");
 
             Task<JsonElement> Message(string method) => client.WaitForAsync(message => message.TryGetProperty("method", out var value)
                 && value.GetString() == method && message.GetProperty("params").GetProperty("version").GetInt32() == version);
@@ -268,7 +267,7 @@ public sealed class IncrementalLanguageServerTests
     {
         await using var workspace = new DocumentWorkspace();
         const string path = "shared.md";
-        var profiles = new[] { MarkdownOptions.LegacyProfile, MarkdownOptions.DocumentationProfile, MarkdownOptions.CommonMarkProfile };
+        var profiles = new[] { MarkdownOptions.DocumentationProfile, MarkdownOptions.CommonMarkProfile };
         var results = await Task.WhenAll(Enumerable.Range(0, 12).Select(async index =>
         {
             var name = $"project-{index}";
@@ -278,8 +277,7 @@ public sealed class IncrementalLanguageServerTests
             var text = $"---\ntitle: {name}\n---\n# {name}\n\nSee [^a] and ![図]({name}.png).\n\n[^a]: Text\n";
             var options = new DocumentInspectionOptions { Project = project };
             await workspace.InspectVersionedAsync(path, text, 1, 1, options);
-            return await workspace.InspectVersionedEditsAsync(path, text.Replace("title: ", "title: 最新-"), 2, 1,
-                new DocumentChangeSet(1, text, [new(11, 0, "最新-")]), options);
+            return await workspace.InspectVersionedAsync(path, text.Replace("title: ", "title: 最新-"), 2, 1, options);
         }));
         for (var index = 0; index < results.Length; index++)
         {
@@ -291,8 +289,8 @@ public sealed class IncrementalLanguageServerTests
             await Assert.That(result.FrontMatter["title"]?.ToString()).IsEqualTo("最新-" + name);
             await Assert.That(result.Assets.Single().Url).IsEqualTo(name + ".png");
             await Assert.That(result.Links.Any(item => item.Url == "#fn-1")).IsEqualTo(profile == MarkdownOptions.DocumentationProfile);
-            if (profile == MarkdownOptions.LegacyProfile)
-                await Assert.That(result.Diagnostics.Any(item => item.Id == "LIT001")).IsTrue();
+            await Assert.That(result.MarkdownSyntax!.ProfileId).IsEqualTo(profile);
+            await Assert.That(result.MarkdownSyntax.SourceVersion).IsEqualTo("2");
         }
     }
 

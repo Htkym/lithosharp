@@ -15,7 +15,7 @@ if (args.Length != 6)
 var packagePath = Path.GetFullPath(args[0]);
 var output = Path.GetFullPath(args[5]);
 Directory.CreateDirectory(output);
-bool Forbidden(string name) => name is "LithoSharp" or "Syntamark" or "AngleSharp" or "SkiaSharp" or "YamlDotNet" or "Node"
+bool Forbidden(string name) => name is "LithoSharp" or "AngleSharp" or "SkiaSharp" or "YamlDotNet" or "Node"
     || name.StartsWith("Microsoft.Build", StringComparison.Ordinal) || name.Contains("Workspaces", StringComparison.Ordinal);
 string Sha(byte[] b) => Convert.ToHexString(SHA256.HashData(b)).ToLowerInvariant();
 void Check(bool condition, string message)
@@ -23,11 +23,9 @@ void Check(bool condition, string message)
     if (!condition)
         throw new InvalidOperationException(message);
 }
+string dll;
 using (var zip = ZipFile.OpenRead(packagePath))
-{
-    CompilerPackage.Analyzer(zip, args[1]).ExtractToFile(Path.Combine(output, "LithoSharp.Analyzers.dll"), overwrite: false);
-}
-var dll = Path.Combine(output, "LithoSharp.Analyzers.dll");
+    dll = CompilerPackage.ExtractAnalyzer(zip, args[1], output);
 var loader = new PackedLoader();
 var reference = new AnalyzerFileReference(dll, loader);
 var loadFailed = false;
@@ -71,6 +69,7 @@ Check(diagnostics.Length == 1 && diagnostics[0].Id == "LSA1001" && diagnostics[0
     && diagnostics[0].Location.SourceTree?.FilePath == "canary.cs", "Compiler host canary failed or crashed");
 var loaded = AppDomain.CurrentDomain.GetAssemblies().Select(a => a.GetName().Name!).Order().ToArray();
 Check(!loaded.Any(Forbidden), "Forbidden runtime assembly loaded into compiler host");
+Check(loaded.Count(name => name == "Syntamark") == 1, "Expected one shared compiler dependency");
 File.WriteAllText(Path.Combine(output, "host-observations.json"), JsonSerializer.Serialize(observations, new JsonSerializerOptions { WriteIndented = true }));
 File.WriteAllText(Path.Combine(output, "host-proof.json"), JsonSerializer.Serialize(new
 {

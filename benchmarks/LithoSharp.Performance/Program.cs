@@ -77,6 +77,7 @@ internal sealed class BenchmarkArguments
     public string? EngineOutputPath { get; private init; }
     public string Profile { get; private init; } = "blog";
     public string? GeneratorAssembly { get; private init; }
+    public string? PortableAssembly { get; private init; }
     public string AcceptanceFamily { get; private init; } = "editor";
     public int CancellationDelayMilliseconds { get; private init; } = 5;
     public string? FactoryAssembly { get; private init; }
@@ -94,6 +95,7 @@ internal sealed class BenchmarkArguments
         string? engineOutput = null;
         var profile = "blog";
         string? generatorAssembly = null;
+        string? portableAssembly = null;
         var acceptanceFamily = "editor";
         var cancellationDelay = 5;
         string? factoryAssembly = null, factoryDirectory = null;
@@ -116,6 +118,9 @@ internal sealed class BenchmarkArguments
                     cancellationDelay = int.Parse(args[++index], CultureInfo.InvariantCulture);
                     if (cancellationDelay < 0)
                         throw new ArgumentException("Cancellation delay must be nonnegative.");
+                    break;
+                case "--portable-assembly" when index + 1 < args.Length:
+                    portableAssembly = args[++index];
                     break;
                 case "--generator-assembly" when index + 1 < args.Length:
                     generatorAssembly = args[++index];
@@ -155,7 +160,7 @@ internal sealed class BenchmarkArguments
                     break;
                 case "--help":
                 case "-h":
-                    Console.WriteLine("Usage: LithoSharp.Performance [--size 100|1000|10000] [--output path] [--smoke] [--profile blog|typed-docs-quality] [--mode site|engine|all|generator|acceptance|agent-ready] [--generator-assembly path] [--scenario all|clean|warm-cache|no-op|single-page-change|layout-change] [--warmup N] [--iterations N] [--engine-output path] [--acceptance-family editor|yaml|images|site|factory] [--cancel-after-ms N] [--factory-assembly path --factory-directory path]");
+                    Console.WriteLine("Usage: LithoSharp.Performance [--size 100|1000|10000] [--output path] [--smoke] [--profile blog|typed-docs-quality] [--mode site|engine|all|generator|acceptance|agent-ready] [--generator-assembly path] [--portable-assembly path] [--scenario all|clean|warm-cache|no-op|single-page-change|layout-change] [--warmup N] [--iterations N] [--engine-output path] [--acceptance-family editor|yaml|images|site|factory] [--cancel-after-ms N] [--factory-assembly path --factory-directory path]");
                     Environment.Exit(0);
                     break;
                 default:
@@ -178,6 +183,7 @@ internal sealed class BenchmarkArguments
             EngineOutputPath = engineOutput,
             Profile = profile,
             GeneratorAssembly = generatorAssembly,
+            PortableAssembly = portableAssembly,
             AcceptanceFamily = acceptanceFamily,
             CancellationDelayMilliseconds = cancellationDelay,
             FactoryAssembly = factoryAssembly,

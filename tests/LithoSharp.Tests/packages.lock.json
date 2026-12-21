@@ -12,6 +12,12 @@
           "Microsoft.CodeAnalysis.Common": "[5.13.0]"
         }
       },
+      "Syntamark": {
+        "type": "Direct",
+        "requested": "[4.0.1, 4.0.1]",
+        "resolved": "4.0.1",
+        "contentHash": "dMashh+TX6fspQI9FBIGQmYiu+HYHzqXgPn/pLynqMpLaLAFvba3LOMSWRg+1JuhnzKOEMRp7cyfBkCH6EXDpA=="
+      },
       "TUnit": {
         "type": "Direct",
         "requested": "[1.95.9, )",
@@ -113,11 +119,6 @@
         "resolved": "0.11.6",
         "contentHash": "f33RkDtZO8VlGXCtmQIviOtxgnUdym9xx/b1p9h91CRGOsJFxCFOFK1FDbVt1OCf1aWwYejUFa2MOQyFWTFjbA=="
       },
-      "Syntamark": {
-        "type": "Transitive",
-        "resolved": "3.0.0",
-        "contentHash": "oVku+xejiBI1+5F+gxU3FpdWtfhVUIOqwKUB6B4BsgkSfACqy0SfJle6w/hOX8K5Llc1DEUCNbMVnCW1D2w+/A=="
-      },
       "TUnit.Assertions": {
         "type": "Transitive",
         "resolved": "1.95.9",
@@ -143,7 +144,7 @@
         "type": "Project",
         "dependencies": {
           "AngleSharp": "[1.11.2, 1.11.2]",
-          "Syntamark": "[3.0.0, 3.0.0]"
+          "Syntamark": "[4.0.1, 4.0.1]"
         }
       },
       "lithosharp.analyzers": {
@@ -188,6 +189,12 @@
           "Microsoft.CodeAnalysis.Common": "[5.13.0]"
         }
       },
+      "Syntamark": {
+        "type": "Direct",
+        "requested": "[4.0.1, 4.0.1]",
+        "resolved": "4.0.1",
+        "contentHash": "dMashh+TX6fspQI9FBIGQmYiu+HYHzqXgPn/pLynqMpLaLAFvba3LOMSWRg+1JuhnzKOEMRp7cyfBkCH6EXDpA=="
+      },
       "TUnit": {
         "type": "Direct",
         "requested": "[1.95.9, )",
@@ -289,11 +296,6 @@
         "resolved": "0.11.6",
         "contentHash": "f33RkDtZO8VlGXCtmQIviOtxgnUdym9xx/b1p9h91CRGOsJFxCFOFK1FDbVt1OCf1aWwYejUFa2MOQyFWTFjbA=="
       },
-      "Syntamark": {
-        "type": "Transitive",
-        "resolved": "3.0.0",
-        "contentHash": "oVku+xejiBI1+5F+gxU3FpdWtfhVUIOqwKUB6B4BsgkSfACqy0SfJle6w/hOX8K5Llc1DEUCNbMVnCW1D2w+/A=="
-      },
       "TUnit.Assertions": {
         "type": "Transitive",
         "resolved": "1.95.9",
@@ -319,7 +321,7 @@
         "type": "Project",
         "dependencies": {
           "AngleSharp": "[1.11.2, 1.11.2]",
-          "Syntamark": "[3.0.0, 3.0.0]"
+          "Syntamark": "[4.0.1, 4.0.1]"
         }
       },
       "lithosharp.analyzers": {

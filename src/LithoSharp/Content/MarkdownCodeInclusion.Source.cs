@@ -1,4 +1,4 @@
-using Syntamark.Compilation;
+using Syntamark;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -74,11 +74,11 @@ internal static partial class MarkdownCodeInclusion
         }
 
         string resolved;
-        MdRawRange sourceSpan;
+        SourceSpan sourceSpan;
         if (fence.Region is null)
         {
             resolved = content;
-            sourceSpan = new MdRawRange(0, content.Length);
+            sourceSpan = new SourceSpan(0, content.Length);
         }
         else
         {
@@ -101,8 +101,8 @@ internal static partial class MarkdownCodeInclusion
         _ = relativeTarget.Normalize(NormalizationForm.FormC);
         var rawHash = Convert.ToHexStringLower(SHA256.HashData(bytes));
         return new IncludeTarget(resolved, relativeTarget, rawHash,
-            new MdSourceSnapshot(relativeTarget, rawHash, originalContent),
-            new MdRawRange(prefixLength + sourceSpan.Start, sourceSpan.Length));
+            new SourceSnapshot(relativeTarget, rawHash, originalContent),
+            sourceSpan.Shift(prefixLength));
     }
 
     internal static string ExtractRegion(string source, string? name)
@@ -111,12 +111,12 @@ internal static partial class MarkdownCodeInclusion
         return source.Substring(span.Start, span.Length);
     }
 
-    private static MdRawRange ExtractRegionSpan(string source, string? name)
+    private static SourceSpan ExtractRegionSpan(string source, string? name)
     {
         ArgumentNullException.ThrowIfNull(source);
         if (string.IsNullOrWhiteSpace(name))
         {
-            return new MdRawRange(0, source.Length);
+            return new SourceSpan(0, source.Length);
         }
         var lines = source.Split('\n');
         var start = -1;
@@ -142,7 +142,7 @@ internal static partial class MarkdownCodeInclusion
             }
             else if (start >= 0 && RegionClose().IsMatch(line) && --depth == 0)
             {
-                return new MdRawRange(startOffset, Math.Max(0, offset - startOffset - 1));
+                return new SourceSpan(startOffset, Math.Max(0, offset - startOffset - 1));
             }
             offset += lines[index].Length + 1;
         }
