@@ -74,14 +74,25 @@ Analyzerが型付きの`ContentRef<T>`について、既知のentry IDと公開�
 
 要求したC#の呼び出しやproducerの選択と、登録したコンパイラー入力を見直します。古い入力を更新し、可能であれば対応する静的な形式へ直して、`dotnet build <project>`を再実行してください。実行時の`lithosharp build <project>`や生成物の検査は別の段階です。それらが成功しても、静的な結果がCompleteへ変わるわけではありません。このポリシーはサイト全体の公開、anchor、assetを保証しません。[有効化と対応範囲](../src/LithoSharp.Analyzers/README.md#lsa9001)は英語です。
 
+## Markdown と公開先
+
+| コード | 対処 |
+|---|---|
+| `LMD001` | YAML の開始と終了の区切りを確認します。 |
+| `LMD002` | URL のスキームと不正な文字を確認します。 |
+| `LMD003` | 相対パスをリンク元の原稿からたどり、対象文書が存在することを確認します。 |
+| `LMD004` | 空の ID や重複したアンカーを修正します。 |
+| `LMD005` | ページ、画像、フラグメントの公開先を確認します。 |
+| `LMD101` | 本文中の追加の H1 を、内容に合わせて H2 以降の見出しに変更します。 |
+
+`lithosharp build --dry-run` は、現在の出力を置き換えずに原稿から検査します。`csharp verify` のコード例には C# コンパイラーの診断も返されます。[コード例の検査](code-example-verification.ja.md)を参照してください。
+
 ## LSQ001
 
-生成物の検査で、不正なURL、対応しないURL、値が必要な箇所の空URL、存在しない内部の参照先を検出しました。Qualityを有効にした生成時か、明示的な出力検査で報告されます。URLを出力したコンテンツのリンク、レイアウト、assetの登録、ルートの宣言を直して再生成してください。生成後に出力ファイルを編集した場合は、その変更も確認します。
-
-`lithosharp check <project>`は一時サイトを生成して検査します。既存のファイルには`lithosharp check-output --output <directory> --base-url <url>`を使います。通常のBuild結果だけではQualityを実施したとは限りません。既存の出力を検査してもソースの新しさは証明できず、外部HTTP検査は明示的な有効化が必要です。[Qualityの規則](site-quality.ja.md)と[出力検査の範囲](generated-output-checks.ja.md)を確認できます。
+既存の出力に不正な URL、空の必須 URL、存在しない内部の参照先があります。原稿のリンク、アセットのパス、公開先を修正して再生成してください。
 
 ## LSQ002
 
-生成物の検査で、参照先のページに存在しないanchorを指すfragmentを検出しました。検出する段階は`LSQ001`と同じです。元のリンクのfragmentか、参照先の見出しやレイアウトが出力するHTMLのIDを修正し、関係するページを再生成してください。C#の参照が正しくても、最終HTMLにanchorが存在するとは限りません。
+既存の HTML にあるリンクが、リンク先のページに存在しないアンカーを指しています。元のリンクか見出しの ID を修正します。
 
-`lithosharp check <project>`か、既存のファイルを対象にする`lithosharp check-output --output <directory> --base-url <url>`を実行します。結果が対象にするのは検査したHTMLです。未ビルドのソース変更、ブラウザー内で動的に生成する内容、検査していない外部ページは含みません。[Qualityの規則](site-quality.ja.md)と[出力検査の範囲](generated-output-checks.ja.md)を参照してください。
+`lithosharp verify-dist --output dist --base-url https://example.org/` で、既存の出力を検査します。生成後に編集した原稿や、ブラウザーで動的に作成される内容は検査の対象外です。[生成時の検査](site-quality.ja.md)と[既存ファイルの検査](generated-output-checks.ja.md)を確認してください。

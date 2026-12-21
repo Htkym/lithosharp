@@ -121,31 +121,25 @@ checking cover different stages; they do not turn the static result into Complet
 The policy does not certify whole-site publication, anchors or assets. See the
 [opt-in policy and supported scopes](../src/LithoSharp.Analyzers/README.md#lsa9001).
 
+## Markdown and routes
+
+| Code | Action |
+|---|---|
+| `LMD001` | Check the opening and closing YAML delimiters. |
+| `LMD002` | Inspect the URL scheme and invalid characters. |
+| `LMD003` | Resolve the relative path from the source document and check that the target exists. |
+| `LMD004` | Replace an empty or duplicate anchor ID. |
+| `LMD005` | Check the published page, asset or fragment target. |
+| `LMD101` | Use H2 or a deeper heading for an additional H1 inside the article. |
+
+Run `lithosharp build --dry-run` to check sources without replacing published output. A `csharp verify` fence can also report C# compiler diagnostics. See [verified snippets](code-example-verification.md).
+
 ## LSQ001
 
-Generated-output checking found an invalid, unsupported or required-but-empty URL,
-or an internal target that does not exist. This runs during enabled generation
-Quality checks or explicit output inspection. Edit the content link, layout,
-asset registration or route declaration that produced the URL, then regenerate.
-If an output file was changed after generation, inspect that change too.
-
-Use `lithosharp check <project>` to generate and check a temporary site, or
-`lithosharp check-output --output <directory> --base-url <url>` to inspect existing
-bytes. An ordinary Build result does not establish that Quality ran. Existing
-output checks do not prove source freshness, and external HTTP checks require
-explicit opt-in. See [Quality rules](site-quality.md) and
-[output-checking boundaries](generated-output-checks.md).
+The existing output contains an invalid URL, an empty required URL or a missing internal target. Correct the link, asset path or route that produced it and regenerate the site.
 
 ## LSQ002
 
-Generated-output checking found a fragment whose anchor is absent from the target
-page. It runs at the same stage as `LSQ001`. Correct the source link fragment or
-the heading/HTML ID emitted by the target layout, and regenerate affected pages.
-Do not assume a valid C# reference proves the final HTML anchor exists.
+A link in the existing HTML points to an anchor missing from the target page. Fix the source fragment or target heading ID.
 
-Use `lithosharp check <project>`, or
-`lithosharp check-output --output <directory> --base-url <url>` for existing files.
-The result applies to the inspected HTML,
-not unbuilt source changes, dynamic browser content or unchecked external pages.
-See [Quality rules](site-quality.md) and
-[output-checking boundaries](generated-output-checks.md).
+Run `lithosharp verify-dist --output dist --base-url https://example.org/` on the existing copy. It cannot inspect unpublished source edits or dynamic browser content. See [generation checks](site-quality.md) and [existing output checks](generated-output-checks.md).

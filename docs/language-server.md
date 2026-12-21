@@ -1,17 +1,17 @@
 # Language-server protocol
 
-The bundled language server uses LSP 3.17 over stdio with Content-Length framing. Positions use UTF-16.
+[日本語](language-server.ja.md)
 
-The server is not a separately installed NuGet tool. Keep its DLL, runtime configuration and
-dependencies together; see [distribution](distribution.md). Markdown inspection
-uses the pinned Syntamark runtime/Source pair and the explicitly acquired Markdown profile. MDX body
-inspection remains a separate, explicitly restored Node worker path.
+Run `lithosharp lsp` to start the server. It speaks LSP 3.17 over stdio with Content-Length framing and UTF-16 positions. VS Code uses the same server from the [installed CLI](distribution.md).
+
+The server keeps workspace Markdown paths, headings and incoming links in memory. Open buffers take precedence over saved files. When a heading changes, the server also refreshes diagnostics in the documents that reference it. Markdown uses Syntamark 3.0.0. MDX analysis requires a separately restored Node.js worker.
 
 ## Protocol subset (advertised == implemented)
 
 - `initialize` / `initialized` / `shutdown` / `exit`
 - `textDocument/didOpen|didChange|didSave|didClose` (incremental sync, UTF-16)
 - `textDocument/publishDiagnostics` (push only, unversioned on close)
+- `lithosharp/proofread` runs [explicit proofreading](proofreading.md). `textDocument/codeAction` returns quick fixes for precise findings on the current snapshot.
 - `textDocument/documentSymbol` (Markdown section hierarchy/ranges and heading selection; MDX heading ranges)
 - `textDocument/completion` (acquired custom front matter fields and enum/boolean values, and registered Markdown component metadata)
 - `textDocument/hover` (acquired static field and component descriptions)

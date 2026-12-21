@@ -1,5 +1,9 @@
 # Reference inspection and editing
 
+[日本語](reference-editing.ja.md)
+
+Local link diagnostics use the workspace Markdown index and unsaved buffers. The index alone does not authorize edits. Rename requests use the captured scope described below.
+
 Reference inspection uses an explicitly acquired project catalog and current editor buffers. It does not run a project factory, MSBuild, or user code while typing. Markdown destinations, reference definitions, uses, and headings come from Syntamark syntax and exact UTF-16 ranges. Code examples and frontmatter values do not become references through text searches.
 
 The language server provides completion, hover, definition, references, heading rename, and the `workspace/willRenameFiles` preparation request. A destination change or document move can also be reviewed through `lithosharp/previewRename`. The automatic Markdown scope consists of captured buffers. Closed documents, dynamic expressions, unavailable syntax, ambiguous targets, and C# callers remain explicit review scopes.
