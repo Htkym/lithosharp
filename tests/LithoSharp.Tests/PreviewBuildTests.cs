@@ -88,7 +88,7 @@ public sealed class PreviewBuildTests
         await Assert.That(Encoding.UTF8.GetString(before.Preview!["theme.css"])).Contains("navy");
         await Assert.That(Encoding.UTF8.GetString(after.Preview!["theme.css"])).Contains("green");
         await Assert.That(Encoding.UTF8.GetString(after.Preview["data.txt"])).IsEqualTo("new");
-        await Assert.That(Encoding.UTF8.GetString(after.Preview["a.html"])).Contains("<footer>second</footer>");
+        await Assert.That(Encoding.UTF8.GetString(after.Preview["a.html"])).Contains("<footer class=\"docs-footer\">second</footer>");
     }
 
     [Test]

@@ -45,6 +45,8 @@
     <EmbeddedResource Include="Search/autocomplete.mjs" />
     <EmbeddedResource Include="Search/client.mjs" />
     <EmbeddedResource Include="Browser/code-copy.mjs" />
+    <EmbeddedResource Include="Browser/navigation.mjs" />
+    <EmbeddedResource Include="Browser/site.css" />
     <EmbeddedResource Include="Browser/sidebar.mjs" />
     <EmbeddedResource Include="Browser/toc.mjs" />
     <EmbeddedResource Include="Browser/layout.mjs" />

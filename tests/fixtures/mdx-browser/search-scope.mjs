@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {browserType} from './browser.mjs';
 const query = await readFile(new URL('../../../src/LithoSharp/Search/query.mjs', import.meta.url), 'utf8');
-const client = (await readFile(new URL('../../../src/LithoSharp.Mdx/Browser/client.mjs', import.meta.url), 'utf8')).replace('/*__LITHOSHARP_LOCAL_SEARCH__*/', query);
+const client = (await readFile(new URL('../../../src/LithoSharp/Browser/navigation.mjs', import.meta.url), 'utf8')).replace('/*__LITHOSHARP_LOCAL_SEARCH__*/', query);
 const documents = [
   {title:'Target guide',collection:'guide',version:'v1',locale:'en',url:'https://fixture.test/guide',body:'target'},
   {title:'Target API',collection:'api',version:'v2',locale:'en',url:'https://fixture.test/api',body:'target'},

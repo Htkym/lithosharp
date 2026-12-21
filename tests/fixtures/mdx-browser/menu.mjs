@@ -5,7 +5,7 @@ import {browserType} from './browser.mjs';
 const generator = await readFile(new URL('../../../src/LithoSharp/SiteGenerator.cs', import.meta.url), 'utf8');
 const docsCss = generator.split('private static string BuildDocsCss')[1].split('+ """')[1].split('"""')[0];
 const core = generator.split('private static string BuildDocsScript')[1].split('+ """')[1].split('"""')[0];
-const client = await readFile(new URL('../../../src/LithoSharp.Mdx/Browser/client.mjs', import.meta.url), 'utf8');
+const client = await readFile(new URL('../../../src/LithoSharp/Browser/navigation.mjs', import.meta.url), 'utf8');
 const theme = await readFile(new URL('../../../src/LithoSharp.Mdx/Browser/theme.css', import.meta.url), 'utf8');
 const body = '<header class="docs-header"><button class="docs-menu-toggle" data-docs-menu-toggle aria-controls="docs-sidebar" aria-expanded="false">Menu</button></header><div class="docs-shell"><aside id="docs-sidebar" class="docs-sidebar" data-docs-sidebar><a href="#main">Introduction</a></aside><main id="main" class="docs-main">Article</main><nav class="docs-toc post-toc">Contents</nav></div>';
 const browser = await browserType.launch();

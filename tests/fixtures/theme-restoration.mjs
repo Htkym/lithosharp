@@ -3,10 +3,9 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 const shared = readFileSync(new URL('../../src/LithoSharp/Browser/theme-controller.mjs', import.meta.url), 'utf8');
-const source = shared + '\n' + readFileSync(new URL('../../src/LithoSharp.Mdx/Browser/theme.js', import.meta.url),'utf8').replace('/*__BASE_PATH__*/',JSON.stringify('/docs/'));
 function restore(values, dark, fail=false) {
  const root={dataset:{},style:{}};
- vm.runInNewContext(source,{document:{documentElement:root},matchMedia:()=>({matches:dark}),localStorage:{getItem:key=>{if(fail)throw Error('blocked');return values[key]??null;}}});
+ vm.runInNewContext(shared,{URL,document:{documentElement:root,currentScript:{src:'https://example.test/docs/assets/theme.js'}},matchMedia:()=>({matches:dark}),localStorage:{getItem:key=>{if(fail)throw Error('blocked');return values[key]??null;}}});
  return root;
 }
 test('saved light beats dark system before modules execute',()=>{assert.equal(restore({'lithosharp:/docs/:theme':'light'},true).dataset.theme,'light');});
@@ -15,18 +14,6 @@ test('explicit system overrides legacy saved theme',()=>{const r=restore({'litho
 test('legacy theme remains compatible',()=>assert.equal(restore({'lithosharp-theme':'dark'},false).dataset.theme,'dark'));
 test('invalid preference uses system',()=>assert.equal(restore({'lithosharp:/docs/:theme':'bad'},true).dataset.theme,'dark'));
 test('blocked storage still resolves system',()=>assert.equal(restore({},true,true).dataset.theme,'dark'));
-const siteSource = readFileSync(new URL('../../site/website-theme.js', import.meta.url),'utf8');
-test('static API bootstrap uses same base-scoped preference',()=>{
- const root={dataset:{},style:{}};
- vm.runInNewContext(shared + "\n" + siteSource,{document:{documentElement:root,currentScript:{dataset:{basePath:'/docs/'}}},matchMedia:()=>({matches:false}),localStorage:{getItem:key=>key==='lithosharp:/docs/:theme'?'dark':null}});
- assert.equal(root.dataset.theme,'dark'); assert.equal(root.dataset.siteTheme,'dark');
-});
-test('theme restoration has a distinct generated asset identity from CSS',()=>{
- const generator=readFileSync(new URL('../../src/LithoSharp.Mdx/DocumentationSite.cs',import.meta.url),'utf8');
- assert.match(generator,/Asset\("theme-restoration", "\.js", ThemeScript\.BrowserScript \+ "\\n" \+ Resource\("theme\.js"\)/);
- assert.match(generator,/Asset\("theme", "\.css"/);
- assert.doesNotMatch(generator,/Asset\("theme", "\.js"/);
-});
 function runtime(values = {}, dark = false, blocked = false) {
  const root = {dataset:{},style:{}};
  const buttons = ['data-ls-theme','data-site-theme-toggle'].map(kind => ({kind, dataset:{}, hidden:true, hasAttribute(k){return k===kind;}, setAttribute(k,v){this[k]=v;}, removeAttribute(k){delete this[k];}}));

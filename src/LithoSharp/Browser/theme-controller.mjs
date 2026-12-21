@@ -1,4 +1,3 @@
-// Shared by classic templates, MDX navigation and custom site chrome.
 (() => {
   const key = Symbol.for('lithosharp.theme');
   if (globalThis[key]) return;
@@ -56,3 +55,5 @@
   }
   globalThis[key] = {restore, start};
 })();
+if (document.currentScript?.src)
+  globalThis[Symbol.for('lithosharp.theme')].restore(new URL('../', document.currentScript.src).pathname);

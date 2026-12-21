@@ -3,13 +3,12 @@ import {spawnSync} from 'node:child_process';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 const read = path => readFileSync(new URL(path, import.meta.url), 'utf8');
-const client = read('../../src/LithoSharp.Mdx/Browser/client.mjs');
-const bundled = read('../../src/LithoSharp/Browser/theme-controller.mjs') + '\n'
-  + read('../../src/LithoSharp/Browser/code-copy.mjs') + '\n'
+const client = read('../../src/LithoSharp/Browser/navigation.mjs');
+const bundled = read('../../src/LithoSharp/Browser/code-copy.mjs') + '\n'
   + read('../../src/LithoSharp/Browser/layout.mjs') + '\n'
   + read('../../src/LithoSharp/Browser/sidebar.mjs') + '\n'
   + read('../../src/LithoSharp/Browser/toc.mjs') + '\n'
-  + client.replace('/*__LITHOSHARP_LOCAL_SEARCH__*/', read('../../src/LithoSharp/Search/query.mjs'));
+  + client;
 for (const [name, source] of [['production bundle', bundled], ['menu fixture', client]]) {
   test(`${name} remains an ES module with a valid startup call`, () => {
     const result = spawnSync(process.execPath, ['--input-type=module', '--check'], {input: source + '\nstart({basePath:"/"});', encoding:'utf8'});

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {prepareNavigationStyles} from '../../src/LithoSharp.Mdx/Browser/client.mjs';
+import {prepareNavigationStyles} from '../../src/LithoSharp/Browser/navigation.mjs';
 class Link extends EventTarget {
   constructor(href, media = null) { super(); this.attrs = new Map([['href',href]]); if(media !== null) this.attrs.set('media',media); this.parent = null; this.removed = 0; }
   getAttribute(k) { return this.attrs.get(k) ?? null; }

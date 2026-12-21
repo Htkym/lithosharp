@@ -26,6 +26,10 @@ public sealed class GuideBuildTests
         var result = await new SiteBuild().RunAsync(request, default);
         var html = File.ReadAllText(Path.Combine(result.Directory, "posts/nested/a/index.html"));
         var glossary = File.ReadAllText(Path.Combine(result.Directory, "posts/glossary/index.html"));
+        await Assert.That(html).Contains("""<script src="/book/assets/theme.js"></script>""");
+        await Assert.That(html).Contains("""<link rel="stylesheet" href="/book/assets/site.css">""");
+        await Assert.That(result.Files).Contains("assets/theme.js");
+        await Assert.That(result.Files).Contains("assets/site.css");
         await Assert.That(html).Contains("""<h1 id="タイトル">タイトル</h1>""");
         await Assert.That(html).DoesNotContain(""">タイトル</h2>""");
         await Assert.That(html).Contains("""href="/book/posts/glossary/?lang=ja#画面" """.TrimEnd());
