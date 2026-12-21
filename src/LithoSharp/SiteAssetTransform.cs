@@ -19,9 +19,7 @@ internal sealed class SiteAssetOutput
         ImageMetadata.ValidateMediaType(mediaType);
         MediaType = mediaType;
     }
-    /// <summary>Stable output identifier.</summary>
     public string Id { get; }
-    /// <summary>Relative output path.</summary>
     public string RelativeOutputPath { get; }
     /// <summary>Required image media type, or null for an untyped output.</summary>
     public string? MediaType { get; }
@@ -58,13 +56,9 @@ internal sealed class SiteAssetTransform
         Handler = handler;
         ValidateInputs = validateInputs;
     }
-    /// <summary>Stable transform identifier.</summary>
     public string Id { get; }
-    /// <summary>Fingerprint of implementation, settings and tool dependencies.</summary>
     public string ImplementationFingerprint { get; }
-    /// <summary>Declared source assets.</summary>
     public IReadOnlyList<SiteAsset> Inputs { get; }
-    /// <summary>Declared output files.</summary>
     public IReadOnlyList<SiteAssetOutput> Outputs { get; }
     internal Func<SiteAssetTransformContext, CancellationToken, Task> Handler { get; }
     internal Func<CancellationToken, Task>? ValidateInputs { get; }

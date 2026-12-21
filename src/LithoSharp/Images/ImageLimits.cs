@@ -8,15 +8,11 @@ internal sealed class ImageLimits
 
     /// <summary>Maximum PNG datastream size, including metadata, in bytes.</summary>
     public long MaxInputBytes { get; init; } = 64L * 1024 * 1024;
-    /// <summary>Maximum data length of one PNG chunk.</summary>
     public int MaxChunkBytes { get; init; } = 32 * 1024 * 1024;
     /// <summary>Maximum number of PNG chunks, including empty chunks.</summary>
     public int MaxChunkCount { get; init; } = 10_000;
-    /// <summary>Maximum image width.</summary>
     public int MaxWidth { get; init; } = 16_384;
-    /// <summary>Maximum image height.</summary>
     public int MaxHeight { get; init; } = 16_384;
-    /// <summary>Maximum number of image pixels.</summary>
     public long MaxPixels { get; init; } = 32L * 1024 * 1024;
     /// <summary>Maximum size of an RGBA8 buffer or the decompressed PNG scanlines.</summary>
     public long MaxDecodedBytes { get; init; } = 128L * 1024 * 1024;

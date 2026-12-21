@@ -31,13 +31,9 @@ internal sealed class ImageMetadata
         Provenance = provenance;
     }
 
-    /// <summary>Intrinsic width in pixels.</summary>
     public int Width { get; }
-    /// <summary>Intrinsic height in pixels.</summary>
     public int Height { get; }
-    /// <summary>Image media type.</summary>
     public string MediaType { get; }
-    /// <summary>Origin of these facts.</summary>
     public ImageMetadataProvenance Provenance { get; }
 
     internal static void ValidateMediaType(string mediaType)
@@ -119,9 +115,7 @@ internal sealed class ImageDescriptor
         Variants = Array.AsReadOnly(variants.ToArray());
         Fallback = fallback;
     }
-    /// <summary>Existing image variants.</summary>
     public IReadOnlyList<ImageSource> Variants { get; }
-    /// <summary>Explicitly selected fallback.</summary>
     public ImageSource Fallback { get; }
 }
 

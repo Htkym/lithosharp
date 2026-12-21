@@ -24,7 +24,7 @@ internal sealed partial class BuildHtmlFacts
             if (!search && !qualityRequired)
                 throw new InvalidOperationException("This build has no Quality consumer.");
             var snapshot = SnapshotOptions(options ?? new());
-            var key = new Key(source, Profile(snapshot)); // Raw ordinal UTF-16 equality, not hash-only identity.
+            var key = new Key(source, Profile(snapshot));
             consumerCancellation.ThrowIfCancellationRequested();
             lifetimeToken.ThrowIfCancellationRequested();
             added = !entries.TryGetValue(key, out flight!);
@@ -77,7 +77,7 @@ internal sealed partial class BuildHtmlFacts
         var projection = HtmlConsumerFacts.Capture(parsed, captureSearch, qualityRequired, lifetimeToken, raw);
         lock (gate)
             retainedBytes += projection.RetentionCharge;
-        return projection; // No tree, line-start array or cancellation token enters the retained value.
+        return projection;
     }
 
     internal async Task BeginQualityAsync()
@@ -99,7 +99,7 @@ internal sealed partial class BuildHtmlFacts
             {
                 var flight = entries[key];
                 if (!flight.IsCompletedSuccessfully)
-                    continue; // Faults remain terminal faults, not empty facts.
+                    continue;
                 var compact = flight.Result.QualityOnly(keepRaw: RequiresQualityRaw);
                 retainedBytes -= flight.Result.RetentionCharge - compact.RetentionCharge;
                 entries[key] = Task.FromResult(compact);
@@ -139,11 +139,8 @@ internal sealed partial class BuildHtmlFacts
 
     private static async Task ObserveAsync(Task<HtmlConsumerFacts>[] flights)
     {
-        try
-        {
-            await Task.WhenAll(flights).ConfigureAwait(false);
-        }
-        catch { /* Observe failed/canceled flights. Their consumers still receive the original failure. */ }
+        Task completion = Task.WhenAll(flights);
+        await completion.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
     }
 
     private static HtmlTreeOptions SnapshotOptions(HtmlTreeOptions options)

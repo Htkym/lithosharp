@@ -16,8 +16,6 @@ internal sealed class ComponentRenderingContext
 {
     internal ComponentRenderingContext(SiteSettings site) => Site = site;
     public SiteSettings Site { get; }
-    public SiteText Text => SiteText.English;
-    public SiteThemeOptions Theme { get; } = new();
     public AssetRegistry Assets { get; init; } = AssetRegistry.Empty;
     public DocumentSemanticDocument? Document { get; init; }
     public DocumentSemanticSnapshot? DocumentSemantics { get; init; }

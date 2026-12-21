@@ -40,11 +40,8 @@ internal sealed class ImageVariant
             ? "LSI002: PNG has no lossy quality setting. Use ImageVariant(id, path, width, CompressionLevel.Optimal)."
             : "LSI001: JPEG, WebP and AVIF conversion is unsupported. Pre-generate the file and use Core ImageSource, or generate PNG.");
 
-    /// <summary>Declared PNG output.</summary>
     public SiteAssetOutput Output { get; }
-    /// <summary>Exact output width in pixels.</summary>
     public int Width { get; }
-    /// <summary>Lossless PNG compression setting.</summary>
     public CompressionLevel CompressionLevel { get; }
 }
 
@@ -99,13 +96,10 @@ internal sealed class ImageAsset
     public ImageAsset(SiteAsset source, IReadOnlyList<ImageVariant> variants)
         => throw new NotSupportedException("LSI004: Select an existing PNG variant explicitly with ImageAsset(source, variants, fallback).");
 
-    /// <summary>Source to register in Assets.</summary>
     public SiteAsset Source { get; }
-    /// <summary>Generated variants.</summary>
     public IReadOnlyList<ImageVariant> Variants { get; }
     /// <summary>Core descriptor rendered without decoding.</summary>
     public ImageDescriptor Descriptor { get; }
-    /// <summary>Transformation to register in AssetTransforms.</summary>
     public SiteAssetTransform Transform { get; }
 
     internal static string ImplementationFingerprint(object settings) => JsonSerializer.Serialize(new

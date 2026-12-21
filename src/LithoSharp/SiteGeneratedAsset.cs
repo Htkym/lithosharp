@@ -27,7 +27,6 @@ internal sealed class SiteGeneratedAsset
     public string Id { get; }
     /// <summary>The validated output path, without an additional fingerprint suffix.</summary>
     public string RelativeOutputPath { get; }
-    /// <summary>The declared inputs used to prepare the asset.</summary>
     public IReadOnlyList<BuildInput> Inputs { get; }
     /// <summary>Other assets referenced by this asset, including shared chunks.</summary>
     public IReadOnlyList<string> ReferencedAssetIds { get; }

@@ -29,9 +29,7 @@ internal sealed class RgbaImage
         NormalizeTransparentPixels(pixels);
     }
 
-    /// <summary>Width in pixels.</summary>
     public int Width { get; }
-    /// <summary>Height in pixels.</summary>
     public int Height { get; }
     /// <summary>Row-major straight-alpha RGBA8 pixels. Drawing operations update this memory.</summary>
     public ReadOnlyMemory<byte> Pixels => pixels;

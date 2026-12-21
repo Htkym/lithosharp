@@ -127,12 +127,12 @@ internal static partial class CssUrlScanner
                     return MakeCandidate(value, start, end, mapping);
                 }
                 if (IsNewline(css[Index]))
-                    return null; // Bad string; leave newline for recovery.
+                    return null;
                 if (css[Index] == '\\')
                 {
                     var escapeStart = Index++;
                     if (Index == css.Length)
-                        break; // String escape at EOF adds nothing.
+                        break;
                     if (IsNewline(css[Index]))
                         SkipNewline();
                     else
@@ -141,7 +141,7 @@ internal static partial class CssUrlScanner
                 else
                     AppendCurrent(value, mapping);
             }
-            return MakeCandidate(value, start, Index, mapping); // CSS string/function EOF recovery.
+            return MakeCandidate(value, start, Index, mapping);
         }
 
         private void AppendEscape(StringBuilder? value, List<HtmlTextSegment>? mapping = null, int sourceStart = -1)
