@@ -1,6 +1,5 @@
 using System.Security.Cryptography;
 using LithoSharp.Build;
-using LithoSharp.Configuration;
 using LithoSharp.HtmlParsing;
 using LithoSharp.Quality;
 
@@ -143,20 +142,19 @@ public sealed class MaterialPositionTests
         var output = Path.Combine(workspace.Root, "output");
         const string html = "<title>Home</title><link rel=canonical href='/index.html'><link rel=stylesheet href='site.css'>"
             + "<h2 id=h>Heading</h2><p>A<em>B</em>C</p><p>D</p>";
-        var options = new SiteGenerationOptions
-        {
-            BuildTimestamp = DateTimeOffset.UnixEpoch,
-            Quality = new(checkOrphans: false),
-            RawHtmlFactsDemand = HtmlRawFactsDemand.Search | HtmlRawFactsDemand.Quality
-        };
-        var generator = new SiteGenerator();
-        var site = new SiteSettings { Title = "Home", BaseUrl = "https://example.test/", TimeZone = "UTC" };
-        var first = await generator.GenerateWithOptionsAsync(site, [], output, true,
-            new() { Template = new FilesTemplate(html, "p{background:url('data:image/png;base64,AAAA')}") }, options, default);
-        await Assert.That(first.QualityReport.HtmlReferences.Single().TitleMaterial!.Value).IsEqualTo("Home");
+        Directory.CreateDirectory(output);
+        await File.WriteAllTextAsync(Path.Join(output, "index.html"), html);
+        var style = Path.Join(output, "site.css");
+        await File.WriteAllTextAsync(style, "p{background:url('data:image/png;base64,AAAA')}");
+        const string origin = "https://example.test/";
+        var first = await GeneratedSiteInspector.InspectAsync(output, origin);
+        await Assert.That(first.HtmlParseCount).IsEqualTo(1);
+        await using var owner = new BuildHtmlFacts(default, rawDemand: HtmlRawFactsDemand.Quality);
+        var page = await owner.GetQualitySnapshotAsync(html, new("index.html", "/index.html", null, null), new(origin + "index.html"), default);
+        await Assert.That(page.Snapshot.TitleMaterial!.Value).IsEqualTo("Home");
+        await File.WriteAllTextAsync(style, "p{background:url(var(--asset))}");
         var before = Snapshot(output);
-        await Assert.That(async () => await generator.GenerateWithOptionsAsync(site, [], output, true,
-            new() { Template = new FilesTemplate(html, "p{background:url(var(--asset))}") }, options, default))
+        await Assert.That(async () => await GeneratedSiteInspector.InspectAsync(output, origin))
             .Throws<HtmlQualitySnapshotIncompleteException>();
         await Assert.That(Snapshot(output)).IsEquivalentTo(before);
     }
@@ -164,13 +162,4 @@ public sealed class MaterialPositionTests
     private static string[] Snapshot(string path) => Directory.GetFiles(path, "*", SearchOption.AllDirectories)
         .Order(StringComparer.Ordinal).Select(file => Path.GetRelativePath(path, file) + ":"
             + Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(file)))).ToArray();
-
-    private sealed class FilesTemplate(string html, string css) : ISiteTemplate
-    {
-        public Task<SiteTemplateResult> RenderAsync(SiteTemplateContext context, CancellationToken cancellationToken = default) =>
-            Task.FromResult(new SiteTemplateResult([
-                new SiteTemplateFile { RelativePath = "index.html", Content = html },
-                new SiteTemplateFile { RelativePath = "site.css", Content = css },
-            ]));
-    }
 }

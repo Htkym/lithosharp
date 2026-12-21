@@ -1,10 +1,7 @@
-using LithoSharp.Diagnostics;
-using LithoSharp.Quality;
 using LithoSharp.Routing;
 
 namespace LithoSharp.Tests.Fixtures;
 
-// One source is executed by runtime tests and parsed by the actual packed analyzer.
 internal static class StaticApiArgumentEvaluationCases
 {
     internal static SiteRoute PositionalValid()
@@ -55,15 +52,15 @@ internal static class StaticApiArgumentEvaluationCases
         return SiteRoute.ForFile(path + (path = ".html"), path = "https://example.test/");
     }
 
-    internal static SiteAssetOutput OutputNamedReversedInvalidFirst()
+    internal static SiteUrl DirectoryNamedReversedInvalidFirst()
     {
         string path = "../escape";
-        return new SiteAssetOutput(relativeOutputPath: path, id: path = "asset");
+        return SiteUrl.ForDirectory(relativePath: path, baseUrl: path = "https://example.test/");
     }
 
-    internal static SiteQualityOptions OptionLaterAssignmentValid()
+    internal static SiteUrl UrlLaterAssignmentValid()
     {
-        var threshold = SiteDiagnosticSeverity.Warning;
-        return new SiteQualityOptions(threshold, (threshold = (SiteDiagnosticSeverity)9) == SiteDiagnosticSeverity.Warning);
+        string path = "ok.html";
+        return SiteUrl.ForFile(path, path = "https://example.test/");
     }
 }

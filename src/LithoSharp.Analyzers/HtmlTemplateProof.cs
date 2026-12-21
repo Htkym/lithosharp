@@ -9,7 +9,7 @@ using Microsoft.CodeAnalysis.Operations;
 
 namespace LithoSharp.Analyzers;
 
-internal enum HtmlHoleKind { Unknown, Encoded, Fragment, RawObject }
+internal enum HtmlHoleKind { Unknown, Encoded, Fragment, RawObject, TextNode, ElementNode }
 internal sealed record HtmlTemplatePiece(string? Literal, Location? Origin = null,
     HtmlHoleKind Kind = HtmlHoleKind.Unknown, string? KnownText = null, bool Deferred = false);
 

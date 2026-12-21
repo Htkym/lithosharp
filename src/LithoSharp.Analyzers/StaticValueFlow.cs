@@ -62,7 +62,6 @@ internal static class StaticValueFlow
         HtmlTemplateAnalysis? html = null, Action<IOperation, string>? interrupted = null)
     {
         var origins = new HtmlOriginProvider(context.Compilation, context.CancellationToken);
-        var timeSpan = context.Compilation.GetSpecialType(SpecialType.System_Int64).ContainingAssembly.GetTypeByMetadataName("System.TimeSpan");
         foreach (var root in context.OperationBlocks)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
@@ -117,7 +116,7 @@ internal static class StaticValueFlow
                         var expressionDepth = 1 + operation.ChildOperations.Select(child => depths[child]).DefaultIfEmpty(0).Max();
                         depths[operation] = expressionDepth;
                         snapshots[operation] = expressionDepth > MaxDepth && !operation.ConstantValue.HasValue
-                            ? StaticValue.Unknown("depth-budget") : Evaluate(operation, state, 0, snapshots, timeSpan);
+                            ? StaticValue.Unknown("depth-budget") : Evaluate(operation, state, 0, snapshots);
                         var scalar = snapshots[operation];
                         snapshots[operation] = scalar.WithOrigins(origins.Evaluate(operation, scalar,
                             value => snapshots.TryGetValue(value, out var prior) ? prior : StaticValue.Unknown("missing-evaluation-snapshot"),
@@ -138,10 +137,10 @@ internal static class StaticValueFlow
                             if (assignment.IsRef || local.Local.RefKind != RefKind.None)
                                 state.Invalidate("ref-alias");
                             else
-                                state.Locals[local.Local] = Evaluate(assignment.Value, state, 0, snapshots, timeSpan);
+                                state.Locals[local.Local] = Evaluate(assignment.Value, state, 0, snapshots);
                         }
                         else if (!deferredFlow && operation is IFlowCaptureOperation capture)
-                            state.Captures[capture.Id] = Evaluate(capture.Value, state, 0, snapshots, timeSpan);
+                            state.Captures[capture.Id] = Evaluate(capture.Value, state, 0, snapshots);
                         // Calls/getters can mutate captured locals even with no explicit argument.
                         if (operation is IInvocationOperation or IObjectCreationOperation or IPropertyReferenceOperation
                             or IDynamicInvocationOperation or IAwaitOperation or IAddressOfOperation)
@@ -227,7 +226,7 @@ internal static class StaticValueFlow
     }
 
     private static StaticValue Evaluate(IOperation operation, State state, int depth,
-        IReadOnlyDictionary<IOperation, StaticValue> snapshots, INamedTypeSymbol? timeSpan)
+        IReadOnlyDictionary<IOperation, StaticValue> snapshots)
     {
         if (snapshots.TryGetValue(operation, out var snapshot))
             return snapshot;
@@ -237,9 +236,6 @@ internal static class StaticValueFlow
             return StaticValue.Unknown("binding-error");
         if (operation.ConstantValue.HasValue)
             return StaticValue.Known(operation.ConstantValue.Value);
-        var duration = StaticDuration.Evaluate(operation, timeSpan, child => Evaluate(child, state, depth + 1, snapshots, timeSpan));
-        if (duration is not null)
-            return duration;
         switch (operation)
         {
             case ILocalReferenceOperation local when local.Local.RefKind == RefKind.None:
@@ -248,33 +244,33 @@ internal static class StaticValueFlow
                 return state.Captures.TryGetValue(capture.Id, out var captured) ? captured : StaticValue.Unknown("unassigned-or-loop");
             case ISimpleAssignmentOperation assignment when !assignment.IsRef
                 && assignment.Target is ILocalReferenceOperation local && local.Local.RefKind == RefKind.None:
-                return Evaluate(assignment.Value, state, depth + 1, snapshots, timeSpan);
+                return Evaluate(assignment.Value, state, depth + 1, snapshots);
             case IConversionOperation conversion when conversion.Conversion.Exists && conversion.OperatorMethod is null
                 && (conversion.Conversion.IsIdentity || conversion.Conversion.IsReference):
-                return Evaluate(conversion.Operand, state, depth + 1, snapshots, timeSpan);
+                return Evaluate(conversion.Operand, state, depth + 1, snapshots);
             case IBinaryOperation binary when binary.OperatorKind == BinaryOperatorKind.Add
                 && binary.Type?.SpecialType == SpecialType.System_String && binary.OperatorMethod is null:
-                return Concat(Evaluate(binary.LeftOperand, state, depth + 1, snapshots, timeSpan), Evaluate(binary.RightOperand, state, depth + 1, snapshots, timeSpan));
+                return Concat(Evaluate(binary.LeftOperand, state, depth + 1, snapshots), Evaluate(binary.RightOperand, state, depth + 1, snapshots));
             case IInterpolatedStringOperation interpolated:
                 var text = StaticValue.Known("");
                 foreach (var part in interpolated.Parts)
                 {
                     if (part is IInterpolatedStringTextOperation literal)
-                        text = Concat(text, Evaluate(literal.Text, state, depth + 1, snapshots, timeSpan));
+                        text = Concat(text, Evaluate(literal.Text, state, depth + 1, snapshots));
                     else if (part is IInterpolationOperation hole && hole.Alignment is null && hole.FormatString is null
                         && hole.Expression.Type?.SpecialType == SpecialType.System_String)
-                        text = Concat(text, Evaluate(hole.Expression, state, depth + 1, snapshots, timeSpan));
+                        text = Concat(text, Evaluate(hole.Expression, state, depth + 1, snapshots));
                     else
                         return StaticValue.Unknown("interpolation-user-code");
                 }
                 return text;
             case IConditionalOperation conditional:
-                var condition = Evaluate(conditional.Condition, state, depth + 1, snapshots, timeSpan);
+                var condition = Evaluate(conditional.Condition, state, depth + 1, snapshots);
                 if (condition.Values is { Length: 1 } && condition.Values[0] is bool choice)
                     return conditional.WhenFalse is null ? StaticValue.Unknown("missing-branch")
-                        : Evaluate(choice ? conditional.WhenTrue : conditional.WhenFalse, state, depth + 1, snapshots, timeSpan);
+                        : Evaluate(choice ? conditional.WhenTrue : conditional.WhenFalse, state, depth + 1, snapshots);
                 return conditional.WhenFalse is null ? StaticValue.Unknown("missing-branch")
-                    : Evaluate(conditional.WhenTrue, state, depth + 1, snapshots, timeSpan).Join(Evaluate(conditional.WhenFalse, state, depth + 1, snapshots, timeSpan));
+                    : Evaluate(conditional.WhenTrue, state, depth + 1, snapshots).Join(Evaluate(conditional.WhenFalse, state, depth + 1, snapshots));
             default:
                 return StaticValue.Unknown("nonconstant-user-code");
         }

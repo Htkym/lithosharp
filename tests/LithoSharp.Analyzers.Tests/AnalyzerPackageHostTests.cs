@@ -19,7 +19,7 @@ public sealed partial class AnalyzerPackageHostTests
 {
 
     [Test]
-    public async Task PackedAnalyzerLoadsAtRoslyn414AndReportsOneOriginalSpanCanary()
+    public async Task PackedAnalyzerLoadsAndReportsOneOriginalSpanCanary()
     {
         var package = Packed.Value;
         var loaded = new ConcurrentBag<string>();
@@ -27,7 +27,9 @@ public sealed partial class AnalyzerPackageHostTests
         AppDomain.CurrentDomain.AssemblyLoad += handler;
         try
         {
-            Check(typeof(CSharpCompilation).Assembly.GetName().Version == new Version(4, 14, 0, 0), "Actual Roslyn host must be4.14");
+            Check(typeof(CSharpCompilation).Assembly.GetName().Version == new Version(5, 13, 0, 0), "Analyzer test host uses Roslyn 5.13");
+            Check(package.Assembly.GetReferencedAssemblies().Single(a => a.Name == "Microsoft.CodeAnalysis").Version == new Version(5, 0, 0, 0),
+                "Packed analyzers must load on .NET 10 SDK Roslyn 5.0");
             Check(package.Assembly.GetCustomAttribute<TargetFrameworkAttribute>()?.FrameworkName == ".NETStandard,Version=v2.0", "Actual analyzer must be netstandard2.0");
             Check(package.Assembly.GetReferencedAssemblies().All(a => !Forbidden(a.Name!)), "Analyzer runtime dependency boundary");
             const string source = "// 😀 original UTF16 evidence\nclass C { void M() { var x = LithoSharp.SiteUrl.FromAbsolute(\"file:///tmp/private\"); } }";
@@ -55,7 +57,7 @@ public sealed partial class AnalyzerPackageHostTests
                 loadedDuringCanary = loaded.Distinct().Order().ToArray(),
                 forbiddenLoaded = allLoaded.Where(Forbidden).ToArray(),
                 analyzerReferences = package.Assembly.GetReferencedAssemblies().Select(a => a.FullName).ToArray(),
-                selectedSourceMode = "fixed-preview.3",
+                selectedSourceMode = "bundled",
                 hostRuntime = System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription
             };
             File.WriteAllText(Required("RA01_HOST_PROOF"), JsonSerializer.Serialize(evidence, new JsonSerializerOptions { WriteIndented = true }));

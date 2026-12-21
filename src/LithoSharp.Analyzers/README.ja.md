@@ -2,17 +2,15 @@
 
 [English](https://github.com/Htkym/lithosharp/blob/main/src/LithoSharp.Analyzers/README.md) | [日本語](https://github.com/Htkym/lithosharp/blob/main/src/LithoSharp.Analyzers/README.ja.md)
 
-.NET でドキュメントを開発するチーム向けのコンパイラー診断です。C# のコンテンツスキーマと生成された参照の整合性を確認します。同じバージョンの LithoSharp パッケージと組み合わせてください。Analyzer は netstandard2.0 と Roslyn 4.14.0 を対象とし、コンパイラーホストでサイトファクトリー、ユーザー定義の getter、Core のランタイムコードを実行しません。
+C# のコンテンツスキーマと生成された参照をコンパイル時に検査します。Analyzer は netstandard2.0 と Roslyn 5.0 を対象とします。コンパイラー内でサイトファクトリー、利用者が定義した getter、Core の実行時コードを呼び出しません。
 
 ## インストールと使用
 
-利用するプロジェクトの `ItemGroup` に次の参照を追加します。
+`LithoSharp` に Analyzer、Generator、CodeFix が同梱されています。利用するプロジェクトの `ItemGroup` に次の参照を追加してください。
 
 ```xml
-<PackageReference Include="LithoSharp.Analyzers" Version="3.1.0" PrivateAssets="all" />
+<PackageReference Include="LithoSharp" Version="6.0.0" />
 ```
-
-生成されたカタログを必要とする規則には [LithoSharp.Generators](https://github.com/Htkym/lithosharp/blob/main/src/LithoSharp.Generators/README.ja.md) を使用します。IDE の修正機能は、任意で追加する別パッケージの [LithoSharp.CodeFixes](https://github.com/Htkym/lithosharp/blob/main/src/LithoSharp.CodeFixes/README.ja.md) が提供します。[型付きコンテンツの手順](https://github.com/Htkym/lithosharp/blob/main/samples/LithoSharp.DocsSample/README.md#from-a-c-model-to-checked-output)では、スキーマ、参照、出力検査を組み合わせて説明しています。
 
 ## 解析の範囲
 
@@ -32,25 +30,13 @@ Error：既知の引数が、登録されたルートまたは URL のガード�
 
 `SiteUrl.FromRoute`、`StaticSiteManifest.GetUrl(string)`、`ContentRef<TEntry>` のルート引数は確実に null である引数を拒否します。`ContentRef<TEntry>.GetUrl(baseUrl)` は明示的なベース URL を検査します。null または省略時は既存のルートを維持します。空のベース URL、相対ベース URL、クエリやフラグメントを含むベース URL は無効です。これらの検査は、レシーバーが null でないこと、呼び出しに到達すること、ルートやカタログに含まれることを証明しません。
 
-### LSA1003
-
-Error：`SiteAsset` の既知の相対入力／出力パス、または `SiteAssetOutput` の既知の相対出力パスが無効です。これらはファイルシステム上の名前なので、パーセント記号を含む文字列はそのままの文字として扱います。相対パスを修正してください。入力ルートからの解決、ファイルの存在、レジストリーの完全性は実行時に確認する必要があります。
-
-### LSA1004
-
-Error：品質オプションの既知の引数がそれぞれのガードに違反しています。`SiteQualityOptions.failureThreshold` には対応する重大度を指定します。`ExternalLinkCheckOptions` は、空白だけではないキャッシュパス、負でないキャッシュ期間、制限内の要求間隔とタイムアウトを必要とします。間隔は0にできますが、タイムアウトは0にできません。タイマーの上限は 42949672940000 ticks です。期間が既知の null なら既定値を維持します。対応する `TimeSpan` の値は、定数、ticks を受け取るコンストラクター、整数値を受け取るファクトリーです。小数値、非有限値、オーバーフロー、丸めが不確実な値、ユーザー定義のファクトリーは Deferred のままです。
-
-### LSA1005
-
-Error：`SiteGenerator.GenerateWithOptionsAsync` に直接構築して渡した `SiteGenerationOptions` で、既知の `MaxDegreeOfParallelism` の値がすべて1未満です。1以上に設定してください。省略時の既定値は有効です。オプションの別名参照と `with` 式はこの解析範囲に含まれません。
-
 ### LSA1101
 
 Info：`Html.UnsafeRaw(string)` に渡す内容を静的に確定できません。生の出力を確認してください。未検証の内容を報告する診断であり、脆弱性があると断定するものではありません。
 
 ### LSA1102
 
-Error：生のフラグメントだと証明された値から明示的に呼び出した `ToHtmlString()` の結果が、既知の引用符付き HTML 属性内にあります。属性用に適切にエンコードした値を使用してください。sealed な `HtmlText` と `HtmlAttributeValue` は内容をエンコードするため、この位置で使用できます。任意の `IHtmlContent` 変数は生のフラグメントであることの証明になりません。生のオブジェクトを直接補間した場合は、レンダリングした HTML ではなく型名が出力されます。
+引用符で囲んだ HTML 属性の値に HTML 断片を埋め込むとエラーになります。`Html.UnsafeRaw(...).ToHtmlString()` と、空でないタグ名が確定した `HtmlNode` の `ToHtml()` が対象です。属性値には `HtmlAttributeValue` などを使ってください。
 
 ### LSA1103
 
@@ -58,7 +44,7 @@ Error：既知のタグ名、属性名、引用符のない属性値に補間が
 
 ### LSA1104
 
-Warning：既知の script／style テキスト、または引用符付きのイベントハンドラー／style 属性に、`Html.Encode`、`HtmlText`、`HtmlAttributeValue` があります。HTML エンコーディングは JavaScript／CSS の安全性を証明しないため、適切なシリアライズ方法を手動で選んでください。
+`Html.Encode`、`HtmlNode.Text(...).ToHtml()`、`HtmlAttributeValue` を script や style の本文、イベントハンドラー属性、style 属性に埋め込むと警告します。JavaScript や CSS の構文に合わせて値をシリアライズしてください。
 
 コンテキストの検査は `Html.UnsafeRaw(string)` に渡される直接の補間文字列と、有限個の制御フローから組み合わせた補間文字列に対応します。不明な補間箇所、書式指定や配置指定、コメント、不正な前置部分、SVG／MathML の外来コンテンツ、未対応の解析モードがあると、後続の確定的な診断を報告できない場合があります。直接のテンプレートでは、ソースとデコード後の長さはそれぞれ 65,536 UTF-16 コード単位、補間箇所は256個、タグ名／属性名は各128文字までです。組み合わせた形では、候補は8個、各候補の構成片は513個までです。上限を超えると解析は Deferred のままです。
 
@@ -93,18 +79,11 @@ public static partial class Pages
     [FixedHtmlPage("target.html")]
     private static IHtmlContent Target() => Html.UnsafeRaw("<h1 id='intro'>Intro</h1>");
 }
-// await Pages.FixedHtmlPlan.GenerateAsync("dist");
 ```
 
 どちらのメソッド本体も最新のプラン内で元のソースへ完全に対応付けられたリテラルによる `Html.UnsafeRaw(string)` 呼び出しである必要があります。対応するリンクは、名前空間のない `a`／`area` のサイトルートから始まる href で、クエリがなく、空でないフラグメントを持つものです。デコード後の `id`／`a name` の値は順序比較します。プラス記号は空白として扱いません。リンク先のアンカーを追加するか、リンクを修正してください。
 
 別のページ、欠けているリンク先、相対 URL／外部 URL／フラグメントだけの URL、static コンストラクター、古い入力や不完全な入力、script、iframe／srcdoc、カスタムのマークアップや外来コンテンツは Deferred のままです。対応するページ数は最大64です。プランは宣言された出力を所有し、`index.html` を含む組み込み出力名との衝突は認められません。一般の `StaticSiteManifest.AnchorCoverage` は Open のままです。CodeFix はありません。
-
-### LSA1203
-
-Error：既知の入力／出力インスタンスがすべて、そのインライン変換ハンドラーの宣言に含まれていません。`SiteAssetTransform` の入力と、そのコンテキストの `GetUrl`／`OpenRead` には同じ `SiteAsset` インスタンスを使用してください。出力と `WriteAsync` には同じ `SiteAssetOutput` インスタンスを使用します。別のインスタンスで ID やパスが同じでも、宣言に含まれることにはなりません。
-
-コンストラクターにはインラインの配列／コレクション式とインラインのハンドラーを渡す必要があります。変更されていないローカル変数の別名参照に対応します。共有配列、再代入、ref による参照の流出、別のクロージャー、曖昧な制御フロー、不明な所属や有効／無効が混在する所属、内容を解析できないハンドラーは Deferred のままです。入力と出力の範囲は独立しています。上限は、候補8個、同一性をたどる深さ64、所有元の構文ノード 4,096 個です。検査するのは宣言への所属であり、ファイルの存在、重複した書き込み、未出力のファイル、サイト全体のアセットではありません。
 
 ### LSA1205
 
@@ -112,7 +91,7 @@ Info：生成済みマニフェストのフィンガープリントが、現在�
 
 ### LSA1401
 
-Info：検証済みで最新の Closed なマニフェストに対する `StaticSiteManifest.GetUrl(string)` の直接の文字列リテラル引数には、同等な生成済み `PageRef` が1つあります。任意で導入する CodeFix はその引数だけを完全修飾された `Route.PublicPath` に置き換えます。レシーバー、オーバーロード、実行時のガードを維持し、現在の入力を再検証します。曖昧な参照、古い参照、手書きの参照、副作用のある参照、未証明の参照には修正を提示しません。FixAll の制限は [CodeFix ガイド](https://github.com/Htkym/lithosharp/blob/main/src/LithoSharp.CodeFixes/README.ja.md)を参照してください。
+Info：検証済みで最新の Closed なマニフェストに対する `StaticSiteManifest.GetUrl(string)` の直接の文字列リテラル引数には、同等な生成済み `PageRef` が1つあります。同梱の CodeFix はその引数だけを完全修飾された `Route.PublicPath` に置き換えます。レシーバー、オーバーロード、実行時のガードを維持し、現在の入力を再検証します。曖昧な参照、古い参照、手書きの参照、副作用のある参照、未証明の参照には修正を提示しません。FixAll の制限は [CodeFix ガイド](https://github.com/Htkym/lithosharp/blob/main/src/LithoSharp.CodeFixes/README.ja.md)を参照してください。
 
 ### LSA1402
 
@@ -120,14 +99,6 @@ Error：一意に選ばれた同じ最新の Closed な生成カタログ内で�
 
 存在しない ID や不明な ID、曖昧な範囲、手書き／Open／Stale／Unavailable のカタログ、セレクターの別名参照、null でないか不明なベース URL、動的なルート、ユーザー定義の変換では、この Error を報告しません。無効なルート構文は `LSA1002` です。この診断は、最終的な公開、アンカー、アセットの網羅性を証明しません。CodeFix はありません。
 
-### LSA1403
-
-Info：選択され、登録済みのドキュメントプロデューサーの出力には実行時の準備が必要で、静的には列挙できません。`SiteGenerationOptions.StaticRouteGuaranteeProducers` は `Extensions` に登録済みのインスタンスを選択するもので、登録や準備を行うものではありません。
-
-両方のリストは直接構築した `SiteDefinition.Options` 内の明示的な配列／コレクション式である必要があります。変更されていないローカル変数の同一性と別名参照に対応し、重複は1回として数え、上限は64項目です。認識する Deferred プロデューサーは `LithoSharp.Mdx.DocumentationSite` で、同じインスタンスに先行する `AddCollection(new DocumentationCollection(...))` 呼び出しがあるものです。ソース内のプロデューサーで、正確な `PrepareAsync` が、`ContentCollections` が空だと証明できる `Task.FromResult(new SiteBuildContribution(...))` を返す場合は Deferred 項目を必要としません。未登録の選択、getter／ファクトリー、曖昧な値、その他のプロデューサー本体、上限を超えた入力は Unavailable のままです。この数はページ数やルート数ではなく、Info がないことも Closed の証明にはなりません。CodeFix はありません。
-
 ### LSA9001
 
-RequireStaticCoverage は既定で無効です。`.editorconfig` に `dotnet_diagnostic.LSA9001.severity = error` を設定するか、診断 ID ごとのコンパイルオプションで有効にします。要求された `StaticSiteManifest.GetUrl(string)` の検索、または明示的な `StaticRouteGuaranteeProducers` の選択が Open、Stale、Unavailable、不明である場合に、その範囲と理由を報告します。最新の Closed な検索対象で文字列が既知の場合と、選択したプロデューサー群が空だと証明できる場合は、このポリシー診断を必要としません。
-
-参照の欠落を断定する診断ではなく、任意の HTML、アンカー、アセット、動的なプロデューサー、サイト全体を保証するものでもありません。ほかの診断と実行時のガードはそれぞれ別の範囲を維持します。CodeFix はありません。
+`RequireStaticCoverage` は既定で無効です。`.editorconfig` に `dotnet_diagnostic.LSA9001.severity = error` を設定すると、`StaticSiteManifest.GetUrl(string)` の検索対象や引数を確定できない場合に、その範囲と理由を報告します。最新の Closed なマニフェストと既知の文字列を使う検索は対象外です。この規則が確認するのは検索の検証範囲です。参照先の欠落については `LSA1201` を参照してください。

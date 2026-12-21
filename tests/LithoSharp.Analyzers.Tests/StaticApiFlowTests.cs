@@ -22,8 +22,8 @@ public sealed partial class AnalyzerPackageHostTests
             ["PositionalSwappedInvalidBoth"] = ["relativePath", "baseUrl"],
             ["NamedSwappedInvalidBoth"] = ["relativePath", "baseUrl"],
             ["WithinArgumentValid"] = [],
-            ["OutputNamedReversedInvalidFirst"] = ["relativeOutputPath"],
-            ["OptionLaterAssignmentValid"] = [],
+            ["DirectoryNamedReversedInvalidFirst"] = ["relativePath"],
+            ["UrlLaterAssignmentValid"] = [],
         };
         var proof = new List<object>();
         foreach (var (name, parameters) in expected)
@@ -59,9 +59,7 @@ public sealed partial class AnalyzerPackageHostTests
         await Expect("LithoSharp.SiteUrl.ForDirectory(\"%2e%2e\");", "LSA1002");
         await Expect("LithoSharp.Routing.SiteRoute.ForFile(baseUrl: \"file:///tmp\", relativePath: \"valid.html\");", "LSA1002");
         await Expect("LithoSharp.Routing.SiteRoute.ForDirectoryIndex(\"CON\");", "LSA1002");
-        await Expect("new LithoSharp.SiteAssetOutput(relativeOutputPath: \"../escape\", id: \"asset\");", "LSA1003");
-        await Expect("new LithoSharp.Quality.SiteQualityOptions(failureThreshold: (LithoSharp.Diagnostics.SiteDiagnosticSeverity)9);", "LSA1004");
-        await Expect("LithoSharp.SiteUrl.ForDirectory(\"\"); LithoSharp.Routing.SiteRoute.ForFile(\"café/😀.html\"); new LithoSharp.SiteAssetOutput(\"a\", \"ok.html\"); new LithoSharp.Quality.SiteQualityOptions();");
+        await Expect("LithoSharp.SiteUrl.ForDirectory(\"\"); LithoSharp.Routing.SiteRoute.ForFile(\"café/😀.html\");");
     }
 
     [Test]
@@ -145,14 +143,14 @@ public sealed partial class AnalyzerPackageHostTests
                 "SiteUrl.FromAbsolute" => ($"LithoSharp.SiteUrl.FromAbsolute({literal});", "LSA1001"),
                 "SiteRoute.ForFile" => ($"LithoSharp.Routing.SiteRoute.ForFile({literal});", "LSA1002"),
                 "SiteRoute.ForDirectoryIndex" => ($"LithoSharp.Routing.SiteRoute.ForDirectoryIndex({literal});", "LSA1002"),
-                "SiteAssetOutput" => ($"new LithoSharp.SiteAssetOutput(\"asset\", {literal});", "LSA1003"),
-                "SiteQualityOptions" => ($"new LithoSharp.Quality.SiteQualityOptions((LithoSharp.Diagnostics.SiteDiagnosticSeverity)({input.GetString()}));", "LSA1004"),
+                "SiteUrl.ForFile" => ($"LithoSharp.SiteUrl.ForFile({literal});", "LSA1002"),
+                "SiteUrl.ForDirectory" => ($"LithoSharp.SiteUrl.ForDirectory({literal});", "LSA1002"),
                 _ => throw new InvalidOperationException("Unmapped runtime corpus sink: " + sink),
             };
             await Expect(body, id);
             matched.Add(new { sink, input = input.ToString(), id, runtimeException = row.GetProperty("exception").GetString() });
         }
-        await Expect("new LithoSharp.SiteAssetOutput(\"a\", \"%2e%2e.html\"); LithoSharp.SiteUrl.FromAbsolute(\"https://example.test/café?q=1\");");
+        await Expect("LithoSharp.SiteUrl.FromAbsolute(\"https://example.test/café?q=1\");");
         File.WriteAllText(Path.Combine(Required("RA03_EVIDENCE_DIR"), "analyzer-runtime-parity.json"), JsonSerializer.Serialize(new { status = "PASS", matched }, new JsonSerializerOptions { WriteIndented = true }));
     }
 

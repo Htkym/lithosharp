@@ -49,7 +49,8 @@ public sealed partial class AnalyzerPackageHostTests
             throw new InvalidOperationException(message);
     }
 
-    private sealed record PackageArtifact(string Path, string Version, string Sha256, Assembly Assembly, ImmutableArray<DiagnosticAnalyzer> Analyzers)
+    private sealed record PackageArtifact(string Path, string Version, string Sha256, Assembly Assembly,
+        ImmutableArray<DiagnosticAnalyzer> Analyzers, string Generator, string CodeFix)
     {
         internal static PackageArtifact Open()
         {
@@ -58,10 +59,20 @@ public sealed partial class AnalyzerPackageHostTests
             using var zip = new ZipArchive(new MemoryStream(bytes), ZipArchiveMode.Read);
             var version = Required("RA01_EXPECTED_PACKAGE_VERSION");
             var analyzer = CompilerPackage.Analyzer(zip, version);
-            var payload = System.IO.Path.Combine(Required("RA01_PAYLOAD_DIR"), "LithoSharp.Analyzers.dll");
-            Directory.CreateDirectory(System.IO.Path.GetDirectoryName(payload)!);
-            analyzer.ExtractToFile(payload, overwrite: true);
-            var reference = new AnalyzerFileReference(payload, new Loader());
+            var folder = Directory.CreateDirectory(Required("RA01_PAYLOAD_DIR")).FullName;
+            string Extract(ZipArchiveEntry entry)
+            {
+                var destination = System.IO.Path.Combine(folder, entry.Name);
+                entry.ExtractToFile(destination, overwrite: true);
+                return destination;
+            }
+            var framework = $"net{Environment.Version.Major}.0";
+            using var metadata = zip.GetEntry($"lib/{framework}/LithoSharp.dll")!.Open();
+            Check(Convert.ToHexString(SHA256.HashData(metadata)).ToLowerInvariant() == Sha(File.ReadAllBytes(Required("RA01_CORE_METADATA"))),
+                "Core metadata must come from the same candidate and target framework as the compiler extensions.");
+            Check(!zip.Entries.Any(entry => entry.FullName.Contains("YamlDotNet", StringComparison.OrdinalIgnoreCase)),
+                "Compiler extensions have no YAML dependency payload");
+            var reference = new AnalyzerFileReference(Extract(analyzer), new Loader());
             var failed = false;
             reference.AnalyzerLoadFailed += (_, _) => failed = true;
             var analyzers = reference.GetAnalyzers(LanguageNames.CSharp);
@@ -88,7 +99,9 @@ public sealed partial class AnalyzerPackageHostTests
                 Check(contract.RootElement.GetProperty("literalHtml").GetProperty("budgets").GetProperty(key).GetInt32()
                     == (int)literal.GetField(field, BindingFlags.NonPublic | BindingFlags.Static)!.GetRawConstantValue()!,
                     "Packed literal HTML budget manifest matches executable analyzer: " + key);
-            return new(path, version, Sha(bytes), analyzers[0].GetType().Assembly, analyzers);
+            return new(path, version, Sha(bytes), analyzers[0].GetType().Assembly, analyzers,
+                Extract(zip.GetEntry("analyzers/dotnet/cs/LithoSharp.Generators.dll")!),
+                Extract(zip.GetEntry("analyzers/dotnet/cs/LithoSharp.CodeFixes.dll")!));
         }
     }
 

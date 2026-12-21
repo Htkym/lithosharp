@@ -15,6 +15,7 @@
     <Using Include="TUnit.Core" />
     <Compile Include="../LithoSharp.Analyzers.Tests/PackedHostFixture.cs" Link="PackedHost.cs" />
     <Compile Include="../LithoSharp.Analyzers.Tests/ManifestHostFixture.cs" Link="ManifestHost.cs" />
+    <Compile Include="../LithoSharp.Html.Portability/CompilerPackage.cs" Link="CompilerPackage.cs" />
   </ItemGroup>
   <ItemGroup Condition="'$(TargetFramework)' == 'net11.0'">
     <Reference Include="$(TestRoslynDirectory)/Microsoft.CodeAnalysis.dll" />
