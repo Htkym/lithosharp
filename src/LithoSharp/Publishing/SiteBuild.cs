@@ -40,6 +40,8 @@ internal sealed class SiteBuild
         var content = Input(site.ContentDir);
         var assets = Input(site.PublicDir);
         var basePath = site.BaseUri.AbsolutePath;
+        if (AtomicPublisher.Contains(assets, content) || AtomicPublisher.Contains(content, assets))
+            throw new InvalidDataException("Public assets must be separate from Markdown sources.");
         var inputs = new Dictionary<string, byte[]>(StringComparer.Ordinal);
         foreach (var directory in new[] { content, assets })
         {

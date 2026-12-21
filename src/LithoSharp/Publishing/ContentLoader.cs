@@ -39,8 +39,13 @@ internal static class ContentLoader
         var body = split.Status == FrontMatterSplitStatus.MissingFrontMatter ? text : split.Body;
         var firstLine = text.AsSpan(0, split.BodyStartOffset).Count('\n') + 1;
         var meta = Metadata(split.Yaml, path, token);
-        if (meta.GetValueOrDefault("draft") is true or "true")
-            return null;
+        if (meta.TryGetValue("draft", out var rawDraft))
+        {
+            if (!bool.TryParse(rawDraft?.ToString(), out var draft))
+                throw new InvalidDataException($"{path}: draft must be true or false.");
+            if (draft)
+                return null;
+        }
         var parts = body.Contains(":::component", StringComparison.Ordinal) ? MdAnalysisParts.Syntax : MdAnalysisParts.None;
         var analysis = MarkdownAnalysisAdapter.AnalyzeBody(body, path, Options, parts, token);
         if (MarkdownAnalysisAdapter.IncompleteDiagnostic(analysis, path, firstLine) is { } failure)

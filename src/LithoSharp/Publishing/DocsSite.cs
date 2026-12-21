@@ -39,13 +39,19 @@ public sealed class DocsSite
 
     internal void Validate()
     {
-        if (Site is null || string.IsNullOrWhiteSpace(Site.Title) || string.IsNullOrWhiteSpace(Site.Language)
+        if (Site is null || Site.Description is null || string.IsNullOrWhiteSpace(Site.TimeZone)
+            || string.IsNullOrWhiteSpace(Site.Title) || string.IsNullOrWhiteSpace(Site.Language)
             || !Uri.TryCreate(Site.BaseUrl, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https")
             || uri.Query != "" || uri.Fragment != "" || uri.UserInfo != "")
-            throw new InvalidDataException("Provide site.title, site.language and an absolute HTTP(S) site.baseUrl.");
+            throw new InvalidDataException("Provide site.title, site.language, site.timeZone and an absolute HTTP(S) site.baseUrl.");
         if (Template is null || Theme?.CssFiles is null || Api?.Projects is null || Footer is null || RoutePrefix is null
             || string.IsNullOrWhiteSpace(ContentDir) || string.IsNullOrWhiteSpace(PublicDir) || string.IsNullOrWhiteSpace(OutputDir))
             throw new InvalidDataException("Invalid or null site configuration.");
+        if (Theme.CssFiles.Any(string.IsNullOrWhiteSpace) || Theme.CssFiles.Distinct(StringComparer.Ordinal).Count() != Theme.CssFiles.Length)
+            throw new InvalidDataException("theme.cssFiles must contain unique stylesheet paths.");
+        if (Api.Projects.Any(p => string.IsNullOrWhiteSpace(p) || Path.GetExtension(p).ToLowerInvariant() is not (".csproj" or ".slnx"))
+            || Api.Projects.Distinct(StringComparer.Ordinal).Count() != Api.Projects.Length)
+            throw new InvalidDataException("api.projects must contain unique .csproj or .slnx paths.");
         if (Cards is not null && (Cards.Format is not ("png" or "webp") || string.IsNullOrWhiteSpace(Cards.Font)))
             throw new InvalidDataException("Raster cards require a font and a png or webp format.");
         if (UrlStyle is not ("html" or "clean"))
@@ -101,7 +107,7 @@ public sealed class NavigationContext(string Url, string Language, IReadOnlyList
 }
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
-    UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow)]
+    AllowDuplicateProperties = false, UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow)]
 [JsonSerializable(typeof(DocsSite))]
 [JsonSerializable(typeof(BuildState))]
 [JsonSerializable(typeof(DeployFile[]))]

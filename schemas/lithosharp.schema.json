@@ -1,0 +1,82 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/Htkym/lithosharp/main/schemas/lithosharp.schema.json",
+  "title": "LithoSharp documentation site",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string", "format": "uri-reference" },
+    "site": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "title": { "$ref": "#/$defs/text", "default": "My Site" },
+        "description": { "type": "string", "default": "A static site built with LithoSharp." },
+        "baseUrl": {
+          "type": "string", "format": "uri", "pattern": "^https?://[^/?#@]+(/[^?#]*)?$",
+          "default": "https://example.com/",
+          "description": "Absolute public URL including the deployment path."
+        },
+        "language": { "$ref": "#/$defs/text", "default": "en" },
+        "timeZone": { "$ref": "#/$defs/text", "default": "UTC" }
+      }
+    },
+    "template": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "compactHome": { "type": "boolean", "default": false },
+        "showTopicCards": { "type": "boolean", "default": false },
+        "showStartLink": { "type": "boolean", "default": true },
+        "collapseTopics": { "type": "boolean", "default": false },
+        "enableHeaderSearch": { "type": "boolean", "default": false },
+        "deduplicateLeadingH1": { "type": "boolean", "default": true }
+      }
+    },
+    "footer": { "type": "string", "default": "" },
+    "theme": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "cssFiles": {
+          "type": "array", "uniqueItems": true,
+          "items": { "type": "string", "pattern": "\\.[cC][sS][sS]$" },
+          "description": "Stylesheets relative to publicDir or the project directory, in cascade order."
+        }
+      }
+    },
+    "contentDir": { "$ref": "#/$defs/text", "default": "content" },
+    "publicDir": { "$ref": "#/$defs/text", "default": "public" },
+    "outputDir": { "$ref": "#/$defs/text", "default": "dist" },
+    "routePrefix": { "type": "string", "default": "" },
+    "urlStyle": { "enum": ["html", "clean"], "default": "html" },
+    "stripLeadingH1": { "type": "boolean", "default": true },
+    "rewriteRelativeMarkdownLinks": { "type": "boolean", "default": true },
+    "agentReady": { "type": "boolean", "default": true },
+    "okf": { "type": "boolean", "default": false },
+    "blog": { "type": "boolean", "default": false },
+    "api": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "projects": {
+          "type": "array", "uniqueItems": true,
+          "items": { "type": "string", "pattern": "\\.([cC][sS][pP][rR][oO][jJ]|[sS][lL][nN][xX])$" },
+          "description": "Trusted .NET projects or XML solutions to build for API documentation and verified code examples."
+        }
+      }
+    },
+    "cards": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["font", "format"],
+      "properties": {
+        "font": { "$ref": "#/$defs/text", "description": "Local font file relative to the project directory." },
+        "format": { "enum": ["png", "webp"] }
+      }
+    }
+  },
+  "$defs": {
+    "text": { "type": "string", "pattern": "\\S" }
+  }
+}

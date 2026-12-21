@@ -9,6 +9,9 @@ public sealed class HtmlNode
     internal HtmlNode(string tag, string? value, HtmlNode[]? Children,
         (string Name, string? Value)[]? Attributes = null, int Offset = -1, int Length = 0)
     {
+        ArgumentNullException.ThrowIfNull(tag);
+        if (tag.Length != 0 && (!char.IsAsciiLetter(tag[0]) || !IsName(tag)))
+            throw new ArgumentException("Expected an HTML element name.", nameof(tag));
         Tag = tag;
         Value = value;
         this.Children = Children;
@@ -27,9 +30,24 @@ public sealed class HtmlNode
     internal HtmlNode Located(int offset, int length) => new(Tag, Value, Children, Attributes, offset, length);
     internal HtmlNode Nest(HtmlNode[] children) => new(Tag, Value, children, Attributes, Offset, Length);
 
-    public static HtmlNode Text(string value) => new("", value);
+    public static HtmlNode Text(string value) => new("", value ?? throw new ArgumentNullException(nameof(value)));
     public static HtmlNode Element(string tag, params HtmlNode[] children) => new(tag, null, children.ToArray());
-    public HtmlNode With(params (string Name, string? Value)[] attributes) => new(Tag, Value, Children, attributes.ToArray(), Offset, Length);
+    public HtmlNode With(params (string Name, string? Value)[] attributes)
+    {
+        foreach (var (name, _) in attributes)
+            if (string.IsNullOrEmpty(name) || !IsName(name))
+                throw new ArgumentException("Expected an HTML attribute name.", nameof(attributes));
+        return new(Tag, Value, Children, attributes.ToArray(), Offset, Length);
+    }
+
+    private static bool IsName(string value)
+    {
+        foreach (var c in value)
+            if (!char.IsAsciiLetterOrDigit(c) && c is not ('-' or '_' or ':' or '.'))
+                return false;
+        return true;
+    }
+
     internal string? Attribute(string name) => Attributes?.FirstOrDefault(a => a.Name == name).Value;
     public string ToHtml()
     {
