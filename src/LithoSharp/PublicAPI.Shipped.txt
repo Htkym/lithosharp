@@ -275,33 +275,6 @@ LithoSharp.IMarkdownRenderer.Configure(string! basePath, System.Collections.Gene
 LithoSharp.IMarkdownRenderer.RenderAsync(string! root, string! path, string! body, System.Threading.CancellationToken token) -> System.Threading.Tasks.Task<LithoSharp.HtmlNode!>!
 LithoSharp.ISiteFactory
 LithoSharp.ISiteFactory.CreateAsync(LithoSharp.SiteFactoryContext! context, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<LithoSharp.DocsSite!>!
-LithoSharp.Images.ImageLimitException
-LithoSharp.Images.ImageLimitException.ImageLimitException(string! message) -> void
-LithoSharp.Images.ImageLimits
-LithoSharp.Images.ImageLimits.ImageLimits() -> void
-LithoSharp.Images.ImageLimits.MaxChunkBytes.get -> int
-LithoSharp.Images.ImageLimits.MaxChunkBytes.init -> void
-LithoSharp.Images.ImageLimits.MaxChunkCount.get -> int
-LithoSharp.Images.ImageLimits.MaxChunkCount.init -> void
-LithoSharp.Images.ImageLimits.MaxDecodedBytes.get -> long
-LithoSharp.Images.ImageLimits.MaxDecodedBytes.init -> void
-LithoSharp.Images.ImageLimits.MaxHeight.get -> int
-LithoSharp.Images.ImageLimits.MaxHeight.init -> void
-LithoSharp.Images.ImageLimits.MaxInputBytes.get -> long
-LithoSharp.Images.ImageLimits.MaxInputBytes.init -> void
-LithoSharp.Images.ImageLimits.MaxPixels.get -> long
-LithoSharp.Images.ImageLimits.MaxPixels.init -> void
-LithoSharp.Images.ImageLimits.MaxWidth.get -> int
-LithoSharp.Images.ImageLimits.MaxWidth.init -> void
-LithoSharp.Images.PngCodec
-LithoSharp.Images.RgbaImage
-LithoSharp.Images.RgbaImage.Composite(LithoSharp.Images.RgbaImage! source, int x, int y, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> void
-LithoSharp.Images.RgbaImage.FillRectangle(int x, int y, int width, int height, byte r, byte g, byte b, byte a = 255, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> void
-LithoSharp.Images.RgbaImage.Height.get -> int
-LithoSharp.Images.RgbaImage.Pixels.get -> System.ReadOnlyMemory<byte>
-LithoSharp.Images.RgbaImage.Resize(int width, LithoSharp.Images.ImageLimits? limits = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> LithoSharp.Images.RgbaImage!
-LithoSharp.Images.RgbaImage.RgbaImage(int width, int height, System.ReadOnlySpan<byte> pixels, LithoSharp.Images.ImageLimits? limits = null) -> void
-LithoSharp.Images.RgbaImage.Width.get -> int
 LithoSharp.NavigationContext
 LithoSharp.NavigationContext.Entries.get -> System.Collections.Generic.IReadOnlyList<LithoSharp.NavigationEntry!>!
 LithoSharp.NavigationContext.Language.get -> string!
@@ -349,8 +322,6 @@ LithoSharp.SocialCards
 LithoSharp.SocialCards.Font.get -> string!
 LithoSharp.SocialCards.Format.get -> string!
 LithoSharp.SocialCards.SocialCards(string! Font, string! Format) -> void
-const LithoSharp.Images.PngCodec.Profile = "png-v1;8bit;noninterlaced;gray-rgb-grayalpha-rgba;srgb-or-untagged;rgba8-output;filter0;zlib" -> string!
-const LithoSharp.Images.RgbaImage.ProcessingProfile = "rgba8-srgb-v1;double;center-bilinear;edge-clamp;premultiplied;half-up;saturate;alpha0-rgb0;source-over" -> string!
 override LithoSharp.Content.ContentCollectionId.Equals(object? obj) -> bool
 override LithoSharp.Content.ContentCollectionId.GetHashCode() -> int
 override LithoSharp.Content.ContentCollectionId.ToString() -> string!
@@ -378,10 +349,6 @@ static LithoSharp.Html.Encode(string? value) -> string!
 static LithoSharp.Html.UnsafeRaw(string! html) -> LithoSharp.IHtmlContent!
 static LithoSharp.HtmlNode.Element(string! tag, params LithoSharp.HtmlNode![]! children) -> LithoSharp.HtmlNode!
 static LithoSharp.HtmlNode.Text(string! value) -> LithoSharp.HtmlNode!
-static LithoSharp.Images.ImageLimits.Default.get -> LithoSharp.Images.ImageLimits!
-static LithoSharp.Images.PngCodec.Decode(System.ReadOnlySpan<byte> input, LithoSharp.Images.ImageLimits? limits = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> LithoSharp.Images.RgbaImage!
-static LithoSharp.Images.PngCodec.Encode(LithoSharp.Images.RgbaImage! image, System.IO.Compression.CompressionLevel compressionLevel = System.IO.Compression.CompressionLevel.Optimal, LithoSharp.Images.ImageLimits? limits = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> byte[]!
-static LithoSharp.Images.RgbaImage.Create(int width, int height, byte r, byte g, byte b, byte a = 255, LithoSharp.Images.ImageLimits? limits = null) -> LithoSharp.Images.RgbaImage!
 static LithoSharp.Routing.SiteRoute.ForDirectoryIndex(string! relativePath, string? baseUrl = null) -> LithoSharp.Routing.SiteRoute!
 static LithoSharp.Routing.SiteRoute.ForFile(string! relativePath, string? baseUrl = null) -> LithoSharp.Routing.SiteRoute!
 static LithoSharp.SiteUrl.ForDirectory(string! relativePath, string? baseUrl = null) -> LithoSharp.SiteUrl!

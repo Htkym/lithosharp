@@ -1,7 +1,7 @@
 namespace LithoSharp.Images;
 
 /// <summary>Allocation and input limits for the limited PNG and RGBA8 implementation.</summary>
-public sealed class ImageLimits
+internal sealed class ImageLimits
 {
     /// <summary>The default limits. Instances are immutable after initialization.</summary>
     public static ImageLimits Default { get; } = new();
@@ -45,7 +45,7 @@ public sealed class ImageLimits
 }
 
 /// <summary>An image was stopped because it exceeds a configured resource limit.</summary>
-public sealed class ImageLimitException : IOException
+internal sealed class ImageLimitException : IOException
 {
     /// <summary>Creates a resource-limit failure with its cause.</summary>
     public ImageLimitException(string message) : base(message) { }

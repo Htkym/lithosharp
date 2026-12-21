@@ -9,7 +9,7 @@ namespace LithoSharp.Images;
 
 /// <summary>Reads limited 8-bit noninterlaced sRGB PNGs and writes noninterlaced RGBA8 PNGs.</summary>
 /// <remarks>Supports color types 0, 2, 4 and 6. Palette, animation, EXIF and non-sRGB color management require pre-generated assets.</remarks>
-public static class PngCodec
+internal static class PngCodec
 {
     /// <summary>Identifies the PNG profile and encoding rules used by cache fingerprints.</summary>
     public const string Profile = "png-v1;8bit;noninterlaced;gray-rgb-grayalpha-rgba;srgb-or-untagged;rgba8-output;filter0;zlib";

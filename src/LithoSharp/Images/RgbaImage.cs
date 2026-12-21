@@ -2,7 +2,7 @@ namespace LithoSharp.Images;
 
 /// <summary>An sRGB image containing row-major straight-alpha RGBA8 pixels.</summary>
 /// <remarks>Operations use premultiplied alpha in sRGB values. Fully transparent output RGB is zero.</remarks>
-public sealed class RgbaImage
+internal sealed class RgbaImage
 {
     private readonly byte[] pixels;
 
