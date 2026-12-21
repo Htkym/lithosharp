@@ -43,7 +43,7 @@
     <_Companion Include="../LithoSharp.Compiler/LithoSharp.Compiler.csproj" Folder="compiler" />
     <_Companion Include="../LithoSharp.Cards/LithoSharp.Cards.csproj" Folder="cards" />
     <ProjectReference Include="@(_Companion)" PrivateAssets="all" Private="false" ReferenceOutputAssembly="false"
-                      SkipGetTargetFrameworkProperties="true" SetTargetFramework="TargetFramework=net11.0" />
+                      SkipGetTargetFrameworkProperties="true" UndefineProperties="TargetFramework" />
   </ItemGroup>
   <Target Name="PublishToolCompanions" AfterTargets="Publish" Condition="'@(_Companion)' != ''">
     <MSBuild Projects="%(_Companion.Identity)" Targets="Publish"
