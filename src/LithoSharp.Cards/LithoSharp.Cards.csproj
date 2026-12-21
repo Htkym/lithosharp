@@ -9,8 +9,8 @@
   <ItemGroup>
     <PackageReference Include="ImgSmush" Version="0.2.0" GeneratePathProperty="true" />
     <PackageReference Include="SharpAstro.Fonts" Version="3.2.1951" GeneratePathProperty="true" />
-    <PackageReference Include="SharpAstro.Png" Version="4.0.2641" GeneratePathProperty="true" />
-    <PackageReference Include="SharpAstro.Raster" Version="4.7.2921" />
+    <PackageReference Include="SharpAstro.Png" Version="4.8.2991" GeneratePathProperty="true" />
+    <PackageReference Include="SharpAstro.Raster" Version="4.8.2991" />
     <None Include="$(PkgImgSmush)/LICENSE-MIT" Link="ImgSmush.LICENSE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Include="$(PkgSharpAstro_Fonts)/LICENSE" Link="SharpAstro.Fonts.LICENSE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Include="$(PkgSharpAstro_Png)/UNLICENSE" Link="SharpAstro.Codecs.UNLICENSE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />

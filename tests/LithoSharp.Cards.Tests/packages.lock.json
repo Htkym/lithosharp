@@ -92,15 +92,15 @@
       },
       "SharpAstro.Codecs.Abstractions": {
         "type": "Transitive",
-        "resolved": "4.7.2921",
-        "contentHash": "mOAKIkNGGnOfAcmEDXxIyCKbNG5dFGpPvKqd/HF4z+TxRbWf748UVtv7A7RSIPlEQ5W0oXIS0i7/nI2/hQCUrg=="
+        "resolved": "4.8.2991",
+        "contentHash": "I54uK6iapIRSTUrGsX/PFEtropys1Fn2wZKrgPtGCVMBp4xLBwXaNd92nd+sUby8qqboE7TvtQ3b+1VeVzzP8g=="
       },
       "SharpAstro.Color.Icc": {
         "type": "Transitive",
-        "resolved": "4.0.2641",
-        "contentHash": "6L+T1HRbQz5hc0T8FEeWCfNVu3xoojkcg06zKq2vLaMsrQlgPgh0d6FbO1MzI9Hk8GJKSbaTHG8nqggXVk56Lw==",
+        "resolved": "4.8.2991",
+        "contentHash": "gdApfcSJbvS1EV/w8j9C2lOB6Kyrmz0MDwSUCZ5h6zRATiOTYDlgAlbTjtYnYkVOauWi20xeG1ExSi+KN/fZeg==",
         "dependencies": {
-          "SharpAstro.Codecs.Abstractions": "4.0.2641"
+          "SharpAstro.Codecs.Abstractions": "4.8.2991"
         }
       },
       "SharpAstro.Fonts": {
@@ -116,19 +116,19 @@
       },
       "SharpAstro.Png": {
         "type": "Transitive",
-        "resolved": "4.0.2641",
-        "contentHash": "oUwS+62wcPS/Q3lrDuyvmyuSeD4g93l4WquT3T53s66ME1BD41pupzLyNkP4vYkkosedkYsTAvCw+eJLerqHQA==",
+        "resolved": "4.8.2991",
+        "contentHash": "Fygn3eAZU1t+7Y+75VoWcKgdg2aX1mHxInVJVRE6EaanJKQUgjx1H2cc0oGl358L7pCgTYui1N77n6sfBVHv8Q==",
         "dependencies": {
-          "SharpAstro.Codecs.Abstractions": "4.0.2641",
-          "SharpAstro.Color.Icc": "4.0.2641"
+          "SharpAstro.Codecs.Abstractions": "4.8.2991",
+          "SharpAstro.Color.Icc": "4.8.2991"
         }
       },
       "SharpAstro.Raster": {
         "type": "Transitive",
-        "resolved": "4.7.2921",
-        "contentHash": "8guSHpAYpClW1cEEV4w6d4KVYeMT4WnZlBqSxQ+Xs+2wGYExSxiWZ2NHAcJhnGXvr350nDoTW31Fb3r3sd4P5w==",
+        "resolved": "4.8.2991",
+        "contentHash": "eHFgQnycP9KxRhqe6jCDTR1RyM7Asyq3rv1Ij05D0o/FgtQRCCXP+KR9VqLjwhVitcid6wvr/G7pN68qukTUdQ==",
         "dependencies": {
-          "SharpAstro.Codecs.Abstractions": "4.7.2921"
+          "SharpAstro.Codecs.Abstractions": "4.8.2991"
         }
       },
       "SharpAstro.Svg": {
@@ -173,8 +173,8 @@
         "dependencies": {
           "ImgSmush": "[0.2.0, )",
           "SharpAstro.Fonts": "[3.2.1951, )",
-          "SharpAstro.Png": "[4.0.2641, )",
-          "SharpAstro.Raster": "[4.7.2921, )"
+          "SharpAstro.Png": "[4.8.2991, )",
+          "SharpAstro.Raster": "[4.8.2991, )"
         }
       }
     }
