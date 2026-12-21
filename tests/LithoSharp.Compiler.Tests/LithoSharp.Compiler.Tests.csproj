@@ -6,7 +6,7 @@
     <IsPackable>false</IsPackable>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="TUnit" Version="1.72.16" />
+    <PackageReference Include="TUnit" Version="1.95.9" />
     <Using Include="TUnit.Core" />
     <ProjectReference Include="../../src/LithoSharp.Compiler/LithoSharp.Compiler.csproj" />
   </ItemGroup>
