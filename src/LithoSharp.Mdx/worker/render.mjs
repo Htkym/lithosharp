@@ -8,6 +8,7 @@ import {parseFragment} from 'parse5';
 import {compileSite} from './compiler.mjs';
 
 globalThis.console = new Console(process.stderr);
+const ready = process.env.LITHOSHARP_MEASURE_MDX === '1' ? performance.now() : null;
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 const maximum = 128 * 1024 * 1024;
 const decoder = new TextDecoder('utf-8', {fatal: true});
@@ -66,7 +67,7 @@ async function render({root, workRoot, source, sources, capturedInputs, links, b
       options: {root: projectRoot, links, basePath, anchors}}]
   };
   try {
-    const {pages, assets, inputs} = await compileSite(request);
+    const {pages, assets, inputs, workMetrics, bundledPages, memory} = await compileSite(request);
     for (let i = 0; i < inputs.length; i += 32) {
       await Promise.all(inputs.slice(i, i + 32).map(async input => {
         if (input.hash !== hash(await readFile(input.file))) throw new Error('An MDX input changed during compilation.');
@@ -74,6 +75,7 @@ async function render({root, workRoot, source, sources, capturedInputs, links, b
     }
     const page = pages[0];
     return {
+      ...(ready === null ? {} : {metrics: {ready, workMetrics, bundledPages, heapUsed: memory.heapUsed}}),
       id, nodes: nodes(parseFragment(page.html)), css: page.css, entry: page.entry,
       assets: assets.map(({path, bytes, hash, imports}) => ({path, bytes, hash, imports}))
     };

@@ -19,6 +19,7 @@ public sealed class MdxRenderer(string? workerDirectory = null, string nodeExecu
     private Dictionary<string, byte[]> assets = new(StringComparer.Ordinal);
 
     public IReadOnlyDictionary<string, byte[]> Assets => assets;
+    internal Action<JsonElement, double>? ObserveWorker { get; init; }
 
     public void Configure(string basePath, IReadOnlyDictionary<string, NavigationEntry> routes)
     {
@@ -46,8 +47,10 @@ public sealed class MdxRenderer(string? workerDirectory = null, string nodeExecu
             while (true)
             {
                 CheckGeneration();
+                var started = ObserveWorker is null ? 0 : Stopwatch.GetTimestamp();
                 using var response = await ExecuteAsync(request, token).ConfigureAwait(false);
                 CheckGeneration();
+                ObserveWorker?.Invoke(response.RootElement, Stopwatch.GetElapsedTime(started).TotalMilliseconds);
                 if (!response.RootElement.TryGetProperty("requiredSources", out var missing))
                     return ReadPage(response.RootElement, target, basePath);
                 if (missing.GetArrayLength() == 0 || request.Sources.Count + missing.GetArrayLength() > 10000)
@@ -127,6 +130,8 @@ public sealed class MdxRenderer(string? workerDirectory = null, string nodeExecu
             if (Environment.GetEnvironmentVariable(name) is { } value)
                 start.Environment[name] = value;
         start.Environment["NODE_ENV"] = "production";
+        if (ObserveWorker is not null)
+            start.Environment["LITHOSHARP_MEASURE_MDX"] = "1";
         ChildProcess.Configure(start, killOnParentExit: true);
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
         timeout.CancelAfter(TimeSpan.FromMinutes(2));
