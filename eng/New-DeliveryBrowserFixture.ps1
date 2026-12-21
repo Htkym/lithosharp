@@ -159,8 +159,10 @@ foreach ($file in 'compiler.mjs', 'render.mjs', 'package-lock.json') {
 }
 npm ci --prefix $runtime --ignore-scripts --no-audit --no-fund --prefer-offline
 if ($LASTEXITCODE -ne 0) { throw "Cannot restore the packaged worker: $runtime" }
-dotnet run --project $projectFile --configuration Release --no-restore -- $work $runtime $output
+$published = Join-Path $work 'published'
+dotnet run --project $projectFile --configuration Release --no-restore -- $work $runtime $published
 if ($LASTEXITCODE -ne 0) { throw "Candidate delivery fixture generation failed: $work" }
+Copy-Item -LiteralPath $published -Destination $output -Recurse
 $receipt = [ordered]@{ schemaVersion = 1; source = 'candidate-packages'; packages = $resolved; packageHashes = $hashes;
     workerCompilerHash = (Get-FileHash -LiteralPath (Join-Path $runtime 'compiler.mjs') -Algorithm SHA256).Hash.ToLowerInvariant();
     workerRendererHash = (Get-FileHash -LiteralPath (Join-Path $runtime 'render.mjs') -Algorithm SHA256).Hash.ToLowerInvariant();
