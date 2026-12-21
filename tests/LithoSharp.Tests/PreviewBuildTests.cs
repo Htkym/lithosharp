@@ -69,6 +69,26 @@ public sealed class PreviewBuildTests
     }
 
     [Test]
+    public async Task DuplicateNotificationsKeepTheSnapshotAndAnUnchangedSiblingKeepsItsBytes()
+    {
+        using var work = new TemporaryWorkspace();
+        var request = Create(work, out var file);
+        var build = new SiteBuild(preview: true);
+        var before = await build.RunAsync(request, default);
+        var duplicate = await build.RunAsync(request, default);
+        await Assert.That(duplicate.Cached).IsTrue();
+        await Assert.That(duplicate.Preview).IsSameReferenceAs(before.Preview);
+        File.AppendAllText(file, "\n\nNew paragraph");
+        var after = await build.RunAsync(request, default);
+        await Assert.That(after.Cached).IsFalse();
+        await Assert.That(after.Preview!["b.html"]).IsSameReferenceAs(before.Preview!["b.html"]);
+        await Assert.That(Encoding.UTF8.GetString(after.Preview["a.html"])).Contains("New paragraph");
+        File.WriteAllText(file, "# Changed title");
+        var changed = await build.RunAsync(request, default);
+        await Assert.That(Encoding.UTF8.GetString(changed.Preview!["b.html"])).Contains("Changed title");
+    }
+
+    [Test]
     public async Task CssPublicAndConfigEditsReuseAllMarkdownAndKeepLastSnapshotImmutable()
     {
         using var work = new TemporaryWorkspace();

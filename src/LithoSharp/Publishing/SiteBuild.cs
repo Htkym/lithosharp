@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Reflection;
 using System.Text;
 using System.Text.Json;
 using LithoSharp.Quality;
@@ -15,6 +16,10 @@ internal sealed record BuildOutput(string Directory, string BasePath, string[] F
 internal sealed class SiteBuild
 {
     private static readonly UTF8Encoding Strict = new(false, true);
+    private static readonly string CompilerVersion =
+        typeof(SiteBuild).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion;
+    private BuildOutput? snapshot;
+    private string? snapshotStamp;
     private readonly Dictionary<string, (string Hash, GuidePage? Page)> parsed = new(StringComparer.Ordinal);
     private Dictionary<string, Article> rendered = new(StringComparer.Ordinal);
     private string? configurationHash;
@@ -75,34 +80,39 @@ internal sealed class SiteBuild
                 if (directory == content && file.Extension.Equals(".mdx", StringComparison.OrdinalIgnoreCase)
                     && name.Split('/').Any(part => part.StartsWith('_')))
                     continue;
-                RouteGraph.ValidatePath(name);
-                if (directory == assets && name.Split('/').Any(s => s.StartsWith('.') && s != ".well-known"))
-                    throw new InvalidDataException($"Hidden public input '{name}'.");
+                if (directory == assets)
+                    ValidateAsset(name);
                 disk.Add(((directory == content ? "c/" : "p/") + name, file.FullName));
             }
         }
+        foreach (var css in site.Theme.CssFiles)
+        {
+            ValidateAsset(css);
+            if (!css.EndsWith(".css", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException($"Expected a CSS file: {css}");
+            if (!disk.Any(file => file.Name == "p/" + css))
+                disk.Add(("p/" + css, Input(css)));
+        }
+        var font = site.Cards is null ? null : Input(site.Cards.Font);
+        using var publisher = preview || request.DryRun ? null : new AtomicPublisher(root, output, state, deploy);
         var parallel = new ParallelOptions { CancellationToken = token };
         if (!preview && disk.Count >= 16)
         {
             var buffers = new byte[disk.Count][];
-            Parallel.For(0, disk.Count, parallel, i => buffers[i] = File.ReadAllBytes(disk[i].Path));
+            void ReadFiles() => Parallel.For(0, disk.Count, parallel, i => buffers[i] = File.ReadAllBytes(disk[i].Path));
+            if (publisher is not null && request.Definition is null && site.Api.Projects.Length == 0 && disk.Count <= 100)
+                Parallel.Invoke(parallel, publisher.VerifyPrevious, ReadFiles);
+            else
+                ReadFiles();
             for (var i = 0; i < disk.Count; i++)
                 inputs.Add(disk[i].Name, buffers[i]);
         }
         else
             foreach (var (key, path) in disk)
                 inputs.Add(key, await ReadAsync(path, token));
-        foreach (var css in site.Theme.CssFiles)
-        {
-            RouteGraph.ValidatePath(css);
-            if (!css.EndsWith(".css", StringComparison.OrdinalIgnoreCase))
-                throw new InvalidDataException($"Expected a CSS file: {css}");
-            if (!inputs.ContainsKey("p/" + css))
-                inputs.Add("p/" + css, await ReadAsync(Input(css), token));
-        }
         foreach (var (name, bytes) in site.Assets)
         {
-            RouteGraph.ValidatePath(name);
+            ValidateAsset(name);
             inputs.Add("p/" + name, bytes);
         }
         var definitions = site.Pages.ToDictionary(p => p.Path, StringComparer.Ordinal);
@@ -112,7 +122,7 @@ internal sealed class SiteBuild
         if (sources.Length == 0 && site.Api.Projects.Length == 0)
             throw new InvalidDataException($"No Markdown files in '{content}'.");
         var configHash = AtomicPublisher.Hash(json);
-        var fingerprint = new StringBuilder(typeof(SiteBuild).Assembly.GetName().Version!.ToString()).Append(configHash);
+        var fingerprint = new StringBuilder(CompilerVersion).Append(configHash);
         var assetsStamp = preview ? new StringBuilder(configHash) : null;
         var hashes = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var (key, value) in inputs.OrderBy(i => i.Key, StringComparer.Ordinal))
@@ -126,7 +136,8 @@ internal sealed class SiteBuild
         var stamp = AtomicPublisher.Hash(Encoding.UTF8.GetBytes(fingerprint.ToString()));
         var cacheable = site.Cards is null && request.Definition is null && site.Api.Projects.Length == 0 &&
             sources.All(k => !k.EndsWith(".mdx", StringComparison.OrdinalIgnoreCase));
-        using var publisher = preview || request.DryRun ? null : new AtomicPublisher(root, output, state, deploy);
+        if (preview && cacheable && stamp == snapshotStamp && snapshot is not null)
+            return snapshot with { Cached = true, ReusedPages = sources.Length, ParsedPages = 0 };
         if (publisher?.Check(cacheable ? stamp : null) is { } previous)
             return new(output, basePath, previous.Files.Select(f => f.Path).ToArray(), previous.Warnings, true);
         _ = TimeZoneInfo.FindSystemTimeZoneById(site.Site.TimeZone);
@@ -170,7 +181,7 @@ internal sealed class SiteBuild
         await MarkdownRendering.RenderAsync(renderer, root, content,
             site.StripLeadingH1 && site.Template.DeduplicateLeadingH1, active, token);
         var pipeline = new RenderPipeline(site, routes, excerpts);
-        var structure = string.Join("\n", routes.Entries.Select(e => e.Url + "\0" + e.Title));
+        var structure = string.Join("\n", routes.Entries.Select((e, i) => active[i].Path + "\0" + e.Url + "\0" + e.Title));
         var reuse = preview && cacheable && configurationHash == configHash && lastStructure == structure;
         var articles = new Article[active.Count];
         Parallel.For(0, active.Count, parallel, i =>
@@ -198,7 +209,9 @@ internal sealed class SiteBuild
         {
             var article = articles[i];
             var route = routes[article.Source];
-            html[i] = pipeline.Document(article, guides[route.PublicPath].Distinct());
+            html[i] = reuse && snapshot is not null && ReferenceEquals(rendered.GetValueOrDefault(article.Source.Path), article)
+                ? snapshot.Preview![route.RelativeOutputPath]
+                : pipeline.Document(article, guides[route.PublicPath].Distinct());
         });
         for (var i = 0; i < articles.Length; i++)
         {
@@ -219,7 +232,7 @@ internal sealed class SiteBuild
                 urls.Add(url);
         }
         if (site.Cards is not null)
-            await Cards.RasterizeAsync(Input(site.Cards.Font), site.Cards.Format, site.Site.Title, cards, files, token);
+            await Cards.RasterizeAsync(font!, site.Cards.Format, site.Site.Title, cards, files, token);
         var index = search.Build(articles.SelectMany(a => a.Facts.Sections).ToArray(), articles.Length);
         foreach (var (key, value) in index)
             files.Add(key, value);
@@ -244,8 +257,22 @@ internal sealed class SiteBuild
         }
         else
             publisher!.Publish(stamp, files, warnings, Validate, false, token);
-        return new(output, basePath, files.Keys.Order(StringComparer.Ordinal).ToArray(), warnings, false, preview ? files : null, reused, sources.Length - reused,
+        var result = new BuildOutput(output, basePath, files.Keys.Order(StringComparer.Ordinal).ToArray(), warnings, false,
+            preview ? files : null, reused, sources.Length - reused,
             assetsStamp is null ? "" : AtomicPublisher.Hash(Encoding.UTF8.GetBytes(assetsStamp.ToString())));
+        if (preview)
+        {
+            snapshot = cacheable ? result : null;
+            snapshotStamp = cacheable ? stamp : null;
+        }
+        return result;
+
+        static void ValidateAsset(string name)
+        {
+            RouteGraph.ValidatePath(name);
+            if (name.Split('/').Any(s => s.StartsWith('.') && s != ".well-known"))
+                throw new InvalidDataException($"Hidden public input '{name}'.");
+        }
 
         void AddCard(string url, string title)
         {

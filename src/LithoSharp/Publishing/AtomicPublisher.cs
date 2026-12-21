@@ -19,6 +19,7 @@ internal sealed class AtomicPublisher : IDisposable
     private readonly string previousDeploy;
     private readonly FileStream lease;
     private readonly BuildState? previous;
+    private bool? matches;
 
     internal AtomicPublisher(string root, string output, string state, string? deploy)
     {
@@ -141,6 +142,8 @@ internal sealed class AtomicPublisher : IDisposable
             {
                 if ((item.Attributes & FileAttributes.ReparsePoint) != 0)
                     throw new IOException($"Refusing to follow link '{item.FullName}'.");
+                if (!OperatingSystem.IsWindows() && item.Name.Contains('\\'))
+                    throw new IOException($"Invalid backslash in '{item.FullName}'.");
                 GeneratedSiteInspector.EnsureEntryType(item.FullName, item is DirectoryInfo);
                 if (item is DirectoryInfo child)
                     pending.Push(child);
@@ -150,11 +153,17 @@ internal sealed class AtomicPublisher : IDisposable
         }
     }
 
+    internal void VerifyPrevious()
+    {
+        if (previous is { Fingerprint.Length: > 0 } && Directory.Exists(output))
+            matches = Matches(previous);
+    }
+
     internal BuildState? Check(string? fingerprint)
     {
         if (!Directory.Exists(output))
             return null;
-        if (previous is null || previous.Fingerprint != fingerprint || !Matches(previous))
+        if (previous is null || previous.Fingerprint != fingerprint || !(matches ?? Matches(previous)))
             return null;
         if (deploy is not null && !File.Exists(deploy))
         {

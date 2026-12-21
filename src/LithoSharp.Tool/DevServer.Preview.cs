@@ -203,8 +203,10 @@ internal static partial class DevServer
                     if (machine)
                         Console.WriteLine(Event("rebuild-started").ToJsonString());
                     var next = await BuildAsync(batch.RestartReasons != 0);
+                    var refresh = !next.Cached || current.Error.Length != 0;
                     Volatile.Write(ref current, new PreviewState(next, generation));
-                    hub.Publish("reload");
+                    if (refresh)
+                        hub.Publish("reload");
                     success = true;
                 }
                 catch (Exception e) when (e is not OperationCanceledException)
