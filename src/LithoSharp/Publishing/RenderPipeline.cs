@@ -50,7 +50,7 @@ internal sealed class RenderPipeline(DocsSite site, RouteGraph routes, IReadOnly
         var toc = facts.Toc.Count == 0 ? "" : Element("nav", facts.Toc.Select(h =>
             new HtmlNode("a", h.Text).With(("href", "#" + h.Id), ("class", "level-" + h.Level))).ToArray())
             .With(("class", "docs-toc"), ("aria-label", localized ? "目次" : "On this page")).ToHtml();
-        return Layout(path, page.Title, page.Description, content.ToString(), toc, page.Source?.Language);
+        return Layout(path, page.Title, page.Description, content.ToString(), toc, page.Source?.Language, routes[page].RelativeOutputPath);
 
         void Related(string label, IEnumerable<(string Url, string Text)> items) =>
             content.Append(Element("aside", [new("strong", label), .. items.Select(i => new HtmlNode("a", i.Text)
@@ -106,7 +106,7 @@ internal sealed class RenderPipeline(DocsSite site, RouteGraph routes, IReadOnly
                 ("action", root + "search.html"), ("data-index", root + "search-index.json")).ToHtml();
     }
 
-    private byte[] Layout(string url, string title, string description, string body, string toc, string? language = null)
+    private byte[] Layout(string url, string title, string description, string body, string toc, string? language = null, string? article = null)
     {
         language ??= site.Site.Language;
         var home = root;
@@ -123,7 +123,7 @@ internal sealed class RenderPipeline(DocsSite site, RouteGraph routes, IReadOnly
             <html lang="{Html.Encode(language)}"><head>
             <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
             <title>{Html.Encode(title)} | {Html.Encode(site.Site.Title)}</title>
-            <link rel="canonical" href="{Html.Encode(canonical)}">
+            <link rel="canonical" href="{Html.Encode(canonical)}">{KnowledgeIndex.Discovery(site, article)}
             <meta name="description" content="{Html.Encode(string.IsNullOrWhiteSpace(description) ? site.Site.Description : description)}">
             <meta property="og:description" content="{Html.Encode(string.IsNullOrWhiteSpace(description) ? site.Site.Description : description)}">
             <meta property="og:url" content="{Html.Encode(canonical)}">

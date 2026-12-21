@@ -35,6 +35,7 @@ internal sealed class RouteGraph
             p.Path.Contains('/') ? p.Path[..p.Path.IndexOf('/')] : config.Site.Title) { Description = p.Description }).ToArray();
     }
 
+    internal Uri Origin => config.BaseUri;
     internal IReadOnlyList<NavigationEntry> Entries { get; }
     internal SiteRoute this[GuidePage page] => routes[page.Path];
     internal bool SiteHasApi => symbols.Count > 0;

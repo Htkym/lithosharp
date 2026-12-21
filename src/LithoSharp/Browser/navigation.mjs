@@ -94,7 +94,7 @@ export function start(config) {
           throw new Error('A new client is available.');
         const styles = await prepareNavigationStyles(document, next, url, controller.signal);
         if (controller.signal.aborted) { styles.cancel(); return; }
-        const selectors = 'title,meta[name=description],meta[name=robots],meta[property],link[rel=canonical],link[rel=alternate]';
+        const selectors = 'title,meta[name=description],meta[name=robots],meta[property],link[rel=canonical],link[rel=alternate],link[rel=describedby]';
         document.dispatchEvent(new CustomEvent('lithosharp:before-navigate'));
         document.querySelectorAll('head ' + selectors.split(',').join(',head ')).forEach(element => element.remove());
         next.head.querySelectorAll(selectors).forEach(element => document.head.append(document.importNode(element, true)));

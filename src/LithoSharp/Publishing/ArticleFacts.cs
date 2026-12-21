@@ -16,6 +16,8 @@ internal sealed class ArticleFacts(GuidePage page, RouteGraph routes)
     private int headingLevel;
     private bool capturing;
     private bool inCode;
+    private bool tableCell;
+    private int codeStart = -1;
     internal HashSet<string> Ids { get; } = new(StringComparer.Ordinal);
     internal List<Reference> Links { get; } = [];
     internal List<Heading> Toc { get; } = [];
@@ -31,6 +33,8 @@ internal sealed class ArticleFacts(GuidePage page, RouteGraph routes)
         foreach (var (name, value) in node.Attributes ?? [])
             if (name is "href" or "src" or "poster" && value is not null)
                 Links.Add(new(value, node.Offset));
+        if (codeStart >= 0)
+            return;
         switch (node.Tag)
         {
             case "h1" or "h2" or "h3":
@@ -45,18 +49,21 @@ internal sealed class ArticleFacts(GuidePage page, RouteGraph routes)
                 break;
             case "pre":
                 inCode = true;
-                markdown.Append("\n\u0060\u0060\u0060\n");
+                markdown.Append('\n');
+                codeStart = markdown.Length;
                 break;
-            case "code" when !inCode: markdown.Append((char)96); break;
+            case "code": codeStart = markdown.Length; break;
             case "a" when node.Attribute("href") is { } href:
-                destinations.Push(href);
+                destinations.Push(Destination(href));
                 markdown.Append('[');
                 break;
             case "img":
-                markdown.Append("![").Append(node.Attribute("alt")).Append("](").Append(node.Attribute("src")).Append(')');
+                markdown.Append("![").Append(node.Attribute("alt")?.Replace("]", "\\]", StringComparison.Ordinal))
+                    .Append("](").Append(Destination(node.Attribute("src") ?? "")).Append(')');
                 break;
             case "br": markdown.Append("  \n"); section.Append(' '); break;
             case "tr": markdown.Append("| "); break;
+            case "th" or "td": tableCell = true; break;
             case "li": markdown.Append("- "); break;
             case "button" when node.Attribute("role") == "tab": markdown.Append("\n**"); break;
             case "blockquote" or "aside": markdown.Append("\n> "); break;
@@ -70,11 +77,59 @@ internal sealed class ArticleFacts(GuidePage page, RouteGraph routes)
     internal void Text(string value)
     {
         section.Append(value);
-        markdown.Append(value);
+        if (codeStart >= 0)
+            markdown.Append(value);
+        else
+        {
+            foreach (var c in value)
+            {
+                if (c is '\\' or '[' or ']' or '*' or '_' or '<' or '>' or (char)96 || tableCell && c == '|')
+                    markdown.Append('\\');
+                markdown.Append(c);
+            }
+        }
+    }
+
+    private string Destination(string value)
+    {
+        var published = new Uri(routes.Origin, routes[page].PublicPath);
+        var destination = Uri.TryCreate(published, value, out var url) ? url.AbsoluteUri : value;
+        return destination.Replace("(", "%28", StringComparison.Ordinal).Replace(")", "%29", StringComparison.Ordinal);
+    }
+
+    private void CloseCode()
+    {
+        var longest = 0;
+        var count = 0;
+        for (var i = codeStart; i < markdown.Length; i++)
+        {
+            count = markdown[i] == (char)96 ? count + 1 : 0;
+            longest = Math.Max(longest, count);
+        }
+        var delimiter = new string((char)96, Math.Max(inCode ? 3 : 1, longest + 1));
+        if (inCode)
+        {
+            if (markdown.Length == codeStart || markdown[^1] != '\n')
+                markdown.Append('\n');
+            markdown.Insert(codeStart, delimiter + "\n").Append(delimiter).Append("\n\n");
+        }
+        else
+        {
+            var pad = markdown.Length > codeStart && (markdown[codeStart] == (char)96 || markdown[^1] == (char)96) ? " " : "";
+            markdown.Insert(codeStart, delimiter + pad).Append(pad).Append(delimiter);
+        }
+        inCode = false;
+        codeStart = -1;
     }
 
     internal void Exit(HtmlNode node)
     {
+        if (codeStart >= 0)
+        {
+            if (inCode ? node.Tag == "pre" : node.Tag == "code")
+                CloseCode();
+            return;
+        }
         if (capturing && node.Tag is "h1" or "h2" or "h3")
         {
             heading = section.ToString().Trim();
@@ -88,14 +143,9 @@ internal sealed class ArticleFacts(GuidePage page, RouteGraph routes)
             case "a" when node.Attribute("href") is not null:
                 markdown.Append("](").Append(destinations.Pop()).Append(')');
                 break;
-            case "code" when !inCode: markdown.Append((char)96); break;
-            case "pre":
-                inCode = false;
-                markdown.Append("\n\u0060\u0060\u0060\n\n");
-                break;
             case "strong": markdown.Append("**"); break;
             case "em": markdown.Append('*'); break;
-            case "th" or "td": markdown.Append(" | "); section.Append(' '); break;
+            case "th" or "td": tableCell = false; markdown.Append(" | "); section.Append(' '); break;
             case "button" when node.Attribute("role") == "tab": markdown.Append("**\n"); break;
             case "tr":
                 markdown.Append('\n');
