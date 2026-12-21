@@ -2,19 +2,14 @@
 
 [日本語](performance.ja.md)
 
-Performance figures are for reference. Results vary with the environment, configuration, and content.
+Measure the exact CLI and project that you intend to deploy. Record the runtime identifier, SDK, command, source and output counts, validation options and machine configuration.
 
-These existing figures cover site generation for 100 Docs pages, including input loading and quality checks, without external HTTP checks.
+## Build and preview
 
-| Operation | Reference time |
-| --- | ---: |
-| First generation | About 1.23 s |
-| No changes | About 0.45 s |
-| One page body changed | About 0.58 s |
-| Layout changed | About 1.07 s |
+Measure the first generation in a fresh directory, a second invocation without edits, a single paragraph edit, and a title or route change. Report restore and C# compilation separately. For `serve` measure the time until a request returns the changed content. Include failed and canceled attempts in the record.
 
-These historical rounded values are not measurements of the 3.0 candidate. They
-exclude NuGet restore and C# compilation and do not represent total build time.
-For current evaluation, keep the same machine, inputs, profiles and validation
-settings and measure full, warm and edited builds separately. See
-[build graph](build-graph.md) and [incremental builds](incremental-builds.md).
+## Editor and search
+
+Measure from a versioned change to its accepted diagnostics. Include the document size, open file count and workspace size. For search, record bytes transferred before the first result, subsequent chunk requests and latency for warm and cold queries. Test Japanese terms as well as Latin text.
+
+Verify generated output hashes and checked links before comparing times. See [the build graph](build-graph.md) and [incremental builds](incremental-builds.md).

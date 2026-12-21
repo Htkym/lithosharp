@@ -2,21 +2,10 @@
 
 [日本語](generated-output-checks.ja.md)
 
-Use the commands according to the artifact you want to check:
-
-| Command | Target | Work performed |
-| --- | --- | --- |
-| `check [project]` | A freshly generated temporary site | Compiles the project, runs the factory, generates, and validates. |
-| `check-output --output <directory> --base-url <url>` | The existing distribution directory | Reads current files and validates them without generation. |
-
-Use this after the C# schema, typed-reference and content-loading stages; those
-stages cannot prove what a custom layout or later file edit actually emitted.
-The [Docs sample](../samples/LithoSharp.DocsSample/README.md#from-a-c-model-to-checked-output)
-shows a normal checked build and a separate broken-output fixture that produces
-`LSQ001`. The [site-quality guide](site-quality.md) lists the diagnostic rules.
+Run `lithosharp build` when the source has changed. Use `build --dry-run` for validation without publication. To inspect an existing distribution without regenerating it, use the following command.
 
 ```powershell
-lithosharp check-output --output dist --base-url https://example.com/guide/ --format json
+lithosharp verify-dist --output dist --base-url https://example.com/guide/ --format json
 ```
 
 The base URL must be the actual published HTTP or HTTPS URL, including its base
@@ -27,12 +16,7 @@ diagnostics produce exit code 1, invalid usage 2, and cancellation 130.
 
 The command does not locate or compile a project, activate its factory, generate
 files, repair output, write reports to disk, or read/write persistent caches. It
-does not request external URLs unless `--http` is explicitly supplied. Library callers can use:
-
-```csharp
-var report = await LithoSharp.Quality.GeneratedSiteInspector.InspectAsync(
-    outputDirectory, "https://example.com/guide/", cancellationToken);
-```
+does not request external URLs unless `--http` is explicitly supplied.
 
 The inspector inventories actual files instead of trusting a generation manifest.
 It reads HTML and CSS as strict UTF-8, with or without a UTF-8 BOM. Malformed
@@ -61,18 +45,19 @@ inspection. Contained file handles are verified before text reads. File
 inventory and inspected text hashes are checked again before returning. This is
 change detection, not an atomic snapshot against concurrent adversarial mutation.
 
-To avoid regenerating solely to inspect a distribution, enable
-`SiteGenerationOptions.Quality` during its build, or run `check-output` on that
-build's output. Every `check-output` invocation reads current bytes; an earlier
-successful check is never reused after inputs or output change. If source or
-configuration changes, build the distribution again before judging its freshness.
+To protect published URLs and anchors, initialize a baseline from verified output and compare the candidate against it. Keep this compatibility baseline separate from the file inventory created by `--emit-deploy-manifest`.
+
+```sh
+lithosharp verify-dist -o published --base-url https://example.org/manual/ --site-id manual --initialize-baseline baseline.json
+lithosharp verify-dist -o candidate --base-url https://example.org/manual/ --site-id manual --baseline baseline.json --require-publication-compatibility
+```
 
 ## Explicit post-publication HTTP inspection
 
 After publishing, use the existing command's opt-in HTTP stage:
 
 ```powershell
-lithosharp check-output --output dist --base-url https://example.com/guide/ --http --format json
+lithosharp verify-dist --output dist --base-url https://example.com/guide/ --http --format json
 ```
 
 Without `--http`, this command and ordinary builds do not perform these public
