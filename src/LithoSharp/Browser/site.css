@@ -18,10 +18,11 @@ aside,blockquote{margin-inline:0;padding:1rem;border-left:3px solid var(--link);
 .badge{display:inline-block;margin:.4rem}form{position:relative}form input{width:100%}
 [data-autocomplete-panel]{position:absolute;z-index:1;right:0;width:min(32rem,90vw);max-height:70vh;overflow:auto;background:Canvas;border:1px solid var(--rule)}
 [data-results] a{display:block;padding:1em;border-bottom:1px solid var(--rule)}[aria-selected=true]{background:#8297aa33}
-@media(max-width:70rem){main{grid-template-columns:14rem minmax(0,1fr)}.docs-toc{position:static;grid-column:2}}
 header{flex-wrap:wrap}header form{margin-inline-start:auto}button{font:inherit;cursor:pointer;color:inherit;border:1px solid var(--rule);background:transparent;padding:.35rem .65rem;border-radius:.4rem}
 nav a[aria-current]{color:inherit;font-weight:700}.docs-sidebar-collapsed #docs-sidebar{display:none}
-.docs-sidebar-collapsed main{grid-template-columns:minmax(0,1fr) 13rem}.docs-sidebar-resizer{position:absolute;inset:0 0 0 auto;width:8px;cursor:col-resize;touch-action:none}
+:is(.docs-sidebar-collapsed main,main:not(:has(#docs-sidebar))){grid-template-columns:minmax(0,1fr) 13rem}.docs-sidebar-resizer{position:absolute;inset:0 0 0 auto;width:8px;cursor:col-resize;touch-action:none}
 .docs-sidebar-resizer:hover,.docs-sidebar-resizer:focus-visible{border-right:2px solid var(--link)}
-@media(max-width:52rem){main{display:flex;flex-direction:column}.docs-nav{position:static;max-height:55vh;width:100%}article{width:100%}header form{order:1;width:100%}}
-@media(max-width:70rem){.docs-sidebar-collapsed main{grid-template-columns:minmax(0,1fr)}.docs-sidebar-collapsed .docs-toc{grid-column:1}}
+@media(max-width:70rem){main{grid-template-columns:14rem minmax(0,1fr)}.docs-toc{position:static;grid-column:2;order:-1;grid-row:1}#docs-sidebar{order:-2;grid-row:1/span 2}
+:is(.docs-sidebar-collapsed main,main:not(:has(#docs-sidebar))){grid-template-columns:minmax(0,1fr)}
+:is(.docs-sidebar-collapsed main,main:not(:has(#docs-sidebar))) .docs-toc{grid-column:1}}
+@media(max-width:52rem){main{display:flex;flex-direction:column;grid-template-columns:none}.docs-nav{position:static;max-height:55vh;width:100%}article{width:100%}header form{order:1;width:100%}}

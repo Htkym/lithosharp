@@ -12,7 +12,7 @@ export function start(config) {
       link.textContent = t('reloadPage', 'Reload this page to retry interactive content'); document.body.prepend(link);
     }
   });
-  const docsCompact = matchMedia('(max-width: 52rem)');
+  const docsCompact = globalThis.matchMedia?.('(max-width:52rem)') ?? {matches:false};
   let docsDesktopOpen = true;
   let docsBody = null, docsHeader = null;
   function clearDocsPage() {
@@ -60,10 +60,12 @@ export function start(config) {
     const menu = document.querySelector('[data-docs-menu-toggle]');
     if (event.key === 'Escape' && menu?.getAttribute('aria-expanded') === 'true') { setDocsOpen(false); menu.focus(); }
   });
-  docsCompact.addEventListener('change', () => setDocsOpen(!docsCompact.matches && docsDesktopOpen));
+  docsCompact.addEventListener?.('change', () => setDocsOpen(!docsCompact.matches && docsDesktopOpen));
   document.addEventListener('lithosharp:before-navigate', clearDocsPage);
   if (config.navigation !== false) {
     let pending;
+    let displayed = location.pathname + location.search;
+    const revision = doc => doc.querySelector('script[data-ls-assets]')?.dataset.lsAssets;
     history.scrollRestoration = 'manual';
     const eligible = link => {
       if (!link || link.target || link.hasAttribute('download') || link.hasAttribute('data-no-navigation')) return null;
@@ -77,11 +79,14 @@ export function start(config) {
       return response.text();
     }
     async function navigate(url, pop = false, scroll = null) {
-      pending?.abort(); const controller = new AbortController(); pending = controller;
+      pending?.controller.abort();
+      const controller = new AbortController();
+      pending = {controller, url, pop, scroll};
       if (!pop) rememberScroll();
       try {
         const html = await fetchPage(url, controller.signal);
         const next = new DOMParser().parseFromString(html, 'text/html');
+        if (revision(document) !== revision(next)) throw new Error('Site assets changed.');
         if (!next.querySelector('main #docs-main') || !next.querySelector('script[data-ls-navigation]') || next.querySelector('meta[http-equiv=refresh]')) throw new Error('Full navigation required.');
         if (controller.signal.aborted) return;
         const scripts = [...next.querySelectorAll('body script[type=module][src]')].map(script => new URL(script.getAttribute('src'), url).href);
@@ -98,6 +103,8 @@ export function start(config) {
         styles.commit();
         document.body.replaceWith(document.importNode(next.body, true));
         if (!pop) history.pushState({lsScroll: [0,0]}, '', url);
+        displayed = location.pathname + location.search;
+        pending.pop = true;
         page();
         for (const source of scripts) {
           if (new URL(source).origin !== location.origin) throw new Error('External module requires full navigation.');
@@ -108,19 +115,35 @@ export function start(config) {
         if (target) { target.setAttribute('tabindex', '-1'); target.focus({preventScroll: true}); }
         if (scroll) window.scrollTo(...scroll); else if (url.hash && target) target.scrollIntoView(); else window.scrollTo(0, 0);
         pending = null;
-      } catch (error) { if (!controller.signal.aborted) location.assign(url); }
+      } catch {
+        if (controller.signal.aborted) return;
+        if (url.href === location.href) location.reload();
+        else location.assign(url);
+      }
     }
     document.addEventListener('click', event => {
       if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
       const url = eligible(event.target.closest('a'));
       if (!url) return;
       if (url.pathname === location.pathname && url.search === location.search) {
-        pending?.abort(); pending = null;
+        pending?.controller.abort(); pending = null;
         return;
       }
       event.preventDefault(); navigate(url);
     });
-    window.addEventListener('popstate', event => navigate(new URL(location.href), true, event.state?.lsScroll));
+    document.addEventListener('lithosharp:reload', event => {
+      event.preventDefault();
+      if (pending) navigate(pending.url, pending.pop, pending.scroll);
+      else navigate(new URL(location.href), true, [scrollX, scrollY]);
+    });
+    window.addEventListener('popstate', event => {
+      if (displayed === location.pathname + location.search) {
+        pending?.controller.abort();
+        pending = null;
+        return;
+      }
+      navigate(new URL(location.href), true, event.state?.lsScroll);
+    });
     window.addEventListener('scroll', () => { if (!pending) rememberScroll(); }, {passive: true});
   }
   page();

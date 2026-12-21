@@ -16,17 +16,17 @@ public sealed class PreviewBuildTests
     }
 
     [Test, RunOn(OS.Windows)]
-    [Arguments(false)]
-    [Arguments(true)]
-    public async Task SaveWhileLockedYieldsToTheWriterAndHonorsShutdown(bool cancel)
+    [Arguments(FileShare.None, false)]
+    [Arguments(FileShare.None, true)]
+    [Arguments(FileShare.ReadWrite, false)]
+    public async Task SaveWhileLockedYieldsToTheWriterAndHonorsShutdown(FileShare share, bool cancel)
     {
         using var work = new TemporaryWorkspace();
         var request = Create(work, out var file);
         var build = new SiteBuild(preview: true);
         await build.RunAsync(request, default);
         using var stop = new CancellationTokenSource();
-        using var writer = new FileStream(file, FileMode.Create, FileAccess.Write, FileShare.None);
-        writer.Write("# Changed"u8);
+        using var writer = new FileStream(file, FileMode.Create, FileAccess.Write, share);
         var pending = build.RunAsync(request, stop.Token);
         await Assert.That(pending.IsCompleted).IsFalse();
         if (cancel)
@@ -36,6 +36,7 @@ public sealed class PreviewBuildTests
         }
         else
         {
+            writer.Write("# Changed"u8);
             writer.Dispose();
             var compiled = await pending;
             await Assert.That(compiled.ParsedPages).IsEqualTo(1);
@@ -83,6 +84,7 @@ public sealed class PreviewBuildTests
         File.WriteAllText(asset, "new");
         File.WriteAllText(request.Project, """{"theme":{"cssFiles":["theme.css"]},"footer":"second"}""");
         var after = await build.RunAsync(request, default);
+        await Assert.That(before.AssetRevision).IsNotEqualTo(after.AssetRevision);
         await Assert.That(after.ReusedPages).IsEqualTo(2);
         await Assert.That(after.ParsedPages).IsEqualTo(0);
         await Assert.That(Encoding.UTF8.GetString(before.Preview!["theme.css"])).Contains("navy");

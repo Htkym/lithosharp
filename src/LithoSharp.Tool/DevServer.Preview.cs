@@ -164,7 +164,9 @@ internal static partial class DevServer
             context.Response.Headers.CacheControl = "no-store";
             await context.Response.Body.WriteAsync(body, context.RequestAborted);
             if (name.EndsWith(".html", StringComparison.OrdinalIgnoreCase))
-                await context.Response.WriteAsync(ReloadScriptTag, context.RequestAborted);
+                await context.Response.WriteAsync(
+                    $"""<script src="/_lithosharp/reload.js" data-ls-assets="{snapshot.AssetRevision}" defer></script>""",
+                    context.RequestAborted);
         });
         await app.StartAsync(stop.Token);
         listening();

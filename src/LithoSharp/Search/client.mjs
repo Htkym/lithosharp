@@ -118,6 +118,7 @@
     if (!input || !results || !status) return;
     state.widgets.add(widget);
     const index = new URL(widget.dataset.index, document.baseURI).href;
+    const base = new URL('.', index);
     const autocomplete = widget.hasAttribute('data-site-autocomplete');
     const panel = widget.querySelector('[data-autocomplete-panel]');
     const japanese = (widget.dataset.locale || document.documentElement.lang).startsWith('ja');
@@ -153,7 +154,8 @@
         const fragment = document.createDocumentFragment();
         for (const hit of hits) {
           const url = new URL(hit.url, location.href);
-          if (url.origin !== location.origin || !['http:', 'https:'].includes(url.protocol)) continue;
+          if (url.origin !== location.origin || !url.pathname.startsWith(base.pathname) ||
+              !['http:', 'https:'].includes(url.protocol)) continue;
           const article = document.createElement('article');
           const link = document.createElement('a');
           link.href = url.href;
@@ -216,6 +218,7 @@
     widget.addEventListener('focusout', event => { if (!widget.contains(event.relatedTarget)) close(); });
     widget.addEventListener('submit', event => {
       if (composing) { event.preventDefault(); return; }
+      if (!input.value.trim()) { event.preventDefault(); return; }
       const link = results.querySelector('a[aria-selected=true]');
       if (link && widget.hasAttribute('data-search-open')) {
         event.preventDefault();
@@ -243,6 +246,7 @@
   }
   if (!state.listening) {
     state.listening = true;
+    document.addEventListener('lithosharp:reload', () => cache.clear());
     document.addEventListener('lithosharp:page', start);
     document.addEventListener('keydown', event => {
       if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === 'k') {

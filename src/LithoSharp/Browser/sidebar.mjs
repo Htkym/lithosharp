@@ -3,7 +3,7 @@
   const key = Symbol.for('lithosharp.sidebar-sizing');
   if (globalThis[key]) { globalThis[key](); return; }
   let cleanup = () => {};
-  const compact = matchMedia('(max-width:52rem)');
+  const compact = globalThis.matchMedia?.('(max-width:52rem)') ?? {matches:false};
   const storageKey = 'lithosharp:sidebar-width:' + new URL(document.querySelector('.docs-brand')?.href || '/', location.href).pathname.replace(/index\.html$/, '');
   let saved;
   try { const value = Number(localStorage.getItem(storageKey)); if (Number.isFinite(value) && value >= 200 && value <= 800) saved = value; } catch {}
@@ -82,9 +82,9 @@
     const toggled = () => { if (saved === undefined) refresh(); };
     sidebar.addEventListener('toggle', toggled, true);
     addEventListener('resize', refresh);
-    compact.addEventListener('change', refresh);
+    compact.addEventListener?.('change', refresh);
     refresh();
-    cleanup = () => { removeEventListener('resize', refresh); compact.removeEventListener('change', refresh); sidebar.removeEventListener('toggle', toggled, true); handle.remove(); body.classList.remove('docs-sidebar-resizing'); };
+    cleanup = () => { removeEventListener('resize', refresh); compact.removeEventListener?.('change', refresh); sidebar.removeEventListener('toggle', toggled, true); handle.remove(); body.classList.remove('docs-sidebar-resizing'); };
   }
   globalThis[key] = initialize;
   document.addEventListener('lithosharp:page', initialize);

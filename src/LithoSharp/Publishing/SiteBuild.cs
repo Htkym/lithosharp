@@ -10,7 +10,7 @@ internal sealed record BuildRequest(string Project, string? Output = null, strin
     string? DeployManifest = null, bool DryRun = false, DocsSite? Definition = null);
 
 internal sealed record BuildOutput(string Directory, string BasePath, string[] Files, string[] Warnings, bool Cached,
-    Dictionary<string, byte[]>? Preview = null, int ReusedPages = 0, int ParsedPages = 0);
+    Dictionary<string, byte[]>? Preview = null, int ReusedPages = 0, int ParsedPages = 0, string AssetRevision = "");
 
 internal sealed class SiteBuild
 {
@@ -100,11 +100,14 @@ internal sealed class SiteBuild
             throw new InvalidDataException($"No Markdown files in '{content}'.");
         var configHash = AtomicPublisher.Hash(json);
         var fingerprint = new StringBuilder(typeof(SiteBuild).Assembly.GetName().Version!.ToString()).Append(configHash);
+        var assetsStamp = preview ? new StringBuilder(configHash) : null;
         var hashes = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var (key, value) in inputs.OrderBy(i => i.Key, StringComparer.Ordinal))
         {
             var hash = AtomicPublisher.Hash(value);
             hashes.Add(key, hash);
+            if (assetsStamp is not null && key.StartsWith("p/", StringComparison.Ordinal))
+                assetsStamp.Append(key.Length).Append(':').Append(key).Append(hash);
             fingerprint.Append(key.Length).Append(':').Append(key).Append(hash);
         }
         var stamp = AtomicPublisher.Hash(Encoding.UTF8.GetBytes(fingerprint.ToString()));
@@ -227,7 +230,8 @@ internal sealed class SiteBuild
         }
         else
             publisher!.Publish(stamp, files, warnings, Validate, false, token);
-        return new(output, basePath, files.Keys.Order(StringComparer.Ordinal).ToArray(), warnings, false, preview ? files : null, reused, sources.Length - reused);
+        return new(output, basePath, files.Keys.Order(StringComparer.Ordinal).ToArray(), warnings, false, preview ? files : null, reused, sources.Length - reused,
+            assetsStamp is null ? "" : AtomicPublisher.Hash(Encoding.UTF8.GetBytes(assetsStamp.ToString())));
 
         void AddCard(string url, string title)
         {
@@ -259,7 +263,7 @@ internal sealed class SiteBuild
             token.ThrowIfCancellationRequested();
             try
             {
-                using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1);
+                using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, 1);
                 var data = GC.AllocateUninitializedArray<byte>(checked((int)file.Length));
                 if (file.ReadAtLeast(data, data.Length, throwOnEndOfStream: false) == data.Length && file.Length == data.Length)
                     return data;

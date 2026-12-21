@@ -8,10 +8,32 @@ namespace LithoSharp.Tool;
 
 internal static partial class DevServer
 {
-    private const string ReloadScript =
-        "(()=>{const e=new EventSource('/_lithosharp/reload');e.onmessage=x=>{if(x.data==='reload')location.reload();if(x.data==='error')fetch('/_lithosharp/diagnostics').then(r=>r.json()).then(d=>{let p=document.getElementById('__lithosharp_error');if(!p){p=document.body.appendChild(document.createElement('pre'));p.id='__lithosharp_error';Object.assign(p.style,{position:'fixed',inset:'0',margin:'0',padding:'1rem',overflow:'auto',zIndex:2147483647,color:'#fff',background:'#400'});}p.textContent=d.error||d.diagnosticsText||'Build failed';});};})();";
-
-    private const string ReloadScriptTag = "<script src=\"/_lithosharp/reload.js\" defer></script>";
+    private const string ReloadScript = """
+        (() => {
+          const events = new EventSource('/_lithosharp/reload');
+          let latest = 0;
+          events.onmessage = async event => {
+            const request = ++latest;
+            if (event.data === 'reload') {
+              document.getElementById('__lithosharp_error')?.remove();
+              if (document.dispatchEvent(new Event('lithosharp:reload', {cancelable:true}))) location.reload();
+            } else if (event.data === 'error') {
+              const response = await fetch('/_lithosharp/diagnostics');
+              const data = await response.json();
+              if (latest !== request || data.success) return;
+              let panel = document.getElementById('__lithosharp_error');
+              if (!panel) {
+                panel = document.body.appendChild(document.createElement('pre'));
+                panel.id = '__lithosharp_error';
+                panel.setAttribute('role', 'alert');
+                Object.assign(panel.style, {position:'fixed',inset:'0',margin:'0',padding:'1rem',overflow:'auto',
+                  zIndex:2147483647,color:'#fff',background:'#400'});
+              }
+              panel.textContent = data.error || data.diagnosticsText || 'Build failed';
+            }
+          };
+        })();
+        """;
 
     private sealed class ServeController
     {
@@ -214,7 +236,10 @@ internal static partial class DevServer
             context.Response.Headers.CacheControl = "no-cache";
             context.Response.ContentType = "text/event-stream";
             var id = Guid.NewGuid();
-            var channel = Channel.CreateBounded<string>(1);
+            var channel = Channel.CreateBounded<string>(new BoundedChannelOptions(1)
+            {
+                SingleReader = true, FullMode = BoundedChannelFullMode.DropOldest
+            });
             clients[id] = channel;
             using var linked = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted, stoppingToken);
             try
