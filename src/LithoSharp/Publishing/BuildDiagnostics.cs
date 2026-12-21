@@ -16,7 +16,13 @@ internal static partial class BuildDiagnostics
             var match = Positioned().Match(value);
             if (match.Success && int.TryParse(match.Groups[2].Value, out var row) && int.TryParse(match.Groups[3].Value, out var column))
             {
-                diagnostics.Add(new SiteDiagnostic(match.Groups[4].Value, severity, match.Groups[5].Value,
+                var level = match.Groups[4].Value switch
+                {
+                    "warning" => SiteDiagnosticSeverity.Warning,
+                    "error" => SiteDiagnosticSeverity.Error,
+                    _ => severity
+                };
+                diagnostics.Add(new SiteDiagnostic(match.Groups[5].Value, level, match.Groups[6].Value,
                     new SiteSourceLocation(match.Groups[1].Value, row, column)));
             }
             else
@@ -25,6 +31,6 @@ internal static partial class BuildDiagnostics
         return diagnostics.ToArray();
     }
 
-    [GeneratedRegex(@"^(.+)\(([1-9][0-9]*),([1-9][0-9]*)\): ([A-Za-z]+[0-9]+) (\S.*)$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^(.+)\(([1-9][0-9]*),([1-9][0-9]*)\): (?:(error|warning) )?([A-Za-z]+[0-9]+):? (\S.*)$", RegexOptions.CultureInvariant)]
     private static partial Regex Positioned();
 }

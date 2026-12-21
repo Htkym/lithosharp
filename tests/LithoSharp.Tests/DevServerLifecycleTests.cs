@@ -185,6 +185,11 @@ public sealed class DevServerLifecycleTests
         using var diagnostics = JsonDocument.Parse(await http.GetStringAsync(new Uri(uri, "_lithosharp/diagnostics")));
         await Assert.That(diagnostics.RootElement.GetProperty("generation").GetInt64()).IsEqualTo(generation);
         await Assert.That(diagnostics.RootElement.GetProperty("success").GetBoolean()).IsFalse();
+        var errors = diagnostics.RootElement.GetProperty("diagnostics").EnumerateArray();
+        await Assert.That(errors.Any(item => item.GetProperty("id").GetString()!.StartsWith("CS", StringComparison.Ordinal)
+            && item.GetProperty("location").GetProperty("filePath").GetString()!.EndsWith("Factory.cs", StringComparison.Ordinal)
+            && item.GetProperty("location").GetProperty("line").GetInt32() == 1
+            && item.GetProperty("location").GetProperty("column").GetInt32() > 0)).IsTrue();
         await Assert.That(await http.GetStringAsync(new Uri(uri, "index.html"))).Contains("before-initial-read");
         await File.WriteAllTextAsync(source, original);
         var recovered = await serve.WaitForEventAsync(value => IsEvent(value, "rebuild-succeeded")

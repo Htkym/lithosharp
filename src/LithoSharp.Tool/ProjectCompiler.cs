@@ -45,7 +45,10 @@ internal static class ProjectCompiler
             throw new ProjectCompilationException(
                 $"LSC7002: Project build failed with exit code {build.ExitCode}."
                 + (compilerErrorLog is null ? Environment.NewLine + build.StandardOutput + build.StandardError : ""),
-                capture is null ? CompilerDiagnosticReader.Read(null, build.ExitCode, workingDirectory)
+                capture is null
+                    ? [.. CompilerDiagnosticReader.Read(null, build.ExitCode, workingDirectory),
+                        .. BuildDiagnostics.Read(build.StandardOutput + Environment.NewLine + build.StandardError)
+                            .Where(diagnostic => diagnostic.Location is not null)]
                     : CompilerDiagnosticReader.ReadMany(capture.Reports(), build.ExitCode));
         }
         if (!string.IsNullOrWhiteSpace(build.StandardError))
