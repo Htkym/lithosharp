@@ -10,7 +10,6 @@ $null = New-Item -ItemType Directory -Path (Join-Path $fixture 'vsix-validation'
 $commit = '1234567890123456789012345678901234567890'
 $vsix = Join-Path $fixture "vsix-validation/lithosharp-$($package.version).vsix"
 $manifestPath = Join-Path $fixture 'installed-extension-manifest.json'
-$policyPath = Join-Path $fixture 'marketplace-policy.json'
 $passed = 0
 
 function Reject([scriptblock] $Action, [string] $Reason) {
@@ -42,16 +41,8 @@ function New-Artifact([string] $Publisher = $package.publisher, [string] $XmlPub
     return $hash
 }
 function Check-Artifact([string] $Hash, [string] $Commit = $commit) {
-    & (Join-Path $PSScriptRoot 'Test-ExtensionPublish.ps1') -Check Artifact -Bundle $fixture -ExpectedSHA256 $Hash -SourceCommit $Commit
+    & (Join-Path $PSScriptRoot 'Test-ExtensionPublish.ps1') -Bundle $fixture -ExpectedSHA256 $Hash -SourceCommit $Commit
 }
-
-'{"protection_rules":[]}' | Set-Content -LiteralPath $policyPath
-Reject { & "$PSScriptRoot/Test-ExtensionPublish.ps1" -Check Environment -EnvironmentFile $policyPath } 'at least one required reviewer'
-'{"protection_rules":[{"type":"required_reviewers","reviewers":[]}]}' | Set-Content -LiteralPath $policyPath
-Reject { & "$PSScriptRoot/Test-ExtensionPublish.ps1" -Check Environment -EnvironmentFile $policyPath } 'at least one required reviewer'
-'{"protection_rules":[{"type":"required_reviewers","reviewers":[{"type":"User","reviewer":{"login":"maintainer"}}]}]}' | Set-Content -LiteralPath $policyPath
-& "$PSScriptRoot/Test-ExtensionPublish.ps1" -Check Environment -EnvironmentFile $policyPath
-$passed++
 
 $hash = New-Artifact
 if ((Check-Artifact $hash) -cne [IO.Path]::GetFullPath($vsix)) { throw 'Valid artifact did not return its exact path.' }
@@ -87,6 +78,9 @@ function Check-Workflow([string] $Text) {
 }
 Check-Workflow $workflow
 $passed++
+Reject { Check-Workflow ($workflow.Replace('$env:GITHUB_EVENT_NAME -eq ''push'' -or ', '')) } 'tag pushes must publish automatically'
+Reject { Check-Workflow ($workflow.Replace('environment: marketplace', 'environment: other')) } 'existing marketplace environment'
+Reject { Check-Workflow ($workflow.Replace('/environments/marketplace', '/environments/other')) } 'existing marketplace environment'
 Reject { Check-Workflow ($workflow.Replace('--azure-credential', '')) } 'without PAT or client-secret fallback'
 Reject { Check-Workflow ($workflow.Replace("VSCE_PAT: ''", 'VSCE_PAT: ${{ secrets.VSCE_PAT }}')) } 'without PAT or client-secret fallback'
 Reject { Check-Workflow ($workflow -replace 'azure/login@[0-9a-f]{40}', 'azure/login@v3') } 'pinned Azure login'

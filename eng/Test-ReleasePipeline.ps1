@@ -68,15 +68,19 @@ function Test-ExtensionTag {
     $extension = Get-Workflow 'publish-extension.yml'
     if ($extension -notmatch 'extension/lithosharp-vscode/\*') { Fail 'publish-extension.yml lost its extension tag filter.' }
     if ($extension -notmatch 'workflow_dispatch' -or $extension -notmatch "default: 'false'") { Fail 'manual dispatch must default to validation only.' }
-    if ($extension -notmatch 'environment:\s*marketplace' -or $extension -notmatch 'Test-ExtensionPublish.ps1 -Check Environment') {
-        Fail 'publish-extension.yml lost its configured required-reviewer gate.'
-    }
     Test-MainCommitGate $extension 'publish-extension.yml'
     if ($extension -notmatch 'uses: \./\.github/workflows/installed-extension.yml' -or $extension -notmatch 'needs: \[preflight, validate\]') {
         Fail 'publication must depend on Linux installed acceptance.'
     }
-    if ($extension -notmatch "needs.preflight.outputs.publish == 'true'") { Fail 'publish request gate missing.' }
     $publishJob = [regex]::Match($extension, '(?ms)^  publish:\r?\n.*\z').Value
+    if (!$extension.Contains('$publish = $env:GITHUB_EVENT_NAME -eq ''push'' -or $env:INPUT_PUBLISH -eq ''true''') -or
+        !$publishJob.Contains("needs.preflight.outputs.publish == 'true'")) {
+        Fail 'Extension tag pushes must publish automatically after validation.'
+    }
+    if ($publishJob -notmatch '(?m)^    environment: marketplace\s*$' -or
+        !$extension.Contains('gh api --silent "repos/$env:GITHUB_REPOSITORY/environments/marketplace"')) {
+        Fail 'Marketplace publication requires the existing marketplace environment.'
+    }
     if ([regex]::Matches($extension, 'id-token:').Count -ne 1 -or
         $publishJob -notmatch '    permissions:\r?\n      contents: read\r?\n      actions: read\r?\n      id-token: write\r?\n') {
         Fail 'Only the publish job may request an OIDC token, with contents read.'
@@ -99,7 +103,7 @@ function Test-ExtensionTag {
         $extension -match 'secrets\.VSCE_PAT|--pat\b|--oidc\b|client-secret:|\bcreds:') {
         Fail 'Marketplace publication must use Azure credentials without PAT or client-secret fallback.'
     }
-    if ($extension -notmatch 'Test-ExtensionPublish.ps1 -Check Artifact' -or $extension -notmatch 'publish --packagePath') {
+    if ($publishJob -notmatch 'Test-ExtensionPublish\.ps1 -Bundle' -or $publishJob -notmatch 'publish --packagePath') {
         Fail 'publication must verify and submit the certified artifact.'
     }
     if ($extension -match 'npm pkg set|vsce package|run vsix:stage') { Fail 'publish workflow must not rebuild the certified VSIX.' }
@@ -114,7 +118,7 @@ function Test-ExtensionTag {
         $text = Get-Content -LiteralPath (Join-Path $repo $script) -Raw
         if ($text -match 'vsce publish|nuget push') { Fail "$script mixes packaging with publishing." }
     }
-    Write-Host "Extension tag series: $expectedTag requests certified-artifact publication from main after marketplace approval; dispatch defaults to validation only."
+    Write-Host "Pushing $expectedTag publishes the verified VSIX from main automatically. Manual dispatch defaults to validation only."
 }
 
 if ($Check -in @('All', 'CoreTag')) { Test-CoreTag }
