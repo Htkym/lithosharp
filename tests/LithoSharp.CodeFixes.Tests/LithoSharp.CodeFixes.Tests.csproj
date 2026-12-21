@@ -10,8 +10,8 @@
     <TestRoslynDirectory>$(MSBuildSDKsPath)/../DotnetTools/dotnet-format</TestRoslynDirectory>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" Version="[4.14.0]" Condition="'$(TargetFramework)' == 'net10.0'" />
-    <PackageReference Include="TUnit" Version="1.72.16" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" Version="[5.13.0]" Condition="'$(TargetFramework)' == 'net10.0'" />
+    <PackageReference Include="TUnit" Version="1.95.9" />
     <Using Include="TUnit.Core" />
     <Compile Include="../LithoSharp.Analyzers.Tests/PackedHostFixture.cs" Link="PackedHost.cs" />
     <Compile Include="../LithoSharp.Analyzers.Tests/ManifestHostFixture.cs" Link="ManifestHost.cs" />

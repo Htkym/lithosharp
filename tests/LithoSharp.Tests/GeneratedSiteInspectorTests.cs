@@ -128,7 +128,7 @@ public sealed class GeneratedSiteInspectorTests
         }
     }
 
-    [Test, RunOn(OS.Linux | OS.MacOs)]
+    [Test, RunOn(OS.Linux | OS.MacOS)]
     public async Task RejectsUnixLiteralBackslashNamesInsteadOfInventingBinaryTargets()
     {
         using var workspace = new TemporaryWorkspace();
@@ -139,7 +139,7 @@ public sealed class GeneratedSiteInspectorTests
             .Throws<InvalidOperationException>().WithMessageContaining("literal backslash");
     }
 
-    [Test, RunOn(OS.Linux | OS.MacOs)]
+    [Test, RunOn(OS.Linux | OS.MacOS)]
     public async Task RejectsUnixFifosBeforeOpeningHtmlOrAcceptingBinaryTargets()
     {
         foreach (var name in new[] { "stuck.html", "asset.bin" })

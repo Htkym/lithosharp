@@ -149,7 +149,7 @@ public sealed class MdxMarkdownProviderTests
             import {createInterface} from 'node:readline';
             import {createHash} from 'node:crypto';
             import path from 'node:path';
-            console.log(JSON.stringify({protocol:1,type:'ready',node:'24.13.0',mdx:'3.1.1',react:'19.2.4',esbuild:'0.28.2'}));
+            console.log(JSON.stringify({protocol:1,type:'ready',node:'24.13.0',mdx:'3.1.1',react:'19.3.1',esbuild:'0.28.2'}));
             for await(const line of createInterface({input:process.stdin,crlfDelay:Infinity})){
               const request=JSON.parse(line);
               if(request.type==='analyze'){

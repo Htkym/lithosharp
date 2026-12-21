@@ -310,7 +310,7 @@ export async function compileSite(request, workMetrics = {}) {
   }
   const reactFile = await realpath(resolvePackage('react'));
   const projectReact = await import(pathToFileURL(reactFile));
-  if ((projectReact.default ?? projectReact).version !== '19.2.4') throw new Error('The project React version must match the locked worker React version 19.2.4.');
+  if ((projectReact.default ?? projectReact).version !== '19.3.1') throw new Error('The project React version must match the locked worker React version 19.3.1.');
   const serverFile = resolvePackage('react-dom/server');
   if (await realpath(createRequire(serverFile).resolve('react')) !== reactFile) throw new Error('Multiple React copies: react-dom resolves another React.');
   const {renderToPipeableStream} = await import(pathToFileURL(serverFile));

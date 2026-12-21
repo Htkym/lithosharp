@@ -7,6 +7,6 @@
     "node": ">=22"
   },
   "dependencies": {
-    "@vscode/vsce": "4.0.0"
+    "@vscode/vsce": "4.1.1"
   }
 }

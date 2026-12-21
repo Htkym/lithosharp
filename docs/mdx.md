@@ -4,7 +4,7 @@
 
 `LithoSharp.Mdx` 5.0.0 includes assets for .NET 10 and .NET 11. Existing
 Markdown sites do not need Node.js or React. MDX sites compile with MDX 3.1.1,
-React 19.2.4 and esbuild 0.28.2 on Node.js 24.13.0. The worker locks its
+React 19.3.1 and esbuild 0.28.2 on Node.js 24.13.0. The worker locks its
 dependencies in `package-lock.json`. Generated sites need only a static HTTP host.
 
 ## Start a site
@@ -127,7 +127,7 @@ and configuration execution are not supported.
 ## Docusaurus compatibility
 
 The supported compatibility subset targets Docusaurus 3.10.2 with MDX 3.1.1
-and React 19.2.4. Arbitrary Docusaurus plugins and configuration are not supported.
+and React 19.3.1. Arbitrary Docusaurus plugins and configuration are not supported.
 See the [migration guide](docusaurus-migration.md) for conversion limits.
 
 | Construct | Judgment | Notes |

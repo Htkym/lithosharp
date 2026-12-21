@@ -449,7 +449,7 @@ public sealed class MdxSite : ISiteBuildExtension, ISiteCatalogPreflightExtensio
                 protocol = 1,
                 node = "24.13.0",
                 mdx = "3.1.1",
-                react = "19.2.4",
+                react = "19.3.1",
                 esbuild = "0.28.2",
                 metrics = Metrics,
                 pages = results.Values.Select(page => new

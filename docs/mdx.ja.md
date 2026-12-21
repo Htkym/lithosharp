@@ -2,7 +2,7 @@
 
 `LithoSharp.Mdx` 5.0.0 は .NET 10 と .NET 11 のアセットを含みます。従来の Markdown
 サイトには Node.js や React は不要です。MDX サイトは Node.js 24.13.0 上の
-MDX 3.1.1、React 19.2.4、esbuild 0.28.2 でコンパイルします。依存関係は worker の
+MDX 3.1.1、React 19.3.1、esbuild 0.28.2 でコンパイルします。依存関係は worker の
 `package-lock.json` で固定しています。生成されたサイトには静的 HTTP ホストだけが必要です。
 
 ## サイトを作る
@@ -110,7 +110,7 @@ JS、JSX、TS、TSX、JSON、CSS、CSS modules、画像、`?raw` import は esbu
 
 ## Docusaurus 互換性
 
-対応する互換範囲の対象は、Docusaurus 3.10.2、MDX 3.1.1、React 19.2.4 です。
+対応する互換範囲の対象は、Docusaurus 3.10.2、MDX 3.1.1、React 19.3.1 です。
 任意の Docusaurus プラグインと設定は未対応です。変換の制限は[移行ガイド](docusaurus-migration.ja.md)を参照してください。
 
 | 構文・部品 | 判定 | 詳細 |
