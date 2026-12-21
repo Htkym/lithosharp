@@ -12,6 +12,12 @@ Each remains under its own license.
   language server redistribute the runtime. The unchanged upstream notice is
   retained in `licenses/Syntamark.LICENSE.txt`.
 
+## AngleSharp
+
+The external HTML inspector uses [AngleSharp](https://github.com/AngleSharp/AngleSharp)
+under the MIT license. The packages include the original notice in
+`licenses/AngleSharp.LICENSE.txt`.
+
 ## Historical YamlDotNet notices
 
 - License: MIT
@@ -44,7 +50,7 @@ restored separately through NuGet or npm retain their own upstream notices.
 
 ## WHATWG HTML named character references
 
-The internal HTML tokenizer contains the 2,231 named character reference entries
+The shared HTML literal scanner contains the 2,231 named character reference entries
 from https://html.spec.whatwg.org/entities.json, retrieved on 2026-10-09.
 The generated representation and provenance are recorded under eng/html/.
 Upstream source code portions are available under the BSD 3-Clause license;

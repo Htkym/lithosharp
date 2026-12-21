@@ -13,7 +13,7 @@ internal sealed class SiteHtmlFactsCache : IDisposable
     internal const int MaxRecordBytes = 1024 * 1024;
     internal const int MaxRecords = 128;
     internal const int MaxBytes = 32 * 1024 * 1024;
-    internal static string Schema => "quality-facts/2;raw-utf16;tree/1;document;scripting=false;projection/1;"
+    internal static string Schema => "quality-facts/3;raw-utf16;external-html/1;document;scripting=false;projection/1;"
         + typeof(SiteHtmlFactsCache).Module.ModuleVersionId;
     private readonly string directory;
     private readonly BuildHtmlFacts? sharedFacts;

@@ -38,7 +38,7 @@ internal sealed partial class HtmlFacts
 
     public static HtmlFacts Parse(string source, CancellationToken cancellationToken = default, HtmlTreeOptions? options = null)
     {
-        var tree = CompactHtmlTreeBuilder.Parse(source, options, cancellationToken: cancellationToken);
+        var tree = ExternalHtmlReader.Parse(source, options, cancellationToken: cancellationToken);
         if (tree.Status != HtmlTokenizationStatus.Complete)
             throw new HtmlFactsIncompleteException(tree);
         return new(source, tree, cancellationToken);

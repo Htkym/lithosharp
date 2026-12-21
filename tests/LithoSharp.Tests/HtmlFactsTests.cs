@@ -110,7 +110,7 @@ public sealed class HtmlFactsTests
             "<template shadowrootmode=open><p>X</p></template>"
         })
         {
-            await Assert.That(CompactHtmlTreeBuilder.Parse(html).Status).IsEqualTo(HtmlTokenizationStatus.Partial);
+            await Assert.That(ExternalHtmlReader.Parse(html).Status).IsEqualTo(HtmlTokenizationStatus.Partial);
             await Assert.That(() => HtmlFacts.Parse(html)).Throws<HtmlFactsIncompleteException>();
             await Assert.That(() => SiteGenerator.ExtractSearchSections(html)).Throws<HtmlFactsIncompleteException>();
         }

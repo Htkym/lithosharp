@@ -441,7 +441,7 @@ internal sealed class BuildHtmlFacts : IAsyncDisposable
 
     private string Profile(HtmlTreeOptions options)
     {
-        var identity = new StringBuilder("tree/1;tokenizer/1;default-limits/1;").Append(options.Scripting ? '1' : '0');
+        var identity = new StringBuilder("external-html/1;default-limits/1;").Append(options.Scripting ? '1' : '0');
         if (options.Fragment is not { } context)
             return identity.Append(";document").ToString();
         identity.Append(";fragment;");

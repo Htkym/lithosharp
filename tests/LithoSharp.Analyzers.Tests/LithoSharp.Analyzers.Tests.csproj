@@ -12,6 +12,7 @@
     <PackageReference Include="TUnit" Version="1.95.9" />
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.13.0" />
     <Using Include="TUnit.Core" />
+    <Compile Include="../LithoSharp.Html.Portability/CompilerPackage.cs" Link="CompilerPackage.cs" />
   </ItemGroup>
   <!-- No ProjectReference to the analyzer or Core: tests load the actual packed analyzer,
        while Core is supplied only as a metadata reference, never a CLR runtime assembly. -->

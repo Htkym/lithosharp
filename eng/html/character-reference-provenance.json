@@ -9,6 +9,6 @@
   "sourceCodeLicense": "BSD-3-Clause",
   "upstreamCopyright": "WHATWG (Apple, Google, Mozilla, Microsoft)",
   "transformation": "Drop leading ampersand; ASCII-sort names; encode code points as hexadecimal. No entries omitted.",
-  "generatedSource": "src/LithoSharp/HtmlParsing/HtmlCharacterReferences.g.cs",
+  "generatedSource": "src/Shared/Html/NamedCharacterReferences.txt",
   "testExpectations": "tests/LithoSharp.Tests/Fixtures/HtmlTokenization/named-character-references.json"
 }

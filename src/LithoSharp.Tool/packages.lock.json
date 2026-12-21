@@ -12,6 +12,11 @@
           "Microsoft.CodeAnalysis.Common": "[5.13.0]"
         }
       },
+      "AngleSharp": {
+        "type": "Transitive",
+        "resolved": "1.11.2",
+        "contentHash": "Ny7ABb9kPRu93VQj53mjrQ1fhymWaFtYRg2ZqaV3CKEOYrqe5NLKhJSp0MluU3Hj0edPkqbG8XwHezYpnGvVIQ=="
+      },
       "Microsoft.CodeAnalysis.Analyzers": {
         "type": "Transitive",
         "resolved": "5.9.0",
@@ -33,6 +38,7 @@
       "lithosharp": {
         "type": "Project",
         "dependencies": {
+          "AngleSharp": "[1.11.2, 1.11.2]",
           "Syntamark": "[3.0.0, 3.0.0]"
         }
       },
@@ -60,6 +66,11 @@
           "Microsoft.CodeAnalysis.Common": "[5.13.0]"
         }
       },
+      "AngleSharp": {
+        "type": "Transitive",
+        "resolved": "1.11.2",
+        "contentHash": "Ny7ABb9kPRu93VQj53mjrQ1fhymWaFtYRg2ZqaV3CKEOYrqe5NLKhJSp0MluU3Hj0edPkqbG8XwHezYpnGvVIQ=="
+      },
       "Microsoft.CodeAnalysis.Analyzers": {
         "type": "Transitive",
         "resolved": "5.9.0",
@@ -81,6 +92,7 @@
       "lithosharp": {
         "type": "Project",
         "dependencies": {
+          "AngleSharp": "[1.11.2, 1.11.2]",
           "Syntamark": "[3.0.0, 3.0.0]"
         }
       },

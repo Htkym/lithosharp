@@ -9,16 +9,18 @@ internal enum HtmlReferenceErrors
 
 internal readonly record struct HtmlCharacterReference(string Value, int RawLength, HtmlReferenceErrors Errors);
 
-internal static partial class HtmlCharacterReferences
+internal static class HtmlCharacterReferences
 {
     private static readonly Dictionary<string, string> Named = ReadTable();
+    private static readonly int LongestName = Named.Keys.Max(name => name.Length);
 
     private static Dictionary<string, string> ReadTable()
     {
         var result = new Dictionary<string, string>(2231, StringComparer.Ordinal);
-        foreach (var row in EncodedEntries.Split('\n'))
+        using var table = new System.IO.StreamReader(typeof(HtmlCharacterReferences).Assembly.GetManifestResourceStream("LithoSharp.NamedCharacterReferences")!);
+        while (table.ReadLine() is { } row)
         {
-            var fields = row.TrimEnd('\r').Split('=');
+            var fields = row.Split('=');
             var value = string.Concat(fields[1].Split(',').Select(hex => char.ConvertFromUtf32(Convert.ToInt32(hex, 16))));
             result.Add(fields[0], value);
         }

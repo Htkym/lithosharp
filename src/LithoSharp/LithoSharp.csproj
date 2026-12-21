@@ -40,7 +40,7 @@
     <ProjectReference Include="../LithoSharp.Analyzers/LithoSharp.Analyzers.csproj;../LithoSharp.CodeFixes/LithoSharp.CodeFixes.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" />
     <None Include="../LithoSharp.Generators/buildTransitive/LithoSharp.Generators.props" Pack="true" PackagePath="buildTransitive/LithoSharp.props" />
     <None Include="../LithoSharp.Analyzers/static-value-contract.json" Pack="true" PackagePath="/" />
-    <None Include="../../licenses/Syntamark.LICENSE.txt;../../THIRD-PARTY-NOTICES.md" Pack="true" PackagePath="licenses/" />
+    <None Include="../../licenses/Syntamark.LICENSE.txt;../../licenses/AngleSharp.LICENSE.txt;../../THIRD-PARTY-NOTICES.md" Pack="true" PackagePath="licenses/" />
     <EmbeddedResource Include="Search/query.mjs" />
     <EmbeddedResource Include="Search/autocomplete.mjs" />
     <EmbeddedResource Include="Search/client.mjs" />
@@ -62,9 +62,12 @@
     <Compile Include="../Shared/ContentInputPolicy.cs" Link="Content/ContentInputPolicy.cs" />
     <Compile Include="../Shared/ContentMemberNaming.cs" Link="Content/ContentMemberNaming.cs" />
     <Compile Include="../Shared/SiteQualityUrlRules.cs" Link="Internal/SiteQualityUrlRules.cs" />
+    <Compile Include="../Shared/Html/*.cs" Link="Quality/Html/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../Shared/Html/NamedCharacterReferences.txt" LogicalName="LithoSharp.NamedCharacterReferences" />
     <Compile Include="..\..\eng\markdown\MarkdownYamlIdentity.cs" Link="Hosting\MarkdownYamlIdentity.cs" />
     <!-- Immutable MD-05 runtime; component version is independent of the Core version. -->
     <PackageReference Include="Syntamark" Version="[$(SyntamarkComponentVersion)]" />
+    <PackageReference Include="AngleSharp" Version="[1.11.2]" ExcludeAssets="analyzers" />
   </ItemGroup>
 
   <ItemGroup>

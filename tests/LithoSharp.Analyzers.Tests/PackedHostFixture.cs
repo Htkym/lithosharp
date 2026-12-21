@@ -6,7 +6,7 @@ using System.Runtime.Loader;
 using System.Runtime.Versioning;
 using System.Security.Cryptography;
 using System.Text.Json;
-using System.Xml.Linq;
+using LithoSharp.HtmlPortability;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Diagnostics;
@@ -56,24 +56,11 @@ public sealed partial class AnalyzerPackageHostTests
             var path = Required("RA01_NUPKG");
             var bytes = File.ReadAllBytes(path);
             using var zip = new ZipArchive(new MemoryStream(bytes), ZipArchiveMode.Read);
-            var dlls = zip.Entries.Where(e => e.FullName.EndsWith(".dll", StringComparison.OrdinalIgnoreCase)).ToArray();
-            Check(dlls.Select(e => e.FullName).Order().SequenceEqual(new[] {
-                "analyzers/dotnet/cs/LithoSharp.Analyzers.dll" }.Order()),
-                "Pack owns only its analyzer, no runtime/Roslyn/YAML dependency payload");
-            Check(zip.GetEntry("analyzers/dotnet/cs/LithoSharp.Analyzers.xml") is not null, "XML payload");
-            Check(!zip.Entries.Any(e => e.FullName.StartsWith("lib/", StringComparison.OrdinalIgnoreCase)), "No consumer runtime DLL");
-            using var nuspecStream = zip.Entries.Single(e => e.FullName.EndsWith(".nuspec", StringComparison.Ordinal)).Open();
-            var nuspec = XDocument.Load(nuspecStream);
-            Check(!nuspec.Descendants().Any(e => e.Name.LocalName == "dependency"), "No transitive runtime dependency groups");
-            var id = nuspec.Descendants().Single(e => e.Name.LocalName == "id").Value;
-            var version = nuspec.Descendants().Single(e => e.Name.LocalName == "version").Value;
-            Check(id == "LithoSharp.Analyzers" && version == Required("RA01_EXPECTED_PACKAGE_VERSION"), "Actual package ID/version");
+            var version = Required("RA01_EXPECTED_PACKAGE_VERSION");
+            var analyzer = CompilerPackage.Analyzer(zip, version);
             var payload = System.IO.Path.Combine(Required("RA01_PAYLOAD_DIR"), "LithoSharp.Analyzers.dll");
             Directory.CreateDirectory(System.IO.Path.GetDirectoryName(payload)!);
-            foreach (var dll in dlls)
-                using (var source = dll.Open())
-                using (var target = File.Create(System.IO.Path.Combine(Required("RA01_PAYLOAD_DIR"), System.IO.Path.GetFileName(dll.FullName))))
-                    source.CopyTo(target);
+            analyzer.ExtractToFile(payload, overwrite: true);
             var reference = new AnalyzerFileReference(payload, new Loader());
             var failed = false;
             reference.AnalyzerLoadFailed += (_, _) => failed = true;

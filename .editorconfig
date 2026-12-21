@@ -25,9 +25,6 @@ dotnet_style_qualification_for_event = false:suggestion
 trim_trailing_whitespace = false
 
 
-[src/LithoSharp/HtmlParsing/HtmlCharacterReferences.g.cs]
-dotnet_diagnostic.IDE2001.severity = none
-
 [tests/fixtures/**/*.cs]
 dotnet_diagnostic.IDE2001.severity = none
 
