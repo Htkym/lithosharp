@@ -168,6 +168,8 @@ public sealed class OkfBundleTests
         var bundle = await OkfBundle.ReadAsync(input, new() { AsOf = AsOf });
         var externalCopy = bundle.Files.Single(file => file.Path.EndsWith(".md", StringComparison.Ordinal)).GetOriginalBytes();
         externalCopy[0] = 0;
+        await Assert.That(() => bundle.ExportPreservedAsync(output, new CancellationToken(true))).Throws<OperationCanceledException>();
+        await Assert.That(Directory.EnumerateDirectories(workspace.Root, ".okf-*")).IsEmpty();
         await bundle.ExportPreservedAsync(output);
         await Assert.That(Convert.ToHexString(await File.ReadAllBytesAsync(Path.Combine(output, "cafe\u0301.md")))).IsEqualTo(Convert.ToHexString(document));
         await Assert.That(Convert.ToHexString(await File.ReadAllBytesAsync(Path.Combine(output, "image.png")))).IsEqualTo("00FF112A");
