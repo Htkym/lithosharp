@@ -35,7 +35,9 @@ public sealed partial class LspServer
         public required string LanguageId;
         public required long Version;
         public long? OpenGeneration;
-        public required string Text;
+        public required string Source { get; init; }
+        public ActiveLine? Line { get; init; }
+        public string Text => Line?.Materialize(Source) ?? Source;
         public DocumentChangeSet? Changes;
         public DocumentInfo? Inspection;
         public ParagraphInspection? Paragraph;

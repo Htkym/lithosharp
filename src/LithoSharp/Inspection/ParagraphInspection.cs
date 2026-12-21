@@ -27,40 +27,34 @@ internal sealed class ParagraphInspection
     internal IReadOnlyList<DocumentLinkInfo> Links { get; }
     internal DocumentIncrementalAnalysis Metrics { get; }
 
-    internal static ParagraphInspection? TryApply(DocumentInfo? document, ParagraphInspection? previous,
-        DocumentChangeSet changes, string updated)
+    internal static ParagraphInspection? TryApply(DocumentInfo baseline, ParagraphInspection? previous, string source,
+        int start, string original, string updated, DocumentTextChange edit)
     {
-        if (changes.Changes is not [var edit] || edit.Text.Length > 4096 || edit.Length > 4096
-            || !SimpleText(edit.Text) || !SimpleText(changes.PreviousText.AsSpan(edit.Start, edit.Length)))
-            return null;
-        var baseline = document ?? previous?.Baseline;
-        if (baseline?.MarkdownSyntax is not { Status: MdParseStatus.Complete, Blocks: { Count: > 1 } blocks } analysis
-            || edit.Start < baseline.BodyStartOffset || baseline.MarkdownComponents.Count != 0
-            || analysis.Links?.Any(link => link.Kind == MdLinkKind.ReferenceDefinition) == true)
+        if (original.Length is < 1 or > 4096 || updated.Length > 4096
+            || !SimpleText(edit.Text) || !SimpleText(original.AsSpan(edit.Start, edit.Length))
+            || baseline.MarkdownSyntax is not { Status: MdParseStatus.Complete, Blocks: { Count: > 1 } blocks } analysis
+            || start < baseline.BodyStartOffset || baseline.MarkdownComponents.Count != 0
+            || previous is not null && previous.start != start
+            || previous is null && analysis.Links?.Any(link => link.Kind == MdLinkKind.ReferenceDefinition) == true)
             return null;
 
-        var before = changes.PreviousText.AsSpan();
-        var start = before[..edit.Start].LastIndexOfAny('\r', '\n') + 1;
-        var length = before[start..].IndexOfAny('\r', '\n');
-        if (length is < 1 or > 4096 || !Isolated(before, start, start + length)
-            || edit.Start + edit.Length > start + length || previous is not null && previous.start != start)
-            return null;
-        var original = before.Slice(start, length);
-        var current = updated.AsSpan(start, length + edit.Text.Length - edit.Length);
+        var current = updated.AsSpan();
         if (current.IsEmpty || original.Contains("]:", StringComparison.Ordinal) || current.Contains("]:", StringComparison.Ordinal)
             || original.Contains("[^", StringComparison.Ordinal) || current.Contains("[^", StringComparison.Ordinal))
             return null;
-        var line = previous?.Line ?? LineNumber(before[..start]);
-        if (previous is null && (!blocks.Any(block => block is LithoParagraph && block.Span.Start == start - baseline.BodyStartOffset
-            && block.Span.Length == length) || baseline.Diagnostics.Any(diagnostic => diagnostic.Location?.Line == line)))
+        var line = previous?.Line ?? LineNumber(source.AsSpan(0, start));
+        if (previous is null && (!Isolated(source, start, start + original.Length)
+            || !blocks.Any(block => block is LithoParagraph && block.Span.Start == start - baseline.BodyStartOffset
+                && block.Span.Length == original.Length)
+            || baseline.Diagnostics.Any(diagnostic => diagnostic.Location?.Line == line)))
             return null;
         var options = MarkdownAnalysisAdapter.EditorBodyOptionsFor(new MarkdownOptions { ProfileId = analysis.ProfileId });
-        var session = previous?.session ?? MdParseSession.CreateForAnalysis(original.ToString(), analysis.RequestedParts,
+        var session = previous?.session ?? MdParseSession.CreateForAnalysis(original, analysis.RequestedParts,
             analysis.ScopeId, analysis.SourceId, null, options, default);
-        if (!original.SequenceEqual(session.Analysis.RawText))
+        if (original != session.Analysis.RawText)
             return null;
         var next = session.ApplyEdits(session.Analysis.TextHash,
-            [new MdTextEdit(new MdRawRange(edit.Start - start, edit.Length), edit.Text)], null, options, default);
+            [new MdTextEdit(new MdRawRange(edit.Start, edit.Length), edit.Text)], null, options, default);
         if (!current.SequenceEqual(next.Analysis.RawText) || next.Analysis is not { Status: MdParseStatus.Complete, Blocks: [LithoParagraph] }
             || next.Analysis.Links?.Any(link => link.Kind == MdLinkKind.ReferenceDefinition) == true
             || LithoLimits.MapDiagnostics(next.Analysis, baseline.SourcePath, line).Count != 0)

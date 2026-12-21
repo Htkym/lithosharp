@@ -27,7 +27,7 @@ public sealed partial class LspServer
             }
             if (!IsMarkdown(languageId, uri))
                 RemoveOpenLinks(uri);
-            buffers[uri] = new DocumentBuffer { Uri = uri, LanguageId = languageId, Version = version, Text = text, OpenGeneration = openGeneration };
+            buffers[uri] = new DocumentBuffer { Uri = uri, LanguageId = languageId, Version = version, Source = text, OpenGeneration = openGeneration };
         }
 
         TrackDocumentAnalysis(uri, version);
@@ -65,6 +65,17 @@ public sealed partial class LspServer
                 return;
             }
 
+            if (changes.GetArrayLength() == 1 && buffer.Facts is not null
+                && buffer.InspectionGeneration == clientContextGeneration
+                && ReferenceEquals(buffer.InspectionContext, ContextFor(uri))
+                && EditLine(buffer, version, changes[0]) is { } incremental)
+            {
+                CancelDocumentAnalysis(uri);
+                buffers[uri] = incremental;
+                PublishMarkdown(incremental, clientContextGeneration);
+                return;
+            }
+
             var current = buffer.Text;
             var edits = new List<DocumentTextChange>();
             foreach (var change in changes.EnumerateArray())
@@ -82,23 +93,11 @@ public sealed partial class LspServer
                 Uri = uri,
                 LanguageId = buffer.LanguageId,
                 Version = version,
-                Text = current,
+                Source = current,
                 OpenGeneration = buffer.OpenGeneration,
                 Changes = new DocumentChangeSet(buffer.Version, buffer.Text, edits),
             };
             buffers[uri] = next;
-            if (buffer.Facts is not null && buffer.InspectionGeneration == clientContextGeneration
-                && ReferenceEquals(buffer.InspectionContext, ContextFor(uri))
-                && ParagraphInspection.TryApply(buffer.Inspection, buffer.Paragraph, next.Changes, current) is { } paragraph)
-            {
-                CancelDocumentAnalysis(uri);
-                next.Paragraph = paragraph;
-                next.InspectionContext = buffer.InspectionContext;
-                next.InspectionGeneration = clientContextGeneration;
-                next.Changes = null;
-                PublishMarkdown(next, clientContextGeneration);
-                return;
-            }
         }
 
         TrackDocumentAnalysis(uri, version);
@@ -303,18 +302,7 @@ public sealed partial class LspServer
             return false;
         }
 
-        if (!TryOffset(text, start, out var startOffset)
-            || !TryOffset(text, end, out var endOffset)
-            || startOffset > endOffset
-            || change.TryGetProperty("rangeLength", out var length) && (length.ValueKind != JsonValueKind.Number
-                || !length.TryGetInt32(out var value) || value != endOffset - startOffset))
-        {
-            return false;
-        }
-
-        edit = new DocumentTextChange(startOffset, endOffset - startOffset, replacement);
-        text = string.Concat(text.AsSpan(0, startOffset), replacement, text.AsSpan(endOffset));
-        return true;
+        return ApplyRange(ref text, change, start, end, replacement, out edit);
     }
 
     private static bool TryPosition(JsonElement range, string name, out (int Line, int Character) position)

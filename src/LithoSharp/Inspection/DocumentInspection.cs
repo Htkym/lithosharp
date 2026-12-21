@@ -25,9 +25,23 @@ internal static class DocumentInspection
         CancellationToken cancellationToken, DocumentInfo? previous)
         => InspectCore(sourcePath, text, options, analyzeBody, cancellationToken, previous);
 
+    internal static DocumentInfo? TryInspectHeader(DocumentInfo previous, string headerText)
+    {
+        if (previous.MarkdownSyntax is not { Status: MdParseStatus.Complete, ProfileId: MarkdownOptions.LegacyProfile,
+            Blocks: { } blocks } analysis)
+            return null;
+        var scan = MdParser.ScanFrontMatter(headerText, new MdOptions(), default);
+        if (scan.State != MdFrontMatterScanState.Closed || scan.Status != MdParseStatus.Complete
+            || scan.BodySpan?.Start != headerText.Length || scan.YamlSpan is null || scan.ClosingSpan is null)
+            return null;
+        var retained = new IncrementalInspectionAnalysis(analysis, new("HeaderDelta", "None", blocks.Count, 0, 0, 0, 0));
+        var result = InspectCore(previous.SourcePath, headerText, null, null, default, previous, retained);
+        return ReferenceEquals(result.Body, previous.Body) ? result : null;
+    }
+
     private static DocumentInfo InspectCore(string sourcePath, string text, DocumentInspectionOptions? options,
         Func<string, int, MarkdownOptions, CancellationToken, IncrementalInspectionAnalysis>? analyzeBody,
-        CancellationToken cancellationToken, DocumentInfo? previous)
+        CancellationToken cancellationToken, DocumentInfo? previous, IncrementalInspectionAnalysis? retained = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sourcePath);
         ArgumentNullException.ThrowIfNull(text);
@@ -49,8 +63,9 @@ internal static class DocumentInspection
         {
             yamlOffset = yaml.Start;
             bodyOffset = bodySpan.Start;
-            body = previous?.MarkdownSyntax?.RawText is { } prior && text.AsSpan(bodySpan.Start, bodySpan.Length).SequenceEqual(prior)
-                ? prior : text.Substring(bodySpan.Start, bodySpan.Length);
+            body = retained?.Analysis.RawText ?? (previous?.MarkdownSyntax?.RawText is { } prior
+                && text.AsSpan(bodySpan.Start, bodySpan.Length).SequenceEqual(prior)
+                ? prior : text.Substring(bodySpan.Start, bodySpan.Length));
             var yamlText = text.Substring(yaml.Start, yaml.Length);
             yamlSyntax = Syntamark.YamlParser.Parse(yamlText,
                 isOkf ? null : MarkdownContentCollectionLoader<DocumentFrontMatter>.TypedYamlOptions, cancellationToken);
@@ -111,7 +126,7 @@ internal static class DocumentInspection
                     ? Locate(locator, sourcePath, new SourceSpan(span.Start, span.Length)) : new SiteSourceLocation(sourcePath)));
         }
         var markdownOptions = options?.EffectiveMarkdown ?? new MarkdownOptions();
-        var prepared = analyzeBody?.Invoke(body, bodyOffset, markdownOptions, cancellationToken);
+        var prepared = retained ?? analyzeBody?.Invoke(body, bodyOffset, markdownOptions, cancellationToken);
         var analysis = prepared?.Analysis ?? MarkdownAnalysisAdapter.InspectBody(body, sourcePath, markdownOptions, cancellationToken);
         if (!string.Equals(analysis.RawText, body, StringComparison.Ordinal))
             throw new InvalidOperationException("Inspection analysis does not describe the exact Markdown body.");

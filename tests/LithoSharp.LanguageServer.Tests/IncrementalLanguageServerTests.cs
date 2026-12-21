@@ -135,4 +135,63 @@ public sealed class IncrementalLanguageServerTests
             message.TryGetProperty("method", out var method) && method.GetString() == "textDocument/publishDiagnostics"
             && message.GetProperty("params").GetProperty("version").GetInt64() == version);
     }
+
+    [Test]
+    public async Task RepeatedLineEditsSurviveFullSnapshotRequestsAndLineSwitches()
+    {
+        await using var client = LspTestClient.Start();
+        var initialize = client.NextId();
+        client.SendRequest(initialize, "initialize", new { capabilities = new { } });
+        await client.WaitForAsync(message => message.TryGetProperty("id", out var value) && value.GetString() == initialize);
+        client.SendNotification("initialized", new { });
+        const string uri = "file:///proj/overlay.md";
+        const string text = "---\r\naliases: [old]\r\n---\r\n# Before\r\n\r\n[go](#old)\r\n\r\n## Tail\r\n";
+        client.SendNotification("textDocument/didOpen", new { textDocument = new { uri, version = 1, text, languageId = "markdown" } });
+        await Verify(1, false);
+        Edit(2, 1, 10, 13, "longer-alias");
+        await Verify(2, true, "HeaderDelta");
+        Edit(3, 1, 10, 22, "updated");
+        await Verify(3, true, "HeaderDelta");
+        Edit(4, 5, 6, 9, "updated");
+        await Verify(4, false, "ParagraphDelta");
+        Edit(5, 5, 13, 13, "-this-makes-the-line-much-longer");
+        await Verify(5, true, "ParagraphDelta");
+        await Heading("Before");
+        Edit(6, 5, 13, 45, "");
+        await Verify(6, false, "ParagraphDelta");
+        Edit(7, 3, 2, 8, "After");
+        await Verify(7, false);
+        await Heading("After");
+
+        void Edit(int version, int line, int start, int end, string value) => client.SendNotification("textDocument/didChange", new
+        {
+            textDocument = new { uri, version },
+            contentChanges = new[] { new { range = new { start = new { line, character = start }, end = new { line, character = end } }, text = value } },
+        });
+
+        async Task Verify(int version, bool broken, string? mode = null)
+        {
+            var publication = await Message("textDocument/publishDiagnostics");
+            var diagnostics = publication.GetProperty("params").GetProperty("diagnostics");
+            await Assert.That(diagnostics.GetArrayLength()).IsEqualTo(broken ? 1 : 0);
+            if (broken)
+                await Assert.That(diagnostics[0].GetProperty("code").GetString()).IsEqualTo("LMD005");
+            var status = await Message("lithosharp/analysisStatus");
+            if (mode is not null)
+                await Assert.That(status.GetProperty("params").GetProperty("incremental").GetProperty("mode").GetString()).IsEqualTo(mode);
+
+            Task<JsonElement> Message(string method) => client.WaitForAsync(message => message.TryGetProperty("method", out var value)
+                && value.GetString() == method && message.GetProperty("params").GetProperty("version").GetInt32() == version);
+        }
+
+        async Task Heading(string expected)
+        {
+            var id = client.NextId();
+            client.SendRequest(id, "textDocument/documentSymbol", new { textDocument = new { uri } });
+            var response = await client.WaitForAsync(message => message.TryGetProperty("id", out var value) && value.GetString() == id);
+            var heading = response.GetProperty("result")[0];
+            await Assert.That(heading.GetProperty("name").GetString()).IsEqualTo(expected);
+            await Assert.That(heading.GetProperty("children")[0].GetProperty("name").GetString()).IsEqualTo("Tail");
+        }
+    }
 }
