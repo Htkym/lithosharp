@@ -1,12 +1,34 @@
 [CmdletBinding()]
 param(
     [string] $PackageDirectory,
-    [string] $PackageVersion
+    [string] $PackageVersion,
+    [switch] $UpdateReadmes
 )
 $ErrorActionPreference = 'Stop'
 $repo = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 $matrix = Get-Content -LiteralPath (Join-Path $repo 'eng/version-matrix.json') -Raw | ConvertFrom-Json
 if ($matrix.schemaVersion -ne 1) { throw 'Unsupported version matrix schema.' }
+$directories = @($repo, "$repo/site", "$repo/extensions/lithosharp-vscode") +
+    @(Get-ChildItem "$repo/src", "$repo/samples" -Directory | ForEach-Object FullName)
+$rules = [ordered]@{
+    '(?:LithoSharp(?:\.[A-Za-z]+)?(?: --version)? |Core/Tool |-LithoSharpVersion |Include="LithoSharp(?:\.[A-Za-z]+)?" Version="|After version |NuGet で )' = $matrix.lithosharpTarget
+    '(?:extension |拡張機能 )' = $matrix.vscodeExtensionTarget
+    'Syntamark ' = $matrix.syntamarkTarget
+}
+$stale = foreach ($directory in $directories) {
+    foreach ($readme in (Get-ChildItem -LiteralPath $directory -Filter 'README*.md' -File)) {
+        $original = [IO.File]::ReadAllText($readme.FullName)
+        $text = $original
+        foreach ($rule in $rules.GetEnumerator()) {
+            $pattern = '(' + $rule.Key + ')\d+\.\d+\.\d+(?:-[\w.-]+)?'
+            $text = [regex]::Replace($text, $pattern, ('${1}' + $rule.Value))
+        }
+        if ($text -ceq $original) { continue }
+        if ($UpdateReadmes) { [IO.File]::WriteAllText($readme.FullName, $text) }
+        else { $readme.FullName }
+    }
+}
+if ($stale) { throw "Run eng/Test-VersionMatrix.ps1 -UpdateReadmes to synchronize: $($stale -join ', ')" }
 if ([string]::IsNullOrWhiteSpace($matrix.coreApiCompatibilityBaseline)) { throw 'Core API compatibility baseline is required.' }
 foreach ($workflow in @('build.yml', 'publish-nuget.yml')) {
     $text = Get-Content -LiteralPath (Join-Path $repo ".github/workflows/$workflow") -Raw

@@ -1,37 +1,20 @@
-# MDX と React のサンプル
+# LithoSharp.MdxSample
 
-[English](README.md)
+[English](https://github.com/Htkym/lithosharp/blob/main/samples/LithoSharp.MdxSample/README.md) | 日本語
 
-このサンプルはリポジトリ内のプロジェクトを参照します。公開パッケージを使う場合は
-[MDX Quick Start](../../docs/quickstart.ja.md)から始めてください。
-.NET 10 SDK（10.0.300 以降の対応する feature band）と Node.js 24.13.0 を使います。
-
-リポジトリのルートで実行します。
+静的な MDX ページと操作できる MDX ページを 1 つの `DocsSite` で生成します。リポジトリ指定の SDK、.NET 10 ランタイム、Node.js 24.13.0 を用意してください。次の手順ではリポジトリ内のコードを実行します。
 
 ```sh
 npm ci --prefix src/LithoSharp.Mdx/worker --ignore-scripts --no-audit --no-fund
-dotnet run --project samples/LithoSharp.MdxSample -c Release
-dotnet run --project src/LithoSharp.Tool -- check-output --output samples/LithoSharp.MdxSample/.artifacts/site --base-url https://example.com/ --format json
+cd samples/LithoSharp.MdxSample
+dotnet run -c Release -f net10.0
 ```
 
-出力は `samples/LithoSharp.MdxSample/.artifacts/site` です。HTTP で配信してください。
-`file:` URL ではモジュールの読み込みとサービスワーカーを利用できません。
+[ファクトリ](SiteFactory.cs) でリポジトリ内のワーカーを選び、`/guide/` 以下に拡張子のない URL を生成します。LithoSharp 6.0.0 でプレビューする場合は、サンプルのディレクトリで次のコマンドを実行します。
 
-静的な MDX、ページ全体の hydration へのフォールバック、load・idle・visible・media・manual の
-明示的な island、隔離した環境内のライブコードを示します。
-ファクトリではローカル検索、プログレッシブナビゲーション、オフライン対応を有効にしています。
-`--page-hydration` は比較用のモードを選択し、`--offline-disabled` はオフライン対応を終了するリビジョン、
-`--next-revision` は更新用のフィクスチャーを生成します。
+```sh
+lithosharp build LithoSharp.MdxSample.csproj
+lithosharp serve LithoSharp.MdxSample.csproj
+```
 
-`check-output` は現在のローカル HTML/CSS と参照先・アンカーの関係を調べます。
-ブラウザーの hydration、オフライン動作、現在の原稿との一致を検証するものではありません。
-対話機能はブラウザーで確認してください。MDX とコンポーネントのコードはビルド実行者の権限で動きます。信頼できるコードだけをビルドしてください。
-
-共通のフロントマター処理は選定した Syntamark 2 の runtime と Source の組み合わせを使います。
-MDX 本文は引き続き worker が解析します。エディターの MDX シンボルは見出し単位であり、
-ネイティブ Markdown の節全体を使うアウトラインとは別です。
-独自の C# スキーマと生成した参照は[Docs サンプル](../LithoSharp.DocsSample/README.ja.md)を参照してください。
-
-`SiteFactory.cs` はリポジトリのソースから worker を解決します。NuGet の利用側では
-`new MdxOptions(context.ProjectDirectory)` でライブラリの隣にある同梱 worker を解決できます。そのディレクトリを明示的に復元してください。
-[MDX](../../docs/mdx.ja.md)、[性能](../../docs/performance.ja.md)、[既知の制約](../../docs/known-limitations.ja.md)も参照してください。
+モジュールの読み込み、対話型コンポーネント、静的な代替表示、ワーカーの設定については [MDX のガイド](https://github.com/Htkym/lithosharp/blob/main/docs/mdx.ja.md)をご覧ください。

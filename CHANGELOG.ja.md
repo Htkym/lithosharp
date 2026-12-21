@@ -2,6 +2,17 @@
 
 [English](CHANGELOG.md)
 
+## 6.0.0
+
+LithoSharp 6 の配布対象は NuGet パッケージ 4 件と VS Code 拡張機能 0.7.0 です。破壊的変更については[移行手順](docs/migration-6.0.ja.md)を、入手方法については[配布状況](docs/distribution.ja.md)をご覧ください。
+
+- `lithosharp init` で Markdown のガイドを作成できます。ネイティブ CLI がビルド、プレビュー、言語サーバーの処理を担います。C# ファクトリからも共通の `DocsSite` を使えます。
+- `build` は一時ディレクトリで出力を検証してから公開します。検証だけの場合は `--dry-run` を指定し、生成済みファイルの検査には `verify-dist` を使います。管理ファイルと配信マニフェストは公開先の外に保存します。
+- 先頭の H1 をタイトルに使い、元のアンカーを残します。原稿間の相対リンクは公開 URL に変換し、参照先がなければ原稿内の位置を報告します。ナビゲーション、見出し単位の検索、Markdown 版の出力には同じ描画結果を使います。
+- プロジェクトやソリューションから API ページを生成し、`sharpdeps.symbols` でガイドと結び付けます。`csharp verify` を指定したコード例はコンパイルして検査します。Agent Ready に全文出力とページごとの推定トークン数を追加しました。ソーシャルカードの既定形式は SVG です。
+- エディターは編集した範囲を言語サーバーに送ります。校正の指摘箇所を原稿上で確認し、置換のプレビューや SARIF 出力を利用できます。
+- ソースジェネレーター、静的解析、コード修正、画像機能を `LithoSharp` に統合しました。用途に合わせて `LithoSharp.Tool`、`LithoSharp.Mdx`、`LithoSharp.Testing` を追加してください。Syntamark は 3.0.0 のままです。
+
 ## 5.0.0
 
 このバージョンは LithoSharp の NuGet パッケージ 9 件すべてのリリース対象です。VS Code 拡張機能は独立したスケジュールで 0.6.0 を対象としています。提供状況は [NuGet](https://www.nuget.org/packages/LithoSharp) と [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=htkym.lithosharp) で確認してください。更新手順とランタイムの互換性は [5.0 移行ガイド](docs/migration-5.0.ja.md)を参照してください。

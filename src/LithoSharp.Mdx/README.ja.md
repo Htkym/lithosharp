@@ -1,17 +1,16 @@
 # LithoSharp.Mdx
 
-[English](https://github.com/Htkym/lithosharp/blob/main/src/LithoSharp.Mdx/README.md) | [日本語](https://github.com/Htkym/lithosharp/blob/main/src/LithoSharp.Mdx/README.ja.md)
+[English](https://github.com/Htkym/lithosharp/blob/main/src/LithoSharp.Mdx/README.md) | 日本語
 
-LithoSharp の C# の型とビルドで管理するドキュメントに、任意で MDX と React を追加できます。Markdown だけの Docs には、このパッケージも Node.js も不要です。対話型コンポーネントや MDX のドキュメント機能がサイトに適している場合に利用してください。
+`DocsSite` で、信頼できる MDX と React を描画するには `MdxRenderer` を使います。通常の Markdown は引き続き Syntamark 3.0.0 で処理します。
 
 ```sh
-dotnet add package LithoSharp.Mdx --version 3.1.0
+dotnet add package LithoSharp.Mdx --version 6.0.0
+lithosharp restore-mdx path/to/worker
 ```
 
-LithoSharp Core と Tool のバージョンもそろえてください。
+同じバージョンのパッケージに含まれるワーカーと Node.js 24.13.0 を使ってください。復元時にはワーカーのロックファイルを読み、既定で npm のライフサイクルスクリプトを無効にします。ビルド時には MDX が読み込むモジュールやプラグインのコードが実行されます。
 
-MDX 3 と React によるビルド時のレンダリングは、明示的に有効にして使います。ワーカーは信頼して実行するビルドコードであり、サンドボックスではありません。ワーカーディレクトリで `npm ci --ignore-scripts --no-audit --no-fund` を実行し、ロックされた依存関係を明示的に復元してください。通常の Markdown ビルドには Node もこのパッケージも不要です。.NET 10 と Node.js 24.13.0 を使用してください。ロックファイルでは MDX 3.1.1、React 19.3.1、esbuild 0.28.2 を固定しています。
+C# ファクトリでは `Renderer = new MdxRenderer(workerDirectory)` と指定します。部分原稿は名前が `_` で始まるファイルかディレクトリに置いてください。描画した見出し、リンク、コンポーネントは Markdown と同じ経路で処理し、見出し単位の検索や Agent Ready と OKF 向けの Markdown への変換に使います。
 
-Syntamark 2 は共通の Markdown 解析とネイティブな YAML フロントマター解析を提供します。MDX 本文には引き続き MDX パーサーを使用します。エディターでの検査は解析専用ワーカーを使い、インポートされたモジュール、プラグイン、サーバー側のレンダリングを実行しません。見出しに基づく MDX のアウトラインは Markdown のセクション階層とは別のものです。ワーカーがない場合は MDX 解析を利用できない状態として扱い、Markdown へのフォールバック成功とはみなしません。ビルド時の MDX 実行は引き続き、信頼して実行するアプリケーションコードです。
-
-[MDX ガイド](https://github.com/Htkym/lithosharp/blob/main/docs/mdx.md)、[クイックスタート](https://github.com/Htkym/lithosharp/blob/main/docs/quickstart.md)、[既知の制限](https://github.com/Htkym/lithosharp/blob/main/docs/known-limitations.md)を参照してください。
+[MDX の設定](https://github.com/Htkym/lithosharp/blob/main/docs/mdx.ja.md)と[サンプル](https://github.com/Htkym/lithosharp/blob/main/samples/LithoSharp.MdxSample/README.ja.md)をご覧ください。

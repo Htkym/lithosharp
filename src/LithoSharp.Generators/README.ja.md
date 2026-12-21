@@ -2,11 +2,10 @@
 
 [English](https://github.com/Htkym/lithosharp/blob/main/src/LithoSharp.Generators/README.md) | [日本語](https://github.com/Htkym/lithosharp/blob/main/src/LithoSharp.Generators/README.ja.md)
 
-C# のビルド時に、.NET のドキュメント用スキーマからバインダー、カタログ、型付き参照を生成します。Roslyn の増分ジェネレーターが、明示的に宣言された静的な Markdown コレクションを検査します。必須フィールドの不足は後のレイアウト処理で失敗するのではなく、コンパイラー診断として報告されます。
-同じバージョンの LithoSharp パッケージを使用してください。`LithoSharp` は通常の参照として追加し、このパッケージは利用するプロジェクトだけの Analyzer として追加します。
+LithoSharp 6.0.0 にはソースジェネレーターが含まれています。プロジェクトに次の参照を加えると、C# のビルド時に Markdown 原稿を検査し、バインダー、カタログ、型付き参照を生成できます。
 
 ```xml
-<PackageReference Include="LithoSharp.Generators" Version="3.1.0" PrivateAssets="all" />
+<PackageReference Include="LithoSharp" Version="6.0.0" />
 ```
 
 ジェネリックでないトップレベルの `static partial` クラスに `StaticContentCollectionAttribute` を指定します。Markdown を `AdditionalFiles` に含め、次の3つのメタデータをすべて指定してください。
@@ -54,7 +53,7 @@ NuGet は必要な Analyzer メタデータを `buildTransitive` でインポー
 
 ## Markdown の解析
 
-ジェネレーターは Markdown とネイティブ YAML の解析用に、対応する Syntamark 2 の Source 成果物を埋め込みます。YamlDotNet には依存しません。Core や Syntamark のランタイム DLL をコンパイラーホストに読み込みません。属性、対応する YAML、パッケージのバージョンは[移行ガイド](https://github.com/Htkym/lithosharp/blob/main/docs/migration-3.0.ja.md)を参照してください。
+ジェネレーターは Markdown とネイティブ YAML の解析用に、対応する Syntamark 3.0.0 の Source 成果物を埋め込みます。YamlDotNet には依存しません。Core や Syntamark のランタイム DLL をコンパイラーホストに読み込みません。属性、対応する YAML、パッケージのバージョンは[移行ガイド](https://github.com/Htkym/lithosharp/blob/main/docs/migration-6.0.ja.md)を参照してください。
 
 ヘッダーだけを対象とする `frontmatter-scan/1` の解析は、閉じ区切りで停止します。ヘッダーの上限である 1,048,576 UTF-16 コード単位に、後続の本文は含みません。`Closed` が証明するのはヘッダーの区切りと Unicode であり、YAML／スキーマや本文の妥当性ではありません。YAML／スキーマのエラーは `LSG005/006`、ヘッダーを解析できない場合は `LSG002` となり、生成される検索対象は Open のままです。元の BOM／CRLF に対応した位置を維持します。ヘッダー／スキーマの検証が成功しても、本文の Unicode が不正なためにマニフェストのフィンガープリントを取得できない場合があります。その場合、検索対象が Closed であることは証明できません。
 

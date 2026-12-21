@@ -2,6 +2,17 @@
 
 [日本語](CHANGELOG.ja.md)
 
+## 6.0.0
+
+LithoSharp 6 targets four NuGet packages and version 0.7.0 of the VS Code extension. See the [migration guide](docs/migration-6.0.md) for breaking changes and [distribution](docs/distribution.md) for availability.
+
+- Start a Markdown guide with `lithosharp init`. The native CLI handles builds, previews and language service requests. A trusted C# factory can supply the same `DocsSite` model.
+- `build` stages and checks the output. Use `--dry-run` for validation and `verify-dist` to audit existing files. State and optional deployment manifests stay outside the public directory.
+- Page titles preserve the leading H1 anchor. Relative Markdown links resolve to published URLs, with source locations for missing targets. Navigation, section search and Markdown mirrors share the rendered content.
+- Generate API pages from projects or solutions, connect guides with `sharpdeps.symbols` and compile `csharp verify` examples. Agent Ready adds a full Markdown export and per-page estimates. Social cards use SVG by default.
+- The editor sends incremental changes. Proofreading can report exact source ranges, preview replacements and write SARIF.
+- Source generators, analyzers, code fixes and image support ship with `LithoSharp`. Choose `LithoSharp.Tool`, `LithoSharp.Mdx` and `LithoSharp.Testing` as needed. Syntamark remains at 3.0.0.
+
 ## 5.0.0
 
 This is the release target for all nine LithoSharp NuGet packages. The VS Code extension targets 0.6.0 on its own release schedule. Check [NuGet](https://www.nuget.org/packages/LithoSharp) and the [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=htkym.lithosharp) for availability. See the [5.0 migration guide](docs/migration-5.0.md) for upgrade steps and runtime compatibility.

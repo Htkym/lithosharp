@@ -5,119 +5,68 @@
 
 [English](README.md) | 日本語
 
-LithoSharp は技術ドキュメント、API リファレンス、Open Knowledge Format（OKF）バンドル向けの、C# と .NET で使う静的サイトジェネレーターです。コンテンツのスキーマ、ルート、参照を C# の型で定義し、Markdown や MDX から HTML と静的アセットを生成できます。OKF 対応はプレビューです。
+LithoSharp は Markdown 原稿と設定ファイル 1 つで使える静的サイトジェネレーターです。公開前に、内部リンクの参照先となるページや見出しが存在するかを調べます。.NET プロジェクトを指定すると、API リファレンスを生成し、ガイドに載せた C# のコード例をコンパイルできます。
 
-| OKF バージョン | 読み込み規則 |
-| --- | --- |
-| `"0.2"` | 検証記録や日時を含め、従来の 0.2 の規則を使います。 |
-| `"0.3"` | 信頼性の判定に使うのは、生成日時以降の検証記録です。日付だけの値は UTC の 0 時として扱い、`/` で始まらないメタデータのパスは文書のディレクトリから解決します。 |
+この手順の対象は **LithoSharp 6.0.0** です。インストール前に[配布状況](docs/distribution.ja.md)をご確認ください。既存のサイトをお使いの場合は、[v6 への移行手順](docs/migration-6.0.ja.md)をご覧ください。
 
-どちらのバージョンも、検証とサイト生成にはバンドルのルートにある `index.md` に引用符付きの `okf_version` が必要です。既存のバンドルに `okf_version: "0.2"` を追加すると、これまでの 0.2 の規則で読み込めます。通常の Markdown にはこの要件を適用しません。
+## ガイドを公開する
 
-## 主な用途
-
-- 製品ドキュメントや開発者ガイド: Docs テンプレートで、サイドバー、目次、サイト内検索、バージョンや言語の切り替えを備えたサイトを作れます。ブログや独立ページも同じサイトに追加できます。
-- 型付きコンテンツと API リファレンス: Markdown や YAML の項目を C# の型で定義できます。.NET の XML API ドキュメント、OpenAPI 3 JSON、検証済みのコード例、相互参照も扱えます。
-- OKF バンドル: ローカルにある OKF の Markdown と YAML メタデータを検査・検証できます。元のバイト列を保持してエクスポートすることも、Docs ページとして出力することもできます。モデルや外部サービスは不要です。
-
-用途や依存関係を比較するときは[導入選択ガイド](docs/adoption-guide.ja.md)、4.x のサイトを更新する場合は [5.0 移行ガイド](docs/migration-5.0.ja.md)を参照してください。
-
-## Quick Start: Docs サイトの生成とプレビュー
-
-ここからのコマンドは LithoSharp 5.0.0 を対象にしています。提供状況は [NuGet](https://www.nuget.org/packages/LithoSharp.Tool) と [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=htkym.lithosharp) で確認してください。既定の `net10.0` サイトを使う場合は .NET 10 SDK をインストールします。
+Markdown のサイトにはネイティブ版の `lithosharp` を使えます。ここでは .NET 10 または 11 の SDK で、作業ディレクトリに .NET ツールをインストールします。
 
 ```sh
-dotnet new install LithoSharp.ProjectTemplates::5.0.0
-dotnet tool install LithoSharp.Tool --version 5.0.0 --tool-path .tools
-.tools/lithosharp new docs MyDocs -o MyDocs
-.tools/lithosharp build MyDocs -c Release
-.tools/lithosharp serve MyDocs -c Release
+dotnet tool install LithoSharp.Tool --version 6.0.0 --tool-path .tools
+.tools/lithosharp init Guide
+.tools/lithosharp build Guide
+.tools/lithosharp serve Guide
 ```
 
-Windows では `.tools/lithosharp.exe` を使ってください。本文は `MyDocs/content`、項目の定義は `GuideFrontMatter.cs`、サイトの設定は `DocsSiteFactory.cs` を編集します。テンプレートは外部 HTTP に接続せず、サイト品質を Error レベルで検査します。ビルドと検査を終えたら `MyDocs/dist` を静的ホストに配置してください。
+Windows での実行ファイルは `.tools/lithosharp.exe` です。`Guide/content/welcome.md` を編集して保存すると、プレビューが更新されます。先頭の H1 はページタイトルになり、見出しへのリンクもそのまま使えます。
 
-.NET 11 サイトを作成する場合は、.NET 11 SDK をインストールして次のコマンドを使います。
+別の原稿を参照するには、`[設定](./setup.md#install)` のように書きます。ビルド時に公開先の URL に変換し、対応する見出しがなければ、リンクを書いた行と列を示します。
 
-```sh
-.tools/lithosharp new docs MyDocs -o MyDocs --framework net11.0
+日本語のガイドを `/help/` に置く場合は、`init` で作成した `Guide/lithosharp.json` を次のように変更します。
+
+```json
+{
+  "$schema": "https://raw.githubusercontent.com/Htkym/lithosharp/main/schemas/lithosharp.schema.json",
+  "site": { "title": "操作ガイド", "baseUrl": "https://example.org/help/", "language": "ja", "timeZone": "Asia/Tokyo" },
+  "template": { "compactHome": true, "showTopicCards": true, "collapseTopics": true, "enableHeaderSearch": true },
+  "footer": "Guide team"
+}
 ```
 
-既存の .NET 10 または .NET 11 アプリには `dotnet add package LithoSharp --version 5.0.0` でライブラリを追加できます。環境の準備や Markdown、MDX の使い方は [Quick Start 全体](docs/quickstart.ja.md)を参照してください。
+公開するのは `Guide/dist/` の中身です。管理ファイルは `Guide/.lithosharp/` に保存されます。検証に失敗しても、前回の出力は残ります。
 
-| Docs サンプル（ライト） | Blog サンプル（ダーク） |
+| 作業 | コマンド |
 | --- | --- |
-| [![サイドバー、本文、目次がある Docs サイト](docs/images/docs-light.png)](samples/LithoSharp.DocsSample) | [![先頭記事とナビゲーションがある Blog](docs/images/blog-dark.png)](samples/LithoSharp.Sample) |
+| 公開前に検証だけを行う | `lithosharp build Guide --dry-run` |
+| パス、サイズ、MIME タイプ、SHA-256 を記録する | `lithosharp build Guide --emit-deploy-manifest deploy.json` |
+| 生成済みの配信ディレクトリを検査する | `lithosharp verify-dist -o Guide/dist --base-url https://example.org/help/` |
 
-## OKF バンドルの検査と検証
+## .NET ライブラリと連携する
 
-`knowledge/index.md` を作成します。
+設定に `"api": { "projects": ["../src/Library/Library.csproj"] }` を加えます。信頼できる `.slnx` ソリューションも指定可能です。メソッドのオーバーロードは 1 ページにまとまり、null 許容注釈や継承した説明も読めます。コードブロックの言語に `csharp verify` を指定すると、対象ライブラリを参照して[コード例を検証](docs/code-example-verification.ja.md)できます。
 
-```markdown
----
-okf_version: "0.3"
----
-# Knowledge
+原稿の `sharpdeps.symbols` で型を指定するか、本文のインラインコードで既知の型に触れると、ガイドと API ページの双方にリンクが付きます。[型付きコレクション](docs/typed-markdown-collections.ja.md)を使えば、ページやナビゲーションを C# から組み立てられます。
 
-- [Build process](build.md)
-```
+## 用途に合わせて選ぶ
 
-`knowledge/build.md` を作成します。
-
-```markdown
----
-type: Guide
-title: Build process
----
-# Build process
-
-Run the documentation build before deployment.
-```
-
-`knowledge` の親ディレクトリで次のコマンドを実行します。
-
-```sh
-.tools/lithosharp okf inspect --input knowledge --format json
-.tools/lithosharp okf validate --input knowledge --format sarif
-```
-
-Windows では Quick Start と同じく `.tools/lithosharp.exe` を使ってください。0.3 で相対パスの参照先が文書のディレクトリから見つからなくても、バンドルのルートを再検索しません。
-
-バージョン宣言は読み込み、CLI、サイト生成、新規バンドルの作成に適用されます。エディターの診断と参照の編集には 0.3 の規則が適用されないため、検証には CLI を使ってください。検査やエクスポートで計算を実行したり、実行結果を証明したりすることはありません。詳しくは [OKF ガイド](docs/open-knowledge-format.ja.md)を参照してください。
-
-## 工程ごとの検査
-
-| 工程 | 診断例 | 検査範囲 |
-| --- | --- | --- |
-| C# コンパイル | コンテンツの必須項目がない（`LSG006`） | 明示された入力とジェネレーターが確認できる条件。 |
-| Roslyn Analyzer | 静的に分かるエントリーとルートに矛盾がある（`LSA1402`） | 実行時にしか分からない値は検証しません。 |
-| 生成物の検査 | 内部リンクや見出しの参照先がない（`LSQ001` / `LSQ002`） | ビルド済みのファイル。未ビルドの原稿や検査していない外部サイトは対象外です。 |
-
-エディターは構文の診断や見出しへの移動に対応しますが、入力のたびに独自のスキーマを実行するわけではありません。型付き参照が正しくても、最終 HTML の検査は別に必要です。[型付きコンテンツの体験手順](samples/LithoSharp.DocsSample/README.ja.md#cの型定義から生成物の検査まで)や[生成物の検査ガイド](docs/generated-output-checks.ja.md)で確認できます。
-
-## よくある質問
-
-### Node.js や React は必要ですか？
-
-Markdown だけなら不要です。CLI の開発サーバーは .NET SDK に含まれる ASP.NET Core を使います。MDX 3 を使う場合は React、Node.js 24.13.0、MDX ワーカーの明示的な復元が必要です。本番では静的 HTTP ホストで配信できます。C# のサイトコードと MDX は信頼済みのビルドコードとして実行するため、サンドボックスにはなりません。[MDX の設定](docs/mdx.ja.md)と[既知の制約](docs/known-limitations.ja.md)を参照してください。
-
-### Agent Ready の公開機能と OKF はどう違いますか？
-
-[Agent Ready](docs/agent-ready.ja.md) は公開用 Markdown と発見用リンクをサイトに追加する任意の機能です。[OKF 対応](docs/open-knowledge-format.ja.md)ではローカルのOKF バンドルを読み、出典や検証記録などの構造化メタデータを扱います。どちらも検索エンジンや AI による登録や引用を保証するものではありません。
-
-### VS Code から編集できますか？
-
-[LithoSharp for VS Code](https://marketplace.visualstudio.com/items?itemName=htkym.lithosharp) は Markdown と MDX の診断、見出しによる移動、ビルド、サイトのプレビューに対応します。設定方法は[拡張機能のガイド](extensions/lithosharp-vscode/README.ja.md)を参照してください。
-
-## ドキュメントとサンプル
-
-| 目的 | 参照先 |
+| 配布物 | 用途 |
 | --- | --- |
-| パッケージや手順を選ぶ | [ドキュメント案内](docs/README.ja.md) |
-| Docs のレイアウトやテーマを設定する | [Docs テンプレート](docs/docs-template.ja.md)、[テーマ切り替え](docs/layout-css-contract.md#theme-switching) |
-| C# でコンテンツを定義する | [型付き Markdown](docs/typed-markdown-collections.md)、[型付き YAML](docs/typed-yaml-collections.md)、[ソースジェネレーター](docs/source-generators.md) |
-| React の部品を追加する | [MDX サンプル](samples/LithoSharp.MdxSample/README.ja.md) |
-| ビルドと公開時の変更を調べる | [ビルドグラフ](docs/build-graph.ja.md)、[増分ビルド](docs/incremental-builds.ja.md)、[サイト品質](docs/site-quality.md) |
-| サイトのテストと性能測定 | [Testing API](docs/testing.ja.md)、[性能の参考値](docs/performance.ja.md) |
-| 既存プロジェクトを更新する | [5.0 移行ガイド](docs/migration-5.0.ja.md)、[4.0 の OKF 移行手順](docs/open-knowledge-format.ja.md)、[3.0 への更新手順](docs/migration-3.0.ja.md)、[過去の更新資料](docs/history/README.md) |
+| [LithoSharp](docs/source-generators.ja.md) | C# によるサイト定義、ソーシャルカード、ソース生成、静的解析、コード修正 |
+| [LithoSharp.Tool](src/LithoSharp.Tool/README.ja.md) | ビルド、プレビュー、検査、言語サーバーの起動 |
+| [LithoSharp.Mdx](docs/mdx.ja.md) | Node.js を使った、信頼できる MDX と React コンポーネントの描画 |
+| [LithoSharp.Testing](docs/testing.ja.md) | テスト用にサイトを生成し、ページ、診断、配信ファイルを確認 |
+| [VS Code 拡張](extensions/lithosharp-vscode/README.ja.md) | リンクや見出しへの移動、診断の確認、校正結果の反映 |
 
-MIT ライセンスです。[LICENSE](LICENSE) と[サードパーティー通知](THIRD-PARTY-NOTICES.md)を参照してください。
+サイト内検索では日本語の複合語を検索し、該当する見出しへ直接移動できます。ページが多いサイトでは、必要な索引だけを読み込みます。
+
+[Agent Ready](docs/agent-ready.ja.md) は Markdown 版の各ページと `llms.txt`、`llms-full.txt` を生成します。機械可読の索引には、サイズ、推定トークン数、見出し、関連シンボルを記録します。
+
+設定に `"okf": true` を加えると、知識バンドルも出力します。既存の [Open Knowledge Format バンドル](docs/open-knowledge-format.ja.md)を読み込む場合は、ルートの `index.md` に `okf_version: "0.2"` または `okf_version: "0.3"` と書きます。公開前に補助ファイルの内容と公開条件を確認してください。
+
+## 関連資料
+
+- [クイックスタート](docs/quickstart.ja.md)と[コマンド一覧](docs/cli.ja.md)
+- [型付きドキュメント](samples/LithoSharp.DocsSample/README.ja.md)、[ブログ](samples/LithoSharp.Sample/README.ja.md)、[MDX](samples/LithoSharp.MdxSample/README.ja.md)のサンプル
+- [公式サイトのソース](site/README.ja.md)、[ドキュメント一覧](docs/README.ja.md)、[変更履歴](CHANGELOG.ja.md)

@@ -2,11 +2,10 @@
 
 [English](https://github.com/Htkym/lithosharp/blob/main/src/LithoSharp.Generators/README.md) | [日本語](https://github.com/Htkym/lithosharp/blob/main/src/LithoSharp.Generators/README.ja.md)
 
-Connect your .NET documentation schema to generated binders, catalogs and typed references during C# builds. These Roslyn incremental generators inspect explicitly declared static Markdown collections; missing required fields are compiler diagnostics rather than a late layout failure.
-Use matching LithoSharp packages. Reference `LithoSharp` normally, then add this package as a private analyzer:
+LithoSharp 6.0.0 includes a source generator that checks Markdown inputs and generates binders, catalogs and typed references during a C# build. Add this reference to your project.
 
 ```xml
-<PackageReference Include="LithoSharp.Generators" Version="3.1.0" PrivateAssets="all" />
+<PackageReference Include="LithoSharp" Version="6.0.0" />
 ```
 
 Declare a top-level, nongeneric `static partial` class with
@@ -107,10 +106,10 @@ The compiler fingerprint records original C# and AdditionalText buffers, relevan
 
 ## Markdown parsing
 
-The generator embeds the matched Syntamark 2 Source artifact for Markdown and
+The generator embeds the matched Syntamark 3.0.0 Source artifact for Markdown and
 native YAML parsing. It does not depend on YamlDotNet.
 It does not load the Core or Syntamark runtime DLL into the compiler host.
-See the [migration guide](https://github.com/Htkym/lithosharp/blob/main/docs/migration-3.0.md)
+See the [migration guide](https://github.com/Htkym/lithosharp/blob/main/docs/migration-6.0.md)
 for attributes, supported YAML and package versions.
 
 The header-only `frontmatter-scan/1` analysis stops at a closing delimiter. Its
