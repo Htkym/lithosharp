@@ -272,8 +272,8 @@ public sealed partial class LspServer
                 return;
             if (!current.Links.TryGetValue(link.Url, out var resolved))
             {
-                if (link.Url.StartsWith('#') && info.MarkdownSyntax?.Document.ResolveAnchor(link.Url) is { } heading
-                    && ids?.Contains(heading.Slug) == true)
+                if (link.Url.StartsWith('#') && !link.Url.Contains('%')
+                    && ids!.GetAlternateLookup<ReadOnlySpan<char>>().Contains(link.Url.AsSpan(1)))
                     return;
                 var (destination, anchor) = ResolveLink(file, buffer.InspectionContext, link.Url);
                 if (destination is not { } target)

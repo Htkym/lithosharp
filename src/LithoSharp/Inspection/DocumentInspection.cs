@@ -25,7 +25,7 @@ internal static class DocumentInspection
         ArgumentNullException.ThrowIfNull(text);
         cancellationToken.ThrowIfCancellationRequested();
 
-        var locator = new TextCoordinateIndex(text);
+        var locator = new Utf16LineIndex(text);
         var project = options?.Project;
         var input = project?.InputFor(sourcePath);
         var isOkf = input?.InputProfile == ContentInputProfile.OpenKnowledgeFormat;
@@ -280,7 +280,7 @@ internal static class DocumentInspection
         }
     }
 
-    private static DocumentBodyInfo InspectBody(MarkdownAnalysisResult analysis, TextCoordinateIndex locator, string sourcePath,
+    private static DocumentBodyInfo InspectBody(MarkdownAnalysisResult analysis, Utf16LineIndex locator, string sourcePath,
         int bodyOffset, int bodyLine, bool compatibilityAdvisories, CancellationToken cancellationToken)
     {
         var headings = MarkdownAnalysisAdapter.InspectionHeadings(analysis, cancellationToken, bodyOffset);
@@ -364,9 +364,9 @@ internal static class DocumentInspection
         _ => LocatedYamlValue.Unwrap(value),
     };
 
-    private static SiteSourceLocation Locate(TextCoordinateIndex locator, string sourcePath, SourceSpan span)
+    private static SiteSourceLocation Locate(Utf16LineIndex locator, string sourcePath, SourceSpan span)
     {
-        if (span.End <= locator.Text.Length)
+        if (span.End <= locator.Length)
         {
             var (line, column) = locator.GetLinePosition(span.Start);
             var (endLine, endColumn) = locator.GetLinePosition(span.End);

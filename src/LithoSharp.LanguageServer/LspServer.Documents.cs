@@ -316,29 +316,6 @@ public sealed partial class LspServer
         return true;
     }
 
-    private static List<int> LineStarts(string text)
-    {
-        var starts = new List<int> { 0 };
-        for (var index = 0; index < text.Length; index++)
-        {
-            if (text[index] == '\r')
-            {
-                if (index + 1 < text.Length && text[index + 1] == '\n')
-                {
-                    index++;
-                }
-
-                starts.Add(index + 1);
-            }
-            else if (text[index] == '\n')
-            {
-                starts.Add(index + 1);
-            }
-        }
-
-        return starts;
-    }
-
     private static bool TryOffset(string text, (int Line, int Character) position, out int offset)
     {
         offset = 0;

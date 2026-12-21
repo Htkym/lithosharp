@@ -199,13 +199,11 @@ public sealed partial class LspServer
     {
         if (start < 0 || length < 0 || start > text.Length || length > text.Length - start)
             throw new ArgumentOutOfRangeException(nameof(start));
-        var starts = LineStarts(text);
+        var lines = new Utf16LineIndex(text);
         JsonObject At(int offset)
         {
-            var line = starts.BinarySearch(offset);
-            if (line < 0)
-                line = ~line - 1;
-            return Position(line, offset - starts[line]);
+            var (line, column) = lines.GetLinePosition(offset);
+            return Position(line - 1, column - 1);
         }
         return new JsonObject { ["start"] = At(start), ["end"] = At(start + length) };
     }

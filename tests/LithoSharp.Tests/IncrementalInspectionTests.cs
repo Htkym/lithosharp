@@ -58,7 +58,7 @@ public sealed class IncrementalInspectionTests
     public async Task LiteralFragmentsAndYamlChangesMatchReopeningEachRevision()
     {
         await using var workspace = new DocumentWorkspace();
-        const string initial = "\uFEFF---\r\ntitle: Page\r\n---\r\n# Main\r\n\r\n😀 [go](other.md#info) [next](#main)\r\n\r\n## 次へ\r\n";
+        const string initial = "\uFEFF---\r\ntitle: Page\r\n---\r\n# Main\r\r\n😀 [go](other.md#info) [next](#main)\r\n\r\n## 次へ\r\n";
         var updated = initial.Replace("#info", "#more", StringComparison.Ordinal);
         var malformed = updated.Replace("title: Page", "title: [age", StringComparison.Ordinal);
         var version = 0;
@@ -70,6 +70,7 @@ public sealed class IncrementalInspectionTests
             await Assert.That(current.MarkdownSyntax.RawText).IsEqualTo(text[current.BodyStartOffset..]);
             await Assert.That(current.MarkdownSyntax.Document.ResolveAnchor("#main")?.Text.Text).IsEqualTo("Main");
             await Assert.That(current.Body.HasLeadingH1).IsTrue();
+            await Assert.That(current.Links[0].Location is { Line: 6, Column: 4 }).IsTrue();
             await Assert.That(current.Diagnostics.Any(item => item.Id == "LSM004")).IsEqualTo(text == malformed);
         }
     }
