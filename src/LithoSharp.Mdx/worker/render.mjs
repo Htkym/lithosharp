@@ -90,7 +90,7 @@ async function render({root, workRoot, pages: requested, sources, capturedInputs
 try {
   const request = await receive();
   if (process.versions.node !== '24.13.0') throw new Error('Install Node.js 24.13.0 for MDX rendering.');
-  for (const [name, expected] of Object.entries({'@mdx-js/mdx': '3.1.1', react: '19.3.1', esbuild: '0.28.2', parse5: '7.3.0'})) {
+  for (const [name, expected] of Object.entries({'@mdx-js/mdx': '3.1.1', react: '19.3.1', esbuild: '0.28.2', parse5: '8.1.1'})) {
     const manifest = JSON.parse(await readFile(new URL('./node_modules/' + name + '/package.json', import.meta.url), 'utf8'));
     if (manifest.version !== expected) throw new Error('Restore the locked worker dependency ' + name + ' ' + expected + '.');
   }
