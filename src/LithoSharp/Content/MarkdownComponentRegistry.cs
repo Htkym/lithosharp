@@ -7,7 +7,7 @@ using LithoSharp.Documentation;
 namespace LithoSharp.Content;
 
 /// <summary>Explicit, immutable registrations for attribute-only Markdown components.</summary>
-public sealed class MarkdownComponentRegistry
+internal sealed class MarkdownComponentRegistry
 {
     private readonly IReadOnlyDictionary<string, MarkdownComponentRegistration> byName;
     internal static MarkdownComponentRegistry Empty { get; } = new([]);
@@ -48,7 +48,7 @@ public sealed class MarkdownComponentRegistry
 }
 
 /// <summary>A component and typed binder selected explicitly by trusted site configuration.</summary>
-public abstract class MarkdownComponentRegistration
+internal abstract class MarkdownComponentRegistration
 {
     private protected MarkdownComponentRegistration(string name, Type propsType, string? schemaJson,
         string fingerprint, IReadOnlyList<ContentDependency> dependencies, string? dependencyRoot, DocumentSemanticRuleSet? semanticRules)
@@ -168,7 +168,7 @@ public abstract class MarkdownComponentRegistration
 }
 
 /// <summary>Static component metadata. It contains no component instance, binder, or factory.</summary>
-public sealed class MarkdownComponentSchema
+internal sealed class MarkdownComponentSchema
 {
     /// <summary>Creates metadata for one explicitly acquired component registration.</summary>
     public MarkdownComponentSchema(string name, string propsTypeName, string? schemaJson, string fingerprint,

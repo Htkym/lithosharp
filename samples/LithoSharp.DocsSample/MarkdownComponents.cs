@@ -1,20 +1,15 @@
 using LithoSharp;
-using LithoSharp.AgentReady;
-using LithoSharp.Content;
 
 public static class DocsSampleComponents
 {
-    public static MarkdownComponentRegistry Registry { get; } = new([
-        MarkdownComponentRegistration.Create("version-badge", new VersionBadgeComponent(),
-            GeneratedVersionBadges.Binder, "version-badge:v1")
-    ]);
-
-    private sealed class VersionBadgeComponent : ISiteComponent<VersionBadgeProps>, IPublicMarkdownComponent<VersionBadgeProps>
+    public static HtmlNode Render(string name, IReadOnlyDictionary<string, object?> attributes)
     {
-        public IHtmlContent Render(VersionBadgeProps props, ComponentRenderingContext context) =>
-            Html.UnsafeRaw("<span class=\"version-badge\" data-stability=\"" + Html.Encode(props.Stability.ToString())
-                + "\">Version " + Html.Encode(props.Version) + "</span>");
-        public string RenderPublicMarkdown(VersionBadgeProps props, ComponentRenderingContext context) =>
-            "Version " + DocsSampleFactory.MarkdownText(props.Version);
+        if (name != "version-badge")
+            throw new InvalidDataException($"Unknown component '{name}'.");
+        var result = GeneratedVersionBadges.Binder.Bind(attributes);
+        if (!result.IsSuccess || result.Value is not { } badge)
+            throw new InvalidDataException(string.Join("\n", result.Diagnostics.Select(d => d.Message)));
+        return new HtmlNode("span", "Version " + badge.Version).With(
+            ("class", "version-badge"), ("data-stability", badge.Stability.ToString()));
     }
 }

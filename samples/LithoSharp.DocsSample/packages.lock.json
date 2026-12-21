@@ -12,12 +12,6 @@
         "dependencies": {
           "Syntamark": "[3.0.0, 3.0.0]"
         }
-      },
-      "lithosharp.images": {
-        "type": "Project",
-        "dependencies": {
-          "LithoSharp": "[5.0.0, )"
-        }
       }
     }
   }

@@ -4,7 +4,7 @@ using System.Text;
 namespace LithoSharp;
 
 /// <summary>How image dimensions and media type were obtained.</summary>
-public enum ImageMetadataProvenance
+internal enum ImageMetadataProvenance
 {
     /// <summary>Supplied by the caller without decoding.</summary>
     Declared,
@@ -15,7 +15,7 @@ public enum ImageMetadataProvenance
 }
 
 /// <summary>Known intrinsic image dimensions, media type and their origin. Core never decodes images.</summary>
-public sealed class ImageMetadata
+internal sealed class ImageMetadata
 {
     /// <summary>Creates validated metadata with positive pixel dimensions and an image media type.</summary>
     public ImageMetadata(int width, int height, string mediaType, ImageMetadataProvenance provenance)
@@ -50,7 +50,7 @@ public sealed class ImageMetadata
 }
 
 /// <summary>An existing image URL or a registered asset reference, independent of image processing.</summary>
-public sealed class ImageSource
+internal sealed class ImageSource
 {
     private readonly string? url;
     private readonly SiteAsset? asset;
@@ -106,7 +106,7 @@ public sealed class ImageSource
 }
 
 /// <summary>Existing variants and an explicitly selected fallback from those variants.</summary>
-public sealed class ImageDescriptor
+internal sealed class ImageDescriptor
 {
     /// <summary>Declares existing variants. The exact fallback reference must appear in the variant list.</summary>
     public ImageDescriptor(IReadOnlyList<ImageSource> variants, ImageSource fallback)
@@ -126,7 +126,7 @@ public sealed class ImageDescriptor
 }
 
 /// <summary>Renders responsive image markup using metadata without invoking a decoder.</summary>
-public static class ResponsiveImage
+internal static class ResponsiveImage
 {
     /// <summary>Renders picture, format sources and known intrinsic dimensions. Unknown dimensions are omitted.</summary>
     public static IHtmlContent Render(AssetRegistry registry, ImageDescriptor image, string alt, bool lazy = true, string sizes = "100vw")

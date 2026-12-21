@@ -3,7 +3,7 @@ import { DiagnosticStore, type LspDiagnosticData } from './diagnostics.js';
 import { mapSymbols, type SymbolData } from './symbols.js';
 import { requireTrusted } from './trust.js';
 import type { AnalysisStatus } from './state.js';
-import { isEditorPosition, mapCompletions, mapHover, type CompletionData, type EditorPosition, type HoverData } from './editorFeatures.js';
+import { isEditorPosition, mapCompletions, mapHover, type CompletionData, type EditorPosition, type EditorRange, type HoverData } from './editorFeatures.js';
 import {mapReferenceLocations, mapPrepareRename, mapReferenceScopes, textHash, type ReferenceDocument,
   type ReferenceLocation, type ReferenceScope, type ReferenceScopeChoice} from './referenceFeatures.js';
 
@@ -14,14 +14,18 @@ export interface OpenDocument {
   text: string;
 }
 
+interface TextChange {
+  range: EditorRange;
+  text: string;
+}
+
 export interface LspClientOptions {
   serverCommand: string[];
   cwd: string;
   spawn: (command: string[], cwd: string) => LspProcess;
-  /** Debounce for change notifications in ms (50-1000, default 150). */
   debounceMs?: number;
   initializationOptions?: Record<string, unknown>;
-  /** Only the guarded explicit command uses version-preserving workspace.applyEdit. */
+  workspaceFolders?: {uri: string; name: string}[];
   referenceEditing?: boolean;
   isTrusted: () => boolean;
   onLog?: (line: string) => void;
@@ -48,7 +52,7 @@ export class LspClient {
     generation: number;
     languageId: string;
     text: string;
-    pending: { version: number; text: string } | null;
+    pending: TextChange[] | null;
     timer: NodeJS.Timeout | undefined;
   }>();
   private readonly projectContexts = new Map<string, { projectId: string; folders: string[]; snapshot: unknown | null }>();
@@ -62,8 +66,8 @@ export class LspClient {
     private readonly options: LspClientOptions,
     private readonly diagnosticsSink: { set(uri: string, diagnostics: LspDiagnosticData[]): void; delete(uri: string): void; clear(): void },
   ) {
-    const debounce = options.debounceMs ?? 150;
-    this.debounceMs = Math.min(1000, Math.max(50, debounce));
+    const debounce = options.debounceMs ?? 0;
+    this.debounceMs = Math.min(1000, Math.max(0, debounce));
     this.store = new DiagnosticStore(diagnosticsSink);
   }
 
@@ -102,6 +106,7 @@ export class LspClient {
     const id = this.nextId();
     const initialized = await connection.sendRequest<unknown>(id, 'initialize', {
       processId: null,
+      workspaceFolders: this.options.workspaceFolders ?? null,
       capabilities: { textDocument: { publishDiagnostics: { versionSupport: true },
         ...(this.options.referenceEditing ? {rename: {prepareSupport: true, honorsChangeAnnotations: true}} : {}) },
         ...(this.options.referenceEditing ? {workspace: {workspaceEdit: {documentChanges: true,
@@ -119,6 +124,7 @@ export class LspClient {
       connection.sendNotification('lithosharp/projectContext', { ...context, lithosharpContextGeneration: this.contextGeneration });
     }
     for (const [uri, buffer] of this.buffers) {
+      buffer.pending = null;
       connection.sendNotification('textDocument/didOpen', {
         textDocument: { uri, languageId: buffer.languageId, version: buffer.version, text: buffer.text },
         lithosharpOpenGeneration: buffer.generation,
@@ -147,6 +153,7 @@ export class LspClient {
     }
     this.ready = false;
     for (const buffer of this.buffers.values()) {
+      buffer.pending = null;
       if (buffer.timer) {
         clearTimeout(buffer.timer);
         buffer.timer = undefined;
@@ -205,11 +212,13 @@ export class LspClient {
     }
   }
 
-  didChange(uri: string, version: number, text: string): void {
+  didChange(uri: string, version: number, text: string, changes?: readonly TextChange[]): void {
     const buffer = this.buffers.get(uri);
     if (!buffer || version <= buffer.version) {
       return;
     }
+    const previous = buffer.text;
+    const contiguous = version === buffer.version + 1;
     buffer.version = version;
     buffer.text = text;
     this.bufferEpoch++;
@@ -222,7 +231,25 @@ export class LspClient {
     if (buffer.timer) {
       clearTimeout(buffer.timer);
     }
-    buffer.pending = { version, text };
+    buffer.pending ??= [];
+    if (contiguous && changes?.length) {
+      for (const { range: { start, end }, text } of changes) {
+        buffer.pending.push({
+          range: { start: { line: start.line, character: start.character }, end: { line: end.line, character: end.character } },
+          text,
+        });
+      }
+    } else {
+      const lines = previous.split(/\r\n|\r|\n/);
+      buffer.pending.push({
+        range: { start: { line: 0, character: 0 }, end: { line: lines.length - 1, character: lines.at(-1)!.length } },
+        text,
+      });
+    }
+    if (!this.debounceMs || buffer.pending.length >= 128) {
+      this.flush(uri);
+      return;
+    }
     buffer.timer = setTimeout(() => this.flush(uri), this.debounceMs);
     buffer.timer.unref?.();
   }
@@ -242,12 +269,15 @@ export class LspClient {
     if (!this.ready) {
       return;
     }
-    // Incremental resync by full text keeps ordering trivially correct here;
-    // the server still applies ranges when clients send them.
     this.connection?.sendNotification('textDocument/didChange', {
-      textDocument: { uri, version: pending.version },
-      contentChanges: [{ text: pending.text }],
+      textDocument: { uri, version: buffer.version },
+      contentChanges: pending,
     });
+  }
+
+  watchedFileChanged(uri: string, type: 1 | 2 | 3): void {
+    if (this.ready && this.options.isTrusted() && uri.toLowerCase().endsWith('.md'))
+      this.connection?.sendNotification('workspace/didChangeWatchedFiles', {changes: [{uri, type}]});
   }
 
   didSave(uri: string): void {
@@ -310,6 +340,18 @@ export class LspClient {
     const connection = this.connection, epoch = this.bufferEpoch, generation = this.contextGeneration;
     return () => this.ready && this.options.isTrusted() && this.connection === connection &&
       this.bufferEpoch === epoch && this.contextGeneration === generation;
+  }
+
+  async proofread(uri: string): Promise<number | undefined> {
+    return this.requestCurrent<number | undefined>(uri, 'lithosharp/proofread', {}, undefined, value => {
+      const count = (value as {count?: unknown} | null)?.count;
+      return typeof count === 'number' && Number.isSafeInteger(count) && count >= 0 ? count : undefined;
+    }, undefined, true);
+  }
+
+  requestQuickFixes(uri: string, range: EditorRange, onCancel: (cancel: () => void) => void): Promise<unknown> {
+    return this.requestCurrent(uri, 'textDocument/codeAction', {range, context: {diagnostics: [], only: ['quickfix']}},
+      onCancel, value => value, undefined, true);
   }
 
   requestReferenceScopes(uri: string, onCancel?: (cancel: () => void) => void): Promise<ReferenceScopeChoice[]> {

@@ -58,8 +58,7 @@ public sealed class SiteTestHost : IAsyncDisposable
             var routes = result.Files.Select(name => name == "index.html" || name.EndsWith("/index.html", StringComparison.Ordinal)
                 ? SiteRoute.ForDirectoryIndex(name[..^10], definition.Site.BaseUrl)
                 : SiteRoute.ForFile(name, definition.Site.BaseUrl)).ToArray();
-            host.Result = new SiteGenerationResult(host.OutputDirectory,
-                routes.Count(r => r.RelativeOutputPath.EndsWith(".html", StringComparison.Ordinal)), result.Files)
+            host.Result = new SiteGenerationResult(host.OutputDirectory, result.Files)
                 { Routes = routes };
             host.Diagnostics = result.Warnings.Select(w => new SiteDiagnostic("LMD101", SiteDiagnosticSeverity.Warning, w)).ToArray();
             return host;
@@ -187,7 +186,7 @@ public sealed class SiteTestHost : IAsyncDisposable
     {
         if (disposed)
             return ValueTask.CompletedTask;
-        SiteGenerator.EnsureContainedPathHasNoNameSurrogateReparsePoints(root, root);
+        SiteFiles.EnsureContainedPathHasNoNameSurrogateReparsePoints(root, root);
         if (Directory.Exists(root))
         {
             DeleteTree(root);
@@ -200,22 +199,22 @@ public sealed class SiteTestHost : IAsyncDisposable
     {
         AssertSucceeded();
         var path = Path.Combine(OutputDirectory, SiteRoute.NormalizeRelativeOutputPath(relativeOutputPath));
-        SiteGenerator.EnsureContainedPathHasNoNameSurrogateReparsePoints(root, path);
+        SiteFiles.EnsureContainedPathHasNoNameSurrogateReparsePoints(root, path);
         return path;
     }
 
     private void DeleteTree(string directory)
     {
-        SiteGenerator.EnsureContainedPathHasNoNameSurrogateReparsePoints(root, directory);
+        SiteFiles.EnsureContainedPathHasNoNameSurrogateReparsePoints(root, directory);
         foreach (var entry in Directory.EnumerateFileSystemEntries(directory))
         {
-            SiteGenerator.EnsureContainedPathHasNoNameSurrogateReparsePoints(root, entry);
+            SiteFiles.EnsureContainedPathHasNoNameSurrogateReparsePoints(root, entry);
             if (Directory.Exists(entry))
                 DeleteTree(entry);
             else
                 File.Delete(entry);
         }
-        SiteGenerator.EnsureContainedPathHasNoNameSurrogateReparsePoints(root, directory);
+        SiteFiles.EnsureContainedPathHasNoNameSurrogateReparsePoints(root, directory);
         Directory.Delete(directory);
     }
 }

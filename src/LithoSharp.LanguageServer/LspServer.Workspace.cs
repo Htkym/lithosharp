@@ -1,0 +1,305 @@
+using System.Text;
+using System.Text.Json;
+using System.Threading.Channels;
+using LithoSharp.Build;
+using LithoSharp.Content;
+using LithoSharp.Content.Compilation;
+using LithoSharp.Diagnostics;
+using LithoSharp.Inspection;
+
+namespace LithoSharp.LanguageServer;
+
+public sealed partial class LspServer
+{
+    private static readonly StringComparer FileNames = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+    private readonly Dictionary<string, HashSet<string>?> diskHeadings = new(FileNames);
+    private readonly Dictionary<string, IndexedDocument> liveDocuments = new(FileNames);
+    private readonly Dictionary<string, HashSet<string>> backlinks = new(FileNames);
+    private readonly HashSet<string> workspaceRoots = new(FileNames);
+    private readonly HashSet<string> declarativeRoots = new(FileNames);
+    private readonly Channel<string> workspaceChanges = Channel.CreateUnbounded<string>(new() { SingleReader = true });
+    private readonly CancellationTokenSource indexLifetime = new();
+    private Task? indexing;
+    private bool workspaceReady;
+
+    private sealed record IndexedLink(string? Target, string? Anchor)
+    {
+        internal readonly List<DocumentLinkInfo> Occurrences = [];
+    }
+
+    private sealed record IndexedDocument(DocumentBuffer Buffer, HashSet<string>? Headings, SiteDiagnostic[] Errors,
+        Dictionary<string, IndexedLink> Links);
+
+    private static string? FileName(string uri)
+    {
+        if (!Uri.TryCreate(uri, UriKind.Absolute, out var value) || !value.IsFile || value.IsUnc)
+            return null;
+        try { return Path.GetFullPath(UriPath(uri)); }
+        catch (Exception error) when (error is ArgumentException or NotSupportedException or IOException) { return null; }
+    }
+
+    private void ConfigureWorkspace(JsonElement parameters)
+    {
+        if (indexing is not null)
+            return;
+        if (Capability(parameters, "workspaceFolders") is { ValueKind: JsonValueKind.Array } folders)
+        {
+            foreach (var folder in folders.EnumerateArray())
+                if (folder.ValueKind == JsonValueKind.Object && TryString(folder, "uri", out var uri))
+                    AddRoot(uri);
+        }
+        else if (Capability(parameters, "rootUri") is { ValueKind: JsonValueKind.String } root)
+            AddRoot(root.GetString()!);
+
+        void AddRoot(string uri)
+        {
+            if (FileName(uri) is { } path && Path.GetPathRoot(path) != path && Directory.Exists(path))
+            {
+                path = Path.TrimEndingDirectorySeparator(path);
+                workspaceRoots.Add(path);
+                if (File.Exists(Path.Combine(path, "lithosharp.json")))
+                    declarativeRoots.Add(path);
+            }
+        }
+    }
+
+    private static bool Ignored(string part) => part.StartsWith('.') || part is "bin" or "obj" or "node_modules" or "dist";
+
+    private string? WorkspaceRoot(string path)
+    {
+        foreach (var root in workspaceRoots)
+        {
+            var relative = Path.GetRelativePath(root, path);
+            if (!Path.IsPathRooted(relative) && !relative.Split(Path.DirectorySeparatorChar).Any(Ignored))
+                return root;
+        }
+        return null;
+    }
+
+    private void WatchedFilesChanged(JsonElement parameters)
+    {
+        if (workspaceRoots.Count == 0 || Capability(parameters, "changes") is not { ValueKind: JsonValueKind.Array } changes)
+            return;
+        foreach (var change in changes.EnumerateArray())
+            if (change.ValueKind == JsonValueKind.Object && TryString(change, "uri", out var uri)
+                && FileName(uri) is { } path && path.EndsWith(".md", StringComparison.OrdinalIgnoreCase)
+                && WorkspaceRoot(path) is not null)
+                workspaceChanges.Writer.TryWrite(path);
+    }
+
+    private async Task IndexWorkspaceAsync()
+    {
+        var token = indexLifetime.Token;
+        var options = new EnumerationOptions { IgnoreInaccessible = true, AttributesToSkip = FileAttributes.ReparsePoint };
+        var pending = new Stack<string>(workspaceRoots);
+        try
+        {
+            while (pending.TryPop(out var folder))
+            {
+                try
+                {
+                    foreach (var file in new DirectoryInfo(folder).EnumerateFileSystemInfos("*", options))
+                    {
+                        token.ThrowIfCancellationRequested();
+                        if (Ignored(file.Name))
+                            continue;
+                        if (file is DirectoryInfo)
+                            pending.Push(file.FullName);
+                        else if (file.Extension.Equals(".md", StringComparison.OrdinalIgnoreCase))
+                            IndexFile(file.FullName, token);
+                    }
+                }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+                {
+                    StdioTransport.Log($"Cannot enumerate Markdown inputs in '{folder}': {error.Message}");
+                }
+            }
+            lock (stateGate)
+            {
+                token.ThrowIfCancellationRequested();
+                workspaceReady = true;
+                foreach (var document in liveDocuments.Values)
+                    PublishLinks(document);
+            }
+            await foreach (var path in workspaceChanges.Reader.ReadAllAsync(token).ConfigureAwait(false))
+                IndexFile(path, token);
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+    }
+
+    private void IndexFile(string path, CancellationToken token)
+    {
+        if (WorkspaceRoot(path) is not { } root)
+            return;
+        HashSet<string>? headings = null;
+        var exists = true;
+        try
+        {
+            using var file = BuildInputFingerprint.OpenVerifiedContainedRead(root, path);
+            if (file.Length <= 8 * 1024 * 1024)
+            {
+                using var reader = new StreamReader(file, new UTF8Encoding(false, true));
+                var inspection = DocumentInspection.Inspect(path, reader.ReadToEnd(),
+                    new DocumentInspectionOptions { Markdown = new MarkdownOptions { ProfileId = MarkdownOptions.DocumentationProfile } }, token);
+                headings = Headings(inspection, []);
+            }
+        }
+        catch (Exception error) when (error is FileNotFoundException or DirectoryNotFoundException)
+        {
+            exists = false;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
+        {
+            StdioTransport.Log($"Cannot index headings in '{path}': {error.Message}");
+        }
+        lock (stateGate)
+        {
+            token.ThrowIfCancellationRequested();
+            if (exists)
+                diskHeadings[path] = headings;
+            else
+                diskHeadings.Remove(path);
+            if (workspaceReady && !liveDocuments.ContainsKey(path))
+                PublishDependents(path);
+        }
+    }
+
+    private static HashSet<string>? Headings(DocumentInfo info, List<SiteDiagnostic> errors)
+    {
+        if (info.Diagnostics.Any(item => item.Id == MarkdownAnalysisAdapter.IncompleteAnalysisDiagnosticId))
+            return null;
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var heading in info.Headings)
+        {
+            try { ContentLoader.HeadingId(heading.Text, ids); }
+            catch (InvalidDataException error)
+            {
+                errors.Add(new SiteDiagnostic("LMD004", SiteDiagnosticSeverity.Error, error.Message, heading.Location));
+            }
+        }
+        if (info.FrontMatter.TryGetValue("aliases", out var aliases))
+        {
+            if (aliases is IEnumerable<object?> names)
+                ids.UnionWith(names.OfType<string>());
+            else if (aliases is string alias)
+                ids.Add(alias);
+        }
+        return ids;
+    }
+
+    private static (string? Target, string? Anchor) ResolveLink(string path, ProjectContextEntry? context, string url)
+    {
+        var hash = url.IndexOf('#');
+        var anchor = hash >= 0 && hash < url.Length - 1 ? Uri.UnescapeDataString(url[(hash + 1)..]) : null;
+        var destination = (hash < 0 ? url : url[..hash]).Split('?')[0];
+        if (destination.Length == 0)
+            return (path, anchor);
+        if (destination.StartsWith('/'))
+            return (context?.Targets.GetValueOrDefault(destination), anchor);
+        if (!destination.EndsWith(".md", StringComparison.OrdinalIgnoreCase) || Uri.TryCreate(destination, UriKind.Absolute, out _))
+            return default;
+        try
+        {
+            var decoded = Uri.UnescapeDataString(destination);
+            return Path.IsPathRooted(decoded) ? default : (Path.GetFullPath(decoded, Path.GetDirectoryName(path)!), anchor);
+        }
+        catch (Exception error) when (error is ArgumentException or NotSupportedException or IOException) { return default; }
+    }
+
+    private void UpdateLinks(DocumentBuffer buffer)
+    {
+        if (FileName(buffer.Uri) is not { } path)
+        {
+            PublishLinks(new IndexedDocument(buffer, null, [], []));
+            return;
+        }
+        var info = buffer.Facts!;
+        liveDocuments.TryGetValue(path, out var previous);
+        if (previous is not null)
+            ForgetLinks(path, previous);
+        var errors = new List<SiteDiagnostic>();
+        var ids = Headings(info, errors);
+        var current = new IndexedDocument(buffer, ids, errors.ToArray(), new(StringComparer.Ordinal));
+        liveDocuments[path] = current;
+        foreach (var link in info.Links)
+            if (buffer.Paragraph is null || link.Location?.Line != buffer.Paragraph.Line)
+                Add(link);
+        if (buffer.Paragraph is { } paragraph)
+            foreach (var link in paragraph.Links)
+                Add(link);
+        PublishLinks(current);
+        if (ids is null || previous?.Headings is null || !ids.SetEquals(previous.Headings))
+            PublishDependents(path);
+
+        void Add(DocumentLinkInfo link)
+        {
+            if (link.IsImage || link.Location?.Line is null || link.RawText.StartsWith("[^", StringComparison.Ordinal))
+                return;
+            if (!current.Links.TryGetValue(link.Url, out var resolved))
+            {
+                var (target, anchor) = ResolveLink(path, buffer.InspectionContext, link.Url);
+                current.Links.Add(link.Url, resolved = new IndexedLink(target, anchor));
+                if (resolved.Target is { } destination)
+                {
+                    if (!backlinks.TryGetValue(destination, out var sources))
+                        backlinks[destination] = sources = new HashSet<string>(FileNames);
+                    sources.Add(path);
+                }
+            }
+            if (resolved.Target is not null)
+                resolved.Occurrences.Add(link);
+        }
+    }
+
+    private void ForgetLinks(string path, IndexedDocument document)
+    {
+        liveDocuments.Remove(path);
+        foreach (var (target, _) in document.Links.Values)
+            if (target is not null && backlinks.TryGetValue(target, out var sources) && sources.Remove(path) && sources.Count == 0)
+                backlinks.Remove(target);
+    }
+
+    private void PublishDependents(string path)
+    {
+        if (backlinks.TryGetValue(path, out var sources))
+            foreach (var source in sources)
+                if (!FileNames.Equals(source, path) && liveDocuments.TryGetValue(source, out var document))
+                    PublishLinks(document);
+    }
+
+    private void PublishLinks(IndexedDocument document)
+    {
+        var buffer = document.Buffer;
+        if (!buffers.TryGetValue(buffer.Uri, out var latest) || !ReferenceEquals(latest, buffer)
+            || buffer.InspectionGeneration != clientContextGeneration || !ReferenceEquals(ContextFor(buffer.Uri), buffer.InspectionContext))
+            return;
+        var noHeaderRequired = buffer.InspectionContext is null && declarativeRoots.Count != 0
+            && FileName(buffer.Uri) is { } path && WorkspaceRoot(path) is { } root && declarativeRoots.Contains(root);
+        var diagnostics = buffer.Facts!.Diagnostics.Where(item => item.Location?.Line is not null
+            && item.Location.FilePath == buffer.Facts.SourcePath
+            && (!noHeaderRequired || item.Id != MarkdownContentDiagnosticIds.MissingFrontMatter)).Concat(document.Errors).ToList();
+        if (buffer.Proofreading is { } result)
+            diagnostics.AddRange(result.Findings.Select(item => item.Diagnostic).Where(item => item.Location?.Line is not null));
+        foreach (var edge in document.Links.Values)
+        {
+            if (edge.Target is null)
+                continue;
+            HashSet<string>? anchors;
+            if (liveDocuments.TryGetValue(edge.Target, out var open))
+                anchors = open.Headings;
+            else if (!diskHeadings.TryGetValue(edge.Target, out anchors))
+            {
+                if (workspaceReady && WorkspaceRoot(edge.Target) is not null)
+                    foreach (var link in edge.Occurrences)
+                        diagnostics.Add(new SiteDiagnostic("LMD003", SiteDiagnosticSeverity.Error,
+                            $"Missing document '{link.Url}'.", link.Location));
+                continue;
+            }
+            if (anchors is not null && edge.Anchor is not null && !anchors.Contains(edge.Anchor))
+                foreach (var link in edge.Occurrences)
+                    diagnostics.Add(new SiteDiagnostic("LMD005", SiteDiagnosticSeverity.Error,
+                        $"Missing heading anchor '{link.Url}'.", link.Location));
+        }
+        Publish(buffer.Uri, buffer.Version, diagnostics.Select(ToLspDiagnostic).ToArray(), buffer.OpenGeneration, clientContextGeneration);
+    }
+}

@@ -7,21 +7,27 @@ using LithoSharp.OpenKnowledge;
 
 namespace LithoSharp.Inspection;
 
-public static class DocumentInspection
+[StaticContentCollection(typeof(DocumentFrontMatter), typeof(string), "inspection-docs")]
+internal static partial class InspectionDocs;
+
+[StaticContentCollection(typeof(PostFrontMatter), typeof(string), "inspection-posts")]
+internal static partial class InspectionPosts;
+
+internal static class DocumentInspection
 {
     /// <summary>Inspects unsaved text without publishing. Without explicit project context, syntax inspection does not establish build-equivalent binding or route resolution.</summary>
     /// <remarks>Does not run MSBuild or a factory on startup or keystrokes.</remarks>
     public static DocumentInfo Inspect(string sourcePath, string text, DocumentInspectionOptions? options = null, CancellationToken cancellationToken = default)
-        => InspectCore(sourcePath, text, options, null, cancellationToken);
+        => InspectCore(sourcePath, text, options, null, cancellationToken, null);
 
     internal static DocumentInfo InspectWithAnalysis(string sourcePath, string text, DocumentInspectionOptions? options,
         Func<string, int, MarkdownOptions, CancellationToken, IncrementalInspectionAnalysis> analyzeBody,
-        CancellationToken cancellationToken)
-        => InspectCore(sourcePath, text, options, analyzeBody, cancellationToken);
+        CancellationToken cancellationToken, DocumentInfo? previous)
+        => InspectCore(sourcePath, text, options, analyzeBody, cancellationToken, previous);
 
     private static DocumentInfo InspectCore(string sourcePath, string text, DocumentInspectionOptions? options,
         Func<string, int, MarkdownOptions, CancellationToken, IncrementalInspectionAnalysis>? analyzeBody,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, DocumentInfo? previous)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sourcePath);
         ArgumentNullException.ThrowIfNull(text);
@@ -43,7 +49,8 @@ public static class DocumentInspection
         {
             yamlOffset = yaml.Start;
             bodyOffset = bodySpan.Start;
-            body = text.Substring(bodySpan.Start, bodySpan.Length);
+            body = previous?.MarkdownSyntax?.RawText is { } prior && text.AsSpan(bodySpan.Start, bodySpan.Length).SequenceEqual(prior)
+                ? prior : text.Substring(bodySpan.Start, bodySpan.Length);
             var yamlText = text.Substring(yaml.Start, yaml.Length);
             yamlSyntax = Syntamark.YamlParser.Parse(yamlText,
                 isOkf ? null : MarkdownContentCollectionLoader<DocumentFrontMatter>.TypedYamlOptions, cancellationToken);
@@ -112,7 +119,9 @@ public static class DocumentInspection
         if (MarkdownAnalysisAdapter.IncompleteDiagnostic(analysis, sourcePath, bodyLine) is { } incomplete)
             diagnostics.Add(incomplete);
         var headings = MarkdownAnalysisAdapter.InspectionHeadings(analysis, cancellationToken, bodyOffset);
-        var links = MarkdownAnalysisAdapter.InspectionLinks(analysis, cancellationToken, bodyOffset);
+        var reuse = previous is not null && ReferenceEquals(analysis, previous.MarkdownSyntax) && previous.BodyStartLine == bodyLine
+            ? previous : null;
+        var links = reuse is null ? MarkdownAnalysisAdapter.InspectionLinks(analysis, cancellationToken, bodyOffset) : [];
         diagnostics.AddRange(LithoLimits.MapDiagnostics(analysis, sourcePath, bodyLine,
             includeCompatibilityAdvisories: options?.EnableCompatibilityAdvisory == true, cancellationToken: cancellationToken));
         if (isOkf && header.Status == MdParseStatus.Complete && header.State is MdFrontMatterScanState.Absent or MdFrontMatterScanState.Closed)
@@ -168,12 +177,12 @@ public static class DocumentInspection
                 }
                 else if (string.Equals(project.SchemaName, "document", StringComparison.Ordinal))
                 {
-                    diagnostics.AddRange(new ReflectionContentFrontMatterBinder<DocumentFrontMatter>()
+                    diagnostics.AddRange(InspectionDocs.Binder
                         .Bind(parsedMapping, new SiteSourceLocation(sourcePath, 2, 1)).Diagnostics);
                 }
                 else if (string.Equals(project.SchemaName, "post", StringComparison.Ordinal))
                 {
-                    diagnostics.AddRange(new ReflectionContentFrontMatterBinder<PostFrontMatter>()
+                    diagnostics.AddRange(InspectionPosts.Binder
                         .Bind(parsedMapping, new SiteSourceLocation(sourcePath, 2, 1)).Diagnostics);
                 }
             }
@@ -207,8 +216,8 @@ public static class DocumentInspection
             headings.Select(heading => new DocumentHeadingInfo(heading.Text, heading.Id, heading.RawLevel, heading.OutputLevel,
                 Locate(locator, sourcePath, heading.Span))
             { LocalKey = heading.LocalKey }).ToArray(),
-            links.Select(link => new DocumentLinkInfo(link.RawText, link.Url, link.Title, link.IsImage, Locate(locator, sourcePath, link.Span))).ToArray(),
-            links.Where(link => link.IsImage).Select(link => new DocumentAssetInfo(link.Url, Locate(locator, sourcePath, link.Span))).ToArray(),
+            reuse?.Links ?? links.Select(link => new DocumentLinkInfo(link.RawText, link.Url, link.Title, link.IsImage, Locate(locator, sourcePath, link.Span))).ToArray(),
+            reuse?.Assets ?? links.Where(link => link.IsImage).Select(link => new DocumentAssetInfo(link.Url, Locate(locator, sourcePath, link.Span))).ToArray(),
             route,
             components?.Components.Select(component => new DocumentComponentInfo(component.Name, Locate(locator, sourcePath, component.Span))).ToArray() ?? [],
             frontMatter,
@@ -227,6 +236,7 @@ public static class DocumentInspection
             MarkdownSyntax = analysis,
             IncrementalAnalysis = prepared?.Metrics,
             BodyStartOffset = bodyOffset,
+            BodyStartLine = bodyLine,
             MarkdownComponents = componentSchemas,
             SemanticAssessments = semanticAssessments,
             Sections = (analysis.Sections ?? []).Select(section => new DocumentSectionInfo(section.LocalKey,
@@ -250,12 +260,9 @@ public static class DocumentInspection
     private static IReadOnlyList<ProjectRouteCandidate> MatchCandidates(
         ProjectInspectionSnapshot project, string sourcePath, string? version, string? locale)
     {
-        var normalized = sourcePath.Replace('\\', '/');
-        return project.Routes.Where(candidate =>
+        return project.RoutesForSource(sourcePath).Where(candidate =>
             (version is null || string.Equals(candidate.Version, version, StringComparison.Ordinal)) &&
-            (locale is null || string.Equals(candidate.Locale, locale, StringComparison.Ordinal)) &&
-            (string.Equals(candidate.SourcePath, normalized, StringComparison.Ordinal) ||
-                normalized.EndsWith('/' + candidate.SourcePath, StringComparison.Ordinal))).ToArray();
+            (locale is null || string.Equals(candidate.Locale, locale, StringComparison.Ordinal))).ToArray();
     }
 
     private static bool IsDraft(IReadOnlyDictionary<string, object?> frontMatter) =>

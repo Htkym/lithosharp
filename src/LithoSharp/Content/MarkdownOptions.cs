@@ -1,7 +1,7 @@
 namespace LithoSharp.Content;
 
 /// <summary>Selects Markdown interpretation independently of front matter binding and publication policy.</summary>
-public sealed record MarkdownOptions
+internal sealed record MarkdownOptions
 {
     /// <summary>The compatibility profile retained by existing sites.</summary>
     public const string LegacyProfile = "lithosharp-markdown/1";

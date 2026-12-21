@@ -3,9 +3,9 @@ using LithoSharp.Configuration;
 
 namespace LithoSharp;
 
-public sealed record DocsSite
+public sealed class DocsSite
 {
-    [JsonPropertyName("$schema")] public string? Schema { get; init; }
+    [JsonInclude, JsonPropertyName("$schema")] internal string? Schema { get; init; }
     public SiteSettings Site { get; init; } = new();
     public DocsSiteTemplate Template { get; init; } = new();
     public string Footer { get; init; } = "";
@@ -24,6 +24,7 @@ public sealed record DocsSite
     public bool Okf { get; init; }
     [JsonIgnore] public IReadOnlyList<GuideSource> Pages { get; init; } = [];
     [JsonIgnore] public IReadOnlyDictionary<string, byte[]> Assets { get; init; } = new Dictionary<string, byte[]>();
+    [JsonIgnore] public Func<string, IReadOnlyDictionary<string, object?>, HtmlNode>? Component { get; init; }
     [JsonIgnore] public Func<NavigationContext, HtmlNode>? Navigation { get; init; }
     [JsonIgnore] internal Uri BaseUri => new(Site.BaseUrl.TrimEnd('/') + "/");
 
@@ -54,19 +55,25 @@ public sealed record DocsSite
     }
 }
 
-public sealed record SiteStyles
+public sealed class SiteStyles
 {
     public string[] CssFiles { get; init; } = [];
 }
 
-public sealed record ApiProjects
+public sealed class ApiProjects
 {
     public string[] Projects { get; init; } = [];
 }
 
-public sealed record SocialCards(string Font, string Format);
-public sealed record GuideSource(string Path, string Markdown)
+public sealed class SocialCards(string Font, string Format)
 {
+    public string Font { get; } = Font;
+    public string Format { get; } = Format;
+}
+public sealed class GuideSource(string Path, string Markdown)
+{
+    public string Path { get; } = Path;
+    public string Markdown { get; } = Markdown;
     public string? Route { get; init; }
     public string? Title { get; init; }
     public string? Language { get; init; }
@@ -80,8 +87,18 @@ public interface IMarkdownRenderer
     IReadOnlyDictionary<string, byte[]> Assets { get; }
 }
 
-public sealed record NavigationEntry(string Url, string Title, string Group);
-public sealed record NavigationContext(string Url, string Language, IReadOnlyList<NavigationEntry> Entries);
+public sealed class NavigationEntry(string Url, string Title, string Group)
+{
+    public string Url { get; } = Url;
+    public string Title { get; } = Title;
+    public string Group { get; } = Group;
+}
+public sealed class NavigationContext(string Url, string Language, IReadOnlyList<NavigationEntry> Entries)
+{
+    public string Url { get; } = Url;
+    public string Language { get; } = Language;
+    public IReadOnlyList<NavigationEntry> Entries { get; } = Entries;
+}
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
     UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow)]

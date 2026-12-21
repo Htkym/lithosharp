@@ -1,6 +1,6 @@
 namespace LithoSharp.Build;
 
-public static class SiteBuildPlanDiagnosticIds
+internal static class SiteBuildPlanDiagnosticIds
 {
     public const string DuplicateNodeId = "LSB001";
 

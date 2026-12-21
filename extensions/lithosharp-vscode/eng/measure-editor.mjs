@@ -44,7 +44,7 @@ for (const name of ['editor-latency.json', 'editor-soak.json']) {
 const hash = file => fs.existsSync(file) ? createHash('sha256').update(fs.readFileSync(file)).digest('hex') : null;
 const command = (file, args) => { try { return execFileSync(file, args, { encoding: 'utf8', windowsHide: true, timeout: 5000 }).trim(); } catch { return null; } };
 const identity = {
-  serverDllSha256: hash(options.server), clientSha256: hash(clientFile), clientSourceSha256: hash(clientSource),
+  serverSha256: hash(options.server), clientSha256: hash(clientFile), clientSourceSha256: hash(clientSource),
   harnessSha256: hash(import.meta.filename), sourceCommit: command('git', ['-C', repoRoot, 'rev-parse', 'HEAD']),
   dotnetSdk: command('dotnet', ['--version']), node: process.version,
   workerLockSha256: languages.includes('mdx') ? hash(path.join(options.worker, 'package-lock.json')) : null,
@@ -66,7 +66,7 @@ const processes = [];
 const rounds = [];
 const latency = { schemaVersion: '1.1', status: 'running', identity, options,
   machine: { platform: process.platform, arch: process.arch, cpus: os.cpus().length, cpu: os.cpus()[0]?.model },
-  reference: 'Monotonic raw milliseconds from didChange to accepted diagnostics; debounce 50ms included. Warmups excluded. Burst shape is sequential edits without an extra gap.', rounds };
+  reference: 'Monotonic raw milliseconds from didChange to accepted diagnostics; incremental UTF-16 sync without debounce. Warmups excluded. Burst shape is sequential edits without an extra gap.', rounds };
 const soak = { schemaVersion: '1.1', status: 'not-run', edits: 0, restarts: 0,
   harnessRssBefore: rss(process.pid), serverProcesses: processes,
   workerNodeRss: { status: 'unavailable', bytes: null, reason: 'Worker process RSS is not sampled by this harness.' } };
@@ -80,7 +80,7 @@ function summary(samples) {
   return { count: sorted.length, p50: p(.5), p95: p(.95), max: sorted.at(-1) ?? null, unit: 'ms' };
 }
 function document(kind, size) {
-  const header = '---\ntitle: Soak\n---\n# Soak Title\n\n' + (kind === 'mdx' ? 'import Counter from "./Counter.jsx";\n\n<Counter />\n\n' : '');
+  const header = '---\ntitle: Soak\n---\n# Soak Title\n\n[edit](#soak-title)\n\n' + (kind === 'mdx' ? 'import Counter from "./Counter.jsx";\n\n<Counter />\n\n' : '');
   const body = 'Paragraph with stable text and a [link](./other.md).\n\n';
   return (header + body.repeat(Math.ceil(size / body.length))).slice(0, size);
 }
@@ -95,7 +95,7 @@ async function growth(sink, uri, before) {
 async function open() {
   const sink = { sets: [], logs: [], seq: 0 };
   let owned;
-  const client = new LspClient({ serverCommand: ['dotnet', options.server], cwd: repoRoot,
+  const client = new LspClient({ serverCommand: options.server.endsWith('.dll') ? ['dotnet', options.server] : [path.resolve(options.server)], cwd: repoRoot,
     spawn: (args, cwd) => {
       const child = spawnProcess(args, cwd);
       const record = { pid: child.pid ?? null, role: 'language-server', status: 'running', rssAtStart: rss(child.pid), rssBeforeStop: null };
@@ -103,35 +103,58 @@ async function open() {
       record.exited = new Promise(resolve => { resolveExit = resolve; });
       child.onExit(code => { record.status = 'exited'; record.exitCode = code; resolveExit(); });
       processes.push(record); owned = record; return child;
-    }, debounceMs: 50, initializationOptions: { workerDirectory: options.worker }, isTrusted: () => true,
+    }, debounceMs: 0, initializationOptions: { workerDirectory: options.worker }, isTrusted: () => true,
     onLog: line => sink.logs.push(line), onState: state => sink.logs.push(`state: ${state}`),
     onCapabilities: value => { identity.serverInitializeResult = value; } },
-  { set: (uri, diagnostics) => sink.sets.push({ uri, count: diagnostics.length, at: performance.now(), seq: ++sink.seq }), delete: () => {}, clear: () => {} });
+  { set: (uri, diagnostics) => sink.sets.push({ uri, count: diagnostics.length, codes: diagnostics.map(item => item.code), at: performance.now(), seq: ++sink.seq }), delete: () => {}, clear: () => {} });
   clients.push({ client, get owned() { return owned; } });
   let timer;
   try { await Promise.race([client.start(), new Promise((_, reject) => { timer = setTimeout(() => { const error = new Error('LSP initialization timeout'); error.code = 'TIMEOUT'; reject(error); }, options.timeout); })]); }
   finally { clearTimeout(timer); }
   return { client, sink, owned };
 }
-function stop(opened) { if (opened.owned?.status === 'running') opened.owned.rssBeforeStop = rss(opened.owned.pid); opened.client.stop(); }
+function stop(opened) {
+  if (opened.owned?.rssBeforeStop || opened.owned?.status !== 'running') return;
+  opened.owned.rssBeforeStop = rss(opened.owned.pid);
+  opened.client.stop();
+}
 
 save();
 try {
-  for (const kind of languages) for (const shape of [{ name: 'burst', gap: 0 }, { name: 'spaced', gap: options.gap }]) {
+  for (const kind of languages) for (const shape of [{ name: 'burst', gap: 0 }, { name: 'spaced', gap: options.gap }, ...(kind === 'md' ? [{name: 'header', gap: 0}] : [])]) {
     const opened = await open(); const { client, sink } = opened;
     const uri = `file:///soak/doc.${kind}`; const base = document(kind, 50 * 1024);
-    const round = { kind, shape: shape.name, status: 'running', debounceMs: 50, rawSamples: [], summary: null };
+    const target = shape.name === 'header' ? 'frontmatter' : kind === 'md' ? 'anchor' : 'label';
+    const round = { kind, target, utf16Length: base.length, shape: shape.name, status: 'running', debounceMs: 0, rawSamples: [], summary: null };
     rounds.push(round);
     client.didOpen({ uri, languageId: kind === 'md' ? 'markdown' : 'mdx', version: 1, text: base });
     await growth(sink, uri, 0);
     let version = 1;
-    for (let warm = 0; warm < options.warmup; warm++) { const before = sink.seq; client.didChange(uri, ++version, `${base}\n<!-- warm${warm} -->\n`); await growth(sink, uri, before); }
+    const change = () => {
+      if (target === 'frontmatter') {
+        const text = version % 2 ? '[' : 'S';
+        const range = {start: {line: 1, character: 7}, end: {line: 1, character: 8}};
+        client.didChange(uri, ++version, base.replace('title: Soak', 'title: ' + text + 'oak'), [{range, text}]);
+        return;
+      }
+      const column = target === 'anchor' ? 8 : 1;
+      const text = version % 2 ? 'x' : target === 'anchor' ? 's' : 'e';
+      const range = {start: {line: 5, character: column}, end: {line: 5, character: column + 1}};
+      const updated = target === 'anchor' ? base.replace('#soak-title', '#' + text + 'oak-title') : base.replace('[edit]', '[' + text + 'dit]');
+      client.didChange(uri, ++version, updated, [{range, text}]);
+    };
+    for (let warm = 0; warm < options.warmup; warm++) { const before = sink.seq; change(); await growth(sink, uri, before); }
     for (let edit = 0; edit < options.samples; edit++) {
       if (shape.gap) await new Promise(resolve => setTimeout(resolve, shape.gap));
       const before = sink.seq; const sent = performance.now();
-      client.didChange(uri, ++version, `${base}\n<!-- edit${edit} -->\n`);
+      change();
       const published = await growth(sink, uri, before);
-      round.rawSamples.push({ edit, version, elapsedMilliseconds: published - sent });
+      const diagnostics = sink.sets.find(entry => entry.uri === uri && entry.seq > before).codes;
+      if (target === 'anchor' && diagnostics.includes('LMD005') !== (version % 2 === 0))
+        throw new Error('The changed anchor diagnostic does not match the edited destination: ' + JSON.stringify(diagnostics));
+      if (target === 'frontmatter' && diagnostics.some(code => code.startsWith('LSM')) !== (version % 2 === 0))
+        throw new Error('Unexpected YAML diagnostics: ' + JSON.stringify(diagnostics));
+      round.rawSamples.push({ edit, version, elapsedMilliseconds: published - sent, diagnostics });
     }
     round.summary = summary(round.rawSamples); round.status = options.samples ? 'completed' : 'not-run';
     client.didClose(uri); stop(opened); save();
@@ -163,7 +186,7 @@ try {
     finally { clearTimeout(timer); delete record.exited; }
     if (record.status !== 'exited') { record.status = 'cleanup-unconfirmed'; process.exitCode = 1; }
   }));
-  if (hash(options.server) !== identity.serverDllSha256 || hash(clientFile) !== identity.clientSha256 || hash(clientSource) !== identity.clientSourceSha256) {
+  if (hash(options.server) !== identity.serverSha256 || hash(clientFile) !== identity.clientSha256 || hash(clientSource) !== identity.clientSourceSha256) {
     latency.status = 'invalid-source-change'; latency.error = 'Measured server/client changed during capture.'; process.exitCode = 1;
   }
   soak.harnessRssAfter = rss(process.pid); save();

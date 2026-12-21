@@ -8,7 +8,7 @@ using Syntamark;
 namespace LithoSharp.Proofreading;
 
 /// <summary>A reviewable replacement. Applying it returns text and never writes files.</summary>
-public sealed class ProofreadingEditPreview
+internal sealed class ProofreadingEditPreview
 {
     private readonly SourceEdit? edit;
 
@@ -44,17 +44,19 @@ public sealed class ProofreadingEditPreview
 }
 
 /// <summary>One editorial finding. Line-only findings deliberately cannot certify an exact replacement.</summary>
-public sealed class ProofreadingFinding
+internal sealed class ProofreadingFinding
 {
     private readonly ProseMapping mapping;
 
     internal ProofreadingFinding(string rule, string severity, string message, ProseMapping mapping,
-        SourceSnapshot source, Syntamark.Compilation.SourceText sourceText)
+        SourceSnapshot source, Syntamark.Compilation.SourceText sourceText, string? replacement)
     {
         Rule = rule;
         Severity = severity;
         Message = message;
         this.mapping = mapping;
+        if (replacement is not null && PreviewReplacement(replacement) is { CanApply: true } edit)
+            SuggestedEdit = edit;
         Fragments = Array.AsReadOnly(mapping.Origins.ToArray());
         MappingPrecision = mapping.Precision.ToString();
         var locations = Fragments.Select(fragment => Location(fragment, sourceText)).ToArray();
@@ -76,6 +78,7 @@ public sealed class ProofreadingFinding
     public string MappingPrecision { get; }
     public IReadOnlyList<SourceRange> Fragments { get; }
     public SiteDiagnostic Diagnostic { get; }
+    internal ProofreadingEditPreview? SuggestedEdit { get; }
     public ProofreadingEditPreview PreviewReplacement(string replacement) => new(mapping, replacement);
 
     private static SiteSourceLocation Location(SourceRange range, Syntamark.Compilation.SourceText text)
@@ -87,7 +90,7 @@ public sealed class ProofreadingFinding
 }
 
 /// <summary>Editorial findings for the explicitly selected prose, not a technical or trust verification.</summary>
-public sealed class ProofreadingResult
+internal sealed class ProofreadingResult
 {
     internal ProofreadingResult(ProofreadingSelection selection, string? toolVersion, bool wasRun,
         IReadOnlyList<ProofreadingFinding> findings)
@@ -109,7 +112,7 @@ public sealed class ProofreadingResult
 }
 
 /// <summary>Explicit optional Yomiyasu 3.x JSON-format-2 integration. No executable is discovered or installed automatically.</summary>
-public static class YomiyasuProofreader
+internal static partial class YomiyasuProofreader
 {
     private sealed record BatchSegment(int FirstLine, ProofreadingSegment Segment, YomiyasuCoordinates Coordinates);
     private sealed record Batch(string Text, IReadOnlyList<BatchSegment> Segments, int LineCount);
@@ -251,12 +254,8 @@ public static class YomiyasuProofreader
             var entry = low == 0 ? null : batch.Segments[low - 1];
             if (entry is not null && line >= entry.FirstLine + entry.Coordinates.LineCount)
                 entry = null;
-            var mapping = entry is null ? new ProseMapping([], MarkdownMappingPrecision.Unknown)
-                : entry.Segment.Map(entry.Coordinates.ToRawLine(line - entry.FirstLine + 1), cancellationToken);
-            // Protocol 2 supplies a line, never an exact replacement range.
-            if (mapping.Precision == MarkdownMappingPrecision.Exact)
-                mapping = mapping with { Precision = MarkdownMappingPrecision.CoveringTokens };
-            findings.Add(new ProofreadingFinding(rule, severity, message, mapping, selection.Source, sourceText));
+            var (mapping, replacement) = Locate(entry, line, rule, message, finding, cancellationToken);
+            findings.Add(new ProofreadingFinding(rule, severity, message, mapping, selection.Source, sourceText, replacement));
         }
         var counts = root.GetProperty("counts");
         if (root.GetProperty("candidate_count").GetInt32() != findings.Count

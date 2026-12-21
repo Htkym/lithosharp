@@ -156,7 +156,7 @@ if (installed) {
     assert.ok(/^(?:out\/src\/|resources\/)/.test(relative) && !relative.split('/').includes('..') && !path.isAbsolute(relative), 'Unsafe payload path.');
     assert.match(expected, /^[a-f0-9]{64}$/);
   }
-  assert.ok(payloadHashes['out/src/extension.js'] && payloadHashes['resources/language-server/LithoSharp.LanguageServer.dll']);
+  assert.ok(payloadHashes['out/src/extension.js'] && payloadHashes['out/src/languageServer.js'] && !payloadHashes['resources/language-server/LithoSharp.LanguageServer.dll']);
   await code(['--install-extension', archivePath, ...profile]);
   for (const entry of await fs.readdir(extensions, { withFileTypes: true })) {
     if (!entry.isDirectory()) continue;
@@ -217,7 +217,7 @@ if (goldenPath) {
     assert.match(item.sha256, /^[a-f0-9]{64}$/i);
     return item.file;
   });
-  assert.deepEqual((await fs.readdir(feed)).filter(name => name.endsWith('.nupkg')).sort(), [...names].sort(), 'Feed must contain exactly nine candidate nupkgs.');
+  assert.deepEqual((await fs.readdir(feed)).filter(name => name.endsWith('.nupkg')).sort(), [...names].sort(), 'Feed must contain only the candidate nupkgs.');
   const packageHashes = {};
   let toolZip;
   for (const item of report.packages) {
@@ -282,13 +282,12 @@ if (goldenPath) {
   await fs.writeFile(path.join(workspace, 'site.csproj'), '<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net10.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable><CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies></PropertyGroup><ItemGroup><PackageReference Include="LithoSharp" Version="'
     + escapeXml(packageVersion) + '"/></ItemGroup></Project>');
   await fs.writeFile(path.join(workspace, 'SiteFactory.cs'), [
-    'using LithoSharp; using LithoSharp.Configuration; using LithoSharp.Content;',
+    'using LithoSharp; using LithoSharp.Configuration;',
     'public sealed class FixtureFactory : ISiteFactory {',
-    'public async Task<SiteDefinition> CreateAsync(SiteFactoryContext context, CancellationToken cancellationToken = default) {',
+    'public async Task<DocsSite> CreateAsync(SiteFactoryContext context, CancellationToken cancellationToken = default) {',
     'var loadedCore = typeof(SiteSettings).Assembly.Location;',
     'await File.WriteAllTextAsync(Environment.GetEnvironmentVariable("LITHOSHARP_TEST_LOADED_CORE_RECEIPT") ?? throw new InvalidOperationException("Missing isolated loaded-Core receipt path"), System.Text.Json.JsonSerializer.Serialize(new { path=loadedCore, sha256=Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(await File.ReadAllBytesAsync(loadedCore, cancellationToken))).ToLowerInvariant(), factoryPath=typeof(FixtureFactory).Assembly.Location }), cancellationToken);',
-    'var posts = await new MarkdownPostReader().ReadAllAsync(Path.Combine(context.ProjectDirectory, "content"));',
-    'return new SiteDefinition(new SiteSettings { Title="Installed VSIX fixture", BaseUrl="https://example.com/", Language="en", TimeZone="UTC" }, posts) { OutputDirectory="dist" };',
+    'return new DocsSite { Site = new SiteSettings { Title="Installed VSIX fixture", BaseUrl="https://example.com/", Language="en", TimeZone="UTC" }, OutputDir="dist" };',
     '} }',
   ].join('\n'));
   await fs.writeFile(path.join(workspace, 'content', 'hello.md'), '---\ntitle: Installed fixture\ndate: 2024-01-01\n---\n# Installed fixture\n\ninstalled-vsix-fixture-marker\n\n[First reference](./target.md#target-heading)\n[Second reference](./target.md#target-heading)\n');

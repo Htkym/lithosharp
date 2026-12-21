@@ -1,5 +1,6 @@
 using Syntamark.Compilation;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using LithoSharp.Build;
 using LithoSharp.Content;
 using LithoSharp.Content.Compilation;
@@ -9,7 +10,7 @@ using LithoSharp.Inspection;
 namespace LithoSharp.Mdx;
 
 /// <summary>Unresolved import declaration; inspection never executes its target.</summary>
-public sealed class MdxImportInfo
+internal sealed class MdxImportInfo
 {
     internal MdxImportInfo(string specifier, IReadOnlyList<string> names, SiteSourceLocation? location)
     {
@@ -27,9 +28,9 @@ public sealed class MdxImportInfo
 }
 
 /// <summary>DocumentVersion and ProjectGeneration identify the requested snapshot for freshness checks.</summary>
-public sealed record MdxAnalysisOptions(long DocumentVersion = 0, long ProjectGeneration = 0);
+internal sealed record MdxAnalysisOptions(long DocumentVersion = 0, long ProjectGeneration = 0);
 
-public sealed class MdxAnalysisResult
+internal sealed class MdxAnalysisResult
 {
     internal MdxAnalysisResult(
         string sourcePath,
@@ -90,7 +91,7 @@ public sealed class MdxAnalysisResult
 
 /// <summary>Starts its editing worker lazily on first analysis, independent of build/serve lifetime and cancellation.</summary>
 /// <remarks>Uses build preprocessing and MDX syntax transforms without executing imports, SSR, plugins, bundling or network requests. No Markdown fallback, TypeScript transpilation or type checking.</remarks>
-public sealed class MdxInspectionSession : IAsyncDisposable
+internal sealed class MdxInspectionSession : IAsyncDisposable
 {
     private readonly MdxOptions options;
     private readonly MdxWorker worker;
@@ -191,14 +192,15 @@ public sealed class MdxInspectionSession : IAsyncDisposable
         };
 
         var requestId = Guid.NewGuid().ToString("N");
-        var response = await worker.SendAsync(new
+        var request = new JsonObject
         {
-            protocol = 1,
-            type = "analyze",
-            requestId,
-            sourcePath,
-            text = document.CompilerSource,
-        }, requestId, cancellationToken).ConfigureAwait(false);
+            ["protocol"] = 1,
+            ["type"] = "analyze",
+            ["requestId"] = requestId,
+            ["sourcePath"] = sourcePath,
+            ["text"] = document.CompilerSource,
+        };
+        var response = await worker.SendAsync(request.ToJsonString(), requestId, cancellationToken).ConfigureAwait(false);
         if (!response.GetProperty("success").GetBoolean())
         {
             throw new SiteBuildExtensionException(response.GetProperty("diagnostics").EnumerateArray().Select(diagnostic =>

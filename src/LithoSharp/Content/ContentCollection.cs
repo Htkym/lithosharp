@@ -19,9 +19,13 @@ public sealed class ContentCollection<TFrontMatter, TBody>
     where TFrontMatter : notnull
     where TBody : notnull
 {
+    public ContentCollection(ContentCollectionId id, string inputRoot, IEnumerable<ContentEntry<TFrontMatter, TBody>> entries,
+        ContentRouteConvention<TFrontMatter, TBody> routeConvention, ContentPublicationMapper<TFrontMatter, TBody> publicationMapper)
+        : this(id, inputRoot, entries, routeConvention, publicationMapper, layoutId: null) { }
+
     /// <summary>For caching, declare every external delegate/comparer dependency and a stable transformationId that changes whenever the rules change.</summary>
     /// <remarks>The default ordering is ordinal entry ID.</remarks>
-    public ContentCollection(
+    internal ContentCollection(
         ContentCollectionId id,
         string inputRoot,
         IEnumerable<ContentEntry<TFrontMatter, TBody>> entries,
@@ -66,125 +70,40 @@ public sealed class ContentCollection<TFrontMatter, TBody>
 
     public ContentCollectionId Id { get; }
 
-    public string InputRoot { get; }
+    internal string InputRoot { get; }
 
     public IReadOnlyList<ContentEntry<TFrontMatter, TBody>> Entries { get; }
 
-    public ContentRouteConvention<TFrontMatter, TBody> RouteConvention { get; }
+    internal ContentRouteConvention<TFrontMatter, TBody> RouteConvention { get; }
 
-    public ContentPublicationMapper<TFrontMatter, TBody> PublicationMapper { get; }
+    internal ContentPublicationMapper<TFrontMatter, TBody> PublicationMapper { get; }
 
-    public ContentLayoutId? LayoutId { get; }
+    internal ContentLayoutId? LayoutId { get; }
 
-    public IComparer<ContentEntry<TFrontMatter, TBody>> OrderingComparer { get; }
+    internal IComparer<ContentEntry<TFrontMatter, TBody>> OrderingComparer { get; }
 
-    public IReadOnlyList<ContentDependency> DeclaredDependencies { get; }
+    internal IReadOnlyList<ContentDependency> DeclaredDependencies { get; }
 
-    public ContentTransformationId? TransformationId { get; }
+    internal ContentTransformationId? TransformationId { get; }
 
-    public bool IsCacheable { get; }
+    internal bool IsCacheable { get; }
 
     internal string? StaticSchemaJson { get; init; }
 
-    /// <summary>Connects published entries to the shared Docs layout, navigation, table of contents, and adjacent-page links.</summary>
-    /// <param name="presentation">Selects schema-specific display information after publication and canonical route selection.</param>
-    /// <param name="bodyRenderer">Renders only the body fragment. RenderMarkdown supplies its table of contents from the same compilation.</param>
-    /// <param name="rendererFingerprint">A stable identity for display selectors, body rendering, and their captured configuration.</param>
-    /// <param name="isThreadSafe">Whether concurrent calls to the selectors and renderer are safe.</param>
-    /// <remarks>Navigation stays within this collection, version, and locale. Set a renderer fingerprint and declare external dependencies to enable caching.</remarks>
-    public SiteContentCollection<TFrontMatter, TBody> RenderDocs(
-        Func<ContentEntry<TFrontMatter, TBody>, DocsPagePresentation> presentation,
-        ContentPageRenderer<TFrontMatter, TBody> bodyRenderer,
-        string? rendererFingerprint = null,
-        bool isThreadSafe = false)
+    public IEnumerable<GuideSource> ToPages(Func<ContentEntry<TFrontMatter, TBody>, string> markdown,
+        DateTimeOffset asOf, string environment = "Production")
     {
-        ArgumentNullException.ThrowIfNull(presentation);
-        return new SiteContentCollection<TFrontMatter, TBody>(this, bodyRenderer)
+        ArgumentNullException.ThrowIfNull(markdown);
+        foreach (var entry in Entries)
         {
-            DocsPresentationSelector = presentation,
-            RendererFingerprint = rendererFingerprint,
-            IsThreadSafe = isThreadSafe,
-        };
-    }
-
-    /// <summary>Connects typed Docs rendering to an explicit complete public Markdown provider.</summary>
-    /// <remarks>The provider must include essential additions made by the body renderer. Both delegates share
-    /// the prepared entry and context. A configuration fingerprint and declared dependencies enable cache reuse.</remarks>
-    public SiteContentCollection<TFrontMatter, TBody> RenderDocsWithMarkdown(
-        Func<ContentEntry<TFrontMatter, TBody>, DocsPagePresentation> presentation,
-        ContentPageRenderer<TFrontMatter, TBody> bodyRenderer,
-        ContentPageMarkdownProvider<TFrontMatter, TBody> markdownProvider,
-        string? rendererFingerprint = null,
-        bool isThreadSafe = false)
-    {
-        ArgumentNullException.ThrowIfNull(presentation);
-        ArgumentNullException.ThrowIfNull(markdownProvider);
-        return new SiteContentCollection<TFrontMatter, TBody>(this, bodyRenderer)
-        {
-            DocsPresentationSelector = presentation,
-            MarkdownProvider = markdownProvider,
-            RendererFingerprint = rendererFingerprint,
-            IsThreadSafe = isThreadSafe,
-        };
-    }
-
-    /// <summary>Groups published entries by NFC-normalized, case-sensitive keys, deduplicating each entry within a key. Generated pages cannot be aggregated recursively.</summary>
-    /// <remarks>Caching requires a cacheable source, complete external dependencies and a versioned transformationId. Default derived surfaces include search, sitemap and llms.txt, excluding RSS and site navigation. Social images require explicit generation options.</remarks>
-    public SiteContentCollection GeneratePages<TPageContent>(
-        ContentCollectionId generatedCollectionId,
-        ContentPageGroupSelector<TFrontMatter, TBody> groupSelector,
-        GeneratedPageFactory<TFrontMatter, TBody, TPageContent> pageFactory,
-        GeneratedPageRenderer<TPageContent> renderer,
-        IEnumerable<string>? groupKeys = null,
-        ContentLayoutId? layoutId = null,
-        IComparer<string>? groupOrderingComparer = null,
-        IEnumerable<ContentDependency>? declaredDependencies = null,
-        ContentTransformationId? transformationId = null,
-        bool isCacheable = false,
-        GeneratedPageDerivedSurfaces derivedSurfaces = GeneratedPageDerivedSurfaces.Default)
-        where TPageContent : notnull =>
-        new GeneratedSiteContentCollection<TFrontMatter, TBody, TPageContent>(
-            this,
-            generatedCollectionId,
-            groupSelector,
-            pageFactory,
-            renderer,
-            groupKeys,
-            layoutId,
-            groupOrderingComparer,
-            declaredDependencies,
-            transformationId,
-            isCacheable,
-            derivedSurfaces);
-
-    /// <summary>Groups entries into pages with an explicit complete public Markdown provider.</summary>
-    /// <remarks>The provider receives the same factory result and context as the HTML renderer.
-    /// Use public absolute or root-relative URLs when the generated page combines multiple source files.
-    /// Caching requires a configuration fingerprint and complete declared dependencies for both renderers.</remarks>
-    public SiteContentCollection GeneratePagesWithMarkdown<TPageContent>(
-        ContentCollectionId generatedCollectionId,
-        ContentPageGroupSelector<TFrontMatter, TBody> groupSelector,
-        GeneratedPageFactory<TFrontMatter, TBody, TPageContent> pageFactory,
-        GeneratedPageRenderer<TPageContent> renderer,
-        GeneratedPageMarkdownProvider<TPageContent> markdownProvider,
-        string? rendererFingerprint = null,
-        IEnumerable<string>? groupKeys = null,
-        ContentLayoutId? layoutId = null,
-        IComparer<string>? groupOrderingComparer = null,
-        IEnumerable<ContentDependency>? declaredDependencies = null,
-        ContentTransformationId? transformationId = null,
-        bool isCacheable = false,
-        GeneratedPageDerivedSurfaces derivedSurfaces = GeneratedPageDerivedSurfaces.Default)
-        where TPageContent : notnull
-    {
-        ArgumentNullException.ThrowIfNull(markdownProvider);
-        return new GeneratedSiteContentCollection<TFrontMatter, TBody, TPageContent>(
-            this, generatedCollectionId, groupSelector, pageFactory, renderer, groupKeys,
-            layoutId, groupOrderingComparer, declaredDependencies, transformationId, isCacheable,
-            derivedSurfaces, markdownProvider)
-        {
-            RendererFingerprint = rendererFingerprint,
-        };
+            var metadata = PublicationMapper(entry);
+            if (!Publishing.PagePublicationPolicy.ShouldPublish(metadata, asOf, environment))
+                continue;
+            yield return new GuideSource(entry.SourcePath, markdown(entry))
+            {
+                Title = metadata.Title, Route = RouteConvention(entry).PublicPath, Language = metadata.Language
+            };
+        }
     }
 
     private static ReadOnlyCollection<ContentEntry<TFrontMatter, TBody>> SnapshotEntries(

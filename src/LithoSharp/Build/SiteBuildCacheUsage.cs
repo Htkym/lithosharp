@@ -1,7 +1,7 @@
 namespace LithoSharp.Build;
 
 /// <summary>Files and bytes held by the incremental cache partition of a single output.</summary>
-public sealed class SiteBuildCacheUsage
+internal sealed class SiteBuildCacheUsage
 {
     /// <summary>Creates a cache usage snapshot.</summary>
     /// <param name="cacheDirectory">The cache partition directory that was measured or cleared.</param>

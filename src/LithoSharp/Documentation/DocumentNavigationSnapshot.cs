@@ -2,13 +2,13 @@ using LithoSharp.Routing;
 
 namespace LithoSharp.Documentation;
 
-public enum DocumentPublicationState
+internal enum DocumentPublicationState
 {
     Published = 0,
     Unlisted = 1,
 }
 
-public sealed class DocumentNavigationEntry
+internal sealed class DocumentNavigationEntry
 {
     internal DocumentNavigationEntry(
         DocumentKey key,
@@ -39,7 +39,7 @@ public sealed class DocumentNavigationEntry
     public IReadOnlyList<string> Sidebars { get; }
 }
 
-public sealed class DocumentVariantLink
+internal sealed class DocumentVariantLink
 {
     internal DocumentVariantLink(string version, string locale, bool exists, SiteRoute? route)
     {
@@ -59,7 +59,7 @@ public sealed class DocumentVariantLink
 }
 
 /// <summary>Uses catalog route validation. Unknown routes/keys return empty results; collisions and unresolved sidebar references fail construction.</summary>
-public sealed class DocumentNavigationSnapshot
+internal sealed class DocumentNavigationSnapshot
 {
     private readonly DocumentCatalog catalog;
     private readonly Dictionary<DocumentKey, DocumentPage> pages;

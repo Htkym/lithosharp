@@ -7,7 +7,7 @@ using LithoSharp.Diagnostics;
 namespace LithoSharp.Content;
 
 /// <summary>Rejects links/reparse points and normalized input-path collisions.</summary>
-public sealed class JsonContentCollectionLoader<TFrontMatter, TBody>
+internal sealed class JsonContentCollectionLoader<TFrontMatter, TBody>
     : IContentCollectionLoader<TFrontMatter, TBody>
     where TFrontMatter : notnull
     where TBody : notnull
@@ -199,7 +199,7 @@ public sealed class JsonContentCollectionLoader<TFrontMatter, TBody>
 }
 
 /// <summary>Uses basic RFC 4180 CSV rules; rejects links/reparse points and normalized input-path collisions.</summary>
-public sealed class CsvContentCollectionLoader<TFrontMatter, TBody>
+internal sealed class CsvContentCollectionLoader<TFrontMatter, TBody>
     : IContentCollectionLoader<TFrontMatter, TBody>
     where TFrontMatter : notnull
     where TBody : notnull
@@ -809,7 +809,7 @@ internal static class ContentPath
 
         try
         {
-            SiteGenerator.EnsureContainedPathHasNoNameSurrogateReparsePoints(
+            SiteFiles.EnsureContainedPathHasNoNameSurrogateReparsePoints(
                 root,
                 fullPath);
         }

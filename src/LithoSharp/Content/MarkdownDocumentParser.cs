@@ -5,7 +5,7 @@ using LithoSharp.Content.Compilation;
 /// <summary>
 /// Splits a Markdown document that has front matter.
 /// </summary>
-public static class MarkdownDocumentParser
+internal static class MarkdownDocumentParser
 {
     /// <summary>Splits the document into front matter and body.</summary>
     /// <param name="text">Full Markdown text.</param>

@@ -6,7 +6,7 @@ using LithoSharp.Diagnostics;
 namespace LithoSharp.Mdx;
 
 /// <summary>Unexecuted MDX source with its original line positions.</summary>
-public sealed class MdxDocument : IHtmlContent
+internal sealed class MdxDocument : IHtmlContent
 {
     /// <summary>Creates a source document. The first body line is one-based.</summary>
     public MdxDocument(string body, int bodyStartLine = 1, int bodyStartOffset = 0)
@@ -38,7 +38,7 @@ public sealed class MdxDocument : IHtmlContent
 }
 
 /// <summary>Loads MDX into existing typed collections using the strict C# YAML binder.</summary>
-public sealed class MdxContentCollectionLoader<TFrontMatter> : IContentCollectionLoader<TFrontMatter, MdxDocument>
+internal sealed class MdxContentCollectionLoader<TFrontMatter> : IContentCollectionLoader<TFrontMatter, MdxDocument>
     where TFrontMatter : notnull
 {
     private readonly ContentCollectionId id;
@@ -113,7 +113,6 @@ public sealed class MdxContentCollectionLoader<TFrontMatter> : IContentCollectio
                 DeclaredDependencies = entry.DeclaredDependencies,
                 FrontMatterValues = entry.FrontMatterValues,
                 CapturedInputs = entry.CapturedInputs,
-                DerivedSurfaces = entry.DerivedSurfaces,
             };
             entries.Add(mdxEntry);
         }

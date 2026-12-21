@@ -5,7 +5,7 @@ using Syntamark;
 namespace LithoSharp.Proofreading;
 
 /// <summary>One excluded source range and the editorial policy responsible for excluding it.</summary>
-public sealed class ProofreadingExclusion
+internal sealed class ProofreadingExclusion
 {
     internal ProofreadingExclusion(string reason, RawSpan? range)
     {
@@ -17,7 +17,7 @@ public sealed class ProofreadingExclusion
 }
 
 /// <summary>Decoded prose from one native projection. Gaps around excluded content remain separate segments.</summary>
-public sealed class ProofreadingSegment
+internal sealed class ProofreadingSegment
 {
     private readonly MarkdownTextProjection projection;
     private readonly RawSpan decoded;
@@ -58,7 +58,7 @@ public sealed class ProofreadingSegment
 internal sealed record ProseMapping(IReadOnlyList<SourceRange> Origins, MarkdownMappingPrecision Precision);
 
 /// <summary>An immutable selection tied to the source version and exact source text.</summary>
-public sealed class ProofreadingSelection
+internal sealed class ProofreadingSelection
 {
     internal ProofreadingSelection(SourceSnapshot source, string profileId, string parserVersion, MarkdownParseStatus status,
         bool hasSyntax, IReadOnlyList<ProofreadingSegment> segments, IReadOnlyList<ProofreadingExclusion> exclusions)
@@ -90,7 +90,7 @@ public sealed class ProofreadingSelection
 }
 
 /// <summary>Optional editorial selection using Syntamark syntax and projections; it does not execute a proofreader.</summary>
-public static partial class MarkdownProofreading
+internal static partial class MarkdownProofreading
 {
     /// <summary>Selects headings, paragraphs, table cells and link labels. Code, HTML, math, image labels, destinations, URLs and explicit protected identifiers are excluded.</summary>
     /// <remarks>LithoSharp front matter is separated independently of the Markdown profile. Protected identifiers use exact ordinal decoded text, without guessing C# names.</remarks>

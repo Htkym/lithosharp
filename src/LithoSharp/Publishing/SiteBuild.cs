@@ -136,7 +136,7 @@ internal sealed class SiteBuild
             if (renderer is null)
                 throw new InvalidDataException($"{page.Path}: Configure the MDX renderer.");
             var body = page.Body;
-            if (page.MainId is not null && (site.StripLeadingH1 || page.Headings[(Syntamark.Compilation.LithoHeading)page.Blocks[0]].Text == page.Title))
+            if (page.MainId is not null && (site.StripLeadingH1 && site.Template.DeduplicateLeadingH1 || page.Headings[(Syntamark.Compilation.LithoHeading)page.Blocks[0]].Text == page.Title))
             {
                 var span = page.Blocks[0].Span;
                 var chars = body.ToCharArray();

@@ -3,7 +3,7 @@ using LithoSharp.Quality;
 
 namespace LithoSharp.OpenKnowledge;
 
-public sealed partial class OkfBundle
+internal sealed partial class OkfBundle
 {
     /// <summary>Copies the captured bundle without executing code or changing any file bytes.</summary>
     /// <remarks>Requires a complete file snapshot and a new destination outside the input tree. Syntax conformance is independent of preservation.</remarks>
@@ -42,7 +42,7 @@ internal static class OkfExport
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 var path = Path.GetFullPath(Path.Combine(staging, file.Path.Replace('/', Path.DirectorySeparatorChar)));
-                SiteGenerator.EnsureContainedPathHasNoNameSurrogateReparsePoints(staging, path);
+                SiteFiles.EnsureContainedPathHasNoNameSurrogateReparsePoints(staging, path);
                 Directory.CreateDirectory(Path.GetDirectoryName(path)!);
                 GeneratedSiteInspector.EnsureSafeAncestors(path);
                 await using var stream = new FileStream(path, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 4096, FileOptions.Asynchronous);

@@ -8,7 +8,7 @@ using LithoSharp.Diagnostics;
 namespace LithoSharp.Documentation;
 
 /// <summary>Explicit document snapshot operations. Existing versions are never overwritten.</summary>
-public static partial class DocumentSnapshot
+internal static partial class DocumentSnapshot
 {
     /// <summary>Copies documents, relative components, code, images and sidebar data as one new version.</summary>
     /// <remarks>Relative references must stay inside the snapshot. @site imports remain shared project inputs.</remarks>
@@ -89,7 +89,7 @@ public static partial class DocumentSnapshot
 }
 
 /// <summary>The explicit behavior for a missing translated message.</summary>
-public enum MissingTranslationPolicy
+internal enum MissingTranslationPolicy
 {
     /// <summary>Use the declared source language.</summary>
     Source,
@@ -100,7 +100,7 @@ public enum MissingTranslationPolicy
 }
 
 /// <summary>A shared, immutable C# and React message catalog.</summary>
-public sealed partial class TranslationCatalog
+internal sealed partial class TranslationCatalog
 {
     private readonly IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> messages;
     /// <summary>Snapshots validated language catalogs.</summary>

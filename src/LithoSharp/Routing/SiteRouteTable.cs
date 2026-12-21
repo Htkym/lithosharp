@@ -2,7 +2,7 @@ using LithoSharp.Diagnostics;
 
 namespace LithoSharp.Routing;
 
-public sealed class SiteRouteTable
+internal sealed class SiteRouteTable
 {
     private readonly List<RouteRegistration> _routes = [];
     private readonly List<OutputReservation> _reservations = [];

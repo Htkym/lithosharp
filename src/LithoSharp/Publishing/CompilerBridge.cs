@@ -59,10 +59,14 @@ internal static partial class CompilerBridge
         return (excerpts, true);
     }
 
+    internal static string CompanionRoot => new DirectoryInfo(AppContext.BaseDirectory) is { Name: "managed", Parent: { } parent }
+        && File.Exists(Path.Combine(parent.FullName, OperatingSystem.IsWindows() ? "lithosharp.exe" : "lithosharp"))
+        ? parent.FullName : AppContext.BaseDirectory;
+
     internal static async Task<(string Result, int Exit, string Error)> RunAsync(
         string root, string folder, string name, string request, CancellationToken token)
     {
-        var compiler = Path.Combine(AppContext.BaseDirectory, folder, "LithoSharp." + name + ".dll");
+        var compiler = Path.Combine(CompanionRoot, folder, "LithoSharp." + name + ".dll");
         if (!File.Exists(compiler))
             throw new FileNotFoundException($"Install the LithoSharp.{name} companion.", compiler);
         var startInfo = new ProcessStartInfo("dotnet")

@@ -6,7 +6,6 @@ import {localMarkdownUri, textHash, validateReferencePlan, validateReferenceWork
   type ReferenceDocument, type ReferencePlan, type ReferenceScope} from './referenceFeatures.js';
 import type {EditorRange} from './editorFeatures.js';
 
-const nativeRenameLimitation = 'VS Code RenameProvider does not preserve document versions. Use LithoSharp: Rename Markdown References for a guarded text-only transaction.';
 const fileRenameLimitation = 'Automatic file-rename reference edits were skipped: VS Code collects participant edits before capturing versions. Use LithoSharp: Preview Markdown Move before moving a file; review and update references separately.';
 const noCancellation: vscode.CancellationToken = {isCancellationRequested: false, onCancellationRequested: () => ({dispose() {}})};
 interface Dependencies {
@@ -21,7 +20,6 @@ interface Session {
 }
 const range = (value: EditorRange): vscode.Range => new vscode.Range(value.start.line, value.start.character, value.end.line, value.end.character);
 
-/** Version-safe edits use applyEdit, never RenameAdapter or a file-operation participant. */
 export function registerReferenceProviders(deps: Dependencies): vscode.Disposable[] {
   const selector: vscode.DocumentSelector = [{scheme: 'file', language: 'markdown'}];
   const active = (): boolean => deps.active() && vscode.workspace.isTrusted;
@@ -83,6 +81,34 @@ export function registerReferenceProviders(deps: Dependencies): vscode.Disposabl
     deps.log(JSON.stringify(raw, null, 2));
     deps.showOutput();
   }
+  const prepared = new WeakMap<vscode.TextDocument, { state: Session; line: number; character: number }>();
+  async function previewOrApply(state: Session, parameters: Record<string, unknown>, apply: boolean,
+    token: vscode.CancellationToken = noCancellation): Promise<boolean> {
+    const raw = await cancellable(state.client, token, cancel => state.client.requestRenamePreview(state.source.uri, parameters, state.scope, cancel));
+    if (!state.current() || token.isCancellationRequested) return false;
+    const plan = validateReferencePlan(raw, state.source, state.documents);
+    logPreview(raw, plan);
+    if (!apply) return false;
+    if (!plan.canApply || plan.moves.length || !plan.replacements.length) throw new Error('The preview has no supported automatic text-only transaction. Review the remaining scope in LithoSharp Output.');
+    const accepted = await vscode.window.showWarningMessage(
+      'Apply only the previewed static Markdown edits?', {modal: true, detail:
+        `${plan.replacements.length} edits in ${new Set(plan.replacements.map(edit => edit.uri)).size} open Markdown documents.\nRemaining manual scope:\n${plan.manualScopes.join('\n') || 'None reported.'}\nC# and generated C# are not edited.`},
+      'Apply captured Markdown edits');
+    if (accepted !== 'Apply captured Markdown edits' || !state.current() || token.isCancellationRequested) return false;
+    const result = await cancellable(state.client, token, cancel => state.client.requestRename(state.source.uri, parameters, state.scope, cancel));
+    if (!state.current() || token.isCancellationRequested) throw new Error('Documents or project evidence changed. Acquire a fresh preview.');
+    const changes = validateReferenceWorkspaceEdit(result, plan, state.documents);
+    const edit = new vscode.WorkspaceEdit();
+    for (const change of changes) {
+      const metadata = change.metadata ? {...change.metadata, needsConfirmation: false} : undefined;
+      edit.replace(vscode.Uri.parse(change.uri), range(change.range), change.newText, metadata);
+    }
+    if (!state.current() || token.isCancellationRequested) throw new Error('The confirmed preview is stale. No edits were applied.');
+    const applying = vscode.workspace.applyEdit(edit, {isRefactoring: true});
+    if (!await applying) throw new Error('VS Code rejected the text-only transaction. No partial result is accepted.');
+    deps.log('Applied the confirmed captured Markdown transaction. Review the reported manual scopes separately.');
+    return true;
+  }
   async function rename(apply: boolean): Promise<void> {
     try {
       const editor = vscode.window.activeTextEditor;
@@ -98,33 +124,7 @@ export function registerReferenceProviders(deps: Dependencies): vscode.Disposabl
       const newName = await vscode.window.showInputBox({prompt: kind.operation === 'target' ? 'New explicit Markdown link target' : 'New heading text', ignoreFocusOut: true});
       if (newName === undefined || !newName.trim() || !state.current()) return;
       const parameters = {position, newName, kind: kind.operation};
-      const raw = await state.client.requestRenamePreview(state.source.uri, parameters, state.scope);
-      if (!state.current()) return;
-      const plan = validateReferencePlan(raw, state.source, state.documents);
-      logPreview(raw, plan);
-      if (!apply) return;
-      if (!plan.canApply || plan.moves.length || !plan.replacements.length) throw new Error('The preview has no supported automatic text-only transaction. Review the remaining scope in LithoSharp Output.');
-      const accepted = await vscode.window.showWarningMessage(
-        'Apply only the previewed static Markdown edits?', {modal: true, detail:
-          `${plan.replacements.length} edits in ${new Set(plan.replacements.map(edit => edit.uri)).size} open Markdown documents.\nRemaining manual scope:\n${plan.manualScopes.join('\n') || 'None reported.'}\nC# and generated C# are not edited.`},
-        'Apply captured Markdown edits');
-      if (accepted !== 'Apply captured Markdown edits' || !state.current()) return;
-      const result = await state.client.requestRename(state.source.uri, parameters, state.scope);
-      if (!state.current()) throw new Error('Documents or project evidence changed. Acquire a fresh preview.');
-      const changes = validateReferenceWorkspaceEdit(result, plan, state.documents);
-      const edit = new vscode.WorkspaceEdit();
-      for (const change of changes) {
-        // The modal confirmed the whole annotated plan. Avoid a second preview
-        // that would allow selecting only part of this reference transaction.
-        const metadata = change.metadata ? {...change.metadata, needsConfirmation: false} : undefined;
-        edit.replace(vscode.Uri.parse(change.uri), range(change.range), change.newText, metadata);
-      }
-      // No await between the final raw-text/version check and applyEdit, whose
-      // official 1.139.0 converter snapshots all open document versions.
-      if (!state.current()) throw new Error('The confirmed preview is stale. No edits were applied.');
-      const applying = vscode.workspace.applyEdit(edit, {isRefactoring: true});
-      if (!await applying) throw new Error('VS Code rejected the text-only transaction. No partial result is accepted.');
-      deps.log('Applied the confirmed captured Markdown transaction. Review the reported manual scopes separately.');
+      await previewOrApply(state, parameters, apply);
     } catch (error) { report(error); if (active()) void vscode.window.showWarningMessage(error instanceof Error ? error.message : String(error)); }
   }
   async function previewMove(document: vscode.TextDocument, newUri: string, prompt: boolean,
@@ -143,9 +143,21 @@ export function registerReferenceProviders(deps: Dependencies): vscode.Disposabl
         const state = await session(document, token);
         if (!state) return undefined;
         const result = await cancellable(state.client, token, onCancel => state.client.requestPrepareRename(state.source.uri, position, state.scope, onCancel));
-        return result && state.current() ? {range: range(result.range), placeholder: result.placeholder} : undefined;
+        if (!result || !state.current()) return undefined;
+        prepared.set(document, {state, line: position.line, character: position.character});
+        return {range: range(result.range), placeholder: result.placeholder};
       },
-      provideRenameEdits: () => { throw new Error(nativeRenameLimitation); },
+      provideRenameEdits: async (document, position, newName, token) => {
+        const capture = prepared.get(document);
+        prepared.delete(document);
+        if (!capture || !capture.state.current() || position.line !== capture.line || position.character !== capture.character)
+          throw new Error('The rename target changed. Start Rename again.');
+        if (!newName.trim()) throw new Error('A heading name is required.');
+        const applied = await previewOrApply(capture.state, {
+          position: {line: position.line, character: position.character}, newName, kind: 'heading',
+        }, true, token);
+        return applied ? new vscode.WorkspaceEdit() : undefined;
+      },
     }),
     vscode.commands.registerCommand('lithosharp.previewMarkdownRename', () => rename(false)),
     vscode.commands.registerCommand('lithosharp.renameMarkdownReferences', () => rename(true)),

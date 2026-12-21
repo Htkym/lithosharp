@@ -4,7 +4,7 @@ namespace LithoSharp.Inspection;
 
 /// <summary>Owns only its snapshot cache; returned immutable snapshots survive replacement or disposal.</summary>
 /// <remarks>Versioned publication checks both document version and project generation so older requests cannot overwrite newer results.</remarks>
-public sealed partial class DocumentWorkspace : IAsyncDisposable
+internal sealed partial class DocumentWorkspace : IAsyncDisposable
 {
     private readonly ConcurrentDictionary<string, DocumentInfo> _snapshots = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, DocumentEntry> _entries = new(StringComparer.Ordinal);

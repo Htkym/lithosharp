@@ -4,7 +4,7 @@
 
 VS CodeからLithoSharpサイトをビルド・プレビューできます。Markdown/MDXの診断、Markdownのスキーマ補完、見出しによる移動、プロジェクト内の参照プレビューにも対応しています。
 
-このガイドは拡張機能 0.6.0 と Core/Tool 5.0.0 を対象とします。Tool はサイトと同じバージョンを使います。拡張機能と NuGet パッケージにはそれぞれ独自のバージョンがあります。利用できる機能は、選択した Tool の capability で確認してください。
+このガイドは拡張機能 0.7.0 と Core/Tool 6.0.0 を対象とします。Tool はサイトと同じバージョンを使います。拡張機能と NuGet パッケージにはそれぞれ独自のバージョンがあります。利用できる機能は、選択した Tool の capability で確認してください。
 
 ## preflightとcapability
 
@@ -25,7 +25,7 @@ code --install-extension htkym.lithosharp
 必要な環境は次のとおりです。
 
 - VS Code `^1.139.0`。
-- 同梱の言語サーバーには .NET 10 または .NET 11 のランタイムが必要です。サイトのビルドと配信には、サイトのターゲット フレームワークに対応する SDK と、サイトと同じバージョンの LithoSharp.Tool が必要です。対応する SDK は .NET 10 SDK 10.0.300 以降と .NET 11 SDK です。SDK には必要な ASP.NET Core 共有フレームワークが含まれます。
+- LithoSharp.Tool 6 を PATH かツールマニフェストに登録するか、`lithosharp.cliPath` で指定します。拡張機能は `lithosharp lsp` を起動します。C# を使うサイトでは対象フレームワークに対応する SDK も必要です。
 - MDXの解析にはNode.js 24.13.0が必要です。Markdownだけの診断にはNode.jsは不要です。
 
 [Quick Start](https://github.com/Htkym/lithosharp/blob/main/docs/quickstart.ja.md)でサイトを作成し、そのフォルダーをVS Codeで開いてください。コードを信頼できる場合はワークスペースを信頼し、`LithoSharp: Select Project`、`LithoSharp: Build`、`LithoSharp: Open Preview`の順に実行してください。
@@ -33,9 +33,9 @@ MDXの診断には`LithoSharp: Restore MDX Worker`で同梱ワーカーの依存
 
 ## プロジェクト選択とコマンド
 
-- `*.csproj`の参照、ツールマニフェスト、中央パッケージ設定などの静的ファイルからプロジェクトを検出します。検出のためにMSBuildを評価しません。
+- `lithosharp.json`、`*.csproj`の参照、ツールマニフェスト、中央パッケージ設定などの静的ファイルからプロジェクトを検出します。検出のためにMSBuildを評価しません。
 - `LithoSharp: Select Project`でプロジェクトを選択します。複数のフォルダーを開いた場合も選択をフォルダーごとに保持し、同名のプロジェクトを区別します。
-- `LithoSharp: Build`でサイトをビルドし、`LithoSharp: Inspect Site`でCLIの検査結果を表示します。
+- `LithoSharp: Build`でサイトをビルドして検証します。`LithoSharp: Validate Without Publishing` は `build --dry-run` で検証します。`LithoSharp: Inspect Site`でCLIの検査結果を表示します。
 - `LithoSharp: Start Server`と`LithoSharp: Stop Server`で選択したプロジェクトの開発サーバーを操作します。サーバーはプロジェクトごとに管理され、ほかのプロジェクトのプロセスは停止しません。
 - 選択したCLIは出力チャネルで確認できます。ステータスバーには選択したプロジェクトと解析・明示操作・配信の短い状態を表示します。
 
@@ -46,7 +46,7 @@ MDXの診断には`LithoSharp: Restore MDX Worker`で同梱ワーカーの依存
 - 現在の文書の解析状態。現在のMarkdownまたはMDXのバージョンについて、未解析、待機中、解析完了、解析不能を示します。解析完了は診断がないことや公開できることを意味しません。
 - プロジェクト情報。未取得、取得済み、更新が必要な状態と、文書の解決状態、適用したcontextの識別情報を示します。InspectまたはBuildでcontextを取得します。取得日時だけでは、すべての入力が最新と一致することは保証できません。
 - スキーマの検査可能範囲。組み込み型へのバインド、取得済みの生成スキーマによる静的検査、独自型はBuildで確認、範囲不明のいずれかを、実際の解析経路から通知します。スキーマ名だけではバインドの対応や成功を判断しません。MDXにMarkdownのバインド範囲を引き継ぐこともありません。
-- 最後の明示操作。コマンド、対象、日時、終了状態を示します。Build成功はBuildの成功であり、Qualityを有効にしたことや実行したことを意味しません。Preflightでは通知された段階、Partialの範囲、必要な後続検査の情報を保持します。
+- 最後の明示操作。コマンド、対象、日時、終了状態を示します。Preflightでは通知された段階、Partialの範囲、必要な後続検査の情報を保持します。
 
 編集、文書の開き直し、改名、プロジェクトの切り替え、サーバーの再起動で、古い文書状態を失効させます。プロジェクト入力の変更を検知した場合は、contextを更新が必要な状態にし、編集時の検査から取り下げます。検知していない入力まで最新とは保証しません。表示を更新するためだけにfactoryやビルドを実行することはありません。
 
@@ -58,7 +58,7 @@ CLIの応答は対応するschema majorと必須項目の型を確認します�
 
 ## 編集支援とプレビュー
 
-Markdown/MDXの診断には元のIDを表示します。変更をまとめて送る待ち時間は既定で150 msで、古い診断結果は破棄します。見出しはアウトラインに表示されます。入力時にサイト全体のビルド、SSR、利用者のモジュールの実行は行いません。
+Markdown/MDXの診断には元のIDを表示します。既定では変更範囲を UTF-16 の位置でただちに送り、古い診断結果を破棄します。言語サーバーがワークスペース内の原稿の見出しを索引化し、変更に応じて参照元の診断も更新します。見出しはアウトラインに表示されます。入力時にサイト全体のビルド、SSR、利用者のモジュールの実行は行いません。
 
 Markdownのアウトラインは同じ解析snapshotの見出しと`MarkdownSections`を使います。`selectionRange`はジャンプ先の見出し、`range`はそのセクション全体の範囲を示し、階層もセクション情報に従います。セクション情報が取得できない場合は、分かっている見出しの範囲だけを使います。これはMarkdownの経路の説明です。MDXの見出しにも同じセクション範囲を保証するものではありません。
 
@@ -80,9 +80,15 @@ Markdownの文書、見出し、xrefを解決する前に、InspectまたはBuil
 対象は静的に解決できたMarkdownの参照です。C#、生成C#、動的なMDXは別途確認してください。
 [C#の参照プレビュー](https://github.com/Htkym/lithosharp/blob/main/docs/csharp-reference-rename.ja.md)も参照してください。
 
-通常のF2による編集では、このVS Codeアダプターがサーバーの元のバージョン条件を保持できません。
-そのため、理由と明示コマンドを案内します。`LithoSharp: Preview Markdown Move`とExplorerの名前変更では、
-参照を自動編集せずに変更案を表示します。ファイルを移動する際に変更案を確認し、移動後にプロジェクト情報を再取得してください。
+F2 でも専用コマンドと同じ手順で変更案を確認します。対象の文書が途中で変わった場合、変更は適用しません。Explorer でファイルを移動する場合は変更案を確認し、移動後にプロジェクト情報を再取得してください。
+
+## 日本語の Markdown を校正する
+
+`lithosharp.yomiyasuScript` に `yomiyasu_lint.py` の絶対パスを設定し、`lithosharp.pythonExecutable` で Python の実行ファイルを指定します。
+`LithoSharp: Restart Language Server` で言語サーバーを再起動してから、`LithoSharp: Proofread with Yomiyasu` を実行します。
+指摘箇所でクイックフィックスを開くと、原稿の該当箇所を一意に特定でき、校正時から変更がない場合に修正案を適用できます。
+曖昧な箇所や文字参照の変換を伴う箇所は手動で確認してください。入力のたびに校正スクリプトが動くことはありません。
+CI では `lithosharp proofread guide.md --python python --yomiyasu /path/to/yomiyasu_lint.py --format sarif` で結果を取得できます。
 
 MDX preflightでは`lithosharp.nodeExecutable`をCLIの`--node-executable`へ渡し、live解析と同じ指定Nodeを使います。待機中のcapability probeは再実行、workspace・設定の変更、拡張終了で中止し、そのprobeが所有するプロセスツリーを停止します。
 
@@ -96,14 +102,14 @@ MDX preflightでは`lithosharp.nodeExecutable`をCLIの`--node-executable`へ渡
 | --- | --- |
 | `lithosharp.cliPath` | CLIの実行ファイル。空の場合はプロジェクト内のdotnet tool、次にグローバルのPATHから解決します。 |
 | `lithosharp.projectPath` | 選択したプロジェクトファイル。 |
-| `lithosharp.languageServerPath` | 言語サーバーの実行ファイルまたはDLL。空の場合はPATH上の`dotnet`で同梱サーバーを起動します。 |
+| `lithosharp.languageServerPath` | 言語サーバーの実行ファイルまたはDLL。空の場合は `lithosharp lsp` を起動します。 |
 | `lithosharp.workerDirectory` | MDXワーカーのディレクトリ。空の場合は拡張機能の専用ストレージを使います。変更後は`LithoSharp: Restart Language Server`が必要です。 |
 | `lithosharp.nodeExecutable` | MDX解析とWindowsでのワーカー復元に使うNode.js実行ファイル。空の場合は既定の実行環境を使います。変更後は`LithoSharp: Restart Language Server`が必要です。 |
-| `lithosharp.diagnosticDebounceMs` | 診断の待ち時間。単位はミリ秒、既定は150、範囲は50〜1000です。 |
+| `lithosharp.diagnosticDebounceMs` | 診断の待ち時間。単位はミリ秒、既定は 0、範囲は 0〜1000 です。 |
 
 ## 問題が起きたとき
 
-- 診断が出ない場合は、LithoSharp の出力チャネルとワークスペースの信頼設定を確認してください。PATH 上の `dotnet` が .NET 10 または .NET 11 のランタイムを認識していることも確認してください。サーバーやワーカーの設定を変更した後は、`LithoSharp: Restart Language Server` を実行してください。
+- 診断が出ない場合は、LithoSharp の出力チャネルとワークスペースの信頼設定を確認してください。選択した CLI が `lsp` を使えることも確認してください。サーバーやワーカーの設定を変更した後は、`LithoSharp: Restart Language Server` を実行してください。
 - MDXの診断が使えない場合はNode.js 24.13.0を確認し、`LithoSharp: Restore MDX Worker`を実行してください。復元前でもMarkdownの診断は動作します。
 - サイトをビルドまたは配信できない場合は、サイトに対応する SDK と Tool をインストールし、選択したプロジェクトと CLI のパスを出力チャネルで確認してください。
 - プレビューを開けない場合は文書をビルドし、経路、下書き設定、サーバーの出力を確認してください。

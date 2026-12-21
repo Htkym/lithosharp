@@ -36,23 +36,16 @@
           "Syntamark": "[3.0.0, 3.0.0]"
         }
       },
-      "lithosharp.languageserver": {
-        "type": "Project",
-        "dependencies": {
-          "LithoSharp": "[5.0.0, )",
-          "LithoSharp.Mdx": "[5.0.0, )"
-        }
-      },
       "lithosharp.mdx": {
         "type": "Project",
         "dependencies": {
-          "LithoSharp": "[5.0.0, )"
+          "LithoSharp": "[6.0.0, )"
         }
       },
       "lithosharp.testing": {
         "type": "Project",
         "dependencies": {
-          "LithoSharp": "[5.0.0, )"
+          "LithoSharp": "[6.0.0, )"
         }
       }
     },
@@ -91,23 +84,16 @@
           "Syntamark": "[3.0.0, 3.0.0]"
         }
       },
-      "lithosharp.languageserver": {
-        "type": "Project",
-        "dependencies": {
-          "LithoSharp": "[5.0.0, )",
-          "LithoSharp.Mdx": "[5.0.0, )"
-        }
-      },
       "lithosharp.mdx": {
         "type": "Project",
         "dependencies": {
-          "LithoSharp": "[5.0.0, )"
+          "LithoSharp": "[6.0.0, )"
         }
       },
       "lithosharp.testing": {
         "type": "Project",
         "dependencies": {
-          "LithoSharp": "[5.0.0, )"
+          "LithoSharp": "[6.0.0, )"
         }
       }
     }

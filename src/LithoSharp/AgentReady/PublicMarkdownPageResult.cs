@@ -1,7 +1,7 @@
 namespace LithoSharp.AgentReady;
 
 /// <summary>The public Markdown provision outcome for one published HTML page. This is not an HTTP delivery check.</summary>
-public sealed class PublicMarkdownPageResult
+internal sealed class PublicMarkdownPageResult
 {
     internal PublicMarkdownPageResult(string htmlPath, string? markdownPath, PublicMarkdownStatus status, string? reason)
     {

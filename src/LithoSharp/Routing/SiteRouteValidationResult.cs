@@ -2,7 +2,7 @@ using LithoSharp.Diagnostics;
 
 namespace LithoSharp.Routing;
 
-public sealed class SiteRouteValidationResult
+internal sealed class SiteRouteValidationResult
 {
     internal SiteRouteValidationResult(IReadOnlyList<SiteDiagnostic> diagnostics)
     {
@@ -15,7 +15,7 @@ public sealed class SiteRouteValidationResult
     public IReadOnlyList<SiteDiagnostic> Diagnostics { get; }
 }
 
-public sealed class SiteRouteValidationException : InvalidOperationException
+internal sealed class SiteRouteValidationException : InvalidOperationException
 {
     internal SiteRouteValidationException(IReadOnlyList<SiteDiagnostic> diagnostics)
         : base(BuildMessage(diagnostics))

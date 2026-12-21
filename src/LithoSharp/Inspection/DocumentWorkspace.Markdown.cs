@@ -5,7 +5,7 @@ using Syntamark.Hosting;
 
 namespace LithoSharp.Inspection;
 
-public sealed partial class DocumentWorkspace
+internal sealed partial class DocumentWorkspace
 {
     private readonly MarkdownFactCache _markdownFacts = new();
     private readonly ConcurrentDictionary<string, DocumentEntry> _markdownEntries = new(StringComparer.Ordinal);

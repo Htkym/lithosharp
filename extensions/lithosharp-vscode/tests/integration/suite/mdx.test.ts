@@ -31,7 +31,7 @@ function summarizeErrors(log: string): ErrorCounts {
 }
 // BEGIN bounded readiness tuple parser (diagnostic evidence only).
 function reportedReadinessTuples(log: string) {
-  const prefix = 'The worker protocol or toolchain does not match the supported locked versions. Readiness tuple: expected(protocol=1,type=ready,node=24.13.0,mdx=3.1.1,react=19.2.4,esbuild=0.28.2) reported(';
+  const prefix = 'The worker protocol or toolchain does not match the supported locked versions. Readiness tuple: expected(protocol=1,type=ready,node=24.13.0,mdx=3.1.1,react=19.3.1,esbuild=0.28.2) reported(';
   const scalar = '(?:[0-9]{1,3}\\.[0-9]{1,3}\\.[0-9]{1,3}|\\[invalid\\])';
   const pattern = new RegExp('^protocol=([0-9]{1,3}|\\[invalid\\]),type=(ready|\\[invalid\\]),node=(' + scalar + '),mdx=(' + scalar + '),react=(' + scalar + '),esbuild=(' + scalar + ')\\)$');
   const rows = [];

@@ -63,7 +63,7 @@ internal sealed class LithoMarkdownCompiler : IMarkdownCompiler
 
     public MarkdownCompilationResult Compile(string markdown, ComponentRenderingContext context) =>
         Options.Markdown.ProfileId != MarkdownOptions.DocumentationProfile ? Compile(markdown)
-            : CompileComponents(markdown, context, context.Configuration.Cancellation);
+            : CompileComponents(markdown, context, context.Cancellation);
 
     private MarkdownCompilationResult CompileComponents(string markdown, ComponentRenderingContext? context,
         CancellationToken cancellationToken = default)

@@ -10,7 +10,7 @@ namespace LithoSharp.Content;
 internal sealed record MarkdownInclusionOrigin(MdRawRange OutputSpan, SiteSourceLocation Directive);
 
 /// <summary>Markdown code inclusion diagnostic identifiers.</summary>
-public static class MarkdownInclusionDiagnosticIds
+internal static class MarkdownInclusionDiagnosticIds
 {
     /// <summary>The referenced code file cannot be read.</summary>
     public const string MissingIncludeFile = "LSM011";

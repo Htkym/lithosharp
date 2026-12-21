@@ -18,17 +18,18 @@ internal sealed class RenderPipeline(DocsSite site, RouteGraph routes, IReadOnly
     {
         var warnings = page.Headings.Keys.Where(h => h.Level == 1 && !ReferenceEquals(h, page.Blocks.FirstOrDefault()))
             .Select(h => $"{page.Position(h.Span.Start)}: LMD101 Use a level-two heading inside the article.").ToArray();
-        var strip = page.MainId is not null && (site.StripLeadingH1 || page.Headings[(LithoHeading)page.Blocks[0]].Text == page.Title);
+        var strip = page.MainId is not null && (site.StripLeadingH1 && site.Template.DeduplicateLeadingH1 || page.Headings[(LithoHeading)page.Blocks[0]].Text == page.Title);
         var top = strip ? page.MainId! : "page-title";
         var writer = new StringBuilder();
         var facts = new ArticleFacts(page, routes);
         new HtmlNode("h1", page.Title).With(("id", top)).Write(writer, facts);
-        foreach (var alias in page.Aliases.Select(a => a.TrimStart('#')).Where(a => a != top).Distinct(StringComparer.Ordinal))
+        var topAliases = page.Source?.AnchorAliases.Where(pair => pair.Value == top).Select(pair => pair.Key) ?? [];
+        foreach (var alias in page.Aliases.Concat(topAliases).Concat(page.OldIds.Where(pair => pair.Value == top).Select(pair => pair.Key)).Select(a => a.TrimStart('#')).Where(a => a != top).Distinct(StringComparer.Ordinal))
             new HtmlNode("span").With(("id", alias), ("aria-hidden", "true")).Write(writer, facts);
         if (page.Component is { } component)
             component.Write(writer, facts);
         else
-            foreach (var node in new MarkdownNodes(page, routes, excerpts).Convert(page.Blocks, strip))
+            foreach (var node in new MarkdownNodes(site, page, routes, excerpts).Convert(page.Blocks, strip))
                 node.Write(writer, facts);
         facts.Complete();
         return new(page, writer.ToString(), facts, warnings);
@@ -44,9 +45,10 @@ internal sealed class RenderPipeline(DocsSite site, RouteGraph routes, IReadOnly
             Related(japanese ? "関連 API リファレンス" : "Related APIs", facts.Related.Select(pair => (pair.Value, pair.Key)));
         if (page.ApiSymbols is not null && guides.Any())
             Related(japanese ? "関連ガイド" : "Conceptual Guides", guides.Select(g => (g.Url, g.Title)));
+        var localized = (page.Source?.Language ?? site.Site.Language).StartsWith("ja", StringComparison.OrdinalIgnoreCase);
         var toc = facts.Toc.Count == 0 ? "" : Element("nav", facts.Toc.Select(h =>
             new HtmlNode("a", h.Text).With(("href", "#" + h.Id), ("class", "level-" + h.Level))).ToArray())
-            .With(("class", "docs-toc"), ("aria-label", japanese ? "目次" : "On this page")).ToHtml();
+            .With(("class", "docs-toc"), ("aria-label", localized ? "目次" : "On this page")).ToHtml();
         return Layout(path, page.Title, page.Description, content.ToString(), toc, page.Source?.Language);
 
         void Related(string label, IEnumerable<(string Url, string Text)> items) =>
@@ -64,14 +66,14 @@ internal sealed class RenderPipeline(DocsSite site, RouteGraph routes, IReadOnly
         };
         var body = new StringBuilder(new HtmlNode("h1", title).ToHtml());
         if (name == "search.html")
-            body.Append(Search(false));
+            body.Append(Search(false, japanese));
         else if (name == "index.html")
         {
             if (!site.Template.CompactHome)
                 body.Append(new HtmlNode("p", site.Site.Description).ToHtml());
             if (site.Template.ShowStartLink && routes.Entries.FirstOrDefault() is { } first)
                 body.Append(new HtmlNode("a", first.Title).With(("class", "start"), ("href", first.Url)).ToHtml());
-            if (site.Template.ShowTopicCards || site.Blog || routes.Entries.Count > 100)
+            if (site.Template.ShowTopicCards || site.Blog || site.Template is BlogSiteTemplate || routes.Entries.Count > 100)
                 body.Append(Element("section", routes.Entries.Select(e => new HtmlNode("a", e.Title)
                     .With(("href", e.Url))).ToArray()).With(("class", "topics")).ToHtml());
         }
@@ -90,7 +92,7 @@ internal sealed class RenderPipeline(DocsSite site, RouteGraph routes, IReadOnly
         return Element("nav", groups.ToArray()).With(("class", "docs-nav"), ("aria-label", site.Site.Title)).ToHtml();
     }
 
-    private string Search(bool header)
+    private string Search(bool header, bool japanese)
     {
         var results = new[] { new HtmlNode("p").With(("role", "status"), ("aria-live", "polite")),
             new HtmlNode("div").With(("data-results", "")) };
@@ -110,7 +112,8 @@ internal sealed class RenderPipeline(DocsSite site, RouteGraph routes, IReadOnly
         var canonical = new Uri(site.BaseUri, url).AbsoluteUri;
         var styles = string.Concat(site.Theme.CssFiles.Select(css => new HtmlNode("link")
             .With(("rel", "stylesheet"), ("href", root + css)).ToHtml()));
-        var search = url == root + "search.html" ? "" : site.Template.EnableHeaderSearch ? Search(true)
+        var japanese = language.StartsWith("ja", StringComparison.OrdinalIgnoreCase);
+        var search = url == root + "search.html" ? "" : site.Template.EnableHeaderSearch ? Search(true, japanese)
             : new HtmlNode("a", japanese ? "検索" : "Search").With(("href", root + "search.html")).ToHtml();
         return Encoding.UTF8.GetBytes($"""
             <!doctype html>
@@ -118,12 +121,15 @@ internal sealed class RenderPipeline(DocsSite site, RouteGraph routes, IReadOnly
             <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
             <title>{Html.Encode(title)} | {Html.Encode(site.Site.Title)}</title>
             <link rel="canonical" href="{Html.Encode(canonical)}">
-            <meta name="description" content="{Html.Encode(description)}">
+            <meta name="description" content="{Html.Encode(string.IsNullOrWhiteSpace(description) ? site.Site.Description : description)}">
+            <meta property="og:description" content="{Html.Encode(string.IsNullOrWhiteSpace(description) ? site.Site.Description : description)}">
+            <meta property="og:url" content="{Html.Encode(canonical)}">
+            {(url == root + "404.html" ? "<meta name=robots content=\"noindex,follow\">" : "")}
             <meta property="og:title" content="{Html.Encode(title)}"><meta property="og:image" content="{Html.Encode(social)}">
             <link rel="stylesheet" href="{Html.Encode(root)}assets/site.css">{styles}
             <script defer src="{Html.Encode(root)}assets/search.js"></script></head>
-            <body><header><a href="{Html.Encode(home)}">{Html.Encode(site.Site.Title)}</a>{search}</header>
-            <main>{nav}<article>{body}</article>{toc}</main><footer>{Html.Encode(site.Footer)}</footer></body></html>
+            <body><a class="skip" href="#docs-main">{(japanese ? "本文へ移動" : "Skip to content")}</a><header><a href="{Html.Encode(home)}">{Html.Encode(site.Site.Title)}</a>{search}</header>
+            <main>{nav}<article id="docs-main">{body}</article>{toc}</main><footer>{Html.Encode(site.Footer)}</footer></body></html>
             """.ReplaceLineEndings("\n"));
     }
 
@@ -135,6 +141,7 @@ internal sealed class RenderPipeline(DocsSite site, RouteGraph routes, IReadOnly
 
     private const string Style = """
         :root{color-scheme:light dark;font:16px/1.75 system-ui,sans-serif;--rule:#8591a64a;--link:light-dark(#155ca2,#8ac4ff)}
+        .skip:not(:focus){position:absolute;clip-path:inset(100%)}
         *{box-sizing:border-box}body{margin:auto;max-width:100rem;padding-inline:clamp(1rem,4vw,4rem)}
         header,footer{display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:1.25rem 0}
         header{border-bottom:1px solid var(--rule);font-weight:700}header>a:first-child{font-size:1.25rem;color:inherit}

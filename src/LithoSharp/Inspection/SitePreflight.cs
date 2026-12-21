@@ -7,7 +7,7 @@ namespace LithoSharp.Inspection;
 
 /// <summary>A diagnostic snapshot for one explicitly selected preflight phase.</summary>
 /// <remarks>This is not a certificate for future rendering or final HTML publication.</remarks>
-public sealed class SitePreflightReport
+internal sealed class SitePreflightReport
 {
     internal SitePreflightReport(string mode, string stage, IEnumerable<SiteDiagnostic> diagnostics, IEnumerable<string> deferred)
     {
@@ -35,7 +35,7 @@ public sealed class SitePreflightReport
 }
 
 /// <summary>Nonexecuting inspection of explicit source buffers.</summary>
-public static class SitePreflight
+internal static class SitePreflight
 {
     /// <summary>Inspects Markdown without building a project or invoking a factory.</summary>
     public static SitePreflightReport InspectMarkdown(string sourcePath, string text, CancellationToken cancellationToken = default) =>
@@ -46,52 +46,4 @@ public static class SitePreflight
         ArgumentNullException.ThrowIfNull(diagnostics);
         return new("static-inputs", "source", diagnostics, ["Runtime catalog and final HTML have not been inspected."]);
     }
-}
-
-/// <summary>An extension's actual declared routes before rendering, bundling or publishing.</summary>
-/// <remarks>Implementations are trusted catalog code, used by explicit catalog inspection and trusted generation. They must not invoke render or prepare hooks.</remarks>
-public interface ISiteCatalogPreflightExtension : ISiteBuildExtension
-{
-    /// <summary>Acquires a catalog and analyzes source without invoking SSR.</summary>
-    Task<SiteCatalogPreflightContribution> InspectCatalogAsync(SiteBuildContext context, CancellationToken cancellationToken = default);
-}
-
-/// <summary>One trusted declared route and its existing owner identity.</summary>
-public sealed class SitePreflightRoute
-{
-    /// <summary>Creates a route claim from a trusted catalog.</summary>
-    public SitePreflightRoute(SiteRoute route, string ownerId, SiteSourceLocation? location = null)
-    {
-        ArgumentNullException.ThrowIfNull(route);
-        ArgumentException.ThrowIfNullOrWhiteSpace(ownerId);
-        Route = route;
-        OwnerId = ownerId;
-        Location = location;
-    }
-    /// <summary>The existing validated route.</summary>
-    public SiteRoute Route { get; }
-    /// <summary>The existing owner identity.</summary>
-    public string OwnerId { get; }
-    /// <summary>The catalog source location, when available.</summary>
-    public SiteSourceLocation? Location { get; }
-}
-
-/// <summary>A catalog snapshot used by the common route validator.</summary>
-public sealed class SiteCatalogPreflightContribution
-{
-    /// <summary>Copies one nonrendering catalog result.</summary>
-    public SiteCatalogPreflightContribution(IEnumerable<SitePreflightRoute> routes, IEnumerable<SiteDiagnostic> diagnostics)
-    {
-        ArgumentNullException.ThrowIfNull(routes);
-        ArgumentNullException.ThrowIfNull(diagnostics);
-        var claims = routes.ToArray();
-        if (claims.Any(claim => claim is null))
-            throw new ArgumentException("Routes must not contain null.", nameof(routes));
-        Routes = Array.AsReadOnly(claims);
-        Diagnostics = new SiteQualityReport(diagnostics).Diagnostics;
-    }
-    /// <summary>Actual routes acquired by this inspection operation.</summary>
-    public IReadOnlyList<SitePreflightRoute> Routes { get; }
-    /// <summary>Existing source and loader diagnostics.</summary>
-    public IReadOnlyList<SiteDiagnostic> Diagnostics { get; }
 }

@@ -4,7 +4,7 @@ using static LithoSharp.HtmlNode;
 
 namespace LithoSharp;
 
-internal sealed class MarkdownNodes(GuidePage page, RouteGraph routes, IReadOnlyDictionary<LithoCode, string> excerpts)
+internal sealed class MarkdownNodes(DocsSite site, GuidePage page, RouteGraph routes, IReadOnlyDictionary<LithoCode, string> excerpts)
 {
     internal IEnumerable<HtmlNode> Convert(IReadOnlyList<LithoBlock> blocks, bool strip)
     {
@@ -23,6 +23,7 @@ internal sealed class MarkdownNodes(GuidePage page, RouteGraph routes, IReadOnly
                 LithoQuote quote => Element("blockquote", Convert(quote.Children, false).ToArray()),
                 LithoAdmonition notice => Element("aside", [new("strong", notice.Title), .. Convert(notice.Children, false)])
                     .With(("role", "note"), ("class", notice.Kind)),
+                LithoDirective { Name: "component" } directive => Component(directive),
                 LithoDirective directive => Element("div", Convert(directive.Children, false).ToArray())
                     .With(("class", directive.Name)),
                 LithoList list => Element(list.Ordered ? "ol" : "ul", list.Items.Select(item =>
@@ -38,11 +39,23 @@ internal sealed class MarkdownNodes(GuidePage page, RouteGraph routes, IReadOnly
                     .With(("id", $"fn-{foot.Number}")),
                 _ => throw new InvalidDataException($"{page.Path}: Unsupported Markdown block.")
             };
-            if (block is LithoHeading heading && page.Source is { } source)
-                foreach (var alias in source.AnchorAliases.Where(kv => kv.Value == page.Headings[heading].Id))
-                    yield return new HtmlNode("span").With(("id", alias.Key), ("aria-hidden", "true"));
-            yield return node with { Offset = block.Span.Start, Length = block.Span.Length };
+            if (block is LithoHeading heading)
+            {
+                var id = page.Headings[heading].Id;
+                var aliases = page.Source?.AnchorAliases.AsEnumerable() ?? [];
+                foreach (var alias in aliases.Concat(page.OldIds).Where(kv => kv.Value == id)
+                    .Select(kv => kv.Key).Except(page.Aliases, StringComparer.Ordinal))
+                    yield return new HtmlNode("span").With(("id", alias), ("aria-hidden", "true"));
+            }
+            yield return node.Located(block.Span.Start, block.Span.Length);
         }
+    }
+
+    private HtmlNode Component(LithoDirective node)
+    {
+        if (node.Children.Count != 0 || page.Directives is null || !page.Directives.TryGetValue(node.Span.Start, out var item) || site.Component is null)
+            throw new InvalidDataException($"{page.Position(node.Span.Start)}: Invalid or unregistered component.");
+        return site.Component(item.Name, item.Attributes);
     }
 
     private HtmlNode HeadingNode(LithoHeading h)
@@ -63,7 +76,7 @@ internal sealed class MarkdownNodes(GuidePage page, RouteGraph routes, IReadOnly
             if (exit)
             {
                 var (container, parent) = stack.Pop();
-                parent.Add(container with { Children = nodes.ToArray() });
+                parent.Add(container.Nest(nodes.ToArray()));
                 nodes = parent;
                 continue;
             }
@@ -84,7 +97,7 @@ internal sealed class MarkdownNodes(GuidePage page, RouteGraph routes, IReadOnly
                 LithoHtmlInline html => Text(html.Text),
                 _ => throw new InvalidDataException($"{page.Position(offset)}: Unsupported Markdown inline.")
             };
-            node = node with { Offset = offset, Length = inline.Span.Length };
+            node = node.Located(offset, inline.Span.Length);
             if (inline is LithoEmphasis or LithoStrike or LithoLink { Image: false })
             {
                 stack.Push((node, nodes));

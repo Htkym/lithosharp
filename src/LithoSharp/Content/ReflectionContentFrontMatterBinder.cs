@@ -8,7 +8,7 @@ using LithoSharp.Inspection;
 
 namespace LithoSharp.Content;
 
-public static class ContentFrontMatterDiagnosticIds
+internal static class ContentFrontMatterDiagnosticIds
 {
     public const string UnknownField = "LSC101";
 
@@ -22,7 +22,7 @@ public static class ContentFrontMatterDiagnosticIds
 }
 
 /// <summary>Requires a public parameterless constructor. Uses snake_case unless ContentName supplies a name; absent members keep constructor/initializer values.</summary>
-public sealed class ReflectionContentFrontMatterBinder<TFrontMatter>
+internal sealed class ReflectionContentFrontMatterBinder<TFrontMatter>
     : IContentFrontMatterBinder<TFrontMatter>
     where TFrontMatter : notnull
 {

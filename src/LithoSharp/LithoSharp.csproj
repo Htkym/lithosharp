@@ -10,7 +10,7 @@
 
   <PropertyGroup Label="Package">
     <PackageId>LithoSharp</PackageId>
-    <Version>5.0.0</Version>
+    <Version>6.0.0</Version>
     <PackageVersion Condition="'$(PackageVersion)' == ''">$(Version)</PackageVersion>
     <Authors>Htkym</Authors>
     <Product>LithoSharp</Product>
@@ -29,11 +29,6 @@
     <EmbedUntrackedSources>true</EmbedUntrackedSources>
     <IncludeSymbols>true</IncludeSymbols>
     <SymbolPackageFormat>snupkg</SymbolPackageFormat>
-    <PackageValidationBaselineVersion>1.0.0</PackageValidationBaselineVersion>
-    <PackageValidationBaselineVersion Condition="$([System.String]::Copy('$(PackageVersion)').StartsWith('5.'))">4.0.0</PackageValidationBaselineVersion>
-    <PackageValidationBaselineVersion Condition="$([System.String]::Copy('$(PackageVersion)').StartsWith('4.'))">3.1.0</PackageValidationBaselineVersion>
-    <PackageValidationBaselineVersion Condition="$([System.String]::Copy('$(PackageVersion)').StartsWith('3.'))">2.2.0</PackageValidationBaselineVersion>
-    <PackageValidationBaselineVersion Condition="$([System.String]::Copy('$(PackageVersion)').StartsWith('2.'))">1.1.0</PackageValidationBaselineVersion>
     <EnablePackageValidation>true</EnablePackageValidation>
     <EnableStrictModeForCompatibleFrameworksInPackage>true</EnableStrictModeForCompatibleFrameworksInPackage>
     <ApiCompatValidateAssemblies>true</ApiCompatValidateAssemblies>
@@ -42,6 +37,10 @@
 
   <ItemGroup>
     <ProjectReference Include="../LithoSharp.Generators/LithoSharp.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
+    <ProjectReference Include="../LithoSharp.Analyzers/LithoSharp.Analyzers.csproj;../LithoSharp.CodeFixes/LithoSharp.CodeFixes.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" />
+    <None Include="../LithoSharp.Generators/buildTransitive/LithoSharp.Generators.props" Pack="true" PackagePath="buildTransitive/LithoSharp.props" />
+    <None Include="../LithoSharp.Analyzers/static-value-contract.json" Pack="true" PackagePath="/" />
+    <None Include="../../licenses/Syntamark.LICENSE.txt;../../THIRD-PARTY-NOTICES.md" Pack="true" PackagePath="licenses/" />
     <EmbeddedResource Include="Search/query.mjs" />
     <EmbeddedResource Include="Search/autocomplete.mjs" />
     <EmbeddedResource Include="Search/client.mjs" />
@@ -74,4 +73,14 @@
                       IncludeAssets="runtime; build; native; contentfiles; analyzers; buildtransitive" />
   </ItemGroup>
 
+  <Target Name="PackCompilerExtensions" BeforeTargets="_GetPackageFiles">
+    <MSBuild Projects="../LithoSharp.Generators/LithoSharp.Generators.csproj;../LithoSharp.Analyzers/LithoSharp.Analyzers.csproj;../LithoSharp.CodeFixes/LithoSharp.CodeFixes.csproj"
+             Targets="GetTargetPath" Properties="TargetFramework=netstandard2.0" BuildInParallel="true">
+      <Output TaskParameter="TargetOutputs" ItemName="_CompilerExtension" />
+    </MSBuild>
+    <ItemGroup>
+      <None Include="@(_CompilerExtension)" Pack="true" PackagePath="analyzers/dotnet/cs/" />
+      <None Include="@(_CompilerExtension->'%(RootDir)%(Directory)%(Filename).xml')" Condition="'%(_CompilerExtension.Filename)' != 'LithoSharp.CodeFixes'" Pack="true" PackagePath="analyzers/dotnet/cs/" />
+    </ItemGroup>
+  </Target>
 </Project>

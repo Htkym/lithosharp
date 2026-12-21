@@ -1,5 +1,4 @@
 using LithoSharp.HtmlParsing;
-using LithoSharp.Pages;
 
 namespace LithoSharp.Testing;
 
@@ -35,26 +34,10 @@ public sealed class SiteTestDocument : IDisposable
     /// <summary>Gets the optional route associated with this document.</summary>
     public LithoSharp.Routing.SiteRoute? Route { get; internal set; }
 
-    /// <summary>Renders a component and parses its HTML output.</summary>
-    /// <exception cref="ArgumentNullException">An argument is null.</exception>
-    /// <exception cref="InvalidOperationException">The component returns null.</exception>
-    public static SiteTestDocument RenderComponent<T>(ISiteComponent<T> component, T props, ComponentRenderingContext context)
+    public static SiteTestDocument Render(HtmlNode node)
     {
-        ArgumentNullException.ThrowIfNull(component);
-        ArgumentNullException.ThrowIfNull(context);
-        return Parse(context.Render(component, props).ToHtmlString());
-    }
-
-    /// <summary>Renders a typed layout and parses its HTML output.</summary>
-    /// <exception cref="ArgumentNullException">An argument is null.</exception>
-    /// <exception cref="InvalidOperationException">The layout returns null.</exception>
-    public static SiteTestDocument RenderLayout<T>(IPageLayout<T> layout, SitePage<T> page, PageRenderingContext context)
-        where T : notnull
-    {
-        ArgumentNullException.ThrowIfNull(layout);
-        ArgumentNullException.ThrowIfNull(page);
-        ArgumentNullException.ThrowIfNull(context);
-        return Parse(layout.Render(page, context)?.ToHtmlString() ?? throw new InvalidOperationException("The layout returned null."));
+        ArgumentNullException.ThrowIfNull(node);
+        return Parse(node.ToHtml());
     }
 
     /// <summary>Asserts that at least one element matches a CSS selector.</summary>

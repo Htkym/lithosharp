@@ -9,7 +9,7 @@ using Syntamark;
 
 namespace LithoSharp.OpenKnowledge;
 
-public sealed class OkfReadOptions
+internal sealed class OkfReadOptions
 {
     public DateTimeOffset? AsOf { get; init; }
     public bool StrictLint { get; init; }
@@ -22,7 +22,7 @@ public sealed class OkfReadOptions
 }
 
 /// <summary>One verified file snapshot; export never transforms these bytes.</summary>
-public sealed class OkfFile
+internal sealed class OkfFile
 {
     private readonly byte[] bytes;
     internal OkfFile(string path, ContentInputKind kind, byte[] bytes)
@@ -40,7 +40,7 @@ public sealed class OkfFile
     internal ReadOnlyMemory<byte> Bytes => bytes;
 }
 
-public sealed class OkfDocument
+internal sealed class OkfDocument
 {
     internal OkfDocument(OkfFile file, string? rawText, MarkdownFootnoteDocument? syntax, OkfMetadata? metadata, bool isVersion03 = false)
     {
@@ -97,7 +97,7 @@ public sealed class OkfDocument
 }
 
 /// <summary>A nonexecuting, version-selected OKF reader over immutable file snapshots.</summary>
-public sealed partial class OkfBundle
+internal sealed partial class OkfBundle
 {
     private static readonly UTF8Encoding StrictUtf8 = new(false, true);
     private readonly IReadOnlyDictionary<string, OkfFile> filesByPath;
@@ -167,7 +167,7 @@ public sealed partial class OkfBundle
                 throw new IOException("The bundle input path must be a directory.");
             if ((rootAttributes & (FileAttributes.ReparsePoint | FileAttributes.Device)) != 0)
                 throw new IOException("The bundle input root must not be a symbolic link, junction, or device.");
-            SiteGenerator.EnsureContainedPathHasNoNameSurrogateReparsePoints(root, root);
+            SiteFiles.EnsureContainedPathHasNoNameSurrogateReparsePoints(root, root);
             var rootIndexPath = Path.Combine(root, "index.md");
             var hasExactRootIndex = false;
             foreach (var entry in Directory.EnumerateFileSystemEntries(root).Take(options.MaxDiscoveryEntries))

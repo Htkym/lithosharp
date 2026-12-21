@@ -376,18 +376,16 @@ public sealed class LanguageServerTests
     [Test]
     public async Task MdxDocumentSymbols_PreserveHeadingHierarchyAndRanges()
     {
-        var headings = new (string Text, int Level, LithoSharp.Diagnostics.SiteSourceLocation? Location)[]
-        {
-            ("Parent", 1, new("/proj/outline.mdx", 1, 1, 1, 9)),
-            ("Child", 3, new("/proj/outline.mdx", 3, 1, 3, 10)),
-            ("Sibling", 2, new("/proj/outline.mdx", 5, 1, 5, 11)),
-            ("Next", 1, new("/proj/outline.mdx", 7, 1, 7, 7)),
-        };
-        // Exercise MDX serialization without starting Node or a worker. Sections
-        // are a Markdown-only change; MDX retains its existing heading ranges.
-        var buildSymbols = typeof(LithoSharp.LanguageServer.LspServer).GetMethod(
-            "BuildMdxSymbols", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!;
-        var symbols = (JsonElement)buildSymbols.Invoke(null, [headings])!;
+        await using var client = LspTestClient.Start();
+        await InitializeAsync(client, new { workerDirectory = WorkerDirectory() });
+        const string uri = "file:///proj/outline.mdx";
+        Open(client, uri, "mdx", 1, "# Parent\n\n### Child\n\n## Sibling\n\n# Next\n");
+        await WaitDiagnosticsAsync(client, uri, 1, TimeSpan.FromSeconds(60));
+        var id = client.NextId();
+        client.SendRequest(id, "textDocument/documentSymbol", new { textDocument = new { uri } });
+        var response = await client.WaitForAsync(message =>
+            message.TryGetProperty("id", out var responseId) && responseId.GetString() == id);
+        var symbols = response.GetProperty("result");
         var roots = symbols.EnumerateArray().ToArray();
         await Assert.That(roots.Length).IsEqualTo(2);
         await Assert.That(roots[0].GetProperty("name").GetString()).IsEqualTo("Parent");
@@ -1054,7 +1052,7 @@ public sealed class LanguageServerTests
             const root = path.dirname(fileURLToPath(import.meta.url));
             fs.appendFileSync(path.join(root, 'starts.jsonl'), JSON.stringify({pid:process.pid})+'\n');
             const emit = value => process.stdout.write(JSON.stringify(value)+'\n');
-            emit({protocol:1,type:'ready',node:process.versions.node,mdx:'3.1.1',react:'19.2.4',esbuild:'0.28.2'});
+            emit({protocol:1,type:'ready',node:process.versions.node,mdx:'3.1.1',react:'19.3.1',esbuild:'0.28.2'});
             for await (const line of readline.createInterface({input:process.stdin,crlfDelay:Infinity})) {
               const request = JSON.parse(line);
               if (request.type !== 'analyze') throw new Error('Unexpected control request');

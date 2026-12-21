@@ -101,12 +101,9 @@ describe('lithosharp smoke', () => {
 
   it('edits surface diagnostics and converge on each change', async () => {
     const dir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'lithosharp-int-'));
-    // Empty setting verifies the actual bundled default, without a server shim
-    // or an explicit development DLL overriding the packaged path.
     const ext = vscode.extensions.getExtension('htkym.lithosharp');
     assert.ok(ext, 'extension is not installed');
-    assert.ok(fs.existsSync(path.join(ext.extensionPath, 'resources', 'language-server', 'LithoSharp.LanguageServer.dll')),
-      'stage the language server before running Extension Host tests');
+    assert.ok(!fs.existsSync(path.join(ext.extensionPath, 'resources', 'language-server')), 'the VSIX must use the CLI language server');
     await vscode.workspace.getConfiguration('lithosharp').update('languageServerPath', '', vscode.ConfigurationTarget.Global);
     await vscode.commands.executeCommand('lithosharp.restartServer');
 
@@ -139,7 +136,7 @@ describe('lithosharp smoke', () => {
         symbolResponseLogged = true;
       }
       return Boolean(symbols?.some((symbol) => symbol.name === 'Smoke heading'));
-    }, 'bundled language server did not supply document symbols');
+    }, 'lithosharp lsp did not supply document symbols');
 
 
     const verifyRestart = process.env['LITHOSHARP_VERIFY_LSP_RESTART'] !== '0';
@@ -199,7 +196,7 @@ describe('lithosharp smoke', () => {
     it('builds, serves, previews and stops through the installed extension and real CLI', async function () {
       this.timeout(180000);
       const workspace = process.env['LITHOSHARP_TEST_WORKSPACE']!;
-      const expectedHtml = path.join(workspace, 'dist', 'posts', 'hello.html');
+      const expectedHtml = path.join(workspace, 'dist', 'hello.html');
       const marker = 'installed-vsix-fixture-marker';
       assert.ok(!fs.existsSync(expectedHtml), 'Fixture output must not exist before Build.');
       await vscode.commands.executeCommand('lithosharp.build');
@@ -243,7 +240,7 @@ describe('lithosharp smoke', () => {
       let previewTab: vscode.Tab | undefined;
       const response = async (): Promise<string> => {
         assert.ok(serverUrl);
-        const result = await fetch(new URL('/posts/hello.html', serverUrl), { signal: AbortSignal.timeout(2000), redirect: 'error' });
+        const result = await fetch(new URL('/hello.html', serverUrl), { signal: AbortSignal.timeout(2000), redirect: 'error' });
         assert.equal(result.status, 200);
         return result.text();
       };

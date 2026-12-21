@@ -4,7 +4,7 @@ using LithoSharp.Diagnostics;
 namespace LithoSharp.Documentation;
 
 /// <summary>The exact source bytes and identity used when reviewing one document.</summary>
-public sealed class DocumentRevision
+internal sealed class DocumentRevision
 {
     /// <summary>Captures a SHA-256 fingerprint without reading or changing the document.</summary>
     public DocumentRevision(DocumentKey key, string sourcePath, string contentHash)
@@ -31,7 +31,7 @@ public sealed class DocumentRevision
 }
 
 /// <summary>An explicit review of a translation against one exact source revision.</summary>
-public sealed class DocumentTranslationReview
+internal sealed class DocumentTranslationReview
 {
     /// <summary>Records review completion. Builds never call this operation automatically.</summary>
     public DocumentTranslationReview(DocumentRevision source, DocumentRevision translation)
@@ -51,7 +51,7 @@ public sealed class DocumentTranslationReview
 }
 
 /// <summary>The state of one explicitly declared source/translation relationship.</summary>
-public enum DocumentTranslationReviewState
+internal enum DocumentTranslationReviewState
 {
     Current,
     Unreviewed,
@@ -64,7 +64,7 @@ public enum DocumentTranslationReviewState
 }
 
 /// <summary>A review assessment against a complete or explicitly incomplete input snapshot.</summary>
-public sealed class DocumentTranslationReviewResult
+internal sealed class DocumentTranslationReviewResult
 {
     private DocumentTranslationReviewResult(DocumentKey source, DocumentKey translation, DocumentTranslationReviewState state,
         DocumentRevision? sourceRevision, DocumentRevision? translationRevision)

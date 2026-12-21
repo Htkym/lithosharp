@@ -22,7 +22,7 @@ internal sealed class MdxWorker(MdxOptions options) : IAsyncDisposable
     private WatchLifecycleReason startReason = WatchLifecycleReason.FirstRequest;
     internal int Starts { get; private set; }
 
-    internal async Task<JsonElement> SendAsync(object request, string requestId, CancellationToken cancellationToken)
+    internal async Task<JsonElement> SendAsync(string json, string requestId, CancellationToken cancellationToken)
     {
         await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -69,7 +69,6 @@ internal sealed class MdxWorker(MdxOptions options) : IAsyncDisposable
                     throw Failure("LSMDX003", ReadinessMismatchMessage(ready));
             }
             phase = "request-write";
-            var json = JsonSerializer.Serialize(request, MdxJson.Options);
             if (Encoding.UTF8.GetByteCount(json) > options.MaximumMessageBytes)
                 throw Failure("LSMDX003", "MDX request exceeds the configured message size.");
             await process.StandardInput.WriteLineAsync(json.AsMemory(), timeout.Token).ConfigureAwait(false);

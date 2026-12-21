@@ -57,7 +57,7 @@ internal static class PreflightCommand
         if (mode == "static-inputs" || !source.Report.Succeeded)
             return Print(SourceResponse(source), format);
         project = ProjectCompiler.ResolveProject(project);
-        var root = SiteGenerator.CreateTemporaryDirectory("lithosharp-preflight-compiler-");
+        var root = SiteFiles.CreateTemporaryDirectory("lithosharp-preflight-compiler-");
         try
         {
             string assembly;

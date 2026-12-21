@@ -62,7 +62,7 @@ $runtimes = @(& $isolatedDotnet --list-runtimes)
 if ($LASTEXITCODE -ne 0 -or (Compare-Object $expectedRuntimes $runtimes -CaseSensitive)) {
     throw "Unexpected runtime inventory in '$runtimeRoot': $($runtimes -join ', ')"
 }
-$serverMajor = if ($RuntimeSet -eq 'runtime-11-only') { 11 } else { 10 }
+$serverMajor = if ($RuntimeSet -eq 'runtime-10-only') { 10 } else { 11 }
 $toolFramework = if ($RuntimeSet -eq 'runtime-10-only') { 'net10.0' } else { 'net11.0' }
 [ordered]@{
     runtimeSet = $RuntimeSet
@@ -75,7 +75,12 @@ $toolFramework = if ($RuntimeSet -eq 'runtime-10-only') { 'net10.0' } else { 'ne
     vsixSha256 = $VsixSha256.ToLowerInvariant()
 } | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $Output 'runtime-inventory.json')
 
-& (Join-Path $PSScriptRoot 'Test-LspDistribution.ps1') -SkipPublish -DotnetPath $isolatedDotnet -ExpectedRuntimeMajor $serverMajor `
-    -PublishDirectory (Join-Path $archiveRoot 'extension/resources/language-server') -Output (Join-Path $Output 'lsp')
+if (Test-Path -LiteralPath (Join-Path $archiveRoot 'extension/resources/language-server')) { throw 'Unexpected server payload in the thin client.' }
 & (Join-Path $PSScriptRoot 'Test-Tool.ps1') -PackagePath $PackagePath -Framework $toolFramework `
     -RuntimeRoot $runtimeRoot -Output (Join-Path $Output 'tool')
+
+$tool = @(Get-ChildItem -LiteralPath (Join-Path $Output 'tool/tool') -Recurse -Force -Filter LithoSharp.Tool.dll -File |
+    Where-Object { $_.FullName.Replace('\', '/').EndsWith("/tools/$toolFramework/any/LithoSharp.Tool.dll", [StringComparison]::Ordinal) })
+if ($tool.Count -ne 1) { throw 'Expected one installed CLI for the language server smoke.' }
+& (Join-Path $PSScriptRoot 'Test-LspDistribution.ps1') -SkipPublish -DotnetPath $isolatedDotnet -ExpectedRuntimeMajor $serverMajor `
+    -PublishDirectory $tool[0].DirectoryName -Output (Join-Path $Output 'lsp')

@@ -59,9 +59,9 @@ internal sealed partial class HtmlFacts
                 }
                 var mapped = builder.Build();
                 return new HtmlSearchSectionMaterial(byId[section.Heading.Id],
-                    mapped.Normalize(false, SiteGenerator.NormalizeForIndex(mapped.Value).Length));
+                    mapped.Normalize(false, SiteFiles.NormalizeForIndex(mapped.Value).Length));
             }).ToArray();
-            searchMaterial = new(body, index, index.Normalize(false, SiteGenerator.NormalizeForIndex(index.Value).Length),
+            searchMaterial = new(body, index, index.Normalize(false, SiteFiles.NormalizeForIndex(index.Value).Length),
                 Array.AsReadOnly(sections));
         }
         token.ThrowIfCancellationRequested();

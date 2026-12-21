@@ -10,10 +10,10 @@ using LithoSharp.Routing;
 
 namespace LithoSharp.Mdx;
 
-internal sealed class MdxRenderer(string? workerDirectory = null, string nodeExecutable = "node") : IMarkdownRenderer
+public sealed class MdxRenderer(string? workerDirectory = null, string nodeExecutable = "node") : IMarkdownRenderer
 {
     private const int MaximumBytes = 128 * 1024 * 1024;
-    private readonly string worker = Path.GetFullPath(workerDirectory ?? Path.Combine(AppContext.BaseDirectory, "worker"));
+    private readonly string worker = Path.GetFullPath(workerDirectory ?? Path.Combine(CompilerBridge.CompanionRoot, "worker"));
     private string basePath = "/";
     private IReadOnlyDictionary<string, string> routes = new Dictionary<string, string>();
     private Dictionary<string, byte[]> assets = new(StringComparer.Ordinal);
@@ -234,8 +234,8 @@ internal sealed class MdxRenderer(string? workerDirectory = null, string nodeExe
         }
         var children = node[2].EnumerateArray().Select(ReadNode).ToArray();
         if (children is [{ Tag: "", Value: { } text }])
-            return new(tag, text, Attributes: attributes.ToArray(), Offset: offset);
-        return new(tag, Children: children, Attributes: attributes.ToArray(), Offset: offset);
+            return new(tag, text, null, Attributes: attributes.ToArray(), Offset: offset);
+        return new(tag, null, Children: children, Attributes: attributes.ToArray(), Offset: offset);
 
         static bool ValidName(string name) => name.Length != 0 && name.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or ':' or '_' or '.');
     }

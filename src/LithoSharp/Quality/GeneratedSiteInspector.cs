@@ -8,7 +8,7 @@ using LithoSharp.Routing;
 namespace LithoSharp.Quality;
 
 /// <summary>Checks an existing output tree without generating files, evaluating a project, or writing caches.</summary>
-public static class GeneratedSiteInspector
+internal static class GeneratedSiteInspector
 {
     /// <summary>Inspects current HTML, CSS, local targets and native immediate redirects using the published base URL.</summary>
     /// <param name="outputDirectory">An existing output directory. Links and reparse points, including ancestors, are rejected.</param>
@@ -77,7 +77,7 @@ public static class GeneratedSiteInspector
         foreach (var artifact in inspected.Values)
         {
             EnsureEntryType(Path.Combine(root, artifact.RelativePath.Replace('/', Path.DirectorySeparatorChar)), directory: false);
-            await SiteGenerator.VerifyQualityTextAsync(root, artifact, cancellationToken).ConfigureAwait(false);
+            await SiteFiles.VerifyQualityTextAsync(root, artifact, cancellationToken).ConfigureAwait(false);
         }
         cancellationToken.ThrowIfCancellationRequested();
         return new SiteQualityReport(report.Diagnostics.Concat(redirectDiagnostics))
@@ -89,7 +89,7 @@ public static class GeneratedSiteInspector
         async Task<string> Read(string path, CancellationToken token)
         {
             EnsureEntryType(Path.Combine(root, path.Replace('/', Path.DirectorySeparatorChar)), directory: false);
-            var content = await SiteGenerator.ReadQualityTextAsync(root, path, inspected, token, strictUtf8: true).ConfigureAwait(false);
+            var content = await SiteFiles.ReadQualityTextAsync(root, path, inspected, token, strictUtf8: true).ConfigureAwait(false);
             if (!IsHtml(path))
                 return content;
             var pageFacts = (await facts.GetQualityAsync(content, token).ConfigureAwait(false)).Facts;

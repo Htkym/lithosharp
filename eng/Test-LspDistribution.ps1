@@ -20,43 +20,35 @@ $publishDir = if ($PublishDirectory) { [IO.Path]::GetFullPath($PublishDirectory)
 if ($PublishDirectory -and !$SkipPublish) { Fail '-PublishDirectory requires -SkipPublish; existing staged files are read-only inputs.' }
 if ($PublishDirectory -and !(Test-Path -LiteralPath $publishDir -PathType Container)) { Fail 'supplied PublishDirectory does not exist.' }
 $null = New-Item -ItemType Directory -Force -Path $Output
-if (!(Test-Path -LiteralPath $publishDir) -or !$SkipPublish) {
-    if (Test-Path -LiteralPath $publishDir) { Remove-Item -LiteralPath $publishDir -Recurse -Force }
-    $info = [Diagnostics.ProcessStartInfo]::new('dotnet')
-    $info.WorkingDirectory = $repo
-    foreach ($argument in @('publish', 'src/LithoSharp.LanguageServer/LithoSharp.LanguageServer.csproj', '-c', 'Release', '--framework', 'net10.0', '-p:RestoreLockedMode=true', '--self-contained', 'false', '-p:UseAppHost=false', '-o', $publishDir)) {
-        $info.ArgumentList.Add($argument)
-    }
-    $publish = [Diagnostics.Process]::Start($info)
-    $publish.WaitForExit()
-    if ($publish.ExitCode -ne 0) { Fail "dotnet publish failed with exit $($publish.ExitCode)." }
-    $publish.Dispose()
+$rid = [Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier
+if (!$SkipPublish) {
+    $project = Join-Path $repo 'src/LithoSharp.LanguageServer/LithoSharp.LanguageServer.csproj'
+    & dotnet publish $project -c Release --framework net11.0 --runtime $rid -p:NuGetLockFilePath=obj/lsp-publish.lock.json -o $publishDir
+    if ($LASTEXITCODE -ne 0) { Fail "dotnet publish failed with exit $LASTEXITCODE." }
 }
 
-$dll = Join-Path $publishDir 'LithoSharp.LanguageServer.dll'
-foreach ($required in @(
-    'LithoSharp.LanguageServer.dll',
-    'LithoSharp.LanguageServer.deps.json',
-    'LithoSharp.LanguageServer.runtimeconfig.json',
-    'LithoSharp.dll',
-    'LithoSharp.Mdx.dll',
-    'worker/worker.mjs',
-    'worker/compiler.mjs',
-    'worker/public-markdown.mjs',
-    'worker/package.json',
-    'worker/package-lock.json',
-    'worker/runtime/components.mjs'
-)) {
-    if (!(Test-Path -LiteralPath (Join-Path $publishDir $required) -PathType Leaf)) {
-        Fail "published server is missing '$required'."
+$entry = if ($IsWindows) { 'LithoSharp.LanguageServer.exe' } else { 'LithoSharp.LanguageServer' }
+$native = Join-Path $publishDir $entry
+$dll = Join-Path $publishDir 'LithoSharp.Tool.dll'
+$managed = [bool]$ExpectedRuntimeMajor
+if ($managed) {
+    foreach ($required in @('LithoSharp.Tool.dll', 'LithoSharp.Tool.deps.json', 'LithoSharp.Tool.runtimeconfig.json', 'LithoSharp.dll', 'LithoSharp.Mdx.dll')) {
+        if (!(Test-Path -LiteralPath (Join-Path $publishDir $required) -PathType Leaf)) { Fail "missing '$required'." }
     }
+    $runtimeOptions = (Get-Content -LiteralPath (Join-Path $publishDir 'LithoSharp.Tool.runtimeconfig.json') -Raw | ConvertFrom-Json).runtimeOptions
+    if ($runtimeOptions.tfm -cne "net$ExpectedRuntimeMajor.0") { Fail 'unexpected CLI framework.' }
+} else {
+    if (!(Test-Path -LiteralPath $native -PathType Leaf)) { Fail "Missing NativeAOT entry point '$native'." }
+    if (Test-Path -LiteralPath (Join-Path $publishDir 'LithoSharp.LanguageServer.dll')) { Fail 'native server depends on a separate managed entry point.' }
+    $runtimeOptions = $null
 }
-$runtimeOptions = (Get-Content -LiteralPath (Join-Path $publishDir 'LithoSharp.LanguageServer.runtimeconfig.json') -Raw | ConvertFrom-Json).runtimeOptions
-if ($runtimeOptions.tfm -cne 'net10.0' -or $runtimeOptions.rollForward -cne 'Major' -or
-    $runtimeOptions.framework.name -cne 'Microsoft.NETCore.App' -or $runtimeOptions.framework.version -notmatch '^10\.0\.') {
-    Fail 'expected the net10.0 shared framework and Major roll-forward.'
+$inputs = @($publishDir)
+if (!$managed) {
+    $build = Join-Path $repo "src/LithoSharp.LanguageServer/bin/Release/net11.0/$rid"
+    $inputs += @('LithoSharp.LanguageServer.deps.json', 'LithoSharp.LanguageServer.dll', 'LithoSharp.dll', 'LithoSharp.Mdx.dll', 'Syntamark.dll') |
+        ForEach-Object { Join-Path $build $_ }
 }
-& (Join-Path $PSScriptRoot 'Test-DependencyZero.ps1') -Paths $publishDir -Output (Join-Path $Output 'dependency-zero.json')
+& (Join-Path $PSScriptRoot 'Test-DependencyZero.ps1') -Paths $inputs -Output (Join-Path $Output 'dependency-zero.json')
 foreach ($name in @('Syntamark.LICENSE.txt', 'THIRD-PARTY-NOTICES.md')) {
     $published = Join-Path $publishDir "licenses/$name"
     if (!(Test-Path -LiteralPath $published -PathType Leaf)) { Fail "published server is missing redistribution notice '$name'." }
@@ -68,12 +60,6 @@ foreach ($name in @('Syntamark.LICENSE.txt', 'THIRD-PARTY-NOTICES.md')) {
 if (Test-Path -LiteralPath (Join-Path $publishDir 'worker/node_modules')) {
     Fail 'published worker must not bundle restored node_modules.'
 }
-# Framework-dependent only: no trimming or single-file markers in the project.
-$csproj = Get-Content -LiteralPath (Join-Path $repo 'src/LithoSharp.LanguageServer/LithoSharp.LanguageServer.csproj') -Raw
-foreach ($marker in @('PublishTrimmed', 'PublishSingleFile', 'PublishAot')) {
-    if ($csproj -match "<$marker>true</$marker>") { Fail "server project enables $marker." }
-}
-
 $files = @(Get-ChildItem -LiteralPath $publishDir -Recurse -File -Force | Sort-Object FullName | ForEach-Object {
     [ordered]@{
         path = [IO.Path]::GetRelativePath($publishDir, $_.FullName).Replace('\', '/')
@@ -83,13 +69,16 @@ $files = @(Get-ChildItem -LiteralPath $publishDir -Recurse -File -Force | Sort-O
 })
 
 function New-LspSession([string] $ServerDll, [string] $HostTrace) {
-    $start = [Diagnostics.ProcessStartInfo]::new($DotnetPath)
+    $start = [Diagnostics.ProcessStartInfo]::new($(if ($managed) { $DotnetPath } else { $native }))
     $start.WorkingDirectory = $repo
     $start.CreateNoWindow = $true
     $start.RedirectStandardInput = $true
     $start.RedirectStandardOutput = $true
     $start.RedirectStandardError = $true
-    $start.ArgumentList.Add($ServerDll)
+    if ($managed) {
+        $start.ArgumentList.Add($ServerDll)
+        $start.ArgumentList.Add('lsp')
+    }
     if ($HostTrace) {
         foreach ($name in @($start.Environment.Keys)) {
             if ($name -match '^(DOTNET_ROLL_FORWARD|DOTNET_HOST_TRACE|COREHOST_TRACE)') {
@@ -232,6 +221,7 @@ function Invoke-Smoke([string] $Name, [string] $WorkerDirectory, [scriptblock] $
         if ([string]$response.result.serverInfo.name -cne 'lithosharp') {
             Fail "$Name`: unexpected serverInfo name."
         }
+        if ($response.result.capabilities.textDocumentSync.change -ne 2) { Fail 'expected incremental document synchronization.' }
         Send-Lsp $session @{ jsonrpc = '2.0'; method = 'initialized'; params = @{} }
         $diagnostics = & $Probe $session
     }
@@ -269,6 +259,11 @@ Invoke-Smoke 'markdown-with-node' (Join-Path $publishDir 'worker') {
     if (@($published.diagnostics | Where-Object { $_.code -ceq 'LIT001' }).Count -ne 1) {
         Fail "markdown diagnostics did not carry exactly one LIT001."
     }
+    Send-Lsp $session @{ jsonrpc = '2.0'; method = 'textDocument/didChange'; params = @{
+        textDocument = @{ uri = 'file:///smoke/note.md'; version = 2 }
+        contentChanges = @(@{ range = @{ start = @{ line = 3; character = 4 }; end = @{ line = 3; character = 14 } }; text = 'fixed' }) } }
+    $changed = Wait-Publish $session 'file:///smoke/note.md' 60000
+    if ($changed.version -ne 2 -or $changed.diagnostics.Count -ne 0) { Fail 'ranged edit did not clear the resolved warning.' }
     $published.diagnostics.code
 }
 
@@ -316,13 +311,13 @@ Invoke-Smoke 'mdx-without-worker-deps' $emptyWorker {
 $report = [ordered]@{
     schemaVersion = '1.0'
     publishDirectory = $publishDir
-    frameworkDependent = $true
+    frameworkDependent = $managed
     runtimeOptions = $runtimeOptions
-    trimsSingleFileOrAot = $false
+    trimsSingleFileOrAot = !$managed
     fileCount = $files.Count
     files = @($files)
     smokes = @('markdown-with-node', 'mdx-without-node', 'mdx-without-worker-deps')
     protocol = $smokeResults
 }
 [IO.File]::WriteAllText((Join-Path $Output 'lsp-distribution.json'), (($report | ConvertTo-Json -Depth 8)))
-Write-Host 'LSP distribution passed: framework-dependent layout with graceful Node/worker degradation.'
+Write-Host 'LSP distribution passed with graceful Node and worker degradation.'

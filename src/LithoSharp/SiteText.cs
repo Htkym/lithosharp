@@ -5,7 +5,7 @@ namespace LithoSharp;
 /// swap in a different language. The default set is English; <see cref="Japanese"/>
 /// provides a Japanese set.
 /// </summary>
-public sealed record SiteText
+internal sealed record SiteText
 {
     internal static bool IsJapanese(string? locale) => string.Equals(locale, "ja", StringComparison.OrdinalIgnoreCase)
         || locale?.StartsWith("ja-", StringComparison.OrdinalIgnoreCase) == true;

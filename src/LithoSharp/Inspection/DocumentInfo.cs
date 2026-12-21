@@ -2,7 +2,7 @@ using LithoSharp.Diagnostics;
 
 namespace LithoSharp.Inspection;
 
-public sealed class DocumentHeadingInfo
+internal sealed class DocumentHeadingInfo
 {
     internal DocumentHeadingInfo(string text, string? id, int rawLevel, int outputLevel, SiteSourceLocation? location)
     {
@@ -32,7 +32,7 @@ internal sealed record DocumentSectionInfo(
     string? HeadingLocalKey,
     SiteSourceLocation? Location);
 
-public sealed class DocumentLinkInfo
+internal sealed class DocumentLinkInfo
 {
     internal DocumentLinkInfo(string rawText, string url, string? title, bool isImage, SiteSourceLocation? location)
     {
@@ -54,7 +54,7 @@ public sealed class DocumentLinkInfo
     public SiteSourceLocation? Location { get; }
 }
 
-public sealed class DocumentAssetInfo
+internal sealed class DocumentAssetInfo
 {
     internal DocumentAssetInfo(string url, SiteSourceLocation? location)
     {
@@ -67,7 +67,7 @@ public sealed class DocumentAssetInfo
     public SiteSourceLocation? Location { get; }
 }
 
-public sealed class DocumentComponentInfo
+internal sealed class DocumentComponentInfo
 {
     internal DocumentComponentInfo(string name, SiteSourceLocation? location)
     {
@@ -80,7 +80,7 @@ public sealed class DocumentComponentInfo
     public SiteSourceLocation? Location { get; }
 }
 
-public sealed class DocumentInspectionOptions
+internal sealed class DocumentInspectionOptions
 {
     /// <summary>Optional Markdown override; null uses the acquired project profile or the legacy default. YAML binding remains independent.</summary>
     public LithoSharp.Content.MarkdownOptions? Markdown { get; init; }
@@ -105,7 +105,7 @@ public sealed class DocumentInspectionOptions
     public ProjectInspectionSnapshot? Project { get; init; }
 }
 
-public static class CompatibilityAdvisoryOption
+internal static class CompatibilityAdvisoryOption
 {
     public const string On = "on";
 
@@ -130,7 +130,7 @@ public static class CompatibilityAdvisoryOption
     }
 }
 
-public sealed class DocumentInfo
+internal sealed class DocumentInfo
 {
     internal DocumentInfo(
         string documentId,
@@ -187,6 +187,7 @@ public sealed class DocumentInfo
     internal DocumentIncrementalAnalysis? IncrementalAnalysis { get; init; }
 
     internal int BodyStartOffset { get; init; }
+    internal int BodyStartLine { get; init; }
 
     internal IReadOnlyList<LithoSharp.Content.MarkdownComponentSchema> MarkdownComponents { get; init; } = [];
 

@@ -7,7 +7,7 @@ public interface IHtmlContent
 }
 
 /// <summary>HTML text encoded for element content.</summary>
-public sealed class HtmlText : IHtmlContent
+internal sealed class HtmlText : IHtmlContent
 {
     /// <summary>Creates encoded text.</summary>
     public HtmlText(string value)

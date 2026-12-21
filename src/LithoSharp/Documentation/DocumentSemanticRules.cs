@@ -7,14 +7,14 @@ using LithoSharp.Routing;
 
 namespace LithoSharp.Documentation;
 
-public enum DocumentSemanticPublication
+internal enum DocumentSemanticPublication
 {
     Unknown,
     Published,
     Unpublished
 }
 
-public enum DocumentSemanticState
+internal enum DocumentSemanticState
 {
     Passed,
     Failed,
@@ -22,21 +22,21 @@ public enum DocumentSemanticState
     NotApplicable
 }
 
-public enum DocumentSemanticStage
+internal enum DocumentSemanticStage
 {
     Static,
     Catalog,
     Runtime
 }
 
-public enum DocumentSemanticRuleKind
+internal enum DocumentSemanticRuleKind
 {
     RequiredWhen,
     RequiredWhenPublished,
     Reference
 }
 
-public enum DocumentSemanticReferenceState
+internal enum DocumentSemanticReferenceState
 {
     Resolved,
     Unpublished,
@@ -45,9 +45,9 @@ public enum DocumentSemanticReferenceState
 }
 
 /// <summary>A collection/version/locale input universe covered by a complete capture.</summary>
-public sealed record DocumentSemanticScope(string Collection, string Version, string Locale);
+internal sealed record DocumentSemanticScope(string Collection, string Version, string Locale);
 /// <summary>A declarative constraint evaluated without executing document or component code.</summary>
-public sealed class DocumentSemanticRule
+internal sealed class DocumentSemanticRule
 {
     private DocumentSemanticRule(DocumentSemanticRuleKind kind, string field, string? conditionField, string? expectedValue, bool sameVersion, bool sameLocale, bool publishedTarget, bool publishedSourceOnly)
     {
@@ -91,7 +91,7 @@ public sealed class DocumentSemanticRule
 }
 
 /// <summary>Immutable metadata evidence, separate from the catalog of published routes.</summary>
-public sealed class DocumentSemanticDocument
+internal sealed class DocumentSemanticDocument
 {
     public DocumentSemanticDocument(DocumentKey key, string sourcePath, IReadOnlyDictionary<string, object?> values, DocumentSemanticPublication publication, bool isComplete, IReadOnlyDictionary<string, SiteSourceLocation>? locations = null)
     {
@@ -202,7 +202,7 @@ public sealed class DocumentSemanticDocument
 }
 
 /// <summary>The result of resolving one declared document identity against captured catalog evidence.</summary>
-public sealed class DocumentSemanticReference
+internal sealed class DocumentSemanticReference
 {
     internal DocumentSemanticReference(DocumentKey key, DocumentSemanticReferenceState state, SiteRoute? route, SiteSourceLocation? location)
     {
@@ -219,7 +219,7 @@ public sealed class DocumentSemanticReference
 }
 
 /// <summary>Published routing plus captured metadata. Completeness must cover the entire declared reference universe.</summary>
-public sealed partial class DocumentSemanticSnapshot
+internal sealed partial class DocumentSemanticSnapshot
 {
     private readonly IReadOnlyDictionary<DocumentKey, DocumentSemanticDocument> documents;
     public DocumentSemanticSnapshot(DocumentCatalog catalog, IEnumerable<DocumentSemanticDocument> documents, bool isComplete, IEnumerable<DocumentSemanticScope>? completeScopes = null)
@@ -273,7 +273,7 @@ public sealed partial class DocumentSemanticSnapshot
     }
 }
 
-public sealed class DocumentSemanticAssessment
+internal sealed class DocumentSemanticAssessment
 {
     internal DocumentSemanticAssessment(DocumentKey document, DocumentSemanticRule rule, DocumentSemanticState state, IEnumerable<SiteDiagnostic>? diagnostics = null)
     {
@@ -290,7 +290,7 @@ public sealed class DocumentSemanticAssessment
 }
 
 /// <summary>One evaluator for editor metadata and real builds. Deferred is never a successful validation.</summary>
-public sealed partial class DocumentSemanticRuleSet
+internal sealed partial class DocumentSemanticRuleSet
 {
     /// <summary>Requires an explicit supported version and published prerequisites for published documentation.</summary>
     public static DocumentSemanticRuleSet Documentation { get; } = new([DocumentSemanticRule.RequiredWhenPublished("supported_version"), DocumentSemanticRule.Reference("prerequisites")]);

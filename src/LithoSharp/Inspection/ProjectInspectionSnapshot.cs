@@ -6,7 +6,7 @@ using LithoSharp.OpenKnowledge;
 namespace LithoSharp.Inspection;
 
 /// <summary>Static input classification acquired with the project; it makes no route or reference-closure claim.</summary>
-public sealed class ProjectInputMetadata
+internal sealed class ProjectInputMetadata
 {
     public ProjectInputMetadata(string sourcePath, ContentInputProfile inputProfile, ContentInputKind inputKind,
         string? inputRoot = null, string? inputPath = null)
@@ -28,7 +28,7 @@ public sealed class ProjectInputMetadata
 }
 
 /// <summary>A captured OKF relation from the bundle reader, attached to its existing acquired source route.</summary>
-public sealed class ProjectReferenceRelation
+internal sealed class ProjectReferenceRelation
 {
     public ProjectReferenceRelation(string? target, string? targetSourcePath, OkfLinkKind kind, bool isImage)
     {
@@ -45,7 +45,7 @@ public sealed class ProjectReferenceRelation
 }
 
 /// <summary>Multiple routes for the same source remain separate candidates; no route is guessed.</summary>
-public sealed class ProjectRouteCandidate
+internal sealed class ProjectRouteCandidate
 {
     private ContentInputProfile inputProfile = ContentInputProfile.Markdown;
     private ContentInputKind inputKind = ContentInputKind.Markdown;
@@ -117,7 +117,7 @@ public sealed class ProjectRouteCandidate
     }
 }
 
-public enum DocumentProjectStatus
+internal enum DocumentProjectStatus
 {
     /// <summary>Syntax-only; Route retains the caller-supplied value.</summary>
     NoContext = 0,
@@ -131,8 +131,11 @@ public enum DocumentProjectStatus
 }
 
 /// <summary>Stores explicitly acquired results; construction does not run MSBuild or a factory.</summary>
-public sealed class ProjectInspectionSnapshot
+internal sealed class ProjectInspectionSnapshot
 {
+    private readonly Dictionary<string, ProjectInputMetadata?> inputsByPath;
+    private readonly ILookup<string, ProjectRouteCandidate> routesBySource;
+
     internal ProjectInspectionSnapshot(
         string projectId,
         long projectGeneration,
@@ -168,10 +171,19 @@ public sealed class ProjectInspectionSnapshot
             route.SourcePath, route.InputProfile, route.InputKind, route.InputRoot, route.InputPath)).ToArray();
         if (classifications.Any(static input => input is null))
             throw new ArgumentException("Input metadata must not contain null.", nameof(inputMetadata));
+        var identities = classifications.Select(input =>
+            (input.SourcePath, input.InputProfile, input.InputKind, input.InputRoot, input.InputPath)).ToHashSet();
         foreach (var route in routeSnapshot)
-            if (!classifications.Any(input => input.SourcePath == route.SourcePath && input.InputProfile == route.InputProfile
-                && input.InputKind == route.InputKind && input.InputRoot == route.InputRoot && input.InputPath == route.InputPath))
+            if (!identities.Contains((route.SourcePath, route.InputProfile, route.InputKind, route.InputRoot, route.InputPath)))
                 throw new ArgumentException("Route and static input metadata must come from the same acquired classification.", nameof(inputMetadata));
+        inputsByPath = classifications.GroupBy(input => input.SourcePath.Replace('\\', '/').Normalize(),
+                OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal)
+            .ToDictionary(group => group.Key, group =>
+            {
+                var matches = group.DistinctBy(input => (input.InputProfile, input.InputKind, input.InputRoot, input.InputPath)).Take(2).ToArray();
+                return matches.Length == 1 ? matches[0] : null;
+            }, OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+        routesBySource = routeSnapshot.ToLookup(route => route.SourcePath, StringComparer.Ordinal);
         InputMetadata = Array.AsReadOnly(classifications);
         AcquiredAt = acquiredAt;
         ProjectHash = projectHash;
@@ -271,13 +283,21 @@ public sealed class ProjectInspectionSnapshot
         return matches.Length == 1 ? matches[0] : null;
     }
 
-    internal ProjectInputMetadata? InputFor(string sourcePath)
+    internal ProjectInputMetadata? InputFor(string sourcePath) =>
+        inputsByPath.GetValueOrDefault(sourcePath.Replace('\\', '/').Normalize());
+
+    internal IEnumerable<ProjectRouteCandidate> RoutesForSource(string sourcePath)
     {
-        var key = sourcePath.Replace('\\', '/').Normalize();
-        var matches = InputMetadata.Where(input => string.Equals(input.SourcePath.Replace('\\', '/').Normalize(), key,
-                OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
-            .DistinctBy(static input => (input.InputProfile, input.InputKind, input.InputRoot, input.InputPath)).Take(2).ToArray();
-        return matches.Length == 1 ? matches[0] : null;
+        var normalized = sourcePath.Replace('\\', '/');
+        for (var start = 0; ; )
+        {
+            foreach (var candidate in routesBySource[normalized[start..]])
+                yield return candidate;
+            var slash = normalized.IndexOf('/', start);
+            if (slash < 0)
+                break;
+            start = slash + 1;
+        }
     }
 
     internal ProjectInspectionSnapshot ForScope(string collection, string version, string locale) =>

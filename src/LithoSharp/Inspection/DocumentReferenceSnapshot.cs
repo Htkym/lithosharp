@@ -7,10 +7,10 @@ using Syntamark;
 
 namespace LithoSharp.Inspection;
 
-public enum DocumentReferenceState { Resolved, Ambiguous, Unresolved, Unavailable }
+internal enum DocumentReferenceState { Resolved, Ambiguous, Unresolved, Unavailable }
 
 /// <summary>An immutable editor buffer. ProjectPath is the explicit path used by the acquired project catalog.</summary>
-public sealed class DocumentReferenceDocument
+internal sealed class DocumentReferenceDocument
 {
     public DocumentReferenceDocument(string sourcePath, string text, long version, string? projectPath = null, bool isDynamic = false)
     {
@@ -35,7 +35,7 @@ public sealed class DocumentReferenceDocument
     public bool IsDynamic { get; }
 }
 
-public sealed class DocumentReferenceLocation
+internal sealed class DocumentReferenceLocation
 {
     internal DocumentReferenceLocation(string sourcePath, int start, int length)
         => (SourcePath, Start, Length) = (sourcePath, start, length);
@@ -44,7 +44,7 @@ public sealed class DocumentReferenceLocation
     public int Length { get; }
 }
 
-public sealed class DocumentReferenceTarget
+internal sealed class DocumentReferenceTarget
 {
     internal DocumentReferenceTarget(ProjectRouteCandidate route, string? anchor, DocumentReferenceLocation? location)
         => (Route, Anchor, Location) = (route, anchor, location);
@@ -55,7 +55,7 @@ public sealed class DocumentReferenceTarget
 }
 
 /// <summary>A parser-recognized link or heading; no positions are inferred from string searches.</summary>
-public sealed class DocumentReferenceOccurrence
+internal sealed class DocumentReferenceOccurrence
 {
     internal DocumentReferenceOccurrence(DocumentReferenceDocument document, MarkdownLink? link, MarkdownHeading? heading)
         => (Document, Link, Heading) = (document, link, heading);
@@ -66,7 +66,7 @@ public sealed class DocumentReferenceOccurrence
     public RawSpan? TargetSpan => Link?.TargetRawSpan;
 }
 
-public sealed class DocumentReferenceResolution
+internal sealed class DocumentReferenceResolution
 {
     internal DocumentReferenceResolution(DocumentReferenceState state, DocumentReferenceOccurrence? reference,
         IEnumerable<DocumentReferenceTarget> candidates, ProjectReferenceRelation? relation = null)
@@ -78,7 +78,7 @@ public sealed class DocumentReferenceResolution
     public OkfLinkKind? RelationKind => Relation?.Kind;
 }
 
-public sealed class DocumentReferenceCompletion
+internal sealed class DocumentReferenceCompletion
 {
     internal DocumentReferenceCompletion(string label, string insertText, DocumentReferenceTarget target)
         => (Label, InsertText, Target) = (label, insertText, target);
@@ -87,7 +87,7 @@ public sealed class DocumentReferenceCompletion
     public DocumentReferenceTarget Target { get; }
 }
 
-public sealed class DocumentReferenceSearch
+internal sealed class DocumentReferenceSearch
 {
     internal DocumentReferenceSearch(DocumentReferenceState state, IEnumerable<DocumentReferenceLocation> locations, IEnumerable<string> manualScopes)
         => (State, Locations, ManualScopes) = (state, Array.AsReadOnly(locations.ToArray()), Array.AsReadOnly(manualScopes.Distinct(StringComparer.Ordinal).ToArray()));
@@ -99,7 +99,7 @@ public sealed class DocumentReferenceSearch
 
 /// <summary>A bounded Markdown reference view over an explicitly acquired route catalog and exact editor buffers.</summary>
 /// <remarks>Construction performs no disk access or user-code execution. Missing captures do not prove that references are absent.</remarks>
-public sealed partial class DocumentReferenceSnapshot
+internal sealed partial class DocumentReferenceSnapshot
 {
     private sealed record Parsed(DocumentReferenceDocument Document, MarkdownSyntaxDocument Syntax, int BodyStart);
     private readonly IReadOnlyList<Parsed> parsed;

@@ -68,6 +68,7 @@ export interface FakeVscode {
     registerHoverProvider(selector: unknown, provider: unknown): FakeDisposable;
     registerDefinitionProvider(selector: unknown, provider: unknown): FakeDisposable;
     registerReferenceProvider(selector: unknown, provider: unknown): FakeDisposable;
+    registerCodeActionsProvider(selector: unknown, provider: unknown): FakeDisposable;
     registerRenameProvider(selector: unknown, provider: unknown): FakeDisposable;
   };
   Uri: { parse(value: string): { toString(): string }; file(value: string): { toString(): string } };
@@ -186,6 +187,7 @@ export function createFakeVscode(): FakeVscode {
       registerHoverProvider: (_selector: unknown, _provider: unknown) => trackDisposable(),
       registerDefinitionProvider: (_selector, provider) => { fake.editorProviders.set('definition', provider); return trackDisposable(); },
       registerReferenceProvider: (_selector, provider) => { fake.editorProviders.set('references', provider); return trackDisposable(); },
+      registerCodeActionsProvider: (_selector, provider) => { fake.editorProviders.set('proofreading', provider); return trackDisposable(); },
       registerRenameProvider: (_selector, provider) => { fake.editorProviders.set('rename', provider); return trackDisposable(); },
     },
     Uri: {
@@ -257,6 +259,7 @@ export function createFakeVscode(): FakeVscode {
 export function installFakeVscode(fake: FakeVscode): void {
   // Providers also bind vscode at module load, so each fake owns a fresh binding.
   delete require.cache[require.resolve('../../src/referenceProviders.js')];
+  delete require.cache[require.resolve('../../src/proofreading.js')];
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const Module = require('node:module') as {
     _load(request: string, ...args: unknown[]): unknown;
@@ -293,6 +296,8 @@ export function installFakeVscode(fake: FakeVscode): void {
     Range: fake.Range,
     Location: fake.Location,
     WorkspaceEdit: fake.WorkspaceEdit,
+    CodeAction: class { constructor(public title: string, public kind: string) {} },
+    CodeActionKind: { QuickFix: 'quickfix' },
     Diagnostic: fake.Diagnostic,
     DiagnosticSeverity: fake.DiagnosticSeverity,
     MarkdownString: fake.MarkdownString,

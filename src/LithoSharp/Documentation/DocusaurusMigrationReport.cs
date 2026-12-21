@@ -6,7 +6,7 @@ using LithoSharp.Routing;
 
 namespace LithoSharp.Documentation;
 
-public enum MigrationVerdict
+internal enum MigrationVerdict
 {
     Automatic = 0,
     Convertible = 1,
@@ -14,14 +14,14 @@ public enum MigrationVerdict
     Unsupported = 3,
 }
 
-public enum MigrationActionKind
+internal enum MigrationActionKind
 {
     /// <summary>Replaces the inclusive line range; empty replacement text deletes it.</summary>
     ReplaceLines = 0,
     InsertAfter = 1,
 }
 
-public enum MigrationComponentChangeKind
+internal enum MigrationComponentChangeKind
 {
     AppearanceChanged,
     InteractionChanged,
@@ -30,14 +30,14 @@ public enum MigrationComponentChangeKind
     Unverified,
 }
 
-public enum MigrationFunctionalEquivalence
+internal enum MigrationFunctionalEquivalence
 {
     Equivalent,
     NotEquivalent,
     Unverified,
 }
 
-public enum MigrationRouteCategory
+internal enum MigrationRouteCategory
 {
     Unclassified,
     Document,
@@ -50,7 +50,7 @@ public enum MigrationRouteCategory
     Other,
 }
 
-public sealed class MigrationRouteOracleEntry
+internal sealed class MigrationRouteOracleEntry
 {
     public MigrationRouteOracleEntry(
         string path,
@@ -78,7 +78,7 @@ public sealed class MigrationRouteOracleEntry
     public string? ExclusionReason { get; }
 }
 
-public sealed class MigrationRouteOracle
+internal sealed class MigrationRouteOracle
 {
     public MigrationRouteOracle(
         IReadOnlyList<MigrationRouteOracleEntry> routes,
@@ -115,7 +115,7 @@ public sealed class MigrationRouteOracle
     }
 }
 
-public sealed class MigrationIssueReport
+internal sealed class MigrationIssueReport
 {
     internal MigrationIssueReport(
         string id, SiteDiagnosticSeverity severity, string message,
@@ -144,7 +144,7 @@ public sealed class MigrationIssueReport
 
 /// <summary>Positions refer to the analyzed source; apply only while its fingerprint matches.</summary>
 /// <remarks>Apply ReplaceLines in descending line order, then InsertAfter. Do not auto-apply ambiguous or stale suggestions.</remarks>
-public sealed class MigrationSuggestedAction
+internal sealed class MigrationSuggestedAction
 {
     internal MigrationSuggestedAction(
         string sourcePath, MigrationActionKind kind, int startLine, int endLine,
@@ -192,7 +192,7 @@ public sealed class MigrationSuggestedAction
     }
 }
 
-public sealed class MigrationComponentChangeReport
+internal sealed class MigrationComponentChangeReport
 {
     internal MigrationComponentChangeReport(
         string sourcePath,
@@ -221,7 +221,7 @@ public sealed class MigrationComponentChangeReport
     public bool CanApplyAutomatically => false;
 }
 
-public sealed class MigrationFileReport
+internal sealed class MigrationFileReport
 {
     internal MigrationFileReport(
         string sourcePath, MigrationVerdict verdict, string? convertedPath,
@@ -253,7 +253,7 @@ public sealed class MigrationFileReport
     public IReadOnlyList<MigrationComponentChangeReport> ComponentChanges { get; }
 }
 
-public sealed class MigrationVariantReport
+internal sealed class MigrationVariantReport
 {
     internal MigrationVariantReport(string version, string locale, string inputDirectory, string suggestedRoutePrefix)
     {
@@ -272,7 +272,7 @@ public sealed class MigrationVariantReport
     public string SuggestedRoutePrefix { get; }
 }
 
-public sealed class MigrationAuthorReport
+internal sealed class MigrationAuthorReport
 {
     internal MigrationAuthorReport(string id, string name)
     {
@@ -285,7 +285,7 @@ public sealed class MigrationAuthorReport
     public string Name { get; }
 }
 
-public sealed class MigrationManifestReport
+internal sealed class MigrationManifestReport
 {
     internal MigrationManifestReport(
         IReadOnlyList<MigrationVariantReport> variants,
@@ -312,7 +312,7 @@ public sealed class MigrationManifestReport
     public IReadOnlyList<string> UnsupportedNotes { get; }
 }
 
-public sealed class MigrationRouteReport
+internal sealed class MigrationRouteReport
 {
     internal MigrationRouteReport(string route, string sourceFile, string kind)
     {
@@ -328,14 +328,14 @@ public sealed class MigrationRouteReport
     public string Kind { get; }
 }
 
-public enum MigrationRouteComparisonStatus
+internal enum MigrationRouteComparisonStatus
 {
     NotCompared,
     Match,
     Differences,
 }
 
-public enum MigrationPageSetComparisonStatus
+internal enum MigrationPageSetComparisonStatus
 {
     NotRequested,
     NotCompared,
@@ -343,7 +343,7 @@ public enum MigrationPageSetComparisonStatus
     Differences,
 }
 
-public sealed class MigrationRouteExclusionReport
+internal sealed class MigrationRouteExclusionReport
 {
     internal MigrationRouteExclusionReport(MigrationRouteCategory category, int count, string reason)
     {
@@ -360,7 +360,7 @@ public sealed class MigrationRouteExclusionReport
 }
 
 /// <summary>Locale facets do not add duplicate routes to the overall denominator.</summary>
-public sealed class MigrationLocaleCountReport
+internal sealed class MigrationLocaleCountReport
 {
     internal MigrationLocaleCountReport(string locale, int routeCount)
     {
@@ -373,7 +373,7 @@ public sealed class MigrationLocaleCountReport
     public int RouteCount { get; }
 }
 
-public sealed class MigrationPageSetComparisonReport
+internal sealed class MigrationPageSetComparisonReport
 {
     internal MigrationPageSetComparisonReport(
         MigrationPageSetComparisonStatus status,
@@ -416,7 +416,7 @@ public sealed class MigrationPageSetComparisonReport
     public string? Reason { get; }
 }
 
-public sealed class MigrationRouteComparisonReport
+internal sealed class MigrationRouteComparisonReport
 {
     internal MigrationRouteComparisonReport(
         MigrationRouteComparisonStatus rawStatus,
@@ -468,7 +468,7 @@ public sealed class MigrationRouteComparisonReport
     public MigrationPageSetComparisonReport NormalizedPageSet { get; }
 }
 
-public sealed class MigrationSummary
+internal sealed class MigrationSummary
 {
     internal MigrationSummary(int totalFiles, int automatic, int convertible, int manualActionRequired, int unsupported)
     {
@@ -490,7 +490,7 @@ public sealed class MigrationSummary
     public int Unsupported { get; }
 }
 
-public sealed class DocusaurusMigrationReport
+internal sealed class DocusaurusMigrationReport
 {
     internal DocusaurusMigrationReport(
         string schemaVersion, bool dryRun, bool wroteOutput, string? destination,

@@ -3,7 +3,7 @@ using System.Text;
 
 namespace LithoSharp.Build;
 
-public enum BuildInputKind
+internal enum BuildInputKind
 {
     Value,
 
@@ -14,7 +14,7 @@ public enum BuildInputKind
     File,
 }
 
-public sealed class BuildInput
+internal sealed class BuildInput
 {
     private BuildInput(BuildInputKind kind, string key, string? value)
     {

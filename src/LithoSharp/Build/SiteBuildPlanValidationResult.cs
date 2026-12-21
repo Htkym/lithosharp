@@ -2,7 +2,7 @@ using LithoSharp.Diagnostics;
 
 namespace LithoSharp.Build;
 
-public sealed class SiteBuildPlanValidationResult
+internal sealed class SiteBuildPlanValidationResult
 {
     internal SiteBuildPlanValidationResult(
         SiteBuildPlan? plan,
@@ -19,7 +19,7 @@ public sealed class SiteBuildPlanValidationResult
     public IReadOnlyList<SiteDiagnostic> Diagnostics { get; }
 }
 
-public sealed class SiteBuildPlanValidationException : InvalidOperationException
+internal sealed class SiteBuildPlanValidationException : InvalidOperationException
 {
     internal SiteBuildPlanValidationException(IReadOnlyList<SiteDiagnostic> diagnostics)
         : base($"Site build plan validation failed with {diagnostics.Count} diagnostic(s).")

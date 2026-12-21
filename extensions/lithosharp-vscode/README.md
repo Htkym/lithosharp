@@ -5,7 +5,7 @@
 Build and preview LithoSharp sites from VS Code, with Markdown/MDX diagnostics,
 Markdown schema completion, heading navigation and project reference previews.
 
-This guide targets extension 0.6.0 and Core/Tool 5.0.0. Use a Tool version matching the site. The extension and NuGet packages have separate versions; capabilities are checked from the selected tool, not assumed from a version label.
+This guide covers extension 0.7.0 and LithoSharp 6.0.0. Install a Tool version that matches the site.
 
 ## Install and get started
 
@@ -20,7 +20,7 @@ code --install-extension htkym.lithosharp
 Requirements:
 
 - VS Code `^1.139.0`.
-- .NET 10 or .NET 11 runtime for the bundled language server. Building and serving sites also require an SDK that supports the site's target framework (.NET 10 SDK 10.0.300 or later, or .NET 11 SDK) and a matching LithoSharp.Tool version. The SDK includes the required ASP.NET Core shared framework.
+- LithoSharp.Tool 6 on PATH, in a local tool manifest, or at `lithosharp.cliPath`. The extension starts `lithosharp lsp`. C# sites also require an SDK for their target framework.
 - Node.js 24.13.0 for MDX analysis. Markdown-only diagnostics do not require Node.js.
 
 Create a site using the [Quick Start](https://github.com/Htkym/lithosharp/blob/main/docs/quickstart.md), open its folder in VS Code, and trust the workspace if you trust its code. Run `LithoSharp: Select Project`, then `LithoSharp: Build` and `LithoSharp: Open Preview`.
@@ -28,9 +28,9 @@ For MDX diagnostics, also run `LithoSharp: Restore MDX Worker` to install the bu
 
 ## Project selection and commands
 
-- The extension finds projects from static files, including `*.csproj` references, tool manifests and central package settings. Detection does not evaluate MSBuild.
+- The extension finds projects from static files, including `lithosharp.json`, `*.csproj` references, tool manifests and central package settings. Detection does not evaluate MSBuild.
 - `LithoSharp: Select Project` selects a project explicitly. Multi-root workspaces keep selections per folder and distinguish projects with the same name.
-- `LithoSharp: Build` builds the site. `LithoSharp: Inspect Site` shows CLI inspection results.
+- `LithoSharp: Build` builds and verifies the site. `LithoSharp: Validate Without Publishing` runs `build --dry-run`. `LithoSharp: Inspect Site` shows CLI inspection results.
 - `LithoSharp: Start Server` and `LithoSharp: Stop Server` control the selected project's development server. Each project has its own server; stopping one does not stop another project's processes.
 - The Output channel identifies the CLI. The status bar shows the selected project and short analysis, operation and serve states.
 
@@ -41,7 +41,7 @@ Click the status bar or run `LithoSharp: Show Inspection Status` to read details
 - Current document analysis: not analysed, pending, analysis complete, or unavailable, for its current Markdown/MDX version. Analysis complete does not mean zero diagnostics or publication readiness.
 - Project information: not acquired, acquired, or needs refresh, with the document's reported resolution state and applied context identity. Inspect or Build acquires a context. Its acquisition time does not establish that all inputs are current.
 - Schema inspection scope: built-in binding, an acquired generated schema projection, custom types requiring Build, or unknown. Scope is reported by the actual inspection path. A schema name alone proves neither binding support nor binding success; MDX does not inherit Markdown binding scope.
-- Last explicit operation: command, target, time and outcome. Build success means Build succeeded, not that Quality was enabled or ran. Preflight retains its reported stage, Partial coverage and deferred reasons.
+- Last explicit operation: command, target, time and outcome. Preflight retains its reported stage, Partial coverage and deferred reasons.
 
 Edits, close/reopen, rename, project selection and server replacement invalidate old document status. Detected changes to project inputs mark the context as needing refresh and withdraw it from live inspection. Only detected changes are covered; unmonitored inputs are not guaranteed current. The extension does not execute a factory or build merely to refresh the display.
 
@@ -59,7 +59,7 @@ The Output channel distinguishes the language server's bundled Core from the sel
 
 ## Editing and preview
 
-Markdown/MDX diagnostics retain their original IDs. Changes are debounced by 150 ms by default; stale diagnostic results are discarded. Markdown Outline entries use section ranges for the whole symbol and the original heading range for navigation. Hierarchy comes from Syntamark section parent keys; unavailable section information falls back to the known heading range. MDX retains its separate heading-based path. Typing does not run a full site build, SSR, or user modules.
+Markdown/MDX diagnostics retain their original IDs. The extension sends UTF-16 range changes immediately and discards stale results. The server indexes local Markdown headings and updates referencing documents after edits. Markdown Outline entries use section ranges for the whole symbol and the original heading range for navigation. Hierarchy comes from Syntamark section parent keys; unavailable section information falls back to the known heading range. MDX retains its separate heading-based path. Typing does not run a full site build, SSR, or user modules.
 
 Without project context (`NoContext`), syntax diagnostics and navigation remain available, but project-bound schema and route checks are unavailable. Acquired generated schemas provide static field, required-value, enum and nested-shape checks without executing user constructors, setters or factories during typing. Custom binding code remains a compiler/build check. Known Markdown text edits retain static schema and input classifications while withdrawing route and semantic evidence until explicit refresh. Partial analysis exposes only available facts. If input or resource limits leave no reliable range, the extension shows a separate analysis-unavailable status instead of inventing a Problems location. Corrected input clears that status. See the [typed-content walkthrough](https://github.com/Htkym/lithosharp/blob/main/samples/LithoSharp.DocsSample/README.md#from-a-c-model-to-checked-output) and [migration guide](https://github.com/Htkym/lithosharp/blob/main/docs/migration-3.0.md).
 
@@ -81,11 +81,17 @@ current project context before applying a text-only workspace transaction.
 The commands cover proven static Markdown references. C#, generated C# and
 dynamic MDX require separate review; see [C# reference previews](https://github.com/Htkym/lithosharp/blob/main/docs/csharp-reference-rename.md).
 
-The regular F2 edit path cannot retain the server's original version guard in
-this VS Code adapter. It explains the limitation and points to the explicit
-command. `LithoSharp: Preview Markdown Move` and Explorer rename events display
-a preview without automatically editing references. Review the preview around
-the file move and refresh project context afterward.
+F2 uses the same confirmation and checks as the rename command. Any change
+to the captured documents invalidates the transaction. Explorer moves show
+a preview. Refresh project information after moving a file.
+
+## Proofread Japanese Markdown
+
+Set `lithosharp.yomiyasuScript` to the absolute path of `yomiyasu_lint.py` and select `lithosharp.pythonExecutable`.
+Run `LithoSharp: Restart Language Server`, then `LithoSharp: Proofread with Yomiyasu`.
+Open Quick Fix on a highlighted match. Only one exact, unchanged source range can receive an edit.
+Ambiguous matches and decoded entities remain review-only. The script runs only on request.
+In CI, use `lithosharp proofread guide.md --python python --yomiyasu /path/to/yomiyasu_lint.py --format sarif`.
 
 MDX preflight passes `lithosharp.nodeExecutable` to the CLI as `--node-executable`, using the same configured Node as live analysis. A waiting preflight capability probe is cancelled when it is superseded, the workspace/settings change, or the extension is disposed; its owned process tree is stopped.
 
@@ -99,14 +105,14 @@ Project detection works in untrusted workspaces. Building, serving, language-ser
 | --- | --- |
 | `lithosharp.cliPath` | CLI executable. Empty resolves a project-local dotnet tool, then the global PATH. |
 | `lithosharp.projectPath` | Selected project file. |
-| `lithosharp.languageServerPath` | Language server executable or DLL. Empty starts the bundled server with `dotnet` on PATH. |
+| `lithosharp.languageServerPath` | Language server executable or DLL. Empty runs `lithosharp lsp`. |
 | `lithosharp.workerDirectory` | MDX worker directory. Empty uses extension storage. Changing it requires `LithoSharp: Restart Language Server`. |
 | `lithosharp.nodeExecutable` | Node.js executable for MDX analysis and Windows worker restoration. Empty uses environment defaults. Changing it requires `LithoSharp: Restart Language Server`. |
-| `lithosharp.diagnosticDebounceMs` | Diagnostic delay in milliseconds: default 150, range 50–1000. |
+| `lithosharp.diagnosticDebounceMs` | Delay in milliseconds from 0 to 1000. The default is 0. |
 
 ## Troubleshooting
 
-- Missing diagnostics: check the LithoSharp output channel, workspace trust, and whether `dotnet` on PATH can find the .NET 10 or .NET 11 runtime. Use `LithoSharp: Restart Language Server` after changing server or worker settings.
+- Missing diagnostics: check the LithoSharp output channel, workspace trust, and whether the selected CLI supports `lsp`. Use `LithoSharp: Restart Language Server` after changing server or worker settings.
 - MDX diagnostics unavailable: check Node.js 24.13.0 and run `LithoSharp: Restore MDX Worker`. Markdown diagnostics work without that restore.
 - Site build or serving unavailable: install an SDK and Tool that support the site, then check the selected project and CLI path in the output channel.
 - Preview unavailable: build the document and check its route, draft status and server output.

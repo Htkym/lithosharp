@@ -2,7 +2,7 @@ using LithoSharp.Routing;
 
 namespace LithoSharp.Pages;
 
-public sealed class RenderedPage
+internal sealed class RenderedPage
 {
     public RenderedPage(PageId sourceId, SiteRoute route, string content, PageMetadata metadata)
     {

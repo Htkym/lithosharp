@@ -8,7 +8,7 @@ namespace LithoSharp.Search;
 /// <param name="Site">Site name.</param>
 /// <param name="Generated">When the index was generated (UTC, ISO 8601).</param>
 /// <param name="Documents">The posts to search.</param>
-public sealed record SearchIndex(string Site, string Generated, IReadOnlyList<SearchDocument> Documents);
+internal sealed record SearchIndex(string Site, string Generated, IReadOnlyList<SearchDocument> Documents);
 
 /// <summary>
 /// One post's worth of information in the search index.
@@ -19,7 +19,7 @@ public sealed record SearchIndex(string Site, string Generated, IReadOnlyList<Se
 /// <param name="Url">Link to the post page.</param>
 /// <param name="Date">Publication date formatted for display.</param>
 /// <param name="Body">Plain-text body (shortened for search).</param>
-public sealed record SearchDocument(
+internal sealed record SearchDocument(
     string Title,
     string Summary,
     IReadOnlyList<string> Tags,
@@ -42,13 +42,13 @@ public sealed record SearchDocument(
 }
 
 /// <summary>A searchable document section.</summary>
-public sealed record SearchSection(string Title, string Anchor, string Body);
+internal sealed record SearchSection(string Title, string Anchor, string Body);
 
 /// <summary>A ranked search result with a matching section and plain-text excerpt.</summary>
-public sealed record SearchHit(SearchDocument Document, string Url, string Excerpt, int Score);
+internal sealed record SearchHit(SearchDocument Document, string Url, string Excerpt, int Score);
 
 /// <summary>Local contextual search for Japanese text and API identifiers.</summary>
-public static partial class LocalSearch
+internal static partial class LocalSearch
 {
     internal static string BrowserScript { get; } = ReadBrowserScript();
 

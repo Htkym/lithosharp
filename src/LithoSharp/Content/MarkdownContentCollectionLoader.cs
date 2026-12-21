@@ -5,7 +5,7 @@ using Syntamark;
 
 namespace LithoSharp.Content;
 
-public static class MarkdownContentDiagnosticIds
+internal static class MarkdownContentDiagnosticIds
 {
     public const string MissingFrontMatter = "LSM001";
 
@@ -58,6 +58,11 @@ public sealed class MarkdownContentCollectionLoader<TFrontMatter>
 
     /// <summary>Loads and checks the same input set and routes declared in a generated Markdown catalog.</summary>
     public static MarkdownContentCollectionLoader<TFrontMatter> FromCatalog(
+        StaticContentCatalog catalog, string projectDirectory, ContentPublicationMapper<TFrontMatter, string> publicationMapper,
+        IContentFrontMatterBinder<TFrontMatter> frontMatterBinder) =>
+        new(catalog, projectDirectory, publicationMapper, frontMatterBinder);
+
+    internal static MarkdownContentCollectionLoader<TFrontMatter> FromCatalog(
         StaticContentCatalog catalog,
         string projectDirectory,
         ContentPublicationMapper<TFrontMatter, string> publicationMapper,
@@ -97,7 +102,7 @@ public sealed class MarkdownContentCollectionLoader<TFrontMatter>
         return Path.GetFullPath(catalog.InputRoot, Path.GetFullPath(projectDirectory));
     }
 
-    public MarkdownContentCollectionLoader(
+    internal MarkdownContentCollectionLoader(
         ContentCollectionId id,
         string inputRoot,
         ContentRouteConvention<TFrontMatter, string> routeConvention,

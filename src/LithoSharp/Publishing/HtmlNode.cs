@@ -2,12 +2,34 @@ using System.Text;
 
 namespace LithoSharp;
 
-public sealed record HtmlNode(string Tag, string? Value = null, HtmlNode[]? Children = null,
-    (string Name, string? Value)[]? Attributes = null, int Offset = -1, int Length = 0)
+public sealed class HtmlNode
 {
+    public HtmlNode(string tag, string? value = null) : this(tag, value, null) { }
+
+    internal HtmlNode(string tag, string? value, HtmlNode[]? Children,
+        (string Name, string? Value)[]? Attributes = null, int Offset = -1, int Length = 0)
+    {
+        Tag = tag;
+        Value = value;
+        this.Children = Children;
+        this.Attributes = Attributes;
+        this.Offset = Offset;
+        this.Length = Length;
+    }
+
+    public string Tag { get; }
+    public string? Value { get; }
+    internal HtmlNode[]? Children { get; }
+    internal (string Name, string? Value)[]? Attributes { get; }
+    internal int Offset { get; }
+    internal int Length { get; }
+
+    internal HtmlNode Located(int offset, int length) => new(Tag, Value, Children, Attributes, offset, length);
+    internal HtmlNode Nest(HtmlNode[] children) => new(Tag, Value, children, Attributes, Offset, Length);
+
     public static HtmlNode Text(string value) => new("", value);
-    public static HtmlNode Element(string tag, params HtmlNode[] children) => new(tag, Children: children);
-    public HtmlNode With(params (string Name, string? Value)[] attributes) => this with { Attributes = attributes };
+    public static HtmlNode Element(string tag, params HtmlNode[] children) => new(tag, null, children.ToArray());
+    public HtmlNode With(params (string Name, string? Value)[] attributes) => new(Tag, Value, Children, attributes.ToArray(), Offset, Length);
     internal string? Attribute(string name) => Attributes?.FirstOrDefault(a => a.Name == name).Value;
     public string ToHtml()
     {

@@ -3,14 +3,14 @@ using LithoSharp.Routing;
 namespace LithoSharp.AgentReady;
 
 /// <summary>Explicitly enables public Markdown and its related publication metadata.</summary>
-public sealed partial record AgentReadyOptions
+internal sealed partial record AgentReadyOptions
 {
     /// <summary>Disabled by default. Existing HTML and llms.txt behavior is unchanged when disabled.</summary>
     public bool Enabled { get; init; }
 }
 
 /// <summary>Selects Markdown provision independently from HTML publication and index listing.</summary>
-public enum PublicMarkdownMode
+internal enum PublicMarkdownMode
 {
     Auto = 0,
     Required = 1,
@@ -18,7 +18,7 @@ public enum PublicMarkdownMode
 }
 
 /// <summary>Selects index listing without changing HTML publication or Markdown provision.</summary>
-public enum AgentIndexMode
+internal enum AgentIndexMode
 {
     Auto = 0,
     Include = 1,
@@ -26,7 +26,7 @@ public enum AgentIndexMode
 }
 
 /// <summary>Agent-readable alternatives for one page that is otherwise eligible for HTML publication.</summary>
-public sealed partial record AgentReadyPageOptions
+internal sealed partial record AgentReadyPageOptions
 {
     public PublicMarkdownMode MarkdownMode { get; init; } = PublicMarkdownMode.Auto;
     public AgentIndexMode Indexing { get; init; } = AgentIndexMode.Auto;

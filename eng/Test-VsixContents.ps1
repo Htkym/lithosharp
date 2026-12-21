@@ -34,8 +34,7 @@ if (!$SkipPack) {
     $nodePath = Get-NativeTool 'node'
     foreach ($step in @(
         @{ exe = $nodePath; args = @('node_modules/typescript/bin/tsc', '-p', './') },
-        @{ exe = $nodePath; args = @('eng/stage-worker.mjs') },
-        @{ exe = $nodePath; args = @('eng/stage-language-server.mjs') }
+        @{ exe = $nodePath; args = @('eng/stage-worker.mjs') }
     )) {
         $info = [Diagnostics.ProcessStartInfo]::new($step.exe)
         $info.WorkingDirectory = $ExtensionDirectory
@@ -54,7 +53,7 @@ if (!$SkipPack) {
     } else {
         $npxPath = Get-NativeTool 'npx'
         $packExe = $npxPath
-        $packArguments = @('--yes', '@vscode/vsce@4.0.0')
+        $packArguments = @('--yes', '@vscode/vsce@4.1.1')
         if ([IO.Path]::GetExtension($npxPath) -eq '.cmd') {
             # Run npm's JavaScript entry directly, avoiding cmd argument parsing.
             $npxCli = Join-Path (Split-Path -Parent $npxPath) 'node_modules/npm/bin/npx-cli.js'
@@ -146,14 +145,11 @@ if ([IO.Path]::GetFileNameWithoutExtension($vsix) -notmatch [regex]::Escape($exp
     Fail "VSIX file name does not carry version $expectedVersion."
 }
 
-# Forbidden content: development state, secrets, credentials, logs, restored
-# dependencies and fixtures must never ship. LSP binaries are allowed only
-# when listed in the trusted staged deps.json and identical to the publish output.
 $forbidden = @(
     '(^|/)node_modules(/|$)', '(^|/)\.git(/|$)', '(^|/)\.vscode-test(/|$)',
     '(^|/)\.local(/|$)', '(^|/)tests?(/|$)', '(^|/)eng(/|$)',
     '\.env$', '\.pem$', '\.pfx$', '\.key$', '(^|/)credentials', '(^|/)secrets',
-    '\.node$', '(^|/)\.vs($|/)',
+    '(^|/)language-server/', '\.(dll|so(?:\.[0-9]+)*|dylib|exe)$', '\.node$', '(^|/)\.vs($|/)',
     '(^|/)(bin|obj|\.cache|cache|\.tmp|\.artifacts|\.aws|\.agents|\.codex)(/|$)',
     '(^|/)\.language-server-(stage|backup)-', '\.(pdb|log|binlog|trx)$',
     '(^|/)\.(npmrc|netrc|env)(\..*)?$', '(^|/)id_(rsa|ed25519)(\.pub)?$'
@@ -167,23 +163,11 @@ foreach ($pattern in $forbidden) {
 # the restore command installs from (lockfile included, node_modules excluded).
 foreach ($required in @(
     'extension/package.json', 'extension/out/src/extension.js', 'extension/LICENSE.txt',
-    'extension/resources/language-server/licenses/Syntamark.LICENSE.txt',
-    'extension/resources/language-server/licenses/THIRD-PARTY-NOTICES.md',
+    'extension/out/src/languageServer.js', 'extension/out/src/lspClient.js',
     'extension/resources/worker/worker.mjs', 'extension/resources/worker/compiler.mjs',
     'extension/resources/worker/public-markdown.mjs',
     'extension/resources/worker/package.json', 'extension/resources/worker/package-lock.json',
-    'extension/resources/worker/worker.json', 'extension/resources/worker/runtime/components.mjs',
-    'extension/resources/language-server/LithoSharp.LanguageServer.dll',
-    'extension/resources/language-server/LithoSharp.LanguageServer.deps.json',
-    'extension/resources/language-server/LithoSharp.LanguageServer.runtimeconfig.json',
-    'extension/resources/language-server/LithoSharp.dll',
-    'extension/resources/language-server/LithoSharp.Mdx.dll',
-    'extension/resources/language-server/worker/worker.mjs',
-    'extension/resources/language-server/worker/compiler.mjs',
-    'extension/resources/language-server/worker/public-markdown.mjs',
-    'extension/resources/language-server/worker/package.json',
-    'extension/resources/language-server/worker/package-lock.json',
-    'extension/resources/language-server/worker/runtime/components.mjs'
+    'extension/resources/worker/worker.json', 'extension/resources/worker/runtime/components.mjs'
 )) {
     if ($entries -notcontains $required) { Fail "missing required entry '$required'." }
 }
@@ -196,42 +180,9 @@ foreach ($entryName in $entries) {
 }
 if (@($entries | Group-Object | Where-Object Count -gt 1).Count -ne 0) { Fail 'archive contains duplicate paths.' }
 
-$serverPrefix = 'extension/resources/language-server/'
-$stagedServer = Join-Path $ExtensionDirectory 'resources/language-server'
-$depsFile = Join-Path $stagedServer 'LithoSharp.LanguageServer.deps.json'
-if (!(Test-Path -LiteralPath $depsFile -PathType Leaf)) { Fail 'stage the current language server before validating a VSIX.' }
-$deps = Get-Content -LiteralPath $depsFile -Raw | ConvertFrom-Json
-$allowedBinaries = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
-foreach ($target in $deps.targets.PSObject.Properties) {
-    foreach ($library in $target.Value.PSObject.Properties) {
-        foreach ($groupName in @('runtime', 'native', 'resources', 'runtimeTargets')) {
-            $group = $library.Value.PSObject.Properties[$groupName]
-            if ($group) {
-                foreach ($asset in $group.Value.PSObject.Properties) {
-                    # Portable publish flattens managed lib/<tfm> paths. RID
-                    # runtimeTargets keep their runtimes/<rid>/... directory.
-                    $assetPath = if ($groupName -eq 'runtime' -or $groupName -eq 'native') {
-                        [IO.Path]::GetFileName($asset.Name)
-                    } elseif ($groupName -eq 'resources') {
-                        $asset.Value.locale + '/' + [IO.Path]::GetFileName($asset.Name)
-                    } else { $asset.Name }
-                    $null = $allowedBinaries.Add($serverPrefix + $assetPath)
-                }
-            }
-        }
-    }
-}
-foreach ($entryName in $entries) {
-    if ($entryName -match '\.(dll|so(?:\.[0-9]+)*|dylib|exe)$' -and !$allowedBinaries.Contains($entryName)) {
-        Fail "binary '$entryName' is outside the staged language server dependency allowlist."
-    }
-}
-
-# Compare every distributed server/worker file with the current trusted staging
-# output. A stale bundle, extra native payload or altered dependency manifest fails.
 $expectedPayload = [Collections.Generic.Dictionary[string,string]]::new([StringComparer]::Ordinal)
 $payloadRoots = [ordered]@{
-    $serverPrefix = $stagedServer
+    'extension/out/src/' = (Join-Path $ExtensionDirectory 'out/src')
     'extension/resources/worker/' = (Join-Path $ExtensionDirectory 'resources/worker')
 }
 foreach ($root in $payloadRoots.GetEnumerator()) {
@@ -242,25 +193,18 @@ foreach ($root in $payloadRoots.GetEnumerator()) {
     }
 }
 $expectedPayload.Add('extension/LICENSE.txt', (Join-Path $ExtensionDirectory 'LICENSE'))
-$packagedServer = Join-Path $Output ('packaged-language-server-' + [Guid]::NewGuid().ToString('N'))
-$null = New-Item -ItemType Directory -Path $packagedServer
 $zip = [System.IO.Compression.ZipFile]::OpenRead($vsix)
 try {
     foreach ($entry in $zip.Entries) {
-        $isServer = $entry.FullName.StartsWith($serverPrefix, [StringComparison]::Ordinal)
         $isWorker = $entry.FullName.StartsWith('extension/resources/worker/', [StringComparison]::Ordinal)
-        if (!$isServer -and !$isWorker -and $entry.FullName -cne 'extension/LICENSE.txt') { continue }
-        if (!$expectedPayload.ContainsKey($entry.FullName)) { Fail "unexpected language server payload '$($entry.FullName)'." }
+        $isClient = $entry.FullName.StartsWith('extension/out/src/', [StringComparison]::Ordinal)
+        if (!$isClient -and !$isWorker -and $entry.FullName -cne 'extension/LICENSE.txt') { continue }
+        if (!$expectedPayload.ContainsKey($entry.FullName)) { Fail "unexpected extension payload '$($entry.FullName)'." }
         $stream = $entry.Open()
         try { $actualHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($stream)) }
         finally { $stream.Dispose() }
         $expectedHash = (Get-FileHash -LiteralPath $expectedPayload[$entry.FullName] -Algorithm SHA256).Hash
         if ($actualHash -cne $expectedHash) { Fail "packaged payload '$($entry.FullName)' differs from current staging." }
-        if (!$isServer) { continue }
-        $relative = $entry.FullName.Substring($serverPrefix.Length)
-        $destination = Join-Path $packagedServer $relative
-        $null = New-Item -ItemType Directory -Force -Path (Split-Path -Parent $destination)
-        [System.IO.Compression.ZipFileExtensions]::ExtractToFile($entry, $destination)
     }
 }
 finally { $zip.Dispose() }
@@ -281,11 +225,6 @@ if ([string]$packaged.version -cne $expectedVersion) { Fail "packaged version '$
 if ([string]$packaged.publisher -cne $expectedPublisher) { Fail 'packaged publisher differs from the source manifest.' }
 if ($packaged.main -cne './out/src/extension.js') { Fail "packaged main '$($packaged.main)' is not the compiled entry point." }
 
-# Execute the LSP extracted from the actual VSIX, not a bin/staging directory.
-$smokeOutput = "$packagedServer-verification"
-& (Join-Path $repo 'eng/Test-LspDistribution.ps1') -SkipPublish -PublishDirectory $packagedServer -Output $smokeOutput
-$serverReport = Get-Content -LiteralPath (Join-Path $smokeOutput 'lsp-distribution.json') -Raw | ConvertFrom-Json
-
 $report = [ordered]@{
     schemaVersion = '1.0'
     vsix = [IO.Path]::GetFileName($vsix)
@@ -294,10 +233,7 @@ $report = [ordered]@{
     entryCount = $entries.Count
     bytes = (Get-Item -LiteralPath $vsix).Length
     sha256 = (Get-FileHash -LiteralPath $vsix -Algorithm SHA256).Hash.ToLowerInvariant()
-    languageServerPayloadFiles = @($expectedPayload.Keys | Where-Object { $_.StartsWith($serverPrefix, [StringComparison]::Ordinal) }).Count
-    languageServerSmokes = $serverReport.smokes
-    languageServerRuntimeOptions = $serverReport.runtimeOptions
-    packagedLanguageServer = $packagedServer
+    languageServerCommand = "lithosharp lsp"
     entries = @($entries)
 }
 $reportPath = Join-Path $Output 'vsix-contents.json'

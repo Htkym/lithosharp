@@ -2,7 +2,7 @@ using System.Text;
 
 namespace LithoSharp.AgentReady;
 
-public enum AgentReadyRobotsMode
+internal enum AgentReadyRobotsMode
 {
     Disabled,
     Generated,
@@ -10,14 +10,14 @@ public enum AgentReadyRobotsMode
 }
 
 /// <summary>Explicit robots rules. No crawler or training policy is added implicitly.</summary>
-public sealed record AgentReadyRobotsGroup
+internal sealed record AgentReadyRobotsGroup
 {
     public IReadOnlyList<string> UserAgents { get; init; } = ["*"];
     public IReadOnlyList<string> Allow { get; init; } = [];
     public IReadOnlyList<string> Disallow { get; init; } = [];
 }
 
-public sealed record AgentReadyRobotsOptions
+internal sealed record AgentReadyRobotsOptions
 {
     public AgentReadyRobotsMode Mode { get; init; }
     public IReadOnlyList<AgentReadyRobotsGroup> Groups { get; init; } = [];

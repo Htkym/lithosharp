@@ -3,7 +3,7 @@ namespace LithoSharp;
 /// <summary>
 /// Theme-related constants. They let each site swap in its own brand text and colors.
 /// </summary>
-public sealed record SiteThemeOptions
+internal sealed record SiteThemeOptions
 {
     /// <summary>
     /// Enables the built-in light/dark toggle, system preference, and saved theme selection.

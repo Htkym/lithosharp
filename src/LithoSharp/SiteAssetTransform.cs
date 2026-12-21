@@ -3,7 +3,7 @@ using System.Collections.ObjectModel;
 namespace LithoSharp;
 
 /// <summary>Declares one transformed asset output.</summary>
-public sealed class SiteAssetOutput
+internal sealed class SiteAssetOutput
 {
     /// <summary>Creates a named output with a contained relative path before fingerprinting.</summary>
     /// <exception cref="ArgumentException">The identifier or relative path is invalid.</exception>
@@ -28,7 +28,7 @@ public sealed class SiteAssetOutput
 }
 
 /// <summary>Declares a deterministic asset transformation.</summary>
-public sealed class SiteAssetTransform
+internal sealed class SiteAssetTransform
 {
     /// <summary>Declares a deterministic handler and all files it reads and writes.</summary>
     /// <param name="id">Stable transform identifier.</param>
@@ -71,7 +71,7 @@ public sealed class SiteAssetTransform
 }
 
 /// <summary>Provides isolated input and output access to a transformation.</summary>
-public sealed class SiteAssetTransformContext
+internal sealed class SiteAssetTransformContext
 {
     private readonly IReadOnlyDictionary<SiteAsset, byte[]> inputs;
     private readonly IReadOnlyDictionary<SiteAsset, AssetUrl> urls;

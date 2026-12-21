@@ -298,6 +298,23 @@ test('documents opened during activation are replayed after initialize', async (
   assert.ok(double.child.written.some((line) => line.includes('textDocument/didOpen')));
 });
 
+test('incremental sync sends UTF-16 ranges immediately and preserves the order of edits', async () => {
+  const double = scripted();
+  const client = clientFor(double, {sets: []}, 0);
+  await client.start();
+  const uri = 'file:///a.md';
+  client.didOpen({ uri, languageId: 'markdown', version: 1, text: 'unmodified\r\n😀old' });
+  const changes = [
+    {range: {start: {line: 1, character: 2}, end: {line: 1, character: 5}}, text: 'new'},
+    {range: {start: {line: 1, character: 0}, end: {line: 1, character: 2}}, text: '日'},
+  ];
+  client.didChange(uri, 2, 'unmodified\r\n日new', changes);
+  const frame = double.child.written.find(line => line.includes('didChange'))!;
+  assert.deepEqual(JSON.parse(frame.slice(frame.indexOf('{'))).params.contentChanges, changes);
+  assert.ok(!frame.includes('unmodified'));
+  client.stop();
+});
+
 test('100 rapid edits coalesce onto the final version', async () => {
   const double = scripted();
   const sink = { sets: [] as { uri: string; count: number }[] };

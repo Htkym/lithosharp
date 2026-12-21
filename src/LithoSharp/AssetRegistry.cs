@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Collections.ObjectModel;
 using System.Security.Cryptography;
 using System.Text.Json;
@@ -8,7 +9,7 @@ using LithoSharp.Routing;
 namespace LithoSharp;
 
 /// <summary>Declares an input file that is published as a site asset.</summary>
-public sealed class SiteAsset
+internal sealed class SiteAsset
 {
     /// <summary>Creates an asset declaration.</summary>
     /// <param name="id">A stable, nonempty identifier without surrounding whitespace or control characters.</param>
@@ -53,7 +54,7 @@ public sealed class SiteAsset
 }
 
 /// <summary>A URL for a registered asset.</summary>
-public sealed class AssetUrl
+internal sealed class AssetUrl
 {
     internal AssetUrl(SiteAsset asset, SiteRoute route)
     {
@@ -78,7 +79,7 @@ public sealed class AssetUrl
 }
 
 /// <summary>Reports a stable asset reference diagnostic.</summary>
-public sealed class AssetRegistryException : InvalidOperationException
+internal sealed class AssetRegistryException : InvalidOperationException
 {
     internal AssetRegistryException(SiteDiagnostic diagnostic) : base(diagnostic.Message) => Diagnostic = diagnostic;
     /// <summary>The diagnostic associated with this failure.</summary>
@@ -86,11 +87,33 @@ public sealed class AssetRegistryException : InvalidOperationException
 }
 
 /// <summary>Registers and fingerprints source assets for one site build.</summary>
-/// <remarks>Obtain this instance from a rendering context. Declare assets through <see cref="SiteGenerationOptions.Assets"/>. Duplicate identifiers fail registration.</remarks>
-public sealed class AssetRegistry
+/// <remarks>Obtain this instance from a rendering context. Declare assets through the asset registry. Duplicate identifiers fail registration.</remarks>
+internal sealed class AssetRegistry
 {
     private readonly IReadOnlyDictionary<string, RegisteredAsset> assets;
     private readonly IReadOnlyList<BuildNode>? additionalNodes;
+    internal static string CaptureRendererIdentity(Delegate renderer, Type? layoutType = null)
+    {
+        var method = renderer.Method;
+        var token = TryGetMetadataToken(method);
+        var identity = $"{AssemblyIdentity(method.Module.Assembly)}:{method.Module.ModuleVersionId:N}:{token}:{method.DeclaringType?.AssemblyQualifiedName}:{method}";
+        return layoutType is null
+            ? identity
+            : $"{identity}|layout:{AssemblyIdentity(layoutType.Assembly)}:{layoutType.Module.ModuleVersionId:N}:{layoutType.FullName}";
+
+        static string AssemblyIdentity(Assembly assembly) => assembly.FullName ?? assembly.GetName().Name ?? "unknown";
+        static string TryGetMetadataToken(MethodInfo method)
+        {
+            try
+            {
+                return method.MetadataToken.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            }
+            catch (InvalidOperationException)
+            {
+                return "dynamic";
+            }
+        }
+    }
     internal IReadOnlySet<string> ExecutedTransformNodes { get; private init; } = new HashSet<string>(StringComparer.Ordinal);
 
     internal static AssetRegistry Empty { get; } = new(
@@ -178,8 +201,8 @@ public sealed class AssetRegistry
             {
                 transform.Id,
                 transform.ImplementationFingerprint,
-                Handler = Content.SiteContentCollection.CaptureRendererIdentity(transform.Handler),
-                Validator = transform.ValidateInputs is null ? null : Content.SiteContentCollection.CaptureRendererIdentity(transform.ValidateInputs),
+                Handler = CaptureRendererIdentity(transform.Handler),
+                Validator = transform.ValidateInputs is null ? null : CaptureRendererIdentity(transform.ValidateInputs),
                 Inputs = transform.Inputs.Select(input => new { input.Id, input.RelativeInputPath, Hash = map[input.Id].Fingerprint, Url = map[input.Id].Route.PublicPath }),
                 CacheVersion = 2,
                 Outputs = transform.Outputs.Select(output => new { output.Id, output.RelativeOutputPath, output.MediaType })
@@ -223,7 +246,7 @@ public sealed class AssetRegistry
     private static IEnumerable<string> EnumeratePublicFiles(string directory, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        SiteGenerator.EnsureContainedPathHasNoNameSurrogateReparsePoints(Path.GetPathRoot(directory)!, directory);
+        SiteFiles.EnsureContainedPathHasNoNameSurrogateReparsePoints(Path.GetPathRoot(directory)!, directory);
         foreach (var entry in Directory.EnumerateFileSystemEntries(directory).Order(StringComparer.Ordinal))
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -378,7 +401,7 @@ public sealed class AssetRegistry
 
     private static Dictionary<string, CachedOutput>? ReadTransformCache(string path, string key, SiteAssetTransform transform)
     {
-        SiteGenerator.EnsureContainedPathHasNoNameSurrogateReparsePoints(Path.GetPathRoot(path)!, path);
+        SiteFiles.EnsureContainedPathHasNoNameSurrogateReparsePoints(Path.GetPathRoot(path)!, path);
         try
         {
             using var stream = BuildInputFingerprint.OpenVerifiedContainedRead(Path.GetDirectoryName(path)!, path);
@@ -409,12 +432,12 @@ public sealed class AssetRegistry
 
     private static void WriteTransformCache(string path, string key, IReadOnlyDictionary<string, CachedOutput> outputs)
     {
-        SiteGenerator.EnsureContainedPathHasNoNameSurrogateReparsePoints(Path.GetPathRoot(path)!, path);
+        SiteFiles.EnsureContainedPathHasNoNameSurrogateReparsePoints(Path.GetPathRoot(path)!, path);
         var temp = path + ".tmp." + Guid.NewGuid().ToString("N");
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            SiteGenerator.EnsureContainedPathHasNoNameSurrogateReparsePoints(Path.GetPathRoot(path)!, temp);
+            SiteFiles.EnsureContainedPathHasNoNameSurrogateReparsePoints(Path.GetPathRoot(path)!, temp);
             using (var stream = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
             {
                 JsonSerializer.Serialize(stream, new TransformCache(2, key, outputs.ToDictionary(pair => pair.Key,

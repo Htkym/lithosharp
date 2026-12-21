@@ -2,7 +2,7 @@ using System.Collections.ObjectModel;
 
 namespace LithoSharp.Build;
 
-public sealed class BuildInvalidation
+internal sealed class BuildInvalidation
 {
     internal BuildInvalidation(BuildNodeId nodeId, IEnumerable<string> reasons)
     {

@@ -4,7 +4,7 @@ using LithoSharp.Routing;
 
 namespace LithoSharp.AgentReady;
 
-public enum PublicMarkdownStatus
+internal enum PublicMarkdownStatus
 {
     NotRequested,
     Automatic,

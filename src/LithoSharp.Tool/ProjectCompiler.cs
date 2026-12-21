@@ -27,10 +27,12 @@ internal static class ProjectCompiler
     }
 
     internal static async Task<string> BuildAsync(
-        string project, string configuration, CancellationToken cancellationToken, bool logToStandardError = false, string? compilerErrorLog = null)
+        string project, string configuration, CancellationToken cancellationToken, bool logToStandardError = false, string? compilerErrorLog = null, bool noRestore = false)
     {
         var workingDirectory = Directory.GetCurrentDirectory();
         var arguments = new List<string> { "build", project, "--nologo", "-c", configuration, "-t:Build", "-getProperty:TargetPath" };
+        if (noRestore)
+            arguments.Add("--no-restore");
         using var capture = compilerErrorLog is null ? null : await CompilerDiagnosticCapture.CreateAsync(
             project, configuration, compilerErrorLog, workingDirectory, cancellationToken);
         if (capture is not null)

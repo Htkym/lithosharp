@@ -24,7 +24,7 @@ internal sealed record RenderedHtmlOrigins(string HtmlHash, int HtmlLength, IRea
 
     internal static RenderedHtmlOrigins Bind(string html, string body, IReadOnlyList<MarkdownRenderOrigin> emitted, DocumentSource? source)
     {
-        var hash = SiteGenerator.ComputeTextContentSha256(html);
+        var hash = SiteFiles.ComputeTextContentSha256(html);
         if (emitted.Count == 0)
             return new(hash, html.Length, [], CurrentVersion);
         var located = new List<RenderedHtmlOrigin>();
@@ -79,13 +79,13 @@ internal sealed record RenderedHtmlOrigins(string HtmlHash, int HtmlLength, IRea
 
     internal static RenderedHtmlOrigins Embed(string finalHtml, IEnumerable<RenderedHtmlFragment> fragments)
     {
-        var hash = SiteGenerator.ComputeTextContentSha256(finalHtml);
+        var hash = SiteFiles.ComputeTextContentSha256(finalHtml);
         var located = new List<RenderedHtmlOrigin>();
         var output = MdHash.InvalidUnicode(finalHtml, CancellationToken.None) < 0
             ? new MdSourceSnapshot("lithosharp:artifact:" + hash, hash, finalHtml) : null;
         foreach (var group in fragments.Where(fragment => fragment.Html.Length != 0 && fragment.Origins.IsValid()
                      && fragment.Origins.HtmlLength == fragment.Html.Length
-                     && fragment.Origins.HtmlHash == SiteGenerator.ComputeTextContentSha256(fragment.Html))
+                     && fragment.Origins.HtmlHash == SiteFiles.ComputeTextContentSha256(fragment.Html))
                      .GroupBy(static fragment => fragment.Origins.HtmlHash, StringComparer.Ordinal))
         {
             var entries = group.ToArray();
@@ -116,8 +116,8 @@ internal sealed record RenderedHtmlOrigins(string HtmlHash, int HtmlLength, IRea
 
     internal RenderedHtmlOrigins Rebase(string original, string transformed, IReadOnlyList<RenderedHtmlInsertion> insertions)
     {
-        if (!IsValid() || HtmlLength != original.Length || HtmlHash != SiteGenerator.ComputeTextContentSha256(original))
-            return new(SiteGenerator.ComputeTextContentSha256(transformed), transformed.Length, [], CurrentVersion);
+        if (!IsValid() || HtmlLength != original.Length || HtmlHash != SiteFiles.ComputeTextContentSha256(original))
+            return new(SiteFiles.ComputeTextContentSha256(transformed), transformed.Length, [], CurrentVersion);
         var mapped = new List<RenderedHtmlOrigin>();
         foreach (var origin in Origins)
         {
@@ -130,7 +130,7 @@ internal sealed record RenderedHtmlOrigins(string HtmlHash, int HtmlLength, IRea
                 && original.AsSpan(origin.Start, origin.Length).SequenceEqual(transformed.AsSpan(start, origin.Length)))
                 mapped.Add(origin with { Start = start });
         }
-        return new(SiteGenerator.ComputeTextContentSha256(transformed), transformed.Length, mapped, CurrentVersion);
+        return new(SiteFiles.ComputeTextContentSha256(transformed), transformed.Length, mapped, CurrentVersion);
     }
 
     private static RenderedHtmlOrigins BindArtifact(string original, string hash, IReadOnlyList<RenderedHtmlOrigin> origins)

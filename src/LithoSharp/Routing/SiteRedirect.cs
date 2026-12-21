@@ -1,6 +1,6 @@
 namespace LithoSharp.Routing;
 
-public sealed record SiteRedirect
+internal sealed record SiteRedirect
 {
     /// <summary>Generation validates collisions, cycles, chains and missing targets.</summary>
     public SiteRedirect(SiteRoute source, SiteRoute target)

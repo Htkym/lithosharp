@@ -184,7 +184,7 @@ internal sealed class SiteHtmlFactsCache : IDisposable
     }
     private static string Hash(byte[] bytes) => Convert.ToHexStringLower(SHA256.HashData(bytes));
     private static string Integrity(Record record) => Hash(JsonSerializer.SerializeToUtf8Bytes(record with { Integrity = null }));
-    private static void EnsureSafe(string path) => SiteGenerator.EnsureContainedPathHasNoNameSurrogateReparsePoints(Path.GetPathRoot(path)!, path);
+    private static void EnsureSafe(string path) => SiteFiles.EnsureContainedPathHasNoNameSurrogateReparsePoints(Path.GetPathRoot(path)!, path);
     private static bool OptionalFailure(Exception exception) => exception is IOException or UnauthorizedAccessException
         or ArgumentException or InvalidOperationException or JsonException or NotSupportedException or System.ComponentModel.Win32Exception;
     private sealed record Record(string Schema, string ContentHash, QualityHtmlFacts Facts, string? Integrity);

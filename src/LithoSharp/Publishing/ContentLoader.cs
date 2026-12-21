@@ -5,12 +5,15 @@ using Syntamark.Compilation;
 namespace LithoSharp;
 
 internal sealed record Heading(string Text, string Id, int Level);
+internal sealed record Directive(string Name, IReadOnlyDictionary<string, object?> Attributes);
 
 internal sealed record GuidePage(string Path, string Title, string? Route, string Description,
     string Body, int FirstLine, IReadOnlyList<LithoBlock> Blocks,
     IReadOnlyDictionary<LithoHeading, Heading> Headings, string[] Aliases, string[] Symbols)
 {
     internal Dictionary<string, string>? ApiSymbols { get; init; }
+    internal IReadOnlyDictionary<int, Directive>? Directives { get; init; }
+    internal IReadOnlyDictionary<string, string> OldIds { get; init; } = new Dictionary<string, string>();
     internal GuideSource? Source { get; init; }
     internal HtmlNode? Component { get; init; }
     internal string? MainId => Blocks.FirstOrDefault() is LithoHeading { Level: 1 } h ? Headings[h].Id : null;
@@ -38,7 +41,8 @@ internal static class ContentLoader
         var meta = Metadata(split.Yaml, path, token);
         if (meta.GetValueOrDefault("draft") is true or "true")
             return null;
-        var analysis = MarkdownAnalysisAdapter.AnalyzeBody(body, path, Options, MdAnalysisParts.None, token);
+        var parts = body.Contains(":::component", StringComparison.Ordinal) ? MdAnalysisParts.Syntax : MdAnalysisParts.None;
+        var analysis = MarkdownAnalysisAdapter.AnalyzeBody(body, path, Options, parts, token);
         if (MarkdownAnalysisAdapter.IncompleteDiagnostic(analysis, path, firstLine) is { } failure)
             throw new InvalidDataException($"{path}({firstLine},1): {failure.Id} {failure.Message}");
         var blocks = analysis.Blocks ?? [];
@@ -54,6 +58,15 @@ internal static class ContentLoader
                 title = title[..suffix];
             headings.Add(h, new(title, id, h.Level));
         }
+        var originals = LithoSlug.Assign(headings.Values.Select(h => h.Text).ToArray());
+        var aliases = new Dictionary<string, string>();
+        var index = 0;
+        foreach (var heading in headings.Values)
+        {
+            var old = originals[index++];
+            if (!ids.Contains(old))
+                aliases.Add(old, heading.Id);
+        }
         var first = blocks.FirstOrDefault() as LithoHeading;
         var pageTitle = explicitTitle ?? Scalar(meta, "title", path)
             ?? (first?.Level == 1 ? headings[first].Text : System.IO.Path.GetFileNameWithoutExtension(path));
@@ -66,7 +79,34 @@ internal static class ContentLoader
             _ => throw new InvalidDataException($"{path}: sharpdeps must be a mapping.")
         };
         return new(path, pageTitle, Scalar(meta, "route", path), Scalar(meta, "description", path)
-            ?? Scalar(meta, "summary", path) ?? "", body, firstLine, blocks, headings, Strings(meta, "aliases", path), symbols);
+            ?? Scalar(meta, "summary", path) ?? "", body, firstLine, blocks, headings, Strings(meta, "aliases", path), symbols)
+        {
+            OldIds = aliases,
+            Directives = analysis.Root is null ? null : Components(analysis.Root, path)
+        };
+    }
+
+    private static Dictionary<int, Directive> Components(MdSyntaxNode root, string path)
+    {
+        var items = new Dictionary<int, Directive>();
+        var pending = new Stack<MdSyntaxNode>();
+        pending.Push(root);
+        while (pending.TryPop(out var node))
+        {
+            if (node.Directive is { Name: "component" } directive && node.RawSpan is { } span)
+            {
+                if (!directive.IsComplete)
+                    throw new InvalidDataException($"{path}: Incomplete component.");
+                var attributes = directive.Attributes.ToDictionary(a => a.Name, a => (object?)a.Value?.Text);
+                if (!attributes.Remove("name", out var key) || key is not string name)
+                    throw new InvalidDataException($"{path}: Component name is required.");
+                items.Add(span.Start, new(name, attributes));
+            }
+            else
+                foreach (var child in node.Children)
+                    pending.Push(child);
+        }
+        return items;
     }
 
     internal static string HeadingId(string title, HashSet<string> ids)

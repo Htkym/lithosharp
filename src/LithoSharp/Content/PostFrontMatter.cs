@@ -1,6 +1,6 @@
 namespace LithoSharp.Content;
 
-public sealed record PostFrontMatter
+internal sealed record PostFrontMatter
 {
     /// <summary>Post title.</summary>
     [System.ComponentModel.Description("Post title.")]

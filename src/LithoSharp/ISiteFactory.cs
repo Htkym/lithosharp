@@ -11,7 +11,7 @@ public interface ISiteFactory
 }
 
 /// <summary>Identifies the source directory of a site project.</summary>
-public sealed record SiteFactoryContext
+public sealed class SiteFactoryContext
 {
     /// <summary>Creates a context with an absolute project directory.</summary>
     /// <param name="ProjectDirectory">The project directory, independent of the tool's executable directory.</param>

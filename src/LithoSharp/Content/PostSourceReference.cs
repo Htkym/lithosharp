@@ -3,7 +3,7 @@ namespace LithoSharp.Content;
 /// <summary>
 /// A source that a post references.
 /// </summary>
-public sealed record PostSourceReference
+internal sealed record PostSourceReference
 {
     /// <summary>Kind of source (for example <c>feed</c>, <c>article</c>, or <c>repo</c>).</summary>
     [System.ComponentModel.Description("Kind of source (for example feed, article, or repo).")]

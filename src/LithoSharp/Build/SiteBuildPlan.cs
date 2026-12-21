@@ -4,7 +4,7 @@ using LithoSharp.Routing;
 
 namespace LithoSharp.Build;
 
-public sealed class SiteBuildPlan
+internal sealed class SiteBuildPlan
 {
     private readonly IReadOnlyDictionary<BuildArtifactId, BuildNode> _ownersByArtifactId;
 

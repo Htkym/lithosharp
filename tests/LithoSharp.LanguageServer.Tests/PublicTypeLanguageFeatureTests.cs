@@ -25,7 +25,7 @@ public sealed class PublicTypeLanguageFeatureTests
 #if NET11_0_OR_GREATER
         await Assert.That(attribute.AttributeType.Assembly).IsEqualTo(typeof(object).Assembly);
 #else
-        await Assert.That(attribute.AttributeType.Assembly).IsEqualTo(typeof(SiteGenerator).Assembly);
+        await Assert.That(attribute.AttributeType.Assembly).IsEqualTo(typeof(LithoSharp.Configuration.SiteSettings).Assembly);
 #endif
     }
 }

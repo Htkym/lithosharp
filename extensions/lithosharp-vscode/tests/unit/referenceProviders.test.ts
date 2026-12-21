@@ -64,11 +64,9 @@ test('changes during confirmation reject the entire preview even at equal versio
     assert.deepEqual(f.applications, []); assert.deepEqual(f.calls.map(value => value.method), ['preview']);
   }
 });
-test('read-only preview, F2 rejection and Explorer participant do not apply edits or move resources', async () => {
+test('read-only preview and Explorer participant do not apply edits or move resources', async () => {
   const f = fixture();
   await f.fake.commands.get('lithosharp.previewMarkdownRename')!();
-  const provider = f.fake.editorProviders.get('rename') as {provideRenameEdits(): unknown};
-  assert.throws(() => provider.provideRenameEdits(), /does not preserve document versions/);
   let pending: Promise<unknown> | undefined;
   f.fileListener()({files: [{oldUri: f.source.uri, newUri: {toString: () => pathToFileURL(path.resolve('moved.md')).href}}],
     token: {isCancellationRequested: false, onCancellationRequested: () => ({dispose() {}})}, waitUntil: value => { pending = value; }});
@@ -76,6 +74,23 @@ test('read-only preview, F2 rejection and Explorer participant do not apply edit
   assert.deepEqual(f.applications, []); assert.ok(f.calls.every(value => value.method === 'preview'));
   assert.ok(f.fake.lines.some(value => value.includes('Automatic file-rename reference edits were skipped')));
 });
+test('F2 applies one confirmed transaction and rejects changes since prepareRename', async () => {
+  for (const stale of [false, true]) {
+    const f = fixture();
+    const provider = f.fake.editorProviders.get('rename') as {
+      prepareRename(...args: unknown[]): Promise<unknown>; provideRenameEdits(...args: unknown[]): Promise<unknown>;
+    };
+    const token = {isCancellationRequested: false, onCancellationRequested: () => ({dispose() {}})};
+    const position = {line: 0, character: 2};
+    assert.ok(await provider.prepareRename(f.source, position, token));
+    if (stale) f.other.version++;
+    const edit = provider.provideRenameEdits(f.source, position, 'New', token);
+    if (stale) await assert.rejects(edit, /target changed/);
+    else assert.deepEqual((await edit as {changes: unknown[]}).changes, []);
+    assert.equal(f.applications.length, stale ? 0 : 1);
+  }
+});
+
 test('ambiguous acquired tuples require a visible selection and preserve that tuple', async () => {
   const f = fixture(); f.fake.pickedIndex = 1;
   f.client.requestReferenceScopes = async () => [

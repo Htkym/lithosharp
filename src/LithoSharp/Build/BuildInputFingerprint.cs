@@ -35,7 +35,7 @@ internal static class BuildInputFingerprint
     {
         var fullRoot = Path.TrimEndingDirectorySeparator(Path.GetFullPath(inputRoot));
         var fullPath = Path.GetFullPath(path);
-        SiteGenerator.EnsureContainedPathHasNoNameSurrogateReparsePoints(
+        SiteFiles.EnsureContainedPathHasNoNameSurrogateReparsePoints(
             fullRoot,
             fullPath);
 
@@ -62,8 +62,8 @@ internal static class BuildInputFingerprint
         var fullPath = Path.GetFullPath(expectedPath);
         EnsureRegularFile(handle, fullPath);
         EnsureContainedFinalPath(
-            SiteGenerator.NormalizePathComparisonIdentity(fullRoot),
-            SiteGenerator.NormalizePathComparisonIdentity(fullPath),
+            SiteFiles.NormalizePathComparisonIdentity(fullRoot),
+            SiteFiles.NormalizePathComparisonIdentity(fullPath),
             GetFinalPath(handle));
     }
 

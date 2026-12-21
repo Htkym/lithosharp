@@ -7,10 +7,10 @@ using LithoSharp.Routing;
 namespace LithoSharp.Documentation;
 
 /// <summary>A stable document identity, independent of its filename and URL.</summary>
-public sealed record DocumentKey(string Collection, string Version, string Locale, string Id);
+internal sealed record DocumentKey(string Collection, string Version, string Locale, string Id);
 
 /// <summary>Explicit inputs and public routing for one collection version and language.</summary>
-public sealed record DocumentVariant(string Version, string Locale, string InputDirectory, string RoutePrefix)
+internal sealed record DocumentVariant(string Version, string Locale, string InputDirectory, string RoutePrefix)
 {
     /// <summary>A display name independent of the version identifier.</summary>
     public string? Label { get; init; }
@@ -25,7 +25,7 @@ public sealed record DocumentVariant(string Version, string Locale, string Input
 }
 
 /// <summary>Strict, Docusaurus-compatible document front matter.</summary>
-public sealed class DocumentFrontMatter
+internal sealed class DocumentFrontMatter
 {
     /// <summary>A stable ID; defaults to the path without numeric prefixes or extension.</summary>
     [System.ComponentModel.Description("A stable ID; defaults to the path without numeric prefixes or extension.")]
@@ -99,7 +99,7 @@ public sealed class DocumentFrontMatter
 }
 
 /// <summary>The last committed document update or an explicit front-matter override.</summary>
-public sealed class DocumentUpdate
+internal sealed class DocumentUpdate
 {
     /// <summary>The update timestamp.</summary>
     [System.ComponentModel.Description("The update timestamp.")]
@@ -110,7 +110,7 @@ public sealed class DocumentUpdate
 }
 
 /// <summary>A published document with resolved identity and route.</summary>
-public sealed partial record DocumentPage(DocumentKey Key, string SourcePath, DocumentFrontMatter FrontMatter, SiteRoute Route)
+internal sealed partial record DocumentPage(DocumentKey Key, string SourcePath, DocumentFrontMatter FrontMatter, SiteRoute Route)
 {
     /// <summary>The filename-derived position used when front matter does not set one.</summary>
     public double Position => FrontMatter.SidebarPosition ?? NumericPosition(SourcePath);
@@ -124,7 +124,7 @@ public sealed partial record DocumentPage(DocumentKey Key, string SourcePath, Do
 }
 
 /// <summary>A manual, automatic, category, or external sidebar entry.</summary>
-public sealed record SidebarItem(string Type, string? Id = null, string? Label = null)
+internal sealed record SidebarItem(string Type, string? Id = null, string? Label = null)
 {
     /// <summary>An external HTTP URL for a link entry.</summary>
     public SiteUrl? Href { get; init; }
@@ -137,11 +137,11 @@ public sealed record SidebarItem(string Type, string? Id = null, string? Label =
 }
 
 /// <summary>Resolved navigation shared by sidebars, breadcrumbs and previous/next links.</summary>
-public sealed record DocumentNavigationItem(string Label, SiteUrl? Url, DocumentKey? Document,
+internal sealed record DocumentNavigationItem(string Label, SiteUrl? Url, DocumentKey? Document,
     IReadOnlyList<DocumentNavigationItem> Children, bool Collapsed = false);
 
 /// <summary>Metadata for an automatically discovered document category.</summary>
-public sealed class DocumentCategory
+internal sealed class DocumentCategory
 {
     /// <summary>The category label.</summary>
     public string? Label { get; set; }
@@ -153,7 +153,7 @@ public sealed class DocumentCategory
     public DocumentCategoryLink? Link { get; set; }
 }
 /// <summary>A category introduction link.</summary>
-public sealed class DocumentCategoryLink
+internal sealed class DocumentCategoryLink
 {
     /// <summary>Either doc or generated-index.</summary>
     public string Type { get; set; } = "generated-index";
@@ -168,7 +168,7 @@ public sealed class DocumentCategoryLink
 }
 
 /// <summary>Published document routing and variant switching, shared by C# and MDX.</summary>
-public sealed partial class DocumentCatalog
+internal sealed partial class DocumentCatalog
 {
     private readonly Dictionary<DocumentKey, DocumentPage> pages;
     /// <summary>Validates document identities and public route ownership.</summary>

@@ -6,7 +6,7 @@ using LithoSharp.Diagnostics;
 
 namespace LithoSharp.Tool;
 
-internal sealed class FactoryHost(string project, string configuration, bool machine) : IDisposable, IProjectSite
+internal sealed class FactoryHost(string project, string configuration, bool machine, bool noRestore = false) : IDisposable, IProjectSite
 {
     private FactoryLoadContext? context;
     private ISiteFactory? factory;
@@ -20,7 +20,7 @@ internal sealed class FactoryHost(string project, string configuration, bool mac
         if (rebuild || factory is null)
         {
             Dispose();
-            assembly ??= await ProjectCompiler.BuildAsync(project, configuration, token, machine);
+            assembly ??= await ProjectCompiler.BuildAsync(project, configuration, token, machine, noRestore: noRestore);
             context = new FactoryLoadContext(assembly);
             using var stream = File.OpenRead(assembly);
             var types = context.LoadFromStream(stream).GetTypes();

@@ -61,11 +61,14 @@ test('build parses the machine envelope', async () => {
 test('failure envelope surfaces the error, not a pattern', async () => {
   const runner = new BuildRunner({
     isTrusted: () => true,
-    cli: (command) => ({ command: ['cli', command] }),
+    cli: (command, args) => ({ command: ['cli', command, ...args] }),
     cwd: '/proj',
-    probe: { run: async () => ({ exit: 1, stdout: failureEnvelope(), stderr: '' }) },
+    probe: { run: async command => {
+      assert.deepEqual(command, ['cli', 'build', '--dry-run']);
+      return { exit: 1, stdout: failureEnvelope(), stderr: '' };
+    }},
   });
-  const result = await runner.run('check');
+  const result = await runner.run('dry-run');
   assert.equal(result.ok, false);
   if (!result.ok) {
     assert.equal(result.error, 'Route collision.');
@@ -109,9 +112,9 @@ test('concurrent builds serialize per runner', async () => {
       },
     },
   });
-  const [first, second] = await Promise.all([runner.run('build'), runner.run('check')]);
+  const [first, second] = await Promise.all([runner.run('build'), runner.run('dry-run')]);
   assert.equal(first.ok && second.ok, true);
-  assert.deepEqual(order, ['start:build', 'end:build', 'start:check', 'end:check']);
+  assert.deepEqual(order, ['start:build', 'end:build', 'start:build', 'end:build']);
 });
 
 test('dispose cancels the active CLI and prevents queued commands from starting', async () => {
@@ -135,7 +138,7 @@ test('dispose cancels the active CLI and prevents queued commands from starting'
     },
   });
   const active = runner.run('build');
-  const queued = runner.run('check');
+  const queued = runner.run('dry-run');
   await started;
   runner.dispose();
   const results = await Promise.all([active, queued]);

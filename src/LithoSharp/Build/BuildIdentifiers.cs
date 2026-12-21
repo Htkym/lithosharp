@@ -3,7 +3,7 @@ using System.Text;
 namespace LithoSharp.Build;
 
 /// <summary>NFC-normalized, case-sensitive identity independent of OS path rules. Empty values, surrounding whitespace and control characters are rejected.</summary>
-public sealed class BuildNodeId : IEquatable<BuildNodeId>
+internal sealed class BuildNodeId : IEquatable<BuildNodeId>
 {
     public BuildNodeId(string value)
     {
@@ -23,7 +23,7 @@ public sealed class BuildNodeId : IEquatable<BuildNodeId>
 }
 
 /// <summary>NFC-normalized, case-sensitive identity independent of OS path rules. Empty values, surrounding whitespace and control characters are rejected.</summary>
-public sealed class BuildArtifactId : IEquatable<BuildArtifactId>
+internal sealed class BuildArtifactId : IEquatable<BuildArtifactId>
 {
     public BuildArtifactId(string value)
     {

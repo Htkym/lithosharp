@@ -23,7 +23,6 @@
     <NuGetLockFilePath>packages.acceptance.lock.json</NuGetLockFilePath>
   </PropertyGroup>
   <ItemGroup Condition="'$(EnableMajorAcceptanceBenchmark)' == 'true'">
-    <ProjectReference Include="..\..\src\LithoSharp.Images\LithoSharp.Images.csproj" />
   </ItemGroup>
 
 </Project>

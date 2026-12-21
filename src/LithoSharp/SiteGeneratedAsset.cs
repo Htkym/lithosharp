@@ -6,7 +6,7 @@ namespace LithoSharp;
 /// <summary>An immutable prepared asset whose path has already been assigned by its producer.</summary>
 /// <remarks>Use for bundled chunks with embedded relative references. The registry hashes the bytes,
 /// preserves the declared path, and publishes through the same transaction as all other assets.</remarks>
-public sealed class SiteGeneratedAsset
+internal sealed class SiteGeneratedAsset
 {
     private readonly byte[] bytes;
 

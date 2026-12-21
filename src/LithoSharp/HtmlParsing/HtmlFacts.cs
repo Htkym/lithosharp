@@ -119,7 +119,7 @@ internal sealed partial class HtmlFacts
 
     public IReadOnlyList<SearchSection> SearchSections()
         => Array.AsReadOnly(SectionRoots().Select(section => new SearchSection(TextContent(section.Heading.Id, search: true),
-            Attribute(section.Heading, "id")!, SiteGenerator.NormalizeForIndex(string.Concat(section.Body
+            Attribute(section.Heading, "id")!, SiteFiles.NormalizeForIndex(string.Concat(section.Body
                 .Select(root => TextContent(root, search: true) + " "))))).ToArray());
 
     private IEnumerable<(HtmlTreeNode Heading, int[] Body)> SectionRoots()

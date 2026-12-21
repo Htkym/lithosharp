@@ -1,6 +1,6 @@
 namespace LithoSharp;
 
-public enum ToolingContractMaturity
+internal enum ToolingContractMaturity
 {
     /// <summary>Additive-only within 1.x; removals require deprecation and the next major version.</summary>
     Stable = 0,
@@ -8,7 +8,7 @@ public enum ToolingContractMaturity
     Experimental = 1,
 }
 
-public sealed class ToolingContract
+internal sealed class ToolingContract
 {
     internal ToolingContract(string name, ToolingContractMaturity maturity, string schemaVersion, string description)
     {
@@ -27,7 +27,7 @@ public sealed class ToolingContract
     public string Description { get; }
 }
 
-public sealed class ToolingCapability
+internal sealed class ToolingCapability
 {
     internal ToolingCapability(string name, ToolingContractMaturity maturity, string schemaVersion, string description,
         IReadOnlyList<string>? scope = null)
@@ -51,7 +51,7 @@ public sealed class ToolingCapability
 }
 
 /// <summary>Ignore unknown fields and accept additive minor-schema changes; compatibility requires equal major versions.</summary>
-public static class ToolingContracts
+internal static class ToolingContracts
 {
     /// <summary>All 1.x tooling contracts share this schema version today.</summary>
     public const string CurrentSchemaVersion = "1.0";
@@ -80,7 +80,7 @@ public static class ToolingContracts
         [DiagnosticCodes, JsonEnvelopes, Inspection, DevServer, MigrationReport];
 }
 
-public static class ToolingCompatibility
+internal static class ToolingCompatibility
 {
     public static bool IsCompatible(string actual, string supported = ToolingContracts.CurrentSchemaVersion)
     {

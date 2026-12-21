@@ -19,7 +19,7 @@ internal sealed record DocumentIncrementalAnalysis(string Mode, string Fallback,
 
 internal sealed record IncrementalInspectionAnalysis(MdAnalysisResult Analysis, DocumentIncrementalAnalysis Metrics);
 
-public sealed partial class DocumentWorkspace
+internal sealed partial class DocumentWorkspace
 {
     private const int InspectionSessionLimit = 64;
     private const long InspectionSessionByteLimit = 16 * 1024 * 1024;
@@ -87,7 +87,9 @@ public sealed partial class DocumentWorkspace
         DocumentChangeSet? explicitChanges, CancellationToken cancellationToken)
     {
         InspectionParseState? next = null;
-        var info = DocumentInspection.InspectWithAnalysis(sourcePath, raw, inspectionOptions, Analyze, cancellationToken);
+        var cached = previous is not null && _snapshots.TryGetValue(key, out var snapshot)
+            && ReferenceEquals(previous.Session.Analysis, snapshot.MarkdownSyntax) ? snapshot : null;
+        var info = DocumentInspection.InspectWithAnalysis(sourcePath, raw, inspectionOptions, Analyze, cancellationToken, cached);
         return (info, next);
 
         IncrementalInspectionAnalysis Analyze(string body, int bodyOffset, MarkdownOptions options, CancellationToken token)
@@ -106,7 +108,17 @@ public sealed partial class DocumentWorkspace
                         || previous.SourcePath != sourcePath ? "IdentityChanged"
                     : old.Status != MdParseStatus.Complete || old.Blocks is null ? "PreviousNotComplete"
                     : "None";
-                if (fallback == "None")
+                if (fallback is "None" or "HeaderChanged" && old.RawText == body
+                    && old.OptionsHash == nativeOptions.Hash && old.RequestedParts == parts
+                    && old.ScopeId == Id && old.SourceId == key && previous.SourcePath == sourcePath
+                    && explicitChanges is not null && explicitChanges.PreviousVersion == previous.Version
+                    && explicitChanges.PreviousText == previous.RawText
+                    && explicitChanges.Changes.Any(change => change.Start < previous.BodyOffset))
+                {
+                    session = previous.Session;
+                    fallback = "HeaderChanged";
+                }
+                else if (fallback == "None")
                 {
                     var changes = explicitChanges?.Changes ?? [Difference(previous.RawText, raw, token)];
                     if (explicitChanges is not null && (explicitChanges.PreviousVersion != previous.Version

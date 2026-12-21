@@ -6,7 +6,7 @@ using Syntamark.Compilation;
 namespace LithoSharp.Content.Compilation;
 
 /// <summary>Diagnostics for explicitly selected static Markdown components.</summary>
-public static class MarkdownComponentDiagnosticIds
+internal static class MarkdownComponentDiagnosticIds
 {
     public const string UnknownComponent = "LSM020";
     public const string InvalidInvocation = "LSM021";

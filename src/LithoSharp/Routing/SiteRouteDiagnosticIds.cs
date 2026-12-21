@@ -1,6 +1,6 @@
 namespace LithoSharp.Routing;
 
-public static class SiteRouteDiagnosticIds
+internal static class SiteRouteDiagnosticIds
 {
     public const string DuplicatePublicPath = "LSR001";
 

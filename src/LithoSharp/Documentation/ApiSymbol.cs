@@ -3,7 +3,7 @@ using System.Collections.ObjectModel;
 namespace LithoSharp.Documentation;
 
 /// <summary>The declared accessibility of an explicitly supplied API symbol.</summary>
-public enum ApiVisibility
+internal enum ApiVisibility
 {
     /// <summary>Accessible by all consumers.</summary>
     Public,
@@ -20,7 +20,7 @@ public enum ApiVisibility
 }
 
 /// <summary>A parameter from an explicit symbol source; its type is never inferred from prose.</summary>
-public sealed class ApiParameter
+internal sealed class ApiParameter
 {
     /// <summary>Creates a named parameter with its C# type, including any ref modifier.</summary>
     public ApiParameter(string name, string type)
@@ -37,7 +37,7 @@ public sealed class ApiParameter
 }
 
 /// <summary>Symbol facts supplied by a trusted source or metadata reader, keyed by the exact XML ID.</summary>
-public sealed class ApiSymbol
+internal sealed class ApiSymbol
 {
     /// <summary>Creates a symbol without executing or guessing the API's source code.</summary>
     public ApiSymbol(string id, string signature, ApiVisibility visibility)
@@ -73,7 +73,7 @@ public sealed class ApiSymbol
 }
 
 /// <summary>An explicitly named assembly's symbol and cross-assembly reference maps.</summary>
-public sealed class ApiAssemblySource
+internal sealed class ApiAssemblySource
 {
     /// <summary>Snapshots symbol identities and references; duplicate exact IDs are rejected.</summary>
     public ApiAssemblySource(string assemblyName, IEnumerable<ApiSymbol> symbols, IReadOnlyDictionary<string, DocumentKey> references)

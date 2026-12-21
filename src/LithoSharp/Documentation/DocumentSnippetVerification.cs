@@ -12,7 +12,7 @@ using Syntamark.Compilation;
 namespace LithoSharp.Documentation;
 
 /// <summary>An explicit mapping from a fenced snippet="id" to tests in a trusted project.</summary>
-public sealed class DocumentSnippet
+internal sealed class DocumentSnippet
 {
     private IReadOnlyList<DocumentKey> apiReferences = [];
 
@@ -56,7 +56,7 @@ public sealed class DocumentSnippet
     }
 }
 
-public enum DocumentSnippetVerificationState
+internal enum DocumentSnippetVerificationState
 {
     Success,
     Failure,
@@ -66,7 +66,7 @@ public enum DocumentSnippetVerificationState
 }
 
 /// <summary>One explicit execution or inspection; a previous success is never implicitly promoted to a new run.</summary>
-public sealed class DocumentSnippetVerificationResult
+internal sealed class DocumentSnippetVerificationResult
 {
     internal DocumentSnippetVerificationResult(DocumentSnippet snippet, string? fingerprint,
         DocumentSnippetVerificationState state, SiteSourceLocation? location,
@@ -95,7 +95,7 @@ public sealed class DocumentSnippetVerificationResult
     public SiteDiagnostic? Diagnostic { get; }
 }
 
-public static partial class DocumentationVerification
+internal static partial class DocumentationVerification
 {
     private static readonly UTF8Encoding SnippetUtf8 = new(false, true);
 
@@ -379,7 +379,7 @@ public static partial class DocumentationVerification
 
     private sealed class SnippetExecutionEvidence : IDisposable
     {
-        internal string Directory { get; } = SiteGenerator.CreateTemporaryDirectory("ds-");
+        internal string Directory { get; } = SiteFiles.CreateTemporaryDirectory("ds-");
 
         public void Dispose()
         {
@@ -395,7 +395,7 @@ public static partial class DocumentationVerification
 
         private void DeleteOwned(string path)
         {
-            SiteGenerator.EnsureContainedPathHasNoNameSurrogateReparsePoints(Path.GetPathRoot(Directory)!, path);
+            SiteFiles.EnsureContainedPathHasNoNameSurrogateReparsePoints(Path.GetPathRoot(Directory)!, path);
             var relative = Path.GetRelativePath(Directory, path);
             if (Path.IsPathRooted(relative) || relative == ".." || relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal))
                 throw new InvalidOperationException("Snippet evidence cleanup escaped its owned directory.");

@@ -14,7 +14,7 @@ internal static class ProofreadCommand
 {
     internal static async Task<int> RunAsync(string[] args, CancellationToken cancellationToken)
     {
-        const string usage = "Usage: lithosharp proofread <markdown-file> --python <executable> --yomiyasu <lint-script> [--profile id] [--protect identifier] [--format text|json] [--preview segment:start:length --replacement text]";
+        const string usage = "Usage: lithosharp proofread <markdown-file> --python <executable> --yomiyasu <lint-script> [--profile id] [--protect identifier] [--format text|json|sarif] [--preview segment:start:length --replacement text]";
         if (args.Length == 0 || args[0].StartsWith('-'))
             throw new CliUsageException(usage);
         var values = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -34,7 +34,7 @@ internal static class ProofreadCommand
             || values.ContainsKey("--preview") != values.ContainsKey("--replacement"))
             throw new CliUsageException(usage);
         var format = values.GetValueOrDefault("--format", "text");
-        if (format is not ("text" or "json"))
+        if (format is not ("text" or "json" or "sarif"))
             throw new CliUsageException(usage);
         var path = Path.GetFullPath(args[0]);
         byte[] raw;
@@ -61,7 +61,9 @@ internal static class ProofreadCommand
             preview = selection.PreviewReplacement(segment, start, length, values["--replacement"]);
         }
         var diagnostics = result.Findings.Select(finding => finding.Diagnostic).ToArray();
-        if (format == "json")
+        if (format == "sarif")
+            Console.WriteLine(YomiyasuProofreader.ToSarif(result));
+        else if (format == "json")
             Console.WriteLine(JsonSerializer.Serialize(new
             {
                 sourceId = source.SourceId,

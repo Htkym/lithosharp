@@ -1,7 +1,7 @@
 namespace LithoSharp;
 
 /// <summary>Optional additions to the built-in documentation header.</summary>
-public sealed class DocsHeaderContent
+internal sealed class DocsHeaderContent
 {
     /// <summary>Content following the site brand, such as a version badge or navigation links.</summary>
     public IHtmlContent? Navigation { get; init; }

@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using LithoSharp.Inspection;
 using Syntamark;
 using Syntamark.Compilation;
@@ -22,7 +23,7 @@ public sealed partial class LspServer
             if (!buffers.TryGetValue(uri, out buffer!) || !IsMarkdown(buffer.LanguageId, uri)
                 || !TryOffset(buffer.Text, position, out _))
             {
-                Reply(rawId, hover ? JsonSerializer.SerializeToElement<object?>(null) : EmptySymbols());
+                Reply(rawId, hover ? null : EmptySymbols());
                 return;
             }
             context = ContextFor(uri);
@@ -33,7 +34,7 @@ public sealed partial class LspServer
         var task = Task.Run<ReferenceResponse>(async () =>
         {
             var info = await InspectionForAsync(buffer, context, cancellation.Token).ConfigureAwait(false);
-            JsonElement schema;
+            JsonNode? schema;
             int offset;
             lock (stateGate)
             {
@@ -44,8 +45,7 @@ public sealed partial class LspServer
                 _ = TryOffset(buffer.Text, position, out offset);
                 schema = SchemaResult(info, buffer.Text, offset, hover);
             }
-            if (hover ? schema.ValueKind != JsonValueKind.Null
-                : schema.ValueKind == JsonValueKind.Array && schema.GetArrayLength() != 0)
+            if (hover ? schema is not null : schema is JsonArray { Count: > 0 })
                 return new ImmediateReferenceResponse(schema);
             return ReferenceFallback(buffer, context, generation, offset, hover, cancellation.Token);
         }, cancellation.Token);
@@ -79,47 +79,47 @@ public sealed partial class LspServer
 
     private sealed record SchemaCursor(JsonElement Scope, YamlNode? Mapping, string? Key, bool IsValue, RawSpan? Span, JsonElement? ScalarSchema = null);
 
-    private static JsonElement SchemaResult(DocumentInfo info, string text, int offset, bool hover)
+    private static JsonNode? SchemaResult(DocumentInfo info, string text, int offset, bool hover)
     {
         if (info.MarkdownComponents.Count != 0)
         {
             if (hover && MarkdownComponentEditing.Hover(info, offset, info.MarkdownComponents) is { } component)
-                return JsonSerializer.SerializeToElement(new
+                return new JsonObject
                 {
-                    contents = new { kind = "plaintext", value = component.Contents },
-                    range = OffsetRange(text, component.Start, component.Length),
-                }, JsonOptions);
+                    ["contents"] = new JsonObject { ["kind"] = "plaintext", ["value"] = component.Contents },
+                    ["range"] = OffsetRange(text, component.Start, component.Length),
+                };
             if (!hover && MarkdownComponentEditing.Complete(info, offset, info.MarkdownComponents) is { Count: > 0 } candidates)
-                return JsonSerializer.SerializeToElement(candidates.Select(candidate => new
+                return new JsonArray(candidates.Select(candidate => new JsonObject
                 {
-                    label = candidate.Label,
-                    kind = 10,
-                    detail = candidate.Detail,
-                    textEdit = new { range = OffsetRange(text, candidate.Start, candidate.Length), newText = candidate.InsertText },
-                    deprecated = candidate.Deprecated,
-                }).ToArray(), JsonOptions);
+                    ["label"] = candidate.Label,
+                    ["kind"] = 10,
+                    ["detail"] = candidate.Detail,
+                    ["textEdit"] = new JsonObject { ["range"] = OffsetRange(text, candidate.Start, candidate.Length), ["newText"] = candidate.InsertText },
+                    ["deprecated"] = candidate.Deprecated,
+                }).ToArray());
         }
         var snapshot = info.StaticSchema;
         var syntax = info.FrontMatterSyntax;
         var position = offset - info.FrontMatterStartOffset;
         if (snapshot is null || syntax is null || position < 0 || position >= syntax.RawText.Length)
-            return hover ? JsonSerializer.SerializeToElement<object?>(null) : EmptySymbols();
+            return hover ? null : EmptySymbols();
         var schema = snapshot.Schema;
         var cursor = FindCursor(schema, schema.Root, syntax.Root, position);
         var scope = schema.Resolve(cursor.Scope);
         if (!scope.TryGetProperty("properties", out var properties))
-            return hover ? JsonSerializer.SerializeToElement<object?>(null) : EmptySymbols();
+            return hover ? null : EmptySymbols();
         var fields = schema.Describe(cursor.Scope);
         var field = fields.FirstOrDefault(item => item.Key == cursor.Key);
         if (hover)
         {
             if (field is null)
-                return JsonSerializer.SerializeToElement<object?>(null);
-            return JsonSerializer.SerializeToElement(new
+                return null;
+            return new JsonObject
             {
-                contents = new { kind = "plaintext", value = DescribeField(field) },
-                range = cursor.Span is { } span ? OffsetRange(text, info.FrontMatterStartOffset + span.Start, span.Length) : null,
-            }, JsonOptions);
+                ["contents"] = new JsonObject { ["kind"] = "plaintext", ["value"] = DescribeField(field) },
+                ["range"] = cursor.Span is { } span ? OffsetRange(text, info.FrontMatterStartOffset + span.Start, span.Length) : null,
+            };
         }
         if (cursor.IsValue)
         {
@@ -133,32 +133,32 @@ public sealed partial class LspServer
             if (GeneratedFrontMatterSchema.AllowsNull(valueSchema))
                 values = values.Concat(["null"]).ToArray();
             var span = cursor.Span ?? new RawSpan(position, 0);
-            return JsonSerializer.SerializeToElement(values.Select(value => new
+            return new JsonArray(values.Select(value => new JsonObject
             {
-                label = value,
-                kind = 12,
-                detail = "Static value for " + field.Key,
-                documentation = new { kind = "plaintext", value = DescribeField(field) },
-                textEdit = new { range = OffsetRange(text, info.FrontMatterStartOffset + span.Start, span.Length), newText = value },
-            }).ToArray(), JsonOptions);
+                ["label"] = value,
+                ["kind"] = 12,
+                ["detail"] = "Static value for " + field.Key,
+                ["documentation"] = new JsonObject { ["kind"] = "plaintext", ["value"] = DescribeField(field) },
+                ["textEdit"] = new JsonObject { ["range"] = OffsetRange(text, info.FrontMatterStartOffset + span.Start, span.Length), ["newText"] = value },
+            }).ToArray());
         }
         var present = cursor.Mapping?.Entries.Select(entry => entry.Key.Value).ToHashSet(StringComparer.Ordinal) ?? [];
         if (cursor.Key is null && Indent(syntax.RawText, position) >
             (cursor.Mapping?.Entries.FirstOrDefault() is { } first ? Indent(syntax.RawText, first.Key.RawSpan.Start) : 0))
             return EmptySymbols();
         var target = cursor.Span ?? WordAt(syntax.RawText, position);
-        return JsonSerializer.SerializeToElement(fields.Where(item => !present.Contains(item.Key) || item.Key == cursor.Key).Select(item => new
+        return new JsonArray(fields.Where(item => !present.Contains(item.Key) || item.Key == cursor.Key).Select(item => new JsonObject
         {
-            label = item.Key,
-            kind = 10,
-            detail = item.Type + (item.Required ? " (required)" : ""),
-            documentation = new { kind = "plaintext", value = DescribeField(item) },
-            textEdit = new
+            ["label"] = item.Key,
+            ["kind"] = 10,
+            ["detail"] = item.Type + (item.Required ? " (required)" : ""),
+            ["documentation"] = new JsonObject { ["kind"] = "plaintext", ["value"] = DescribeField(item) },
+            ["textEdit"] = new JsonObject
             {
-                range = OffsetRange(text, info.FrontMatterStartOffset + target.Start, target.Length),
-                newText = QuoteKey(item.Key) + (cursor.Key is null ? ": " : ""),
+                ["range"] = OffsetRange(text, info.FrontMatterStartOffset + target.Start, target.Length),
+                ["newText"] = QuoteKey(item.Key) + (cursor.Key is null ? ": " : ""),
             },
-        }).ToArray(), JsonOptions);
+        }).ToArray());
     }
 
     private static SchemaCursor FindCursor(GeneratedFrontMatterSchema schema, JsonElement declared, YamlNode? node, int offset)
@@ -196,23 +196,19 @@ public sealed partial class LspServer
         + (field.EnumValues.Count > 0 ? "\nValues: " + string.Join(", ", field.EnumValues) : "")
         + "\nConstructors, setters and dynamic defaults require a build.";
 
-    private static object OffsetRange(string text, int start, int length)
+    private static JsonObject OffsetRange(string text, int start, int length)
     {
         if (start < 0 || length < 0 || start > text.Length || length > text.Length - start)
             throw new ArgumentOutOfRangeException(nameof(start));
         var starts = LineStarts(text);
-        object Position(int offset)
+        JsonObject At(int offset)
         {
             var line = starts.BinarySearch(offset);
             if (line < 0)
                 line = ~line - 1;
-            return new { line, character = offset - starts[line] };
+            return Position(line, offset - starts[line]);
         }
-        return new
-        {
-            start = Position(start),
-            end = Position(start + length),
-        };
+        return new JsonObject { ["start"] = At(start), ["end"] = At(start + length) };
     }
 
     private static RawSpan WordAt(string text, int offset)

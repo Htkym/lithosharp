@@ -4,7 +4,7 @@ using LithoSharp.Diagnostics;
 namespace LithoSharp;
 
 /// <summary>Generation report with UTC time and artifact paths relative to the output root.</summary>
-public sealed class SiteBuildReport : IEquatable<SiteBuildReport>
+internal sealed class SiteBuildReport : IEquatable<SiteBuildReport>
 {
     public const int CurrentVersion = 1;
 
@@ -188,7 +188,7 @@ public sealed class SiteBuildReport : IEquatable<SiteBuildReport>
     }
 }
 
-public sealed record SiteBuildReportNode(string NodeId, IReadOnlyList<string> OwnedArtifacts)
+internal sealed record SiteBuildReportNode(string NodeId, IReadOnlyList<string> OwnedArtifacts)
 {
     private string nodeId = NodeId ?? throw new ArgumentNullException(nameof(NodeId));
     private IReadOnlyList<string> ownedArtifacts = Snapshot(OwnedArtifacts);
@@ -228,7 +228,7 @@ public sealed record SiteBuildReportNode(string NodeId, IReadOnlyList<string> Ow
     }
 }
 
-public sealed record SiteBuildReportInvalidation(string NodeId, IReadOnlyList<string> Reasons)
+internal sealed record SiteBuildReportInvalidation(string NodeId, IReadOnlyList<string> Reasons)
 {
     private string nodeId = NodeId ?? throw new ArgumentNullException(nameof(NodeId));
     private IReadOnlyList<string> reasons = Snapshot(Reasons);

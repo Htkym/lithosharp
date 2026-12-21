@@ -2,7 +2,7 @@ using LithoSharp.Routing;
 
 namespace LithoSharp.Pages;
 
-public sealed class SitePage<TContent>
+internal sealed class SitePage<TContent>
     where TContent : notnull
 {
     public SitePage(PageId id, SiteRoute route, TContent content, PageMetadata metadata)

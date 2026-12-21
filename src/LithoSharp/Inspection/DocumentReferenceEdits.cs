@@ -7,7 +7,7 @@ using Syntamark;
 namespace LithoSharp.Inspection;
 
 /// <summary>An exact replacement guarded by the complete source snapshot and editor version.</summary>
-public sealed class DocumentReferenceTextEdit
+internal sealed class DocumentReferenceTextEdit
 {
     internal DocumentReferenceTextEdit(DocumentReferenceDocument document, RawSpan span, string replacement)
     {
@@ -26,7 +26,7 @@ public sealed class DocumentReferenceTextEdit
     public string Replacement { get; }
 }
 
-public sealed class DocumentReferenceMove
+internal sealed class DocumentReferenceMove
 {
     internal DocumentReferenceMove(string sourcePath, string destinationPath) => (SourcePath, DestinationPath) = (sourcePath, destinationPath);
     public string SourcePath { get; }
@@ -34,7 +34,7 @@ public sealed class DocumentReferenceMove
 }
 
 /// <summary>A reviewable edit set. Manual scopes remain explicit even when the included edits are safe to apply.</summary>
-public sealed class DocumentReferenceEditPlan
+internal sealed class DocumentReferenceEditPlan
 {
     private readonly IReadOnlyList<DocumentReferenceDocument> inputs;
     internal DocumentReferenceEditPlan(IEnumerable<DocumentReferenceDocument> inputs, IEnumerable<DocumentReferenceTextEdit> edits,
@@ -119,7 +119,7 @@ public sealed class DocumentReferenceEditPlan
     }
 }
 
-public sealed partial class DocumentReferenceSnapshot
+internal sealed partial class DocumentReferenceSnapshot
 {
     public DocumentReferenceEditPlan PlanHeadingRename(string sourcePath, int offset, string newText, CancellationToken cancellationToken = default)
     {

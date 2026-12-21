@@ -6,7 +6,7 @@ namespace LithoSharp;
 /// <summary>
 /// A shared helper that formats dates using the time zone from the site settings.
 /// </summary>
-public static class SiteFormatting
+internal static class SiteFormatting
 {
     /// <summary>Formats a date for display as "yyyy-MM-dd HH:mm LABEL".</summary>
     /// <param name="site">Site settings.</param>

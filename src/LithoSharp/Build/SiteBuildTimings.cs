@@ -2,7 +2,7 @@ namespace LithoSharp.Build;
 
 /// <summary>Elapsed milliseconds, recorded only when CollectTimings is enabled; not CPU time.</summary>
 /// <remarks>Verification sums worker intervals, overlaps execution and may exceed TotalMilliseconds.</remarks>
-public sealed class SiteBuildTimings
+internal sealed class SiteBuildTimings
 {
     internal SiteBuildTimings(
         long planMilliseconds,

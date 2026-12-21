@@ -81,7 +81,7 @@ internal sealed record DocusaurusMigrationManifest(
 internal sealed record DocusaurusMigrationRoute(string Route, string SourceFile, string Kind);
 
 /// <summary>Migration assumptions the caller states explicitly.</summary>
-public sealed record DocusaurusMigrationOptions(
+internal sealed record DocusaurusMigrationOptions(
     string BaseUrl = "https://example.test/",
     string DefaultLocale = "en",
     string DocsRoutePrefix = "docs",
@@ -230,8 +230,8 @@ internal static partial class DocusaurusMigration
             throw new ArgumentException("Migration source and destination must not overlap.");
         if (Path.Exists(destination))
             throw new IOException("The migration destination already exists; conversion never overwrites it.");
-        SiteGenerator.EnsureContainedPathHasNoNameSurrogateReparsePoints(Path.GetPathRoot(source)!, source);
-        SiteGenerator.EnsureContainedPathHasNoNameSurrogateReparsePoints(Path.GetPathRoot(destination)!, destination);
+        SiteFiles.EnsureContainedPathHasNoNameSurrogateReparsePoints(Path.GetPathRoot(source)!, source);
+        SiteFiles.EnsureContainedPathHasNoNameSurrogateReparsePoints(Path.GetPathRoot(destination)!, destination);
         var effectiveOptions = options ?? new();
         var plan = AnalyzeFiles(source, effectiveOptions, cancellationToken);
         var parent = Path.GetDirectoryName(destination)!;
@@ -244,7 +244,7 @@ internal static partial class DocusaurusMigration
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 var path = Path.Combine(staging, relative);
-                SiteGenerator.EnsureContainedPathHasNoNameSurrogateReparsePoints(Path.GetPathRoot(staging)!, path);
+                SiteFiles.EnsureContainedPathHasNoNameSurrogateReparsePoints(Path.GetPathRoot(staging)!, path);
                 Directory.CreateDirectory(Path.GetDirectoryName(path)!);
                 await File.WriteAllBytesAsync(path, bytes, cancellationToken).ConfigureAwait(false);
             }
@@ -257,14 +257,14 @@ internal static partial class DocusaurusMigration
             cancellationToken.ThrowIfCancellationRequested();
             if (Path.Exists(destination))
                 throw new IOException("The migration destination already exists; conversion never overwrites it.");
-            SiteGenerator.EnsureContainedPathHasNoNameSurrogateReparsePoints(Path.GetPathRoot(destination)!, destination);
+            SiteFiles.EnsureContainedPathHasNoNameSurrogateReparsePoints(Path.GetPathRoot(destination)!, destination);
             Directory.Move(staging, destination);
         }
         finally
         {
             if (Directory.Exists(staging))
             {
-                SiteGenerator.EnsureContainedPathHasNoNameSurrogateReparsePoints(Path.GetPathRoot(staging)!, staging);
+                SiteFiles.EnsureContainedPathHasNoNameSurrogateReparsePoints(Path.GetPathRoot(staging)!, staging);
                 if (Directory.EnumerateFileSystemEntries(staging, "*", SearchOption.AllDirectories)
                     .Any(path => (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0))
                     throw new IOException("Migration staging contains a symbolic path and was preserved.");

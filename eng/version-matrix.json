@@ -1,15 +1,15 @@
 {
   "schemaVersion": 1,
   "publicationState": "development-candidate-not-published",
-  "lithosharpTarget": "5.0.0",
-  "languageServerTarget": "5.0.0",
-  "vscodeExtensionTarget": "0.6.0",
+  "lithosharpTarget": "6.0.0",
+  "languageServerTarget": "6.0.0",
+  "vscodeExtensionTarget": "0.7.0",
   "syntamarkTarget": "3.0.0",
   "selectedSyntamarkCandidate": "3.0.0",
   "selectedPairManifest": "eng/markdown/component-pair.json",
-  "coreApiCompatibilityBaseline": "4.0.0",
-  "previousMajorConsumerBaseline": "4.0.0",
-  "currentStableConsumerBaseline": "4.0.0",
+  "coreApiCompatibilityBaseline": "5.0.0",
+  "previousMajorConsumerBaseline": "5.0.0",
+  "currentStableConsumerBaseline": "5.0.0",
   "toolingProtocol": "1.0",
-  "performanceBaselineCommit": "23acf58e3dde884acbd0a8a683cff17943f2dfce"
+  "performanceBaselineCommit": "aba89217e8177fb73371c19290cedcb6cfa5425b"
 }

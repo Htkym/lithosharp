@@ -4,10 +4,10 @@ using Syntamark;
 
 namespace LithoSharp.OpenKnowledge;
 
-public enum OkfLinkKind { Concept, ReservedDocument, Auxiliary, External, Unresolved, OutsideBundle, NonConceptDocument, ScopeDescriptor }
+internal enum OkfLinkKind { Concept, ReservedDocument, Auxiliary, External, Unresolved, OutsideBundle, NonConceptDocument, ScopeDescriptor }
 
 /// <summary>An original Markdown relation and its optional public URL projection.</summary>
-public sealed class OkfLink
+internal sealed class OkfLink
 {
     internal OkfLink(string sourcePath, MarkdownLink syntax, string? targetPath, string? conceptId, string? publicUrl, OkfLinkKind kind, bool allowsConceptEdge = true)
         => (SourcePath, Syntax, TargetPath, TargetConceptId, PublicUrl, Kind, this.allowsConceptEdge) = (sourcePath, syntax, targetPath, conceptId, publicUrl, kind, allowsConceptEdge);
@@ -24,7 +24,7 @@ public sealed class OkfLink
 }
 
 /// <summary>A v0.3 frontmatter path or URI, resolved without opening any target.</summary>
-public sealed record OkfPathReference(string SourcePath, string Field, string OriginalTarget, string? TargetPath,
+internal sealed record OkfPathReference(string SourcePath, string Field, string OriginalTarget, string? TargetPath,
     string? TargetConceptId, string? PublicUrl, OkfLinkKind Kind)
 {
     public bool IsResolved => Kind is OkfLinkKind.Concept or OkfLinkKind.ReservedDocument
@@ -32,14 +32,14 @@ public sealed record OkfPathReference(string SourcePath, string Field, string Or
     public bool IsConceptEdge => TargetConceptId is not null;
 }
 
-public sealed class OkfCitation
+internal sealed class OkfCitation
 {
     internal OkfCitation(MarkdownFootnoteReference reference, OkfSource? source) => (Reference, Source) = (reference, source);
     public MarkdownFootnoteReference Reference { get; }
     public OkfSource? Source { get; }
 }
 
-public sealed partial class OkfBundle
+internal sealed partial class OkfBundle
 {
     private IReadOnlyList<OkfLink> ResolveLinks(List<SiteDiagnostic> diagnostics)
     {

@@ -37,7 +37,7 @@ public sealed class ContentEntryId : IEquatable<ContentEntryId>
 }
 
 /// <summary>NFC-normalized identity with ordinal, case-sensitive equality. Empty values, surrounding whitespace and control characters are rejected.</summary>
-public sealed class ContentLayoutId : IEquatable<ContentLayoutId>
+internal sealed class ContentLayoutId : IEquatable<ContentLayoutId>
 {
     public ContentLayoutId(string value) => Value = ContentIdentity.Normalize(value, nameof(value));
 
@@ -54,7 +54,7 @@ public sealed class ContentLayoutId : IEquatable<ContentLayoutId>
 }
 
 /// <summary>NFC-normalized identity with ordinal, case-sensitive equality. Empty values, surrounding whitespace and control characters are rejected.</summary>
-public sealed class ContentTransformationId : IEquatable<ContentTransformationId>
+internal sealed class ContentTransformationId : IEquatable<ContentTransformationId>
 {
     public ContentTransformationId(string value) => Value = ContentIdentity.Normalize(value, nameof(value));
 
