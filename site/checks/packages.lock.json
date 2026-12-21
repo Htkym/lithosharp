@@ -6,7 +6,7 @@
         "type": "Direct",
         "requested": "[6.0.0, )",
         "resolved": "6.0.0",
-        "contentHash": "O2zzwV59ugfkcAMfMjwi9j0420y1myDAe2EewQ2MxV1fsMu3QDb6ZgONFfyLUoG7xstc/x8/jWP1znxVhBtsjQ==",
+        "contentHash": "b/N7A8Cjvzka3j8kmXI4WpOpxMqwtqBWpEpmU+zw77KTqTi7RAeHvPJWD2VbdTNPj06ZX5nQnRX/9qM9+UgLBA==",
         "dependencies": {
           "AngleSharp": "[1.11.2]",
           "Syntamark": "[4.0.1]"
