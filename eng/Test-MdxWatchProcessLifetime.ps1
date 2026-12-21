@@ -206,18 +206,18 @@ try {
     Assert-True ($failure.Contains('LSMDX002') -and !($failure | ConvertFrom-Json).success) 'The CLI did not report the unexpected worker exit.'
     Assert-True (!(Test-Path -LiteralPath (Join-Path $failed.Root 'output/fixture.html'))) 'A failed worker published content.'
 
-    if ($framework -eq 'net11.0') {
-        $pipes = Start-Case 'build-pipes' 'build' 'pipes'
-        $response = $pipes.Output.ReadToEndAsync()
-        $holder = Wait-FixtureProcess $pipes 'holder'
-        $timer = [Diagnostics.Stopwatch]::StartNew()
-        [IO.File]::WriteAllText((Join-Path $pipes.Root 'release'), 'complete')
-        Wait-ToolExit $pipes 0 15
-        $result = $response.WaitAsync([TimeSpan]::FromSeconds(5)).GetAwaiter().GetResult() | ConvertFrom-Json
-        Assert-True $result.success 'The CLI lost the worker response with inherited pipes.'
-        Assert-FactoryLogs $pipes
-        Write-Host "$platform $framework build completed $($timer.ElapsedMilliseconds) ms after the inherited pipes were observed."
-    }
+    $pipes = Start-Case 'build-pipes' 'build' 'pipes'
+    $response = $pipes.Output.ReadToEndAsync()
+    $holder = Wait-FixtureProcess $pipes 'holder'
+    $worker = Wait-FixtureProcess $pipes 'initial'
+    $timer = [Diagnostics.Stopwatch]::StartNew()
+    [IO.File]::WriteAllText((Join-Path $pipes.Root 'release'), 'complete')
+    Wait-ToolExit $pipes 0 15
+    Assert-True $worker.HasExited 'The CLI returned before its direct worker exited.'
+    $result = $response.WaitAsync([TimeSpan]::FromSeconds(5)).GetAwaiter().GetResult() | ConvertFrom-Json
+    Assert-True ($result.success -and [IO.File]::ReadAllText((Join-Path $pipes.Root 'output/fixture.html')).Contains('Rendered fixture')) 'The CLI lost the worker response with inherited pipes.'
+    Assert-FactoryLogs $pipes
+    Write-Host "$platform $framework build completed $($timer.ElapsedMilliseconds) ms after the inherited pipes were observed."
 } finally {
     $cleanup = foreach ($running in $processes) {
         try {

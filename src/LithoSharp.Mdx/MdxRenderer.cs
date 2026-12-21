@@ -170,14 +170,17 @@ public sealed class MdxRenderer(string? workerDirectory = null, string nodeExecu
         {
             throw new IOException("LSMDX002 Install Node.js 24.13.0 to render MDX.", error);
         }
-        var output = ChildProcess.CaptureOutputAsync(process.StandardOutput, timeout.Token, MaximumBytes);
-        var errors = ChildProcess.CaptureOutputAsync(process.StandardError, timeout.Token, 4096);
+        using var drain = CancellationTokenSource.CreateLinkedTokenSource(timeout.Token);
+        var output = ChildProcess.CaptureOutputAsync(process.StandardOutput, drain.Token, MaximumBytes);
+        var errors = ChildProcess.CaptureOutputAsync(process.StandardError, drain.Token, 4096);
         try
         {
             await process.StandardInput.BaseStream.WriteAsync(json, timeout.Token).ConfigureAwait(false);
             process.StandardInput.Close();
             await ChildProcess.WaitForExitOrKillTreeAsync(process, timeout.Token).ConfigureAwait(false);
+            ChildProcess.LimitOutputDrain(drain);
             await Task.WhenAll(output, errors).WaitAsync(timeout.Token).ConfigureAwait(false);
+            timeout.Token.ThrowIfCancellationRequested();
             var text = await output.ConfigureAwait(false);
             if (process.ExitCode != 0)
             {
