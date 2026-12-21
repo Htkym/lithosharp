@@ -42,7 +42,8 @@
 
   <ItemGroup>
     <EmbeddedResource Include="Search/query.mjs" />
-        <EmbeddedResource Include="Search/autocomplete.mjs" />
+    <EmbeddedResource Include="Search/autocomplete.mjs" />
+    <EmbeddedResource Include="Search/client.mjs" />
     <EmbeddedResource Include="Browser/code-copy.mjs" />
     <EmbeddedResource Include="Browser/sidebar.mjs" />
     <EmbeddedResource Include="Browser/toc.mjs" />
