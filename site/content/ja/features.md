@@ -32,3 +32,7 @@ supported_version: "6.0"
 ## サイトを拡張する
 
 C# のファクトリは、サイトの設定を 1 つの `DocsSite` として返します。[型付きページ](typed-content.md)、[ナビゲーション](documentation.md)、[アセット](images.md)を指定できます。
+
+## AI アシスタントが読むファイル
+
+既定のビルドでは Markdown 版の記事と[機械可読の索引](/reference/ja/agent-ready-metadata/)が生成されます。見出しや .NET のシンボルを指定してからページを取得できます。出典情報を含むバンドルを別に渡す場合は [Open Knowledge Format](knowledge.md) を使います。

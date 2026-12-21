@@ -1,5 +1,7 @@
 # Official GitHub Pages deployment
 
+The v6 website consumes the four packages listed in [the release manifest](release-packages.json). Before dispatching Pages, compare the tag with the [version matrix](version-matrix.json) and the published packages. Check the English and Japanese guide URLs, `llms.txt` and `llms-index.json` in the staged artifact.
+
 Target: https://htkym.github.io/lithosharp/ (BasePath `/lithosharp/`).
 The repository's Pages source must already be **GitHub Actions**. The workflow
 never enables hosting, changes visibility or grants repository access.

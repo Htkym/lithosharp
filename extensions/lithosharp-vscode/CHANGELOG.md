@@ -2,6 +2,8 @@
 
 ## 0.7.0
 
+Use this version with LithoSharp.Tool 6.0.0. See [workspace migration](README.md#upgrade-an-existing-workspace-to-v6) for the CLI path and a link diagnostic check.
+
 - Start `lithosharp lsp` from the selected CLI and discover `lithosharp.json` sites.
 - Send incremental changes immediately and refresh diagnostics for links to changed headings.
 - Use the Syntamark 4 documentation profile and report unresolved footnotes at the original label.

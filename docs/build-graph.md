@@ -23,3 +23,7 @@ Use `DocsSite.Navigation` to produce a menu from the current URL, language and a
 ## Generation report
 
 The response includes `generatedFiles`, `outputDirectory` and `siteBasePath`. Use `--emit-deploy-manifest deploy.json` for a file-by-file inventory with content types, byte counts and SHA-256 checksums. Store that inventory outside the output and state directories.
+
+## Trace a heading change
+
+Rename a heading used by another article. Check the new ID in the HTML, the table of contents, links from other articles and the `headings` entry in `llms-index.json`. If the old fragment is public, preserve it with an [anchor alias](migration-6.0.md).

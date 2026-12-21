@@ -17,3 +17,7 @@ lithosharp serve LithoSharp.Sample.csproj
 ```
 
 For a Markdown blog without a project file, use `lithosharp init` and set `"blog": true` in `lithosharp.json`. Set `"routePrefix": "posts"` to retain the old URL prefix. See the [migration guide](https://github.com/Htkym/lithosharp/blob/main/docs/migration-6.0.md).
+
+## Check the blog listing
+
+Change the title in `content/welcome.md`. After rebuilding, find the new title on the home page and in `llms-index.json`. Follow the link on the home page to verify that the existing post address still works.

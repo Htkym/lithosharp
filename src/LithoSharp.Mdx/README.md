@@ -14,3 +14,7 @@ Use the worker shipped with the matching package and Node.js 24.13.0. Restore re
 In a C# factory, set `Renderer = new MdxRenderer(workerDirectory)`. Keep imported Markdown partials under an underscore-prefixed path. Rendered headings, links and components enter the same site pipeline as Markdown, including section search and the plain Markdown fallback for Agent Ready and OKF.
 
 See [MDX setup](https://github.com/Htkym/lithosharp/blob/main/docs/mdx.md) and the [working example](https://github.com/Htkym/lithosharp/blob/main/samples/LithoSharp.MdxSample/README.md).
+
+## Choose which pages need MDX
+
+Keep ordinary guides in `.md` files. Move a page to `.mdx` when it imports a component or needs JSX. For a first deployment, compare a static page with a counter from the [MDX sample](https://github.com/Htkym/lithosharp/blob/main/samples/LithoSharp.MdxSample/README.md) and test the counter after the scripts load.

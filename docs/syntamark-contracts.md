@@ -27,3 +27,7 @@ A `SourceSpan` counts UTF-16 code units in the exact input, including a BOM and 
 The [language server](language-server.md) applies each change in order, then analyzes the resulting text once at its new version. It can keep known link locations across a header edit or a same-width change to a simple link fragment. Changes to syntax, options or project generation require fresh facts. Superseded work cannot publish over a newer revision.
 
 [Proofreading](proofreading.md) uses `ExtractProseSegments` on a document with syntax. `TextCoordinateIndex` converts code-point offsets and `ProseSegment.Map` locates the original fragments. An edit requires one exact range and the original source version. Review ambiguous findings and decoded entities such as `&amp;` manually. See [reference editing](reference-editing.md) and [known limits](known-limitations.md).
+
+## Upgrade an editor configuration
+
+Regenerate the project manifest with the v6 CLI. Check the selected profile before comparing diagnostics across tools. A file with duplicate headings, an explicit ID and a link below YAML front matter makes a useful fixture for both anchor resolution and source locations.

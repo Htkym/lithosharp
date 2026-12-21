@@ -42,3 +42,7 @@ LithoSharp 6 uses [Syntamark 4.0.1](syntamark-contracts.md) and the `syntamark/4
 Check links to repeated headings, punctuation and Japanese text. Use `{#setup}` for a stable public anchor. Separate reference definitions from the preceding paragraph with a blank line. Check the original label when a footnote reports `LMD030` or `LMD031`.
 
 Use the [distribution guide](distribution.md) for native and .NET installation options.
+
+## Finish the upgrade in CI
+
+Pin the CLI and each retained package to 6.0.0. Run `lithosharp capabilities --format json` on the runner, restore the project and review the lockfile changes. Rebuild the site from clean state. Compare a nested URL, an old heading link, a search result and a Markdown mirror before publishing `dist/`. Keep the previous deployment available for rollback.

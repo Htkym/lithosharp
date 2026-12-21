@@ -39,3 +39,7 @@ Publish from the generated output directory. Keep output and private state on th
 ## HTML compatibility
 
 Use semantic elements and [documented CSS hooks](layout-css-contract.md) for customization. Changes to whitespace, attribute order or generated asset names can occur across releases. Test URL compatibility, navigation, accessibility and interactive behavior with the actual candidate.
+
+## Compare a v5 publication with v6
+
+Keep one old URL with a fragment for each routing style you use. Test the URL against a candidate under the same base path, including any trailing slash. Use [publication compatibility checks](generated-output-checks.md) to compare a larger set. A deployment manifest describes files, while a publication baseline records public addresses.

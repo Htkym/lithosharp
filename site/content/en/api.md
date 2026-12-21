@@ -25,3 +25,7 @@ This website reads the selected NuGet assemblies and their matching XML. The Jap
 | Working example | [Example](/api/en/) | [Example](/api/ja/) |
 
 The [typed content example](/examples/en/typed-content/) links to the exact method used by the example tests.
+
+## Review the generated reference
+
+Follow a guide link to an overloaded method, then select an individual signature. Check the reverse link to the guide. The [compiler walkthrough](/reference/en/code-example-verification/) shows how to verify the C# code that calls the API.

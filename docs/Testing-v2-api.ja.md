@@ -29,3 +29,7 @@ document.AssertText("a", "Read & write");
 ## 移行
 
 変更可能な DOM を参照していた箇所は `page.Snapshot.Query` と `QueryAll` に移します。v6 のコンポーネントは `SiteTestDocument.Render(HtmlNode)` を使うか、ページを生成して `OpenPageAsync` で開きます。生成済みのディレクトリは `lithosharp verify-dist` で検査できます。
+
+## ナビゲーションの検査に使うクエリを選ぶ
+
+最初のタイトルを調べるには `Snapshot.Query("article h1")` を使います。タイトルの重複を検出したい場合は `Snapshot.QueryAll("article h1")` の件数を確認します。先頭の要素だけを確認すると 2 件目の見出しを見落とします。

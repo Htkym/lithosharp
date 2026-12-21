@@ -31,3 +31,7 @@ lithosharp verify-dist -o dist --base-url https://example.com/
 ```
 
 このサンプルはリポジトリ内のプロジェクトを直接参照します。別のプロジェクトで利用する場合は[型付きコレクションの手順](https://github.com/Htkym/lithosharp/blob/main/docs/typed-markdown-collections.ja.md)をご覧ください。
+
+## 通常の原稿と型付き原稿を比べる
+
+`content/introduction.md` と `typed-content/` 内の原稿を 1 件ずつ編集します。ビルド後にメニューから両方のページを開き、`dist/` の Markdown 版と `llms-index.json` にある各記事の項目を確認してください。

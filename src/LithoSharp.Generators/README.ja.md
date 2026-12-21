@@ -62,3 +62,7 @@ YAML とスキーマのエラーは `LSG005` または `LSG006`、ヘッダー�
 ## 固定された完全な HTML プラン
 
 `FixedHtmlSiteAttribute` と `FixedHtmlPageAttribute` を指定すると、static partial クラスが限定された固定ファイル群の所有元になります。生成される `FixedHtmlPlan` は宣言したページメソッドだけを呼び、その HTML を厳密な UTF-8 の生成アセットとしてスナップショットに保持し、`FixedHtmlSitePlan.GenerateAsync` を通じて公開します。無効な宣言形式と出力ファイルの重複は `LSG001` のエラーになります。動的なページメソッドは有効な実行時コンテンツですが、コンパイラーによる Closed の証明にはなりません。サイト全体のアンカーマニフェストや、任意のファクトリー、レイアウト、拡張、Markdown 見出しの網羅性は生成しません。[LSA1202 の対応範囲と例](https://github.com/Htkym/lithosharp/blob/main/src/LithoSharp.Analyzers/README.ja.md#lsa1202)を参照してください。
+
+## v5 のコレクションを移行する
+
+`LithoSharp` パッケージにまとめる際は、コレクションの宣言と `AdditionalFiles` のメタデータを一緒に移します。コンパイラー拡張には Syntamark 4.0.1 の netstandard2.0 版が含まれます。従来の `Syntamark.Source` の取り込みを外し、復元後に生成されたカタログを確認してください。

@@ -6,7 +6,13 @@ Use this workflow to check the installed CLI and editor with a fresh site. Start
 
 ## Markdown-only site
 
-Run `lithosharp init MyDocs`. Add a second article and reference it from `content/welcome.md`. Run `lithosharp build MyDocs` and follow the link in the preview. Change the target to a nonexistent file and confirm the diagnostic points to the source. Restore the link before building again.
+Use the two files from the quick start. In `MyDocs/content/welcome.md`, change `setup.md#install` to `setup.md#missing`. Save and run the following command from the parent directory.
+
+```sh
+.tools/lithosharp build MyDocs --dry-run --format json
+```
+
+Expect `LMD005` at the link. Confirm that `MyDocs/dist/welcome.html` still points to the original heading. Restore `setup.md#install`, run `.tools/lithosharp build MyDocs` and follow the link in the preview.
 
 ## MDX site
 

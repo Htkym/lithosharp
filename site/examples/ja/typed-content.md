@@ -14,3 +14,5 @@ supported_version: "6.0"
 
 :::component name="version-badge" version="6.0"
 :::
+
+公開ページを表す `HasPublishedVersion(false, "6.0")` は `true` を返します。バージョンに `null` を渡すと `false` です。下書きの場合はバージョンを省略できます。

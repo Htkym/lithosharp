@@ -28,3 +28,7 @@ OKF バンドルを使う場合は、検査の前にバージョンを明記し�
 ## 2.x 以前から更新する
 
 コレクションを変換する前に、[以前の移行手順](/reference/ja/migration-3.0/)を参照し、YAML の項目名と公開先を確認してください。
+
+## v5 の検査コマンドを置き換える
+
+原稿の検査には `lithosharp build --dry-run` を使います。生成済みのファイルは `lithosharp verify-dist -o dist --base-url https://example.org/manual/` で検査し、URL は実際の公開先に合わせます。[移行手順](/reference/ja/migration-6.0/)ではパッケージ、ファクトリの定義、エディターのプロファイルを確認できます。

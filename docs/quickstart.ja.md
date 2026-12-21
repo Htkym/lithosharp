@@ -4,7 +4,7 @@
 
 この手順では小さな Markdown サイトを作成し、原稿内のリンクを検査して、見出しの変更をプレビューします。新しい作業ディレクトリを用意してください。公開済みのサイトがある場合は [6.0 への移行手順](migration-6.0.ja.md)をご覧ください。
 
-## 型付きMarkdown Docsを作る
+## Markdown サイトを作る
 
 ネイティブ版の CLI を使うか、.NET 10 または 11 の SDK で .NET ツールをインストールします。次の例ではローカルにツールをインストールします。対象は 6.0.0 です。インストール前に[配布状況](distribution.ja.md)を確認してください。
 
@@ -15,9 +15,9 @@ dotnet tool install LithoSharp.Tool --version 6.0.0 --tool-path .tools
 
 Windows では `.tools/lithosharp.exe` を使います。`MyDocs/lithosharp.json` と `MyDocs/content/welcome.md` が生成されます。必要に応じて、後から C# モデルによる型の検査を追加できます。
 
-## C#の型とMarkdownを編集する
+## Markdown で別のページの見出しへリンクする
 
-`lithosharp.json` の `site.title` を設定します。手元で試す間は `site.baseUrl` を `https://example.com/` のままにします。`content/welcome.md` を次の Markdown に置き換えます。
+`MyDocs/lithosharp.json` の `site.title` を設定します。手元で試す間は `site.baseUrl` を `https://example.com/` のままにします。`MyDocs/content/welcome.md` を次の Markdown に置き換えます。
 
 ```markdown
 # ようこそ
@@ -29,7 +29,7 @@ Windows では `.tools/lithosharp.exe` を使います。`MyDocs/lithosharp.json
 ページを保存するとプレビューが更新されます。
 ```
 
-次に `content/setup.md` を作成します。
+次に `MyDocs/content/setup.md` を作成します。
 
 ```markdown
 # 準備
@@ -41,13 +41,19 @@ Windows では `.tools/lithosharp.exe` を使います。`MyDocs/lithosharp.json
 
 C# プロジェクトではタイトルや公開日などのメタデータを必須にできます。[型付きサンプル](../samples/LithoSharp.DocsSample/README.ja.md)に例があります。
 
-## First build
+## HTML の生成結果を確認する
 
 ```sh
 .tools/lithosharp build MyDocs
 ```
 
 `MyDocs/dist/welcome.html` を確認します。ページのタイトルは 1 つで、目次は「最初の編集」から始まります。リンク先は `/setup.html#インストール` になります。原稿のリンクを `setup.md#存在しない見出し` に変えて試すと、ビルドがリンク先の誤りを報告し、前回の出力はそのまま残ります。確認後にリンクを元に戻します。
+
+リンクを修正したら、次のコマンドで結果を検査します。`--dry-run` は `dist/` を置き換えません。
+
+```sh
+.tools/lithosharp build MyDocs --dry-run --format json
+```
 
 ## 生成した参照を使う
 
@@ -71,7 +77,7 @@ C# プロジェクトではタイトルや公開日などのメタデータを�
 
 検査だけを行うジョブでは `build MyDocs --dry-run` を使います。マニフェストとビルドの状態は配信先の外に置きます。
 
-## MDXと対話componentの追加
+## MDX で操作できる部品を追加する
 
 通常の Markdown には Node.js は不要です。操作できるページには[追加の MDX ワーカー](mdx.ja.md)を使います。信頼できる原稿を描画する前に、依存関係を確認して明示的に復元します。
 

@@ -59,3 +59,7 @@ The [interactive sample](../samples/LithoSharp.MdxSample/content/02-interactive.
 ## Trust, reproducibility and diagnosis
 
 Review project modules and dependencies before running an MDX build. Keep the worker and its lock file together. If `LSMDX002` appears, check the worker directory, dependency restoration and Node.js executable. Run the browser checks again after changing component code or the dependency lock.
+
+## Separate rendering from browser behavior
+
+If static text renders but a control does nothing, check that the script files from the same build reached the host and loaded under the configured base path. Compare a static page and an interactive page in the [MDX sample](../samples/LithoSharp.MdxSample/README.md).

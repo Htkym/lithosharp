@@ -41,3 +41,7 @@ The catalog describes the compiler inputs. It cannot prove that a file added aft
 ## Diagnostics and dynamic content
 
 A malformed header may produce `LSG005`. A value incompatible with the generated contract may produce `LSG006`. Dynamic inputs still need runtime validation. See [diagnostics](diagnostics.md) and [the analyzer guide](../src/LithoSharp.Analyzers/README.md).
+
+## Diagnose a missing generated entry
+
+Compare the source path with the collection root and the project's `AdditionalFiles` items. Build the project and locate any `LSG006` diagnostic in the original YAML. Once the entry appears, confirm its public route in the [typed collection example](typed-markdown-collections.md).

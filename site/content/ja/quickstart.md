@@ -50,3 +50,7 @@ Windows の実行ファイルは `.tools/lithosharp.exe` です。CLI が `MyDoc
 ## 次のステップ
 
 [型付きコンテンツ](typed-content.md)、[エディター](tooling.md)、[公開前の検査](operations.md)の手順もご覧ください。
+
+## アップロードするファイルを確認する
+
+`MyDocs/dist/llms.txt` を開き、最初の記事の Markdown へのリンクを探します。公開先 URL を設定したら `.tools/lithosharp build MyDocs --dry-run` で変更を検査します。アップロードするファイルを更新するには通常のビルドを実行します。

@@ -33,3 +33,7 @@ lithosharp proofread guide.md --python python --yomiyasu /path/to/yomiyasu_lint.
 ```
 
 Keep reports outside the public site. They can contain source paths and excerpts. Read the result in a SARIF viewer and decide which suggestions improve the document.
+
+## Review a replacement with an entity
+
+In `A &amp; B`, the reader sees one ampersand where the source contains five characters. Use the preview to compare the exact original span with the proposed replacement. If the range crosses excluded markup, edit the source manually and run the check again.

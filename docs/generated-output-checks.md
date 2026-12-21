@@ -108,3 +108,7 @@ meta-refresh navigation, host-specific Link/Vary headers, content negotiation,
 rich-result eligibility, and external scanner scores are not certified by this
 stage. Inspect those separately when required. Successful generated-output checks
 alone never claim that this HTTP stage ran.
+
+## Choose the right file for comparison
+
+Keep the previous publication baseline, the new deployment manifest and the candidate directory separate. The manifest from `build --emit-deploy-manifest` records file digests. For URL and fragment compatibility, use a baseline created with `verify-dist --initialize-baseline` against the verified publication.

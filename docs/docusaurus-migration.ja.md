@@ -111,3 +111,7 @@ reportは手動component変更を外観変更、操作変更、静的化、削�
 code editor からの `react-live` import、`useBaseUrl` と `useDocusaurusContext`
 に相当品はない。report が診断コード付きで指摘し（`LSMIG001`、`LSMIG002`、
 `LSMIG003`）、エラーなしに誤描画することはせず build を失敗させる。
+
+## 変換後のサイトを v6 で検査する
+
+旧スラッグ、見出しへのリンク、サイドバーの項目を検査するまで、原稿と変換レポートを残します。手作業が必要な項目は旧 URL と新しい公開先を照合します。切り替え前に [v6 のルート設定](migration-6.0.ja.md)と[配信先の検査](generated-output-checks.ja.md)を確認してください。

@@ -22,3 +22,7 @@ A C# project can bind a named component to literal attributes. This is the direc
 The website registers `DocsSite.Component`, checks the name and passes the attributes to a generated binder. It returns an `HtmlNode` containing the version. See [the model and renderer](../site/WebsiteModels.cs). Reject unknown components and invalid values.
 
 For interactive React content use [MDX](mdx.md). For source ranges and analysis limitations see [Syntamark](syntamark-contracts.md).
+
+## Translate a heading without changing its URL
+
+For `## Install {#setup}`, change the visible text to `## インストール {#setup}`. Keep the fragment `#setup` in links. Check both the table of contents and the `id` in [the generated index](agent-ready-metadata.md).

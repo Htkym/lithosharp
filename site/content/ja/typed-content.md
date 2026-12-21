@@ -16,3 +16,7 @@ supported_version: "6.0"
 `MarkdownContentCollectionLoader<T>.FromCatalog` はカタログを読み、生成されたバインダーを呼び出します。読み込み結果を確認してからコレクションを使用します。本文の取得方法と公開判定の基準時刻を `ToPages` に渡し、返された原稿を `DocsSite.Pages` に追加します。
 
 実例のページには `csharp verify` のコードフェンスがあります。公開前にコンパイラーが指定された C# ファイルを読み込んで検査します。実例のテストも同じソースをコンパイルします。
+
+## バインドエラーの原因を探す
+
+公開する例には `supported_version` が必要です。値が合わないと報告されたら、元の YAML とモデルを照合し、修正して再ビルドします。[条件付きの必須項目](/reference/ja/semantic-constraints/)では下書きを公開するときの検査を説明します。

@@ -24,3 +24,5 @@ and second-level headings for sections. See [Getting started](getting-started.md
 
 Run `lithosharp serve LithoSharp.Sample.csproj` in this sample directory.
 Save a post and watch the open page update.
+
+After saving an edit in the preview, run `lithosharp build LithoSharp.Sample.csproj` to publish the updated files to `dist/`.

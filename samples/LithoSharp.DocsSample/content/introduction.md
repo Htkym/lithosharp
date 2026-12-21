@@ -17,3 +17,5 @@ Use the search field to look up a page or a section heading.
 This sample combines Markdown under `content/` with two entries from a typed catalog.
 The first directory in each source path determines the default menu group.
 The [public asset](asset-demo.txt) keeps its path relative to `public/`.
+
+Try searching for “Site settings” and follow the result to the Configuration page. The link should land on the heading within that page.

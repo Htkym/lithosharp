@@ -22,3 +22,7 @@ lithosharp verify-dist -o dist --base-url https://example.org/manual/
 ```
 
 自分のテストで特定のページを調べる場合は `LithoSharp.Testing` を利用できます。公開先のパスに含まれる URL、見出しへのリンク、各言語のページを検査対象に加えてください。
+
+## 移行後に既存リンクを検査する
+
+検査済みの公開物から[公開 URL の基準](/reference/ja/generated-output-checks/)を作成します。公開候補をアップロードする前にその基準と比較し、ホームページに加えて翻訳した見出しへの直接リンクも確認します。

@@ -29,3 +29,7 @@
 `PublicApiDocumentation` は、選択したパッケージとコンパイル済みの実例から公開宣言を取得します。宣言の説明には対応する XML を使います。ビルドすると、対象の英文が作業ディレクトリの `api/english-units.json` に出力されます。新しい項目は `api/ja` で翻訳し、パラメーター名、コード、XML のプレースホルダーを維持します。英語と日本語を照合してから `api/translation-reviews.json` を更新してください。
 
 ビルドは確認記録を読み取るだけです。認証情報、非公開の校正結果、NuGet のキャッシュは、公開用の入力ディレクトリの外に置きます。
+
+## 公開用の Markdown 索引を確認する
+
+生成したサイトの `llms-index.json` を開き、`overview/` と `reference/` の日英両方の項目を探します。ベースパスを考慮して `url` に対応する Markdown ファイルを見つけ、サイズを `bytes` と照合します。見出しを変更する場合は `anchor-aliases.json` に旧フラグメントを残します。

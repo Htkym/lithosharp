@@ -23,3 +23,7 @@ lithosharp okf validate --input knowledge --format sarif
 [サンプルのバンドル](/knowledge/index.html)には、バージョン 0.2 の英語と日本語の Markdown 原稿が含まれます。サイトのファクトリが各原稿に言語と公開先を指定し、`GuideSource` として登録します。
 
 公開した記事をバンドルとして出力するには、サイトの設定で `okf` を有効にします。`knowledge/` は出力用に空けてください。通常の Markdown ファイルについては[インデックスのガイド](/reference/ja/agent-ready/)をご覧ください。
+
+## バンドルを取得せずに記事を探す
+
+記事の URL、見出し、推定トークン数は `llms-index.json` にあります。[記事取得の例](/reference/ja/agent-ready-metadata/)では見出しを基に Markdown を選びます。OKF バンドルには専用の `index.md` とバージョンがあります。

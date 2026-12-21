@@ -27,3 +27,11 @@ dotnet tool install LithoSharp.Tool --version 6.0.0 --tool-path .tools
 - 事前検査、校正、Open Knowledge Format、移行の各コマンドは `lithosharp --help` で確認できます。
 
 [コマンド一覧](https://github.com/Htkym/lithosharp/blob/main/docs/cli.ja.md)、[JSON Schema](https://github.com/Htkym/lithosharp/blob/main/schemas/lithosharp.schema.json)、[移行手順](https://github.com/Htkym/lithosharp/blob/main/docs/migration-6.0.ja.md)、[配布状況](https://github.com/Htkym/lithosharp/blob/main/docs/distribution.ja.md)もご覧ください。
+
+## 事前検査
+
+```sh
+.tools/lithosharp preflight --mode static --input Guide/content/welcome.md --format json
+```
+
+静的な事前検査はプロジェクトを評価せずに指定したファイルを調べます。`.tools/lithosharp preflight Guide.csproj --mode trusted` はプロジェクトをコンパイルしてファクトリを実行するため、信頼できる入力だけに使ってください。どちらも検査範囲は一部です。描画結果を含めて検査するには `build --dry-run` を使います。

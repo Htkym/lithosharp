@@ -27,3 +27,7 @@ A static host must preserve route paths, file types, directory indexes and the b
 ## Editor scope
 
 Live diagnostics cover captured text and available project data. Changes in closed files, generated code or dynamic routes can require a refresh or a full build. A code action needs a precise, current source range. Check [editor support](language-server.md) and [diagnostics](diagnostics.md).
+
+## Check limits before accepting an empty report
+
+When the CLI reports `LSM013`, inspect the source size, included snippets and the reported parser limit. For [proofreading](proofreading.md), check `isComplete` and the parser status. A preview can still show the last successful build while the current edit is invalid.

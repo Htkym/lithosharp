@@ -44,3 +44,7 @@ When a page becomes private, rebuild and verify that the public artifact, mirror
 ## Quality and serving checks
 
 Use [existing output inspection](generated-output-checks.md) after transferring files. Check the host's status codes, content types and response bodies. A missing Markdown file must not be served as the HTML home page.
+
+## Choose a file for an AI client
+
+Use `llms.txt` for a list of titles and links. To answer a question about one heading or API symbol, [query the JSON index](agent-ready-metadata.md) and fetch just the matching Markdown file. For an offline corpus, download `llms-full.txt` and keep the build version alongside it.

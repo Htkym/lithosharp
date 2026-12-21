@@ -14,3 +14,7 @@ A heading such as `## First steps {#setup}` fixes its anchor at `setup`. Assign 
 ## Search
 
 Set `template.enableHeaderSearch` to `true`. Local search opens a matching section within a published article. To check a translated site, test a heading in each language and follow its result from the public base path.
+
+## Keep translated sections reachable
+
+Give the English and Japanese versions of an installation section the same explicit ID, such as `{#install}`. Test the two URLs independently. The page path selects the language and `#install` selects the section.

@@ -4,8 +4,10 @@
 
 ## 6.0.0
 
-LithoSharp 6 targets four NuGet packages and version 0.7.0 of the VS Code extension. See the [migration guide](docs/migration-6.0.md) for breaking changes and [distribution](docs/distribution.md) for availability.
+This major release uses four NuGet packages and the CLI from the same release for editor support. Start with [installation](docs/distribution.md) and the [v5 to v6 migration table](docs/migration-6.0.md). The VS Code extension targets 0.7.0.
 
+- Preserve the last valid preview when Markdown analysis stops with `LSM013`. Reconcile generated routes when a file changes during startup or a rebuild.
+- Keep older heading links through aliases and use the same heading IDs for the page, table of contents and Markdown index.
 - Start a Markdown guide with `lithosharp init`. The native CLI handles builds, previews and language service requests. A trusted C# factory can supply the same `DocsSite` model.
 - `build` stages and checks the output. Use `--dry-run` for validation and `verify-dist` to audit existing files. State and optional deployment manifests stay outside the public directory.
 - Page titles preserve the leading H1 anchor. Relative Markdown links resolve to published URLs, with source locations for missing targets. Navigation, section search and Markdown mirrors share the rendered content.

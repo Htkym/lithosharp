@@ -20,3 +20,7 @@ LithoSharp は、Markdown で書いた文書から静的な HTML を生成しま
 ## 文書の作成から公開まで
 
 原稿に `[準備](quickstart.md)` のような相対リンクを書くと、ビルド時に公開 URL へ変換されます。リンク先の見出しも検査し、検査に通ったファイルを出力します。[機能ガイド](features.md)と[公開手順](operations.md)もご覧ください。
+
+## LithoSharp 6 の構成
+
+CLI は `content/` の Markdown を読み、`dist/` に出力します。ビルドの指定方法は [CLI リファレンス](/reference/ja/cli/)、.NET 10 と 11 での導入方法は[配布ガイド](/reference/ja/distribution/)で確認できます。

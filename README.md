@@ -1,13 +1,20 @@
-# LithoSharp
+# LithoSharp 6 for Markdown and .NET API documentation
 
 [![build](https://github.com/Htkym/lithosharp/actions/workflows/build.yml/badge.svg)](https://github.com/Htkym/lithosharp/actions/workflows/build.yml)
 [![NuGet](https://img.shields.io/nuget/v/LithoSharp.svg)](https://www.nuget.org/packages/LithoSharp)
 
 English | [日本語](https://github.com/Htkym/lithosharp/blob/main/README.ja.md)
 
-Build a static documentation site from Markdown and one configuration file. LithoSharp checks internal links and heading anchors before publishing. Add a .NET project to generate API pages and compile the C# examples in your guide.
+**LithoSharp is a static site generator for Markdown and .NET API documentation.** Build a searchable documentation site with `lithosharp.json` and a directory of Markdown files. The native CLI checks links and headings, then writes static HTML, a sitemap and Markdown for AI assistants. A Markdown-only site needs no C# project, Node.js or application server.
 
-These instructions target **LithoSharp 6.0.0**. Check [distribution and availability](https://github.com/Htkym/lithosharp/blob/main/docs/distribution.md) before installing. Existing users can follow the [v6 migration guide](https://github.com/Htkym/lithosharp/blob/main/docs/migration-6.0.md).
+This guide targets **LithoSharp 6.0.0** with **Syntamark 4.0.1**. Check [installation options](https://github.com/Htkym/lithosharp/blob/main/docs/distribution.md) for availability or [upgrade from v5](https://github.com/Htkym/lithosharp/blob/main/docs/migration-6.0.md).
+
+| I want to… | Start here |
+| --- | --- |
+| Publish Markdown on GitHub Pages or another static host | [Quick start](https://github.com/Htkym/lithosharp/blob/main/docs/quickstart.md) · [Base URL and deployment checks](https://github.com/Htkym/lithosharp/blob/main/docs/generated-output-checks.md) |
+| Generate .NET API reference pages and compile C# examples | [`api.projects` and `csharp verify`](https://github.com/Htkym/lithosharp/blob/main/docs/code-example-verification.md) |
+| Check broken links and preview changes in VS Code | [Language server](https://github.com/Htkym/lithosharp/blob/main/docs/language-server.md) · [Diagnostic codes](https://github.com/Htkym/lithosharp/blob/main/docs/diagnostics.md) |
+| Give an AI assistant the right article or API symbol | [Markdown mirrors and `llms.txt`](https://github.com/Htkym/lithosharp/blob/main/docs/agent-ready.md) · [JSON index fields](https://github.com/Htkym/lithosharp/blob/main/docs/agent-ready-metadata.md) |
 
 ## Publish a guide
 
@@ -17,10 +24,10 @@ Use the native `lithosharp` executable for Markdown, or install the .NET tool wi
 dotnet tool install LithoSharp.Tool --version 6.0.0 --tool-path .tools
 .tools/lithosharp init Guide
 .tools/lithosharp build Guide
-.tools/lithosharp serve Guide
+.tools/lithosharp serve Guide --port 4317
 ```
 
-On Windows, the executable is `.tools/lithosharp.exe`. Edit `Guide/content/welcome.md` and save to refresh the preview. The leading H1 supplies the title and keeps its anchor. Link to another article with `[Setup](./setup.md#install)`. LithoSharp resolves it to the published URL and reports a missing heading at the source line and column.
+Open [the preview](http://localhost:4317/welcome.html). On Windows, the executable is `.tools/lithosharp.exe`. Edit `Guide/content/welcome.md` and save to refresh the preview. The leading H1 supplies the title and keeps its anchor. Link to another article with `[Setup](./setup.md#install)`. LithoSharp resolves it to the published URL and reports a missing heading at the source line and column.
 
 The starter created `Guide/lithosharp.json`. To deploy a Japanese guide under `/help/`, replace the file with the following settings.
 
@@ -35,11 +42,13 @@ The starter created `Guide/lithosharp.json`. To deploy a Japanese guide under `/
 
 Upload the contents of `Guide/dist/`. State lives in `Guide/.lithosharp/`. A validation failure leaves the previous publication in place.
 
+Stop the preview with Ctrl+C and rebuild after changing the configuration.
+
 | Task | Command |
 | --- | --- |
-| Validate a candidate without publishing | `lithosharp build Guide --dry-run` |
-| Record paths, sizes, MIME types and SHA-256 | `lithosharp build Guide --emit-deploy-manifest deploy.json` |
-| Audit an existing deployment directory | `lithosharp verify-dist -o Guide/dist --base-url https://example.org/help/` |
+| Validate a candidate without publishing | `.tools/lithosharp build Guide --dry-run` |
+| Record paths, sizes, MIME types and SHA-256 | `.tools/lithosharp build Guide --emit-deploy-manifest deploy.json` |
+| Audit an existing deployment directory | `.tools/lithosharp verify-dist -o Guide/dist --base-url https://example.org/help/` |
 
 ## Connect a .NET library
 
@@ -57,7 +66,15 @@ The guide and API pages link to each other when an article declares `sharpdeps.s
 | [LithoSharp.Testing](https://github.com/Htkym/lithosharp/blob/main/docs/testing.md) | Inspect pages, diagnostics and artifacts in isolated site tests |
 | [VS Code extension](https://github.com/Htkym/lithosharp/blob/main/extensions/lithosharp-vscode/README.md) | Navigate links and headings, inspect diagnostics and apply proofreading fixes |
 
-Local search opens the matching section and supports Japanese terms. Larger sites load index chunks on demand. [Agent Ready](https://github.com/Htkym/lithosharp/blob/main/docs/agent-ready.md) produces Markdown mirrors, `llms.txt`, `llms-full.txt` and a machine-readable index of sizes, estimated token counts, headings and symbols.
+Local search opens the matching section and supports Japanese terms. Larger sites load index chunks on demand.
+
+## Find LithoSharp documentation with an AI assistant
+
+Start with the [documentation map](https://github.com/Htkym/lithosharp/blob/main/docs/README.md) in this repository. On the [published site](https://htkym.github.io/lithosharp/), use [llms.txt](https://htkym.github.io/lithosharp/llms.txt) to browse Markdown links or [llms-index.json](https://htkym.github.io/lithosharp/llms-index.json) to select an article by `title` or `headings`. On this site, look up API names such as `WebsiteExamples.HasPublishedVersion` in `title`. Check the version on the published site when working from a development branch.
+
+For example, to answer “How do I validate a site without replacing it?”, find [CLI and site factories](https://htkym.github.io/lithosharp/reference/en/cli/index.md) in the index, fetch its `url` and look up `build MyDocs --dry-run`. Cite the guide and the matching section. The index includes `bytes` and `estimatedTokens` so a client can choose individual pages before loading the entire `llms-full.txt` export.
+
+Your own sites publish the same files by default. Set `"agentReady": false` to omit them. Review the Markdown output before deploying.
 
 Enable `"okf": true` for a separate knowledge bundle. When importing an existing [Open Knowledge Format bundle](https://github.com/Htkym/lithosharp/blob/main/docs/open-knowledge-format.md), declare `okf_version: "0.2"` or `okf_version: "0.3"` in the root `index.md`. Review auxiliary files and the publication policy before serving a bundle.
 

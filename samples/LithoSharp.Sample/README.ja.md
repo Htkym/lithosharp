@@ -17,3 +17,7 @@ lithosharp serve LithoSharp.Sample.csproj
 ```
 
 C# プロジェクトを使わずにブログを作る場合は `lithosharp init` を実行し、`lithosharp.json` に `"blog": true` を指定します。旧 URL の接頭辞を残すには `"routePrefix": "posts"` を指定します。[移行手順](https://github.com/Htkym/lithosharp/blob/main/docs/migration-6.0.ja.md)もご覧ください。
+
+## ブログの一覧を確認する
+
+`content/welcome.md` のタイトルを変えて再ビルドし、ホームページと `llms-index.json` に新しいタイトルが載っていることを確認します。一覧のリンクから以前と同じアドレスで記事を開けるかも確かめます。

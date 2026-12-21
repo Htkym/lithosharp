@@ -1,6 +1,6 @@
 ---
 title: "Deterministic generated pages"
-summary: "An article that appears in more than one generated topic page."
+summary: "Choose a fixed publication time when rendering typed entries."
 published_from: "2026-08-15T00:00:00Z"
 tags:
   - collections
@@ -11,4 +11,4 @@ environments:
 
 # Deterministic generated pages
 
-The topic pages are produced with `GeneratePages` from the published typed entries.
+The factory passes a fixed publication time to `ToPages` and appends the returned sources to `DocsSite.Pages`. The same clock value keeps the set of eligible articles stable across builds. To test the boundary, choose a date before this article’s `published_from` value and compare the generated menu.

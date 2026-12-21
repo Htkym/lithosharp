@@ -2,40 +2,35 @@
 
 [English](tooling-capabilities.md)
 
-`lithosharp capabilities`が返す機能情報と、ツール・プロジェクト・言語サーバーの識別情報を説明します。
+LithoSharp 6.0.0 の CLI は、プロジェクトを実行せずに、ツールのバージョン、同梱ライブラリ、利用できる機能を報告します。応答のスキーマは `1.0` です。
 
 ## 呼び出しと exit code
 
-```powershell
-lithosharp capabilities            # 人間向けテキスト
+```sh
 lithosharp capabilities --format json
 ```
 
-- プロジェクトを評価しません。プロジェクトディレクトリの外や、csproj が壊れているディレクトリでも動作し、MSBuild・C#・Node・依存関係の復元を起動しません。
-- `--format json` の標準出力は 1つの JSON ドキュメントです（JSON Lines ではありません）。
-- プロセスの終了コードは0（成功）、1（処理失敗）、2（使い方の誤り）です。`--format json`指定時の失敗はcapability reportの代わりに`schemaVersion`付きのCLIエラーenvelopeで返します。必須capabilityがない場合は、利用側でその機能を無効にしてください。
+標準出力を 1 件の JSON 文書として読みます。終了コードは成功時が 0、処理の失敗が 1、使い方の誤りが 2 です。失敗するとエラー用の応答が返ることがあるため、`capabilities` を読む前に終了コードと `success` を確認してください。
 
 ## レポートのフィールド
 
 | field | 型 | 意味 |
 | --- | --- | --- |
-| `schemaVersion` | string | レポートの schema version。現在 `1.0`。major 一致で互換 |
+| `schemaVersion` | string | レポートのスキーマ。現在は `1.0`。メジャーバージョンが一致すれば互換性あり |
 | `success` | bool | レポートを生成できたか |
 | `exitCode` | int | 0 または 1（レポート生成失敗時） |
 | `tool` | identity | 実行中のツール（`LithoSharp.Tool`） |
 | `core` | identity | ツールに同梱された Core（`LithoSharp`） |
-| `project` | object | プロジェクトコンテキストの解決状態。`resolved`、`coreVersion`、`reason` |
-| `contracts` | array | 既知の Tooling 契約（name / maturity / schemaVersion / description） |
-| `capabilities` | array | 提供する capability（name / maturity / schemaVersion / description / scope） |
+| `project` | object | プロジェクトの特定結果。`resolved`、`coreVersion`、`reason` |
+| `contracts` | array | ツールが認識する契約（name / maturity / schemaVersion / description） |
+| `capabilities` | array | 利用できる機能（name / maturity / schemaVersion / description / scope） |
 | `error` | string? | 失敗時の説明 |
 
-identity は `name` と `version` を持ちます。**ツールに同梱された Core、プロジェクトが参照する Core、
-Language Server に同梱された Core は別の identity として記録し、未解決の値を他の identity で埋めません**。
-未解決の `project.coreVersion` は `null` で、ツールの version を入れません。
-
-成功したCLI呼び出しではreportの`exitCode`は0です。Core APIの`ToolingCapabilities.CreateReport`に`error`を渡して作る失敗reportでは1になります。CLIの失敗は別形式のエラーenvelopeで返し、その`exitCode`は処理失敗が1、使い方の誤りが2です。エラーenvelopeをcapability reportとして扱わず、`success`と`exitCode`を確認してから機能一覧を読んでください。
+`tool.version` で起動した CLI を確認します。機能の問い合わせだけでは `project.resolved` は false、`project.coreVersion` は null です。特定のプロジェクトを調べるには、明示的に検査を実行します。信頼済みの事前検査では、ファクトリのアセンブリが参照するバージョンを `projectCoreVersion` で確認できます。ビルドするのは信頼できるプロジェクトに限ってください。
 
 ## Coreのcapability一覧（schema 1.0、すべてStable）
+
+CLI が報告する安定版の機能は次の 4 つです。名前と適用範囲を組み合わせて判定します。
 
 | name | scope | 意味 | capability が無い場合のクライアント動作 |
 | --- | --- | --- | --- |
@@ -44,11 +39,7 @@ Language Server に同梱された Core は別の identity として記録し、
 | `serve-shutdown` | （なし） | stdin 経由の構造化 serve 停止。重複・実行中・起動途中の停止要求は冪等 | 停止は Ctrl+C のみとし、UI にその制約を表示する |
 | `source-route-lookup` | `project-resolution` | project / collection / variant の識別を保った source→route 取得。複数候補は複数返す | 拡張子推測を行わず、route 未取得として表示する |
 
-Core API の `ToolingCapabilities.CreateReport` は上記の 4 機能を返します。
-
 ## Tool 専用の Preview capability
-
-Tool の `capabilities` コマンドはさらに次の Preview 機能を加えます。Core の一覧と CLI が返す一覧を混同しないでください。
 
 | name | maturity | schemaVersion | scope | 動作 |
 | --- | --- | --- | --- | --- |
@@ -59,47 +50,22 @@ Tool の `capabilities` コマンドはさらに次の Preview 機能を加え�
 | `preflight-static-inputs` | `Preview` | `1.0` | `markdown`, `mdx` | 明示した入力だけを、プロジェクトを評価せずに検査します。MDXには復元済みの解析用workerが必要です。 |
 | `preflight-trusted-catalog` | `Preview` | `1.0` | `trusted-catalog` | 明示的にコンパイルし、信頼するfactoryとcatalogを検査します。描画しません。 |
 
-すべてのmaturityは`Preview`で、二つのpreflight機能のschemaは`1.0`です。このreportだけでは選択したプロジェクトの対応機能は確定しません。trusted preflightはfactory assemblyが参照するCoreを`projectCoreVersion`として別途報告しますが、そのCoreの全機能や将来の描画結果を保証するものではありません。機能の有無は実際のreportから判定し、バージョンだけで推測しないでください。[実行範囲と報告形式](../src/LithoSharp.Tool/README.md#preflight)を参照してください。
-
-preflight reportの検査範囲は常に`Partial`です。成功は報告した工程に`Error`がなかったことを示し、最終HTMLや将来の描画を検査したという意味ではありません。
-
-`scope` の値は前方互換です。未知の scope 値は無視し、既知の scope だけで判定します。
-
-言語サーバーのinitialize応答は独自の`capabilities.experimental.lithosharp`を使います。`markdownInspection: true`、`mdxInspection: "on-demand-worker"`を通知し、`preflightStaticInputs`と`preflightTrustedCatalog`はどちらも`false`です。Tool専用のコマンドを言語サーバーへ送らないでください。`maturity`は文字列として扱い、Coreのenumにある値だけを前提にしないでください。
+指定した入力だけを調べるには[静的な事前検査](../src/LithoSharp.Tool/README.ja.md#事前検査)を使います。信頼済みの事前検査では、プロジェクトをコンパイルしてファクトリを実行します。どちらも検査範囲はビルドの一部です。生成したサイト全体を検査するには `build --dry-run` を実行してください。
 
 ## 交渉規則
 
-- 未知のフィールドと未知の capability 名は無視します（加算的な追加のみ行います）。
-- 必須 capability の欠落は `ToolingCapabilities.Require` で説明付きで失敗させ、機能を無効化します。
-  空配列や推測で代替しません。
-- schema version は major 一致で互換です（`ToolingCompatibility.IsCompatible`）。相手がより新しい minor
-  （例 `1.1`）でも互換とし、未知フィールドを無視します。major 不一致（例 `2.0`）は拒否します。
-- 既存 enum へ値を追加しても、古い利用側が数値に依存しないよう、レポートでは maturity を文字列で出力します。
+スキーマのメジャーバージョンが一致すれば、新しいマイナーバージョンも受け入れます。未知のフィールド、適用範囲、機能名は読み飛ばします。必須の機能がない場合はその機能を無効にし、理由を表示します。成熟度は文字列で読みます。
+
+エディターでは LSP の初期化応答にある `capabilities.experimental.lithosharp` を確認します。サーバーは `markdownInspection: true`、`mdxInspection: "on-demand-worker"` を返し、事前検査の 2 項目はどちらも `false` です。事前検査は CLI で実行します。
 
 ## スナップショットの識別と検証状態
 
-すべての編集機能が同じ結果形式を返すわけではありません。連携するインターフェイスの実際の項目を使ってください。
+要求と一緒に URI、文書のバージョン、プロジェクトの世代を保持し、古い状態への応答は破棄します。文書を閉じた後は、バージョンを伴わない空の診断一覧が届くことがあります。
 
-- `DocumentWorkspace.Id`はworkspaceを識別します。`InspectVersionedAsync`は文書のバージョンとprojectの世代を受け取り、古くなった処理を拒否します。返す`DocumentInfo`はコンテンツの情報と`ProjectStatus`を持ちますが、要求時の識別情報をすべて複製するわけではありません。呼び出し側でも要求の識別情報を保持してください。
-- `ProjectInspectionSnapshot.ToJson()`は`schemaVersion`、`projectId`、`projectGeneration`、`coreVersion`、`collection`、`language`、`schema`、`version`、`locale`、`acquiredAt`、`routes`を含みます。明示的に取得したデータであり、project assemblyの読み込みを指示するものではありません。
-- LSPの診断は`uri`、`version`、`diagnostics`、`lithosharpOpenGeneration`、`lithosharpContextGeneration`を持ちます。close時には文書のバージョンを付けずに診断を消去します。別通知の`lithosharp/analysisStatus`は`uri`、`version`、`language`、`state`（`ready`または`unavailable`）、`message`と、同じ2つの世代項目を持ちます。[言語サーバーのプロトコル](language-server.ja.md)を参照してください。
+[言語サーバー](language-server.ja.md)は、診断と `lithosharp/analysisStatus` に `lithosharpOpenGeneration` と `lithosharpContextGeneration` を付けます。解析状態には `uri`、`version`、`language`、`state`、`message` が含まれます。任意の `projectStatus`、`schemaName`、`schemaScope`、`projectId`、`projectGeneration`、`contextAcquiredAt` は、解析に使った情報を示します。
 
-任意項目の`projectStatus`、`schemaName`、`schemaScope`、`projectId`、`projectGeneration`、`contextAcquiredAt`は、適用したcontextと検査可能な範囲を示します。範囲の通知がない場合は不明として扱ってください。MDXではスキーマ名からMarkdownのバインド対応を推定しません。取得日時だけでは、すべての入力が最新と一致することは保証できません。
-
-`NoContext`では構文を検査できますが、プロジェクトに結び付くスキーマやルートは確定できません。`Resolved`、`Ambiguous`、`Unresolved`、`Draft`は明示した文脈でのルート解決状態であり、サイト全体の妥当性ではありません。
-snapshotのバインドは、組み込みスキーマと、明示的に取得した生成済みの静的スキーマに対応します。
-生成フィールドの検査には、取得したプロジェクト・スキーマの識別情報とハッシュが一致し、入力が属する集合を一意に特定できる必要があります。
-入力中に利用者のDTOコンストラクター、setter、検証コールバックを実行しません。
-独自の実行可能な検証と、ビルドが必要な判断は、引き続きコンパイラーとサイトビルドで検査します。
-スキーマの根拠がない場合や古い場合は、これらの検査を確認済みとは扱いません。
-
-`Partial`や取得不能の解析情報、カタログの`Unknown`を「検査済み、エラーなし」と表示しないでください。`LSM013`は解析を完了できなかったことを示します。LSPの`ready`は構文解析が利用できるという意味であり、ビルドや生成物検査を実行したことや、エラーがないことを意味しません。
+`ready` は構文を解析できたことを示します。`NoContext` の場合、プロジェクトのルートやスキーマは未確認です。結果が部分的な場合、解析できなかった場合、`LSM013` が出た場合は原稿を調べてください。独自の検証処理、生成物、複数の文書にまたがる確認にはサイトのビルドが必要です。
 
 ## 診断と位置の変換契約
 
-- 公開 API / CLI の位置は 1-based 行・列です（既存契約を維持）。
-- 内部 `SourceSpan` は UTF-16 code unit・0-based・半開区間です（既存契約を維持）。
-- Language Server への変換は 1箇所で行い、LSP は 0-based UTF-16 行列とします。
-- severity は Core の `Info` / `Warning` / `Error` を LSP の Information / Warning / Error へマッピングします。
-  例外文言から独自の診断 ID を作りません。
-- 位置を確定できない診断に架空の range を付けません。文書外の診断はプロジェクト出力側へ回します。
+CLI の診断は行と列を 1 から数えます。言語サーバーは 0 始まりの UTF-16 座標を使います。位置を変換するときは原文の改行を保ち、補助文字が占める長さを考慮してください。位置がない診断はプロジェクト全体の情報として表示します。Info、Warning、Error はそれぞれ LSP の Information、Warning、Error に対応します。

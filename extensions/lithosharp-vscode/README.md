@@ -118,3 +118,7 @@ Project detection works in untrusted workspaces. Building, serving, language-ser
 - Preview unavailable: build the document and check its route, draft status and server output.
 
 See [known limitations](https://github.com/Htkym/lithosharp/blob/main/docs/known-limitations.md) for Markdown compatibility, execution boundaries and supported platforms.
+
+## Upgrade an existing workspace to v6
+
+Run `lithosharp --version` in the workspace terminal. If you installed the CLI into `.tools`, set `lithosharp.cliPath` to the actual executable. Restart the language server and open two linked Markdown files. Change a target heading and confirm the referring file reports the broken fragment. Undo the edit to clear the diagnostic.

@@ -29,3 +29,7 @@ By default, each page gets a 1200 × 630 SVG social card containing the page tit
 ```
 
 Choose a font covering the actual titles. Keep a private font outside `public/` and review its license. Open the generated card and inspect the page's absolute `og:image` URL.
+
+## Check a site mounted below the host root
+
+For a base URL of `https://example.org/help/`, confirm that a request to `/help/images/router.png` returns the image. Test the same article from a nested route. Inspect the social card URL separately because a sharing client fetches it without opening the page.

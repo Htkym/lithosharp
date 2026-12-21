@@ -14,3 +14,7 @@ lithosharp restore-mdx path/to/worker
 C# ファクトリでは `Renderer = new MdxRenderer(workerDirectory)` と指定します。部分原稿は名前が `_` で始まるファイルかディレクトリに置いてください。描画した見出し、リンク、コンポーネントは Markdown と同じ経路で処理し、見出し単位の検索や Agent Ready と OKF 向けの Markdown への変換に使います。
 
 [MDX の設定](https://github.com/Htkym/lithosharp/blob/main/docs/mdx.ja.md)と[サンプル](https://github.com/Htkym/lithosharp/blob/main/samples/LithoSharp.MdxSample/README.ja.md)をご覧ください。
+
+## MDX が必要なページを選ぶ
+
+通常のガイドは `.md` のままにし、コンポーネントの取り込みや JSX が必要なページを `.mdx` にします。初回配信時は [MDX サンプル](https://github.com/Htkym/lithosharp/blob/main/samples/LithoSharp.MdxSample/README.ja.md)の静的ページとカウンターのあるページを比較し、スクリプトの読み込み後に操作を試してください。

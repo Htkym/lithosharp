@@ -17,3 +17,5 @@ on the same `DocsSite` to use a blog listing.
 The `Component` callback returns an `HtmlNode` for a named directive and its attributes.
 See the example in `MarkdownComponents.cs`. To add a stylesheet, include its relative
 path in `Theme.CssFiles` and place it under `public/`.
+
+To see attribute binding in action, open the typed article “Typed collections in practice” and compare the rendered version badge with the directive in `typed-content/first.md`.

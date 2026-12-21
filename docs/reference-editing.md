@@ -35,3 +35,7 @@ OKF uses the same acquired routes and the bundle reader's relation classificatio
 The input policy is separate from the Markdown body profile and native YAML profile. Explicit OKF input metadata allows an index or log without frontmatter and checks a concept's required string `type`. Unknown OKF metadata remains native YAML syntax and is not bound to an ordinary document DTO.
 
 After a known input changes, static input classification can remain available while routes, relation receipts, and semantic closure are discarded. This retained classification does not establish reference completeness. File membership changes and project changes require a fresh explicit acquisition.
+
+## Review a page move
+
+Moving `setup.md` to `basics/setup.md` changes the relative path from `welcome.md`. Check incoming links such as `[Setup](basics/setup.md#install)` and outgoing links in the moved file. Save the buffers and run `lithosharp build --dry-run` to catch references outside the editor scope.

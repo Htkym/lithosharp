@@ -22,3 +22,7 @@ Include the model in a [generated collection](source-generators.md) and test bot
 A factory can compare variant IDs or required translations after loading the complete set of inputs. Validate the exact scope you publish. The website checks English and Japanese source pairs and their byte hashes in [its source validator](../site/validate-coverage.mjs).
 
 The editor can report known field and link problems using a captured snapshot. A successful edit does not mean the factory has checked every document. Use `lithosharp build --dry-run` to validate the candidate.
+
+## Test the publication transition
+
+Keep `supported_version` absent in a draft fixture. Change only `status` to `Published` and confirm that the required field is reported. Add `supported_version: "6.0"` and repeat the same build. This isolates conditional validation from translation or route errors.

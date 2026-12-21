@@ -1,5 +1,7 @@
 # Performance measurements
 
+For the v6 Markdown CLI, see [measured build, preview and search results](../../docs/performance.md). Use `python eng/measure_guide.py <native-cli> <guide-directory> --count 15` for a prepared fixture. Record the filesystem and process launch method alongside the raw JSON. The site-generation comparison below measures a separate workload.
+
 Reserve the shared machine before a measurement campaign. Use fresh, short output paths. Record the exact SDK, runtime, commit and input hashes with every observation.
 
 ## Comparing the release with a candidate

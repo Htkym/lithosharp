@@ -13,7 +13,7 @@ environments:
 
 ## Typed rendering
 
-This page is loaded through `MarkdownContentCollectionLoader` and rendered as a typed entry.
+The v6 factory loads the article through `MarkdownContentCollectionLoader`. Its generated binder reads the title and publication fields. The component below uses a second binder for the version and stability attributes.
 
-:::component name="version-badge" version="3.0" stability="Preview"
+:::component name="version-badge" version="6.0" stability="Preview"
 :::

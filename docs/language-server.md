@@ -94,13 +94,8 @@ keeps unknown publication decisions deferred.
 Project selection, C# or project changes, input changes and a new explicit
 acquisition invalidate the old context. Completion and hover use the same
 buffer/context generation checks as diagnostics, including while requests wait
-for shared analysis. Programmatic callers can create a
-`FrontMatterSchemaSnapshot` from generated `SchemaJson` and attach it with
-`ProjectInspectionSnapshot.WithSchemas`; they must supply the acquisition hash
-and exact input paths themselves.
+for shared analysis. Keep acquired schema data with the exact input paths and context generation that produced it. Refresh the context after a change. Markdown section keys are internal to the server.
 
-Markdown section facts and keys are internal coordination data, not additional
-public `DocumentInfo` properties or a guarantee that MDX uses Markdown sections.
 Symbols and diagnostics share server-owned work for the same snapshot. Canceling
 a symbol, completion or hover request cancels that waiter, not shared diagnostic analysis.
 

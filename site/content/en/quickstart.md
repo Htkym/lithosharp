@@ -50,3 +50,7 @@ In `lithosharp.json`, set `site.title` and `site.baseUrl` to match your public s
 ## Next steps
 
 Explore [typed content](typed-content.md), [the editor](tooling.md) or [deployment checks](operations.md).
+
+## Check the files before uploading
+
+Open `MyDocs/dist/llms.txt` and locate the Markdown link to your first article. After setting the public URL, run `.tools/lithosharp build MyDocs --dry-run` to validate edits. Run a normal build to refresh the files you will upload.

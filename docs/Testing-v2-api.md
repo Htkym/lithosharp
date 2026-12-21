@@ -29,3 +29,7 @@ The selector language is bounded. Invalid syntax and unsupported features have s
 ## Migration
 
 Move callers from a mutable DOM to `page.Snapshot.Query` and `QueryAll`. For a v6 component use `SiteTestDocument.Render(HtmlNode)`, or generate the containing page and call `OpenPageAsync`. Use `lithosharp verify-dist` to inspect a completed directory.
+
+## Choose a query for a navigation test
+
+Use `Snapshot.Query("article h1")` to inspect the first title. To detect duplicate titles, inspect the count returned by `Snapshot.QueryAll("article h1")`. A test for a single matching element can miss a second heading.

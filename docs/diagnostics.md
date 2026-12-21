@@ -35,7 +35,7 @@ Fixing the header does not validate arbitrary C# schemas, dynamic routes or fina
 HTML. Save and run `lithosharp build <project>` for runtime loading, or use explicit
 `lithosharp preflight --mode static --input <file>` for bounded source inspection.
 See [front matter boundaries](typed-markdown-collections.md#front-matter-delimiters)
-and [preflight stages and coverage](../src/LithoSharp.Tool/README.md#preflight).
+and [preflight stages and coverage](../src/LithoSharp.Tool/README.md#preflight-checks).
 
 ## Front matter binding
 
@@ -145,3 +145,7 @@ The existing output contains an invalid URL, an empty required URL or a missing 
 A link in the existing HTML points to an anchor missing from the target page. Fix the source fragment or target heading ID.
 
 Run `lithosharp verify-dist --output dist --base-url https://example.org/` on the existing copy. It cannot inspect unpublished source edits or dynamic browser content. See [generation checks](site-quality.md) and [existing output checks](generated-output-checks.md).
+
+## Distinguish a missing page from a missing heading
+
+For `[Install](setup.md#install)`, first resolve `setup.md` relative to the referring file. If it exists, check the rendered heading ID in `setup.html`. Correct the link or keep a stable ID with `## Install {#install}`. Repeat the [failed build and recovery](golden-path.md) before deploying.

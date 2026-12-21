@@ -20,3 +20,7 @@ LithoSharp publishes documentation as static HTML. Write your first guide in Mar
 ## From content to published pages
 
 Use source-relative links such as `[Setup](quickstart.md)`. The build maps them to public routes, checks fragment targets and publishes the validated files. See the [feature guide](features.md) and [deployment workflow](operations.md).
+
+## LithoSharp 6 at a glance
+
+The CLI reads Markdown from `content/` and publishes the result in `dist/`. Read [the CLI reference](/reference/en/cli/) for build options or [the package guide](/reference/en/distribution/) for .NET 10 and 11 projects.

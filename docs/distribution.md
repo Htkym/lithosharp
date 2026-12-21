@@ -20,6 +20,8 @@ dotnet tool install LithoSharp.Tool --version 6.0.0 --tool-path .tools
 .tools/lithosharp build MyDocs
 ```
 
+For a Windows x64 package, extract `LithoSharp.Tool.6.0.0.win-x64.zip` into a new directory. From that directory, run `.\lithosharp.exe --version` in PowerShell. Keep the companion files from the same archive. Check which assets are available for the selected release.
+
 For native Linux x64 distribution, unpack `LithoSharp.Tool.6.0.0.linux-x64.zip` and keep the companion directories beside `lithosharp`. If the archive utility did not retain the executable bit, set it on the CLI. Use `./lithosharp init MyDocs` and `./lithosharp build MyDocs` for a Markdown site. C# compilation, API projects and verified C# snippets still need their SDK or managed companion. Keep the full installation together.
 
 ## VS Code extension
@@ -33,3 +35,7 @@ A Markdown-only build needs no Node.js. For trusted MDX inputs use Node.js 24.13
 ## Manual language-server use
 
 Configure an LSP client to run `lithosharp lsp` over standard input and output. For initialization options and diagnostics, see [the language-server guide](language-server.md).
+
+## Check the executable before upgrading
+
+Run `.tools/lithosharp capabilities --format json`. For v6.0.0, expect `tool.version` and `core.version` to be `6.0.0`. The schema can still be `1.0`. Use that executable in CI and in VS Code with extension 0.7.0. Remove v5 component references using the [upgrade table](migration-6.0.md).

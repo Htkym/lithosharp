@@ -43,3 +43,7 @@ To check existing HTML, use `SiteTestDocument.Parse(html)`. Query the current tr
 ## Cover the deployment
 
 Add tests for a public subpath, missing articles, old fragments and a page in each language. Run [verify-dist](generated-output-checks.md) on the transferred files. Use a browser to exercise keyboard focus, local search and interactive components.
+
+## Test the v6 publishing boundary
+
+Build a valid page in a temporary project and save the published bytes. Introduce a broken fragment in the source and check the diagnostic and the previous output together. Restore the target, change the body and check that the new build publishes the edit. See the [CLI walkthrough](golden-path.md).

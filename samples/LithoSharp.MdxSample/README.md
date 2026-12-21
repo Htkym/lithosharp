@@ -33,3 +33,7 @@ The [demo](BrowserDemo.cs) generates a cache manifest from a staging build. Serv
 After installing the browser fixture dependencies and Playwright Chromium and Firefox, run `./eng/Test-MdxBrowser.ps1` from the repository root with PowerShell. The test uses the Release build. It checks static pages and navigation under a strict content security policy. The editable playground runs separately because its sandboxed frame evaluates the submitted JavaScript.
 
 See the [MDX guide](https://github.com/Htkym/lithosharp/blob/main/docs/mdx.md) for imports, interactive components, static fallbacks and worker setup.
+
+## Try the interactive page
+
+Open `/guide/interactive/`, increment the counter from 3 to 4 and switch the language tab. Reload the page with the resulting query string. This tests browser code as well as the server-rendered text.

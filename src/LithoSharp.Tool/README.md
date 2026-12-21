@@ -27,3 +27,11 @@ Set `site.baseUrl` in `Guide/lithosharp.json` before deploying. Publish `Guide/d
 - Use `lithosharp --help` for preflight, proofread, Open Knowledge Format and migration commands.
 
 See the [command reference](https://github.com/Htkym/lithosharp/blob/main/docs/cli.md), [JSON Schema](https://github.com/Htkym/lithosharp/blob/main/schemas/lithosharp.schema.json), [upgrade guide](https://github.com/Htkym/lithosharp/blob/main/docs/migration-6.0.md) and [distribution details](https://github.com/Htkym/lithosharp/blob/main/docs/distribution.md).
+
+## Preflight checks
+
+```sh
+.tools/lithosharp preflight --mode static --input Guide/content/welcome.md --format json
+```
+
+Static preflight checks the named file without evaluating a project. Use `.tools/lithosharp preflight Guide.csproj --mode trusted` only for a project you trust. It compiles the project and runs its factory. Both modes report partial coverage. Use `build --dry-run` to check the rendered site.

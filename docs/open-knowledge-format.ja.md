@@ -65,3 +65,7 @@ lithosharp okf export --input knowledge --output exported-knowledge --format jso
 ## 新しい OKF を明示的に作る
 
 `lithosharp.json` に `"okf": true` を指定すると、公開記事を含む 0.2 のバンドルを `knowledge/` 以下に新しく生成します。生成先のパスは空けてください。既存のバンドルのバイト列を正確に保つには `okf export` を使います。
+
+## 記事の索引とバンドルを使い分ける
+
+ツールに公開記事を 1 件ずつ読ませる場合は [Agent Ready](agent-ready.ja.md) を使います。受け取る側が独自の索引とメタデータを持つバンドルを必要とする場合は OKF を選びます。出力後にプロジェクトのディレクトリから `lithosharp okf validate --input dist/knowledge --format json` を実行し、結果を確認してから配布します。

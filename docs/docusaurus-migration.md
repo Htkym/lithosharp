@@ -134,3 +134,7 @@ JavaScript configuration execution, `react-live` imports from code editors
 and `useBaseUrl`/`useDocusaurusContext` exports have no LithoSharp
 equivalent. The report flags them (`LSMIG001`/`LSMIG002`/`LSMIG003`) and the
 build fails explicitly instead of rendering silently wrong output.
+
+## Validate the converted site in v6
+
+Keep the source tree and conversion report until you have checked old slugs, heading links and sidebar entries. For any item requiring manual work, compare the old URL with the published target. Use [v6 route settings](migration-6.0.md) and [deployment checks](generated-output-checks.md) before changing traffic.

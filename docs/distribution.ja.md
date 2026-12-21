@@ -20,6 +20,8 @@ dotnet tool install LithoSharp.Tool --version 6.0.0 --tool-path .tools
 .tools/lithosharp build MyDocs
 ```
 
+Windows x64 版の `LithoSharp.Tool.6.0.0.win-x64.zip` は新しいディレクトリに展開します。そのディレクトリで PowerShell から `.\lithosharp.exe --version` を実行してください。同梱ファイルは同じアーカイブのものを使います。配布されているファイルは対象リリースで確認してください。
+
 Linux x64 のネイティブ版を使う場合は `LithoSharp.Tool.6.0.0.linux-x64.zip` を展開し、同梱ディレクトリを `lithosharp` の隣に置きます。展開後に実行権限がない場合は CLI に付与します。Markdown サイトは `./lithosharp init MyDocs` と `./lithosharp build MyDocs` で作成できます。C# のコンパイル、API プロジェクト、C# コード例の検査には SDK や同梱の .NET プログラムが必要です。配布物の構成は維持してください。
 
 ## VS Code拡張機能
@@ -33,3 +35,7 @@ Markdown だけのサイトには Node.js は不要です。信頼できる MDX 
 ## 言語サーバーを個別に使う場合
 
 LSP クライアントから `lithosharp lsp` を起動し、標準入出力で通信するように設定します。初期化の設定や診断については[言語サーバーのガイド](language-server.ja.md)をご覧ください。
+
+## 更新前に起動する CLI を確認する
+
+`.tools/lithosharp capabilities --format json` を実行します。v6.0.0 では `tool.version` と `core.version` は `6.0.0` です。スキーマは `1.0` のままです。CI と VS Code 拡張 0.7.0 の両方で同じ実行ファイルを指定します。v5 の個別パッケージは[移行表](migration-6.0.ja.md)に沿って整理します。

@@ -18,6 +18,7 @@ The JSON index is an array with one entry per published article.
 
 | Field | Meaning |
 |---|---|
+| `title` | Article title |
 | `url` | Absolute Markdown URL |
 | `bytes` | UTF-8 byte count |
 | `estimatedTokens` | Approximation based on bytes, rounded up at three bytes per token |
@@ -37,3 +38,19 @@ The index follows structured article nodes. Navigation and site-wide footer text
 ## What is verified
 
 The website checks that mirror files exist, their byte counts match, and indexed section IDs occur in the HTML. Inspect deployed headers and streaming behavior on the target host.
+
+## Retrieve one article by heading
+
+With the [quick start](quickstart.md) site built, run this Python 3 example from the directory containing `MyDocs`. It prints the Markdown URL and size of the page containing the Install section.
+
+```python
+import json
+from pathlib import Path
+
+pages = json.loads(Path("MyDocs/dist/llms-index.json").read_bytes())
+for page in pages:
+    if any(h["id"] == "install" for h in page["headings"]):
+        print(page["title"], page["url"], page["bytes"])
+```
+
+For a .NET reference, look for a documentation identifier in `symbols`. This list can be empty, particularly for custom reference pages. In that case, match the API name against `title` or `headings`. Fetch the selected `url` after deployment. The heading ID identifies the matching section in the HTML page.

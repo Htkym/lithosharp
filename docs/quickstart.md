@@ -4,7 +4,7 @@
 
 This walkthrough builds a small Markdown site, checks a source link and previews a heading change. All paths are relative to a new working directory. If you already publish a site, see [the 6.0 upgrade guide](migration-6.0.md).
 
-## Create typed Markdown Docs
+## Create a Markdown site
 
 Choose the native CLI or install the .NET tool with the .NET 10 or 11 SDK. The commands below use a local tool. They target 6.0.0, so check [distribution and availability](distribution.md) before installation.
 
@@ -15,9 +15,9 @@ dotnet tool install LithoSharp.Tool --version 6.0.0 --tool-path .tools
 
 On Windows, use `.tools/lithosharp.exe`. The starter contains `MyDocs/lithosharp.json` and `MyDocs/content/welcome.md`. Type checks from a C# model are optional.
 
-## Edit the C# contract and Markdown
+## Link two Markdown pages
 
-Set `site.title` in `lithosharp.json`. For local work keep `site.baseUrl` at `https://example.com/`. Replace `content/welcome.md` with this Markdown.
+Set `site.title` in `MyDocs/lithosharp.json`. For local work keep `site.baseUrl` at `https://example.com/`. Replace `MyDocs/content/welcome.md` with this Markdown.
 
 ```markdown
 # Welcome
@@ -29,7 +29,7 @@ Read [the setup steps](setup.md#install).
 Save the page to update the preview.
 ```
 
-Create `content/setup.md`.
+Create `MyDocs/content/setup.md`.
 
 ```markdown
 # Setup
@@ -48,6 +48,12 @@ A C# project can also require metadata such as a title or publication date. See 
 ```
 
 Look for `MyDocs/dist/welcome.html`. It contains one page title, a table of contents starting at “First edit” and a link to `/setup.html#install`. Try changing the source link to `setup.md#missing`. The build reports the missing fragment and leaves the previously published files in place. Restore the original link.
+
+After fixing the link, validate the edit without replacing `dist/`.
+
+```sh
+.tools/lithosharp build MyDocs --dry-run --format json
+```
 
 ## Use generated references
 

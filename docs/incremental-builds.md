@@ -22,3 +22,7 @@ lithosharp build MyDocs --format json
 Compare `cached` and `generatedFiles`. Edit one heading and run the command again. Test a missing file and a changed file separately in a disposable output copy. Never include the state directory in the public upload.
 
 C# factories, API projects, raster cards and MDX can require external work. Avoid assuming a cache hit for those sites. Use [the build stages](build-graph.md) to separate rendering from compilation and restoration.
+
+## Diagnose an unchanged preview
+
+Check the latest diagnostic before clearing state. A failed edit can leave the last valid HTML visible. In WSL, test file notifications on the filesystem holding the sources, especially for a Windows drive mounted at `/mnt/`. Compare a local Linux copy if the editor saves a file but the watcher receives no event.

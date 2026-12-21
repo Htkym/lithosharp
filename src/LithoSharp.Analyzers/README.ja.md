@@ -102,3 +102,7 @@ Error：一意に選ばれた同じ最新の Closed な生成カタログ内で�
 ### LSA9001
 
 `RequireStaticCoverage` は既定で無効です。`.editorconfig` に `dotnet_diagnostic.LSA9001.severity = error` を設定すると、`StaticSiteManifest.GetUrl(string)` の検索対象や引数を確定できない場合に、その範囲と理由を報告します。最新の Closed なマニフェストと既知の文字列を使う検索は対象外です。この規則が確認するのは検索の検証範囲です。参照先の欠落については `LSA1201` を参照してください。
+
+## v6 の導入を確認する
+
+`LithoSharp` 6.0.0 を参照するとアナライザーも導入されます。旧版の個別参照を外し、利用側のプロジェクトを復元してビルドします。期待した診断が出ないときは、スキーマを変える前に `AdditionalFiles` のメタデータと規則の重大度を確認してください。

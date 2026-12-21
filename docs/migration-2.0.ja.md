@@ -1,5 +1,7 @@
 # 2.2.0への更新
 
+> これは v2 向けの移行記録です。現行のパッケージ構成とコマンドは [LithoSharp 6 への移行](migration-6.0.ja.md)をご覧ください。
+
 [English](migration-2.0.md)
 
 このガイドはLithoSharp 2.2.0への更新と、2.1.3のDocs readerから型付きDocsへの任意の移行を説明します。VS Code拡張のバージョンは0.4.0です。
@@ -124,4 +126,4 @@ static modeはMSBuild、site factory、plugin、bundle、SSRを実行しませ�
 .tools/lithosharp preflight site.csproj --mode trusted --input page.md --format json
 ```
 
-trusted modeはprojectとfactory/catalogのコードを実行しますが、描画や出力公開は行いません。coverageはPartialにとどまり、最終HTML、動的な処理、site全体への帰属判定はこの証明の対象外です。成功は報告した段階にErrorがないという意味で、後のbuildを許可する証明ではありません。通常buildのruntime検証と最終品質検査は引き続き必要です。詳細な報告形式は[Toolの案内](../src/LithoSharp.Tool/README.md#preflight)を参照してください。
+trusted modeはprojectとfactory/catalogのコードを実行しますが、描画や出力公開は行いません。coverageはPartialにとどまり、最終HTML、動的な処理、site全体への帰属判定はこの証明の対象外です。成功は報告した段階にErrorがないという意味で、後のbuildを許可する証明ではありません。通常buildのruntime検証と最終品質検査は引き続き必要です。詳細な報告形式は[Toolの案内](../src/LithoSharp.Tool/README.ja.md#事前検査)を参照してください。

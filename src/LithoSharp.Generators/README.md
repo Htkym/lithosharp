@@ -126,3 +126,7 @@ the lookup `Open`.
 ## Fixed full HTML plans
 
 `FixedHtmlSiteAttribute` and `FixedHtmlPageAttribute` opt a static partial class into the limited fixed-file owner. The generated `FixedHtmlPlan` calls only the declared page methods, snapshots their HTML as strict UTF-8 generated assets, and publishes through `FixedHtmlSitePlan.GenerateAsync`. Invalid declaration shapes and duplicate output files are `LSG001` errors. Dynamic page methods are valid runtime content but are not Closed compiler evidence. No site-wide anchor manifest or closure for arbitrary factories, layouts, extensions or Markdown headings is emitted. See the [LSA1202 subset and example](https://github.com/Htkym/lithosharp/blob/main/src/LithoSharp.Analyzers/README.md#lsa1202).
+
+## Upgrade a collection from v5
+
+Keep the collection declaration and its `AdditionalFiles` metadata together when moving to the combined `LithoSharp` package. The compiler extension includes the netstandard2.0 assembly of Syntamark 4.0.1. Remove any previous `Syntamark.Source` import and check the generated catalog after restoring.

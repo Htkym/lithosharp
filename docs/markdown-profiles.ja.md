@@ -22,3 +22,7 @@ C# プロジェクトでは、名前付きのコンポーネントに属性値�
 公式サイトは `DocsSite.Component` に関数を登録し、名前を確認して属性を生成済みのバインダーへ渡します。戻り値はバージョンを含む `HtmlNode` です。[モデルと描画処理](../site/WebsiteModels.cs)では、未登録の名前や不正な値を検出します。
 
 操作できる React コンテンツには [MDX](mdx.ja.md) を使います。原稿上の範囲と解析の制約は [Syntamark のガイド](syntamark-contracts.ja.md)を参照してください。
+
+## 見出しを翻訳しても URL を維持する
+
+`## Install {#setup}` を `## インストール {#setup}` に変えると、表示名を翻訳しても `#setup` で参照できます。目次と[生成した索引](agent-ready-metadata.ja.md)の `id` を確認してください。

@@ -23,3 +23,7 @@ Validation checks structure and references. Review the evidence behind any claim
 The [sample bundle](/knowledge/index.html) is a pair of Markdown articles in this site. Its source documents use version 0.2. The site factory assigns each article a `GuideSource` with its own language and route.
 
 To export your published articles as a bundle, enable `okf` in your site configuration. Reserve `knowledge/` for the generated files. For the ordinary Markdown mirrors, see [the indexing guide](/reference/en/agent-ready/).
+
+## Find one article without downloading the bundle
+
+Use `llms-index.json` for individual page URLs, headings and estimated token counts. The [retrieval example](/reference/en/agent-ready-metadata/) selects a Markdown file by heading. The OKF bundle has its own `index.md` and version.

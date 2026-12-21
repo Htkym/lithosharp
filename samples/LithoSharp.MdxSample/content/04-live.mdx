@@ -9,3 +9,5 @@ import LiveCode from '@lithosharp/live-code';
 This playground accepts JavaScript React code. It runs in an opaque iframe with network and storage access disabled.
 
 <LiveCode code={'function Demo(){const [n,set]=React.useState(1);return React.createElement("button",{onClick:()=>set(n+1)},"Live "+n)};render(React.createElement(Demo));'} fallback="A counter starts at one. Run to try it." />
+
+Run the example and click the button. Change the initial state from 1 to 5, run it again and confirm that the new counter starts at 5.

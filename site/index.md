@@ -1,9 +1,9 @@
 ---
-description: Publish searchable documentation from Markdown and C# with LithoSharp.
+description: LithoSharp 6 generates static documentation, .NET API references and Markdown for AI assistants.
 ---
 # LithoSharp
 
-Turn Markdown into a static documentation site with local search. Add C# when you need to combine several sources or customize navigation.
+LithoSharp 6 builds searchable static sites from Markdown and a JSON file. Add .NET API references, verify C# examples and publish Markdown for AI assistants.
 
 [Create a site](content/en/quickstart.md) · [日本語で始める](content/ja/quickstart.md)
 
@@ -16,7 +16,7 @@ Turn Markdown into a static documentation site with local search. Add C# when yo
 
 ## 日本語
 
-Markdown からサイト内検索付きの静的サイトを作成できます。複数の原稿をまとめたり、ナビゲーションを変えたりするときは C# を使えます。
+LithoSharp 6 は Markdown と JSON 設定から、検索機能付きの静的サイトを生成します。.NET API リファレンスの生成、C# のコード例の検証、AI 向けの Markdown の公開にも対応しています。
 
 - [はじめに](content/ja/introduction.md)と[機能ガイド](content/ja/features.md)
 - [API リファレンス](content/ja/api.md)と[ナレッジの公開](content/ja/knowledge.md)

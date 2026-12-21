@@ -65,3 +65,7 @@ Use a new export directory. Export preserves captured bytes. Inspect the report 
 ## Create new OKF explicitly
 
 Set `"okf": true` in `lithosharp.json` to generate a new 0.2 bundle of published reference articles under `knowledge/`. Reserve the generated paths. This operation creates a representation of published content. For exact preservation of an existing bundle, use `okf export`.
+
+## Choose between an index and a bundle
+
+To let a client read a single published page, use [Agent Ready](agent-ready.md). Choose OKF when the receiving tool needs a bundle with its own index and metadata. After export, run `lithosharp okf validate --input dist/knowledge --format json` from the project directory and inspect the report before distributing the bundle.

@@ -1,5 +1,7 @@
 # C# reference rename preview
 
+[日本語](csharp-reference-rename.ja.md)
+
 Use the opt-in Tool command when a regenerated catalog will rename a static C#
 member. Supply the original catalog metadata and every caller source file you want
 inspected. The type uses its exact CLR metadata name, including `+` for nesting.
@@ -42,3 +44,7 @@ explicit work. An exit code of 0 means at least one guarded replacement is
 available for review. Exit 1 means no applicable preview; exit 2 means invalid
 usage, and exit 130 means cancellation. Input/compiler issues and manual scopes
 remain visible even when a proven subset is available.
+
+## Finish the rename
+
+After reviewing the preview, update the catalog declaration and the affected callers together. Rebuild to regenerate the member, then check any Markdown links separately with [reference editing](reference-editing.md). A generated source edit disappears on the next compilation.

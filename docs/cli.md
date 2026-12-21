@@ -61,3 +61,15 @@ A missing local document or fragment stops the build. Fix the source location in
 ## Distribution boundaries
 
 The native CLI handles ordinary Markdown builds. A C# project executes user code, and MDX can execute JavaScript. Build only trusted projects. Read [the installation guide](distribution.md) before distributing the tool.
+
+## Run the CLI from a script
+
+Use the same executable for discovery and the build. The following commands assume the local installation from the [quick start](quickstart.md).
+
+```sh
+.tools/lithosharp capabilities --format json
+.tools/lithosharp build MyDocs --dry-run --format json
+.tools/lithosharp build MyDocs --emit-deploy-manifest deploy.json
+```
+
+Check each exit code before continuing. The tool version identifies the installed product. `schemaVersion` identifies the response format. Keep `deploy.json` outside `MyDocs/dist/` and use it only after the publishing build succeeds.

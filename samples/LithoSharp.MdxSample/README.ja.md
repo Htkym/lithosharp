@@ -33,3 +33,7 @@ lithosharp serve LithoSharp.MdxSample.csproj
 ブラウザーテストの依存パッケージと Playwright の Chromium、Firefox を用意し、リポジトリ直下の PowerShell で `./eng/Test-MdxBrowser.ps1` を実行します。テストは Release ビルドを使い、厳格なコンテンツセキュリティポリシーの下で静的ページと画面遷移を検証します。編集可能なコード例では、隔離したフレーム内で入力した JavaScript を実行するため、別の配信環境で検証します。
 
 モジュールの読み込み、対話型コンポーネント、静的な代替表示、ワーカーの設定については [MDX のガイド](https://github.com/Htkym/lithosharp/blob/main/docs/mdx.ja.md)をご覧ください。
+
+## 操作できるページを試す
+
+`/guide/interactive/` を開き、カウンターを 3 から 4 に進め、言語タブを切り替えます。切り替え後のクエリ文字列を残してページを再読み込みし、生成済みの本文とブラウザー側の処理を確認します。

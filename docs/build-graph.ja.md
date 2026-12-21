@@ -23,3 +23,7 @@ Docs サイトでは既定のテンプレートを使います。JSON で `"blog
 ## 生成レポート
 
 応答には `generatedFiles`、`outputDirectory`、`siteBasePath` が含まれます。`--emit-deploy-manifest deploy.json` を指定すると、ファイルごとのコンテンツの種類、バイト数、SHA-256 のチェックサムが得られます。この一覧は出力先と状態ディレクトリの外に保存します。
+
+## 見出しを変えたときの確認箇所
+
+他の記事から参照される見出しを変えたら、HTML の ID、目次、参照元のリンク、`llms-index.json` の `headings` を確認します。公開済みのフラグメントは[アンカーの別名](migration-6.0.ja.md)で維持できます。

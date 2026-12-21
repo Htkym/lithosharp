@@ -16,3 +16,5 @@ With the CLI, the same settings live under `site` in `lithosharp.json`.
 Use `Template.CollapseTopics` to group links under expandable headings.
 For a custom sidebar, return an `HtmlNode` from `DocsSite.Navigation`.
 The callback receives the page URL, language and published entries.
+
+To check the deployment path, compare a link in the menu with the Markdown URL in `dist/llms-index.json`. Both should include the path from your base URL.

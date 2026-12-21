@@ -13,3 +13,7 @@ LSA1401 replaces only a direct literal of a verified fresh Closed manifest with 
 The action revalidates current compiler inputs and refuses stale workspace snapshots. Standard CodeAction preview and undo apply. Document, project and solution FixAll prove every target using its original project compilation and apply the independent literal replacements atomically. An unproved target or any intervening solution edit prevents the whole action. Project and solution actions also refuse linked files and diagnostics without an editable original source document. Existing fresh-manifest proof limits, including unsupported compilation references, still apply. Missing routes, raw HTML, headings and arbitrary URL expressions are never repaired by guessing.
 
 See the [analyzer guide](../LithoSharp.Analyzers/README.md) for the diagnostic rules.
+
+## Verify a route fix
+
+After applying the LSA1401 fix, rebuild and compare the URL in the rendered link with the previous publication. If the fix disappears after a file move, regenerate the catalog and check whether the target still has exactly one matching reference.

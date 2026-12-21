@@ -8,7 +8,8 @@
     "inspect-an-okf-bundle": "choose-the-integration",
     "quick-start-build-and-serve-a-docs-site": "publish-a-guide",
     "what-gets-checked": "publish-a-guide",
-    "when-to-use-lithosharp": "choose-the-integration"
+    "when-to-use-lithosharp": "choose-the-integration",
+    "lithosharp": "lithosharp-6-for-markdown-and-net-api-documentation"
   },
   "overview/ja/introduction/": {
     "agent-ready-okf": "用途に合わせて選ぶ",
@@ -25,7 +26,8 @@
     "よくある質問": "用途に合わせて選ぶ",
     "ドキュメントとサンプル": "関連資料",
     "主な用途": "用途に合わせて選ぶ",
-    "工程ごとの検査": "ガイドを公開する"
+    "工程ごとの検査": "ガイドを公開する",
+    "lithosharp": "lithosharp-6-で作る-markdown-と-net-api-ドキュメント"
   },
   "packages/en/src-lithosharp-analyzers/": {
     "lsa1003": "analysis-scope",
@@ -78,6 +80,10 @@
   "reference/en/markdown-profiles/": {
     "markdown-profiles": "markdown-and-components"
   },
+  "reference/en/quickstart/": {
+    "create-typed-markdown-docs": "create-a-markdown-site",
+    "edit-the-c-contract-and-markdown": "link-two-markdown-pages"
+  },
   "reference/en/site-quality/": {
     "english": "site-quality-checks",
     "site-quality-checks--サイト品質検査": "site-quality-checks",
@@ -126,6 +132,15 @@
   },
   "reference/ja/proofreading/": {
     "任意の校正": "日本語を校正する"
+  },
+  "reference/ja/quickstart/": {
+    "型付きmarkdown-docsを作る": "markdown-サイトを作る",
+    "cの型とmarkdownを編集する": "markdown-で別のページの見出しへリンクする",
+    "first-build": "html-の生成結果を確認する",
+    "mdxと対話componentの追加": "mdx-で操作できる部品を追加する",
+    "cmarkdown": "markdown-で別のページの見出しへリンクする",
+    "markdown-docs": "markdown-サイトを作る",
+    "mdxcomponent": "mdx-で操作できる部品を追加する"
   },
   "reference/ja/syntamark-contracts/": {
     "section": "プロファイルと描画",

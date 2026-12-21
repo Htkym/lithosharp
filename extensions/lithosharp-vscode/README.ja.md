@@ -115,3 +115,7 @@ MDX preflightでは`lithosharp.nodeExecutable`をCLIの`--node-executable`へ渡
 - プレビューを開けない場合は文書をビルドし、経路、下書き設定、サーバーの出力を確認してください。
 
 Markdownの対応範囲、コード実行の境界、対応する環境は[既知の制約](https://github.com/Htkym/lithosharp/blob/main/docs/known-limitations.ja.md)を参照してください。
+
+## 既存のワークスペースを v6 に移行する
+
+ワークスペースの端末で `lithosharp --version` を実行します。`.tools` に導入した場合は、`lithosharp.cliPath` に実行ファイルのパスを指定します。言語サーバーを再起動して、リンクでつながった Markdown を 2 件開きます。参照先の見出しを変更するとリンク元に診断が表示され、変更を取り消すと診断が消えることを確認してください。

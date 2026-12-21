@@ -15,3 +15,5 @@ It calls [HasPublishedVersion](../../../api/en/M-LithoSharp.Website.Examples.Web
 
 :::component name="version-badge" version="6.0"
 :::
+
+For a published page, `HasPublishedVersion(false, "6.0")` returns `true`. Passing `null` as the version returns `false`. A draft can omit the version.

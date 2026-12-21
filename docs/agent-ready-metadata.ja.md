@@ -18,6 +18,7 @@ JSON 索引は公開記事ごとの項目を持つ配列です。
 
 | 項目 | 内容 |
 |---|---|
+| `title` | 記事のタイトル |
 | `url` | Markdown の絶対 URL |
 | `bytes` | UTF-8 のバイト数 |
 | `estimatedTokens` | 3 バイトを 1 トークンとして端数を切り上げた概算値 |
@@ -37,3 +38,19 @@ JSON 索引は公開記事ごとの項目を持つ配列です。
 ## 検証する範囲
 
 公式サイトでは Markdown ファイルの存在、バイト数の一致、索引の節の ID が HTML にあることを検査します。配信時のヘッダーや応答の動作は対象ホストで確認してください。
+
+## 見出しから記事を 1 件取得する
+
+[クイックスタート](quickstart.ja.md)のサイトをビルドしたら、`MyDocs` があるディレクトリで次の Python 3 の例を実行します。「インストール」の節がある記事の Markdown 版の URL とサイズが表示されます。
+
+```python
+import json
+from pathlib import Path
+
+pages = json.loads(Path("MyDocs/dist/llms-index.json").read_bytes())
+for page in pages:
+    if any(h["id"] == "インストール" for h in page["headings"]):
+        print(page["title"], page["url"], page["bytes"])
+```
+
+.NET API を検索する場合は、`symbols` に目的のドキュメント ID が含まれる記事を選びます。独自に生成したリファレンスなどで `symbols` が空の場合は、`title` や `headings` で API 名を探します。配信後に `url` から本文を取得し、HTML 版の該当箇所を示すときは見出し ID を使います。

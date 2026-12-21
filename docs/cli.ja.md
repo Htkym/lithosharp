@@ -61,3 +61,15 @@ public sealed class ManualFactory : ISiteFactory
 ## 配布方式の制限
 
 通常の Markdown ビルドはネイティブ版 CLI で行えます。C# プロジェクトでは利用者のコードが、MDX では JavaScript が実行されるため、信頼できるプロジェクトだけをビルドしてください。配布前に[インストール手順](distribution.ja.md)を参照してください。
+
+## スクリプトから CLI を呼ぶ
+
+[クイックスタート](quickstart.ja.md)でインストールしたローカルの CLI を、機能の確認からビルドまで使います。
+
+```sh
+.tools/lithosharp capabilities --format json
+.tools/lithosharp build MyDocs --dry-run --format json
+.tools/lithosharp build MyDocs --emit-deploy-manifest deploy.json
+```
+
+各コマンドの終了コードを確認してから次へ進みます。ツールのバージョンはインストールした製品を、`schemaVersion` は応答形式を示します。`deploy.json` は `MyDocs/dist/` の外に置き、公開用のビルドが成功したときだけ使います。

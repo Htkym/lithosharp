@@ -49,3 +49,7 @@ Provide a single complete region whose contents compile as a standalone example.
 ## Find examples affected by API changes
 
 Run the build after a signature change. A removed declaration can fail a symbol link, a verified snippet, or both. Review the API page's guide links, inspect compiler diagnostics and run tests for any behavior that compilation cannot establish.
+
+## Check that the example is compiled
+
+In a copy of the example, replace `document.Title` with a nonexistent member and run `lithosharp build --dry-run` from the guide directory. Check that the error points back to the fence. Restore the member and build again. A verified fence checks compilation. Use a test project to exercise behavior.

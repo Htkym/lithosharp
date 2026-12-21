@@ -77,3 +77,7 @@ Use `enableHeaderSearch` to expose search. Put site-specific links in structured
 ### Stable article layout and footer sizing
 
 Test long translated titles, a narrow screen, keyboard focus and a page with no level-two headings. A missing table of contents should leave the article usable.
+
+## Test navigation with two pages
+
+Start with the [quick start](quickstart.md) pages. Open `welcome.html`, follow the link to the Install section and search for the same heading in the header. If a link works locally but fails after deployment, compare the generated path with `site.baseUrl` before editing the template.

@@ -102,3 +102,7 @@ Missing/unknown IDs, ambiguous scopes, handwritten/Open/Stale/Unavailable catalo
 ### LSA9001
 
 Enable `RequireStaticCoverage` with `dotnet_diagnostic.LSA9001.severity = error` in `.editorconfig`. This rule is disabled by default. It reports the scope and reason when the analyzer cannot prove the inputs to a `StaticSiteManifest.GetUrl(string)` lookup. A fresh Closed manifest and known string candidates satisfy the policy. See `LSA1201` for missing routes.
+
+## Check the v6 installation
+
+A consumer that references `LithoSharp` 6.0.0 already has the analyzer. Remove the old standalone reference, restore and build the consuming project. For a missing diagnostic, check the file's `AdditionalFiles` metadata and the rule's configured severity before changing the schema.

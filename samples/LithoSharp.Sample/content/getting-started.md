@@ -28,3 +28,5 @@ await blog.BuildAsync(Directory.GetCurrentDirectory());
 
 Look for `index.html`, the post pages and `search-index.json` under `dist/`.
 The default Agent Ready output includes `llms.txt` and the Markdown version of each post.
+
+Use `llms-index.json` to find the Markdown URL of a post by title. Open the corresponding file under `dist/` to review the text a reader can retrieve.

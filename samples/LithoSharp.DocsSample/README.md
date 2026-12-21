@@ -31,3 +31,7 @@ lithosharp verify-dist -o dist --base-url https://example.com/
 ```
 
 The repo uses project references for development. For a separate project, follow the [typed collection guide](https://github.com/Htkym/lithosharp/blob/main/docs/typed-markdown-collections.md).
+
+## Compare both input paths
+
+Edit `content/introduction.md` and one file under `typed-content/`. Open both pages from the menu after the build. Compare the Markdown mirrors in `dist/` and check the entry for each page in `llms-index.json`.

@@ -29,3 +29,7 @@ For canonical repository guides, run `node site/update-documentation-inventory.m
 `PublicApiDocumentation` reads declarations from the selected packages and the compiled example. The matching XML explains the exported declarations. The build exports the selected prose under `api/english-units.json` in the work directory. Translate new units under `api/ja`, preserving parameter names, code and XML placeholders. Update `api/translation-reviews.json` only after comparing the two versions.
 
 The build reads the review records without modifying them. Keep credentials, private proofreading output and NuGet caches outside the public input directories.
+
+## Check the published Markdown index
+
+Open `llms-index.json` in the site output. Find the English and Japanese entries under `overview/` and `reference/`. Resolve each `url` below the configured base path and compare its `bytes` with the generated Markdown file. Keep old fragments in `anchor-aliases.json` when renaming a heading.

@@ -19,4 +19,8 @@ supported_version: "6.0"
 
 `WebsiteComponents.Render` は登録名を確認し、属性を `GeneratedBadges.Binder` に渡します。バインダーは必須の `Version` プロパティを検査します。名前が未登録の場合や値が不正な場合は、生成が停止します。コンポーネントが返す `HtmlNode` はテキストをエンコードします。
 
+## 見出しの名前を変えてもリンクを維持する
+
+`## 導入 {#setup}` と書き、`#setup` を参照します。表示名を「CLI の導入」に変えても ID を維持します。同名の見出しを移行するときは [Syntamark 4 の見出し解決](/reference/ja/syntamark-contracts/)を確認してください。
+
 [^title]: `stripLeadingH1` が有効な場合、先頭の H1 は本文と目次から省かれます。

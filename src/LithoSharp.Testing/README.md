@@ -22,3 +22,7 @@ page.AssertLink("#install");
 ```
 
 Use `SiteTestHost.CreateAsync(factory, context)` to exercise a trusted project factory. For a single component, `SiteTestDocument.Render(node)` creates a snapshot from an `HtmlNode`. Snapshots do not execute JavaScript or fetch remote assets. See [testing sites](https://github.com/Htkym/lithosharp/blob/main/docs/testing.md).
+
+## Choose a test boundary
+
+Use `SiteTestDocument.Render` for an isolated component, `SiteTestDocument.Parse` for saved HTML and `SiteTestHost` for an actual build. For example, test the text of a navigation link in isolation and check its destination again on a generated page mounted below `/manual/`.

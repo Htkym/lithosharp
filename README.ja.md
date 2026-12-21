@@ -1,13 +1,20 @@
-# LithoSharp
+# LithoSharp 6 で作る Markdown と .NET API ドキュメント
 
 [![build](https://github.com/Htkym/lithosharp/actions/workflows/build.yml/badge.svg)](https://github.com/Htkym/lithosharp/actions/workflows/build.yml)
 [![NuGet](https://img.shields.io/nuget/v/LithoSharp.svg)](https://www.nuget.org/packages/LithoSharp)
 
 [English](README.md) | 日本語
 
-LithoSharp は Markdown 原稿と設定ファイル 1 つで使える静的サイトジェネレーターです。公開前に、内部リンクの参照先となるページや見出しが存在するかを調べます。.NET プロジェクトを指定すると、API リファレンスを生成し、ガイドに載せた C# のコード例をコンパイルできます。
+**LithoSharp は Markdown と .NET API リファレンスのための静的サイトジェネレーターです。** `lithosharp.json` と Markdown 原稿を用意すると、CLI がページや見出しへのリンクを検査し、検索できる HTML、サイトマップ、AI が読める Markdown を生成します。Markdown だけのサイトなら、C# プロジェクトも Node.js もアプリケーションサーバーも不要です。
 
-この手順の対象は **LithoSharp 6.0.0** です。インストール前に[配布状況](docs/distribution.ja.md)をご確認ください。既存のサイトをお使いの場合は、[v6 への移行手順](docs/migration-6.0.ja.md)をご覧ください。
+このガイドの対象は **LithoSharp 6.0.0** と **Syntamark 4.0.1** です。導入時は[配布状況とインストール手順](docs/distribution.ja.md)、既存サイトがある場合は [v5 からの移行手順](docs/migration-6.0.ja.md)をご覧ください。
+
+| 目的 | 参照先 |
+| --- | --- |
+| Markdown を GitHub Pages などの静的ホストで公開する | [クイックスタート](docs/quickstart.ja.md)・[公開 URL と配信先の検査](docs/generated-output-checks.ja.md) |
+| .NET API リファレンスを生成し、C# のコード例をコンパイルする | [`api.projects` と `csharp verify`](docs/code-example-verification.ja.md) |
+| VS Code でリンク切れを調べ、編集結果を確認する | [言語サーバー](docs/language-server.ja.md)・[診断コード](docs/diagnostics.ja.md) |
+| AI アシスタントに記事や API の情報を渡す | [Markdown 版と `llms.txt`](docs/agent-ready.ja.md)・[JSON 索引の各項目](docs/agent-ready-metadata.ja.md) |
 
 ## ガイドを公開する
 
@@ -17,10 +24,10 @@ Markdown のサイトにはネイティブ版の `lithosharp` を使えます。
 dotnet tool install LithoSharp.Tool --version 6.0.0 --tool-path .tools
 .tools/lithosharp init Guide
 .tools/lithosharp build Guide
-.tools/lithosharp serve Guide
+.tools/lithosharp serve Guide --port 4317
 ```
 
-Windows での実行ファイルは `.tools/lithosharp.exe` です。`Guide/content/welcome.md` を編集して保存すると、プレビューが更新されます。先頭の H1 はページタイトルになり、見出しへのリンクもそのまま使えます。
+[プレビュー](http://localhost:4317/welcome.html)を開きます。Windows での実行ファイルは `.tools/lithosharp.exe` です。`Guide/content/welcome.md` を編集して保存すると、プレビューが更新されます。先頭の H1 はページタイトルになり、見出しへのリンクもそのまま使えます。
 
 別の原稿を参照するには、`[設定](./setup.md#install)` のように書きます。ビルド時に公開先の URL に変換し、対応する見出しがなければ、リンクを書いた行と列を示します。
 
@@ -37,11 +44,13 @@ Windows での実行ファイルは `.tools/lithosharp.exe` です。`Guide/cont
 
 公開するのは `Guide/dist/` の中身です。管理ファイルは `Guide/.lithosharp/` に保存されます。検証に失敗しても、前回の出力は残ります。
 
+Ctrl+C でプレビューを終了し、設定の変更後にもう一度ビルドします。
+
 | 作業 | コマンド |
 | --- | --- |
-| 公開前に検証だけを行う | `lithosharp build Guide --dry-run` |
-| パス、サイズ、MIME タイプ、SHA-256 を記録する | `lithosharp build Guide --emit-deploy-manifest deploy.json` |
-| 生成済みの配信ディレクトリを検査する | `lithosharp verify-dist -o Guide/dist --base-url https://example.org/help/` |
+| 公開前に検証だけを行う | `.tools/lithosharp build Guide --dry-run` |
+| パス、サイズ、MIME タイプ、SHA-256 を記録する | `.tools/lithosharp build Guide --emit-deploy-manifest deploy.json` |
+| 生成済みの配信ディレクトリを検査する | `.tools/lithosharp verify-dist -o Guide/dist --base-url https://example.org/help/` |
 
 ## .NET ライブラリと連携する
 
@@ -61,7 +70,13 @@ Windows での実行ファイルは `.tools/lithosharp.exe` です。`Guide/cont
 
 サイト内検索では日本語の複合語を検索し、該当する見出しへ直接移動できます。ページが多いサイトでは、必要な索引だけを読み込みます。
 
-[Agent Ready](docs/agent-ready.ja.md) は Markdown 版の各ページと `llms.txt`、`llms-full.txt` を生成します。機械可読の索引には、サイズ、推定トークン数、見出し、関連シンボルを記録します。
+## AI アシスタントで LithoSharp の使い方を調べる
+
+このリポジトリでは[ドキュメント一覧](docs/README.ja.md)から調べられます。[公式サイト](https://htkym.github.io/lithosharp/)では [llms.txt](https://htkym.github.io/lithosharp/llms.txt) に Markdown へのリンクが並びます。[llms-index.json](https://htkym.github.io/lithosharp/llms-index.json) を使えば、`title` と `headings` から記事を選べます。このサイトで `WebsiteExamples.HasPublishedVersion` などの API 名を探すときは `title` を検索します。開発ブランチを使う場合は、公開サイトの対象バージョンも確認してください。
+
+たとえば「公開中のサイトを置き換えずに検証するには」と尋ねられたら、索引から [CLIとサイトファクトリ](https://htkym.github.io/lithosharp/reference/ja/cli/index.md)を選び、`url` の本文で `build MyDocs --dry-run` を探します。回答にガイド名と該当の節を添えると、読者が手順を確認できます。索引の `bytes` と `estimatedTokens` を使えば、全文を収めた `llms-full.txt` を読み込む前に必要なページを絞れます。
+
+自分のサイトでも既定で同じファイルが生成されます。公開前に Markdown 版の内容を確認し、不要なら `"agentReady": false` を指定してください。
 
 設定に `"okf": true` を加えると、知識バンドルも出力します。既存の [Open Knowledge Format バンドル](docs/open-knowledge-format.ja.md)を読み込む場合は、ルートの `index.md` に `okf_version: "0.2"` または `okf_version: "0.3"` と書きます。公開前に補助ファイルの内容と公開条件を確認してください。
 

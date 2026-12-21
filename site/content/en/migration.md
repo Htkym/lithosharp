@@ -28,3 +28,7 @@ Add the explicit version to any OKF bundle before it is validated. See [knowledg
 ## Upgrade from 2.x or earlier
 
 Review [the earlier migration guide](/reference/en/migration-3.0/) before converting a collection. Check old YAML field names and public routes.
+
+## Replace v5 validation commands
+
+Use `lithosharp build --dry-run` for source validation and `lithosharp verify-dist -o dist --base-url https://example.org/manual/` for an existing output tree. Supply the site's real public URL. The [migration checklist](/reference/en/migration-6.0/) covers packages, factory signatures and editor profiles.

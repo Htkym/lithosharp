@@ -1,5 +1,9 @@
 # Upgrade to LithoSharp 5.0
 
+> Historical instructions for v5. Use [Upgrade to LithoSharp 6](migration-6.0.md) for current package names and commands.
+
+[日本語](migration-5.0.ja.md)
+
 Keep your 4.x site and published output while testing the upgrade in a separate
 output directory. Build with your current target first, then verify a .NET 11
 build separately if you plan to switch. Compare public URLs and anchors against

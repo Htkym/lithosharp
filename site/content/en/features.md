@@ -32,3 +32,7 @@ Point `api.projects` at your project files to generate reference pages. [Browse 
 ## Extend your site
 
 A C# factory returns one `DocsSite` for the build. It can supply [typed pages](typed-content.md), [navigation](documentation.md) and [assets](images.md).
+
+## What does an AI assistant read?
+
+The default build generates Markdown articles and a [machine-readable index](/reference/en/agent-ready-metadata/). A client can select a heading or .NET symbol before downloading a page. Use [Open Knowledge Format](knowledge.md) to exchange a separate bundle with source metadata.

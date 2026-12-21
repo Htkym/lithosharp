@@ -6,7 +6,13 @@
 
 ## Markdownだけのサイト
 
-`lithosharp init MyDocs` を実行します。記事をもう 1 つ作り、`content/welcome.md` からリンクします。`lithosharp build MyDocs` を実行し、プレビューでリンクを開いてください。次にリンク先を存在しないファイル名に変え、診断が原稿の該当箇所を指すことを確かめます。リンクを元に戻してビルドします。
+クイックスタートで作成した 2 ファイルを使います。`MyDocs/content/welcome.md` の `setup.md#インストール` を `setup.md#missing` に変えて保存し、親ディレクトリから次のコマンドを実行します。
+
+```sh
+.tools/lithosharp build MyDocs --dry-run --format json
+```
+
+リンクの位置に `LMD005` が表示され、`MyDocs/dist/welcome.html` のリンク先は元の見出しのままです。原稿のリンクを `setup.md#インストール` に戻し、`.tools/lithosharp build MyDocs` を実行して、プレビューでリンク先を開きます。
 
 ## MDXサイト
 

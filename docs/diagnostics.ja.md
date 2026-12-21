@@ -25,7 +25,7 @@ VS Code拡張機能は、自身が所有するProblemsの診断コードに説�
 
 ヘッダーを直しただけでは、独自のC#スキーマ、動的なルート、最終HTMLの検査は終わりません。保存後に`lithosharp build <project>`を実行し、実行時の読み込みを確認してください。ソースの限定的な検査には`lithosharp preflight --mode static --input <file>`を明示的に実行できます。
 
-詳しくは[フロントマターの区切り](typed-markdown-collections.ja.md)と[preflightの段階と検査範囲](../src/LithoSharp.Tool/README.md#preflight)を参照してください。後者は英語の説明です。
+詳しくは[フロントマターの区切り](typed-markdown-collections.ja.md)と[preflightの段階と検査範囲](../src/LithoSharp.Tool/README.ja.md#事前検査)を参照してください。後者は英語の説明です。
 
 ## Front matter binding
 
@@ -98,3 +98,7 @@ Analyzerが型付きの`ContentRef<T>`について、既知のentry IDと公開�
 既存の HTML にあるリンクが、リンク先のページに存在しないアンカーを指しています。元のリンクか見出しの ID を修正します。
 
 `lithosharp verify-dist --output dist --base-url https://example.org/` で、既存の出力を検査します。生成後に編集した原稿や、ブラウザーで動的に作成される内容は検査の対象外です。[生成時の検査](site-quality.ja.md)と[既存ファイルの検査](generated-output-checks.ja.md)を確認してください。
+
+## ページと見出しのどちらが見つからないかを調べる
+
+`[導入](setup.md#install)` なら、まずリンク元を基準に `setup.md` の場所を調べます。ファイルがある場合は `setup.html` に出力した見出しの ID を確認します。リンクを直すか、`## 導入 {#install}` で ID を固定し、[修正後のビルド](golden-path.ja.md)を確認してから公開します。

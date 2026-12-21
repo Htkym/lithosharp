@@ -11,3 +11,7 @@ Every page has a deterministic 1200 × 630 SVG in `cards/` and an `og:image` URL
 ```
 
 The optional renderer uses the bundled .NET 11 companion. Verify your font license before using it. Raster output keeps the original SVG alongside the PNG or WebP. See [assets and images](https://github.com/Htkym/lithosharp/blob/main/docs/assets-and-images.md).
+
+## Check a generated social card
+
+Build a page with a Japanese title and follow its `og:image` URL. Verify the deployment prefix, MIME type and title glyphs in the downloaded image. If the host serves a fallback HTML page at that URL, fix the upload path first.

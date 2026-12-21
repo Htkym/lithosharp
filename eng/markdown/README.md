@@ -1,5 +1,7 @@
 # Verify the pinned Syntamark package
 
+For LithoSharp 6.0.0, the runtime and compiler extensions use the signed Syntamark 4.0.1 package. The consumer checks cover both SDKs. See [the Markdown contract](../../docs/syntamark-contracts.md) for the selected profile and heading rules.
+
 Run the commands from the repository root. [component.json](component.json)
 records the signed NuGet package, the source commit, both workflow runs and the
 SHA-256 hash of each assembly.

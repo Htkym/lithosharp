@@ -44,3 +44,7 @@ LithoSharp 6 は [Syntamark 4.0.1](syntamark-contracts.ja.md) を使います。
 - 脚注で `LMD030` または `LMD031` が出た場合は、原稿のラベルを確認します。
 
 ネイティブ版と .NET 版の導入方法は[配布ガイド](distribution.ja.md)で確認できます。
+
+## CI の移行を完了する
+
+CLI と引き続き使うパッケージを 6.0.0 にそろえます。CI で `lithosharp capabilities --format json` を実行し、プロジェクトを復元してロックファイルの差分を確認します。新しい作業場所でビルドし、階層が深いページ、旧見出しへのリンク、検索結果、Markdown 版を比較してから `dist/` を配信します。切り戻しに備えて前の配信内容を保存してください。

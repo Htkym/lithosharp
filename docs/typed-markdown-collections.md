@@ -6,7 +6,7 @@ Use a typed collection when a group of articles shares a C# contract. For ordina
 
 ## Site generation integration
 
-Use the [project file below](source-generators.md#package-setup) and put this factory in `GuideFactory.cs`. The model requires a title and turns a draft flag into a publication decision.
+Use the [sample project file](source-generators.md#package-setup) and put this factory in `GuideFactory.cs`. The model requires a title and turns a draft flag into a publication decision.
 
 ```csharp
 using LithoSharp;
@@ -93,3 +93,7 @@ draft: false
 
 Install the CLI.
 ```
+
+## Compare an edit with a route change
+
+Run `lithosharp serve Guide.csproj`. Edit a sentence in `guides/setup.md` and check the preview. Then add another registered article. A body edit can reuse the factory assembly, while a new generated route requires the catalog to be rebuilt. See [incremental builds](incremental-builds.md).

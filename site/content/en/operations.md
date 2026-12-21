@@ -22,3 +22,7 @@ lithosharp verify-dist -o dist --base-url https://example.org/manual/
 ```
 
 Use `LithoSharp.Testing` to make assertions about selected pages in your own tests. Include a URL below the deployment path, a heading link and a page in each supported language.
+
+## Check existing links when upgrading
+
+Capture the [publication baseline](/reference/en/generated-output-checks/) from the verified deployment. Compare the candidate with that baseline before uploading it. Check a direct link to a translated heading as well as the home page.

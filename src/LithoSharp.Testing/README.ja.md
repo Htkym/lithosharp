@@ -22,3 +22,7 @@ page.AssertLink("#install");
 ```
 
 信頼できるファクトリを通して検証するには `SiteTestHost.CreateAsync(factory, context)` を使います。コンポーネントだけを確認する場合は `SiteTestDocument.Render(node)` で `HtmlNode` からスナップショットを作成できます。スナップショットの取得時に JavaScript の実行や外部ファイルの取得は行いません。[サイトのテスト](https://github.com/Htkym/lithosharp/blob/main/docs/testing.ja.md)もご覧ください。
+
+## 検査範囲を決める
+
+単独のコンポーネントには `SiteTestDocument.Render`、保存済みの HTML には `SiteTestDocument.Parse`、実際のビルドには `SiteTestHost` を使います。たとえばナビゲーションのリンクは単体で表示名を検査し、`/manual/` 配下に生成したページでリンク先を確かめます。

@@ -25,3 +25,7 @@ Run `lithosharp okf inspect --input knowledge --format json` against a local bun
 ## Try the Docs sample
 
 Open [the Docs sample](../samples/LithoSharp.DocsSample/README.md), change an article and generate the site. Include one broken link and one missing required field in your evaluation. Check both the diagnostic and the files left on disk.
+
+## Choose the smallest project
+
+Try the [two-page tutorial](quickstart.md) under your real deployment prefix. If you only need to add API pages, set `api.projects` in the same JSON file. Move to a [C# factory](cli.md) when you need to construct pages or menus in code.
