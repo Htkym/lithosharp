@@ -1,3 +1,5 @@
+. (Join-Path $PSScriptRoot 'WatchImportedWindow.ps1')
+. (Join-Path $PSScriptRoot 'WatchInput.ps1')
 function Wait-Until([scriptblock] $Condition, [string] $Description) {
     $watch = [Diagnostics.Stopwatch]::StartNew()
     while ($watch.Elapsed.TotalSeconds -lt $TimeoutSeconds) {
@@ -12,23 +14,8 @@ function Get-Http([string] $Url, [string] $Method = 'Get') {
 }
 
 function Test-CompletedContentGeneration($Baseline, $Before, $State, [string] $Html, $After, [string] $ExpectedContent) {
-    foreach ($barrier in @($Baseline, $Before, $After)) {
-        if ($null -eq $barrier) { return $false }
-        foreach ($name in @('schemaVersion', 'success', 'generation', 'scope', 'watch')) {
-            if ($null -eq $barrier.PSObject.Properties[$name]) { return $false }
-        }
-        if ($barrier.schemaVersion -cne '1.0' -or $barrier.scope -cne 'admitted-inputs-only' -or
-            $barrier.success -isnot [bool] -or !$barrier.success -or
-            ($barrier.generation -isnot [long] -and $barrier.generation -isnot [int]) -or $barrier.generation -lt 1 -or
-            $null -eq $barrier.watch) { return $false }
-        foreach ($name in @('ownerId', 'hostId', 'inputRevision')) {
-            if ($null -eq $barrier.watch.PSObject.Properties[$name]) { return $false }
-        }
-        if ($barrier.watch.ownerId -isnot [string] -or [string]::IsNullOrWhiteSpace($barrier.watch.ownerId) -or
-            $barrier.watch.hostId -isnot [string] -or [string]::IsNullOrWhiteSpace($barrier.watch.hostId) -or
-            ($barrier.watch.inputRevision -isnot [long] -and $barrier.watch.inputRevision -isnot [int]) -or
-            $barrier.watch.inputRevision -lt 0) { return $false }
-    }
+    if ($null -eq (ConvertTo-WatchBarrier $Baseline) -or $null -eq (ConvertTo-WatchBarrier $Before) -or
+        !(Test-WatchTerminalBarrier $Before $After)) { return $false }
     if ($null -eq $State) { return $false }
     foreach ($name in @('schemaVersion', 'success', 'generation', 'buildReport')) {
         if ($null -eq $State.PSObject.Properties[$name]) { return $false }
@@ -43,9 +30,14 @@ function Test-CompletedContentGeneration($Baseline, $Before, $State, [string] $H
     }
     return $Before.generation -gt $Baseline.generation -and
         $Before.generation -eq $State.generation -and $State.generation -eq $After.generation -and
-        $Before.watch.ownerId -ceq $Baseline.watch.ownerId -and $Before.watch.ownerId -ceq $After.watch.ownerId -and
-        $Before.watch.hostId -ceq $After.watch.hostId -and $Before.watch.inputRevision -eq $After.watch.inputRevision -and
+        $Before.watch.ownerId -ceq $Baseline.watch.ownerId -and $Before.watch.hostId -ceq $Baseline.watch.hostId -and
+        $Before.watch.previousHostId -ceq $Baseline.watch.hostId -and $Before.watch.restartReasons -eq 0 -and
         $Before.watch.inputRevision -gt $Baseline.watch.inputRevision -and $Html.Contains($ExpectedContent)
+}
+
+function Get-AssetRevision([string] $Html) {
+    if ($Html -cnotmatch 'data-ls-assets="([a-f0-9]{64})"') { throw 'Missing preview asset revision.' }
+    return $Matches[1]
 }
 
 function Wait-Sse([string] $Event) {
@@ -141,6 +133,10 @@ $listener.Stop()
 $url = "http://127.0.0.1:$port"
 $serverOutput = Join-Path $site 'server-output'
 $null = New-Item -ItemType Directory -Path $serverOutput
+$public = Join-Path $site 'public'
+$null = New-Item -ItemType Directory -Path $public
+$assetPath = Join-Path $public 'status.txt'
+[IO.File]::WriteAllText($assetPath, 'asset-v1')
 $serverPidPath = Join-Path $fixture 'server.pid'
 $pwsh = (Get-Process -Id $PID).Path
 $server = Start-TestProcess $pwsh @('-NoProfile', '-File', $controllerPath, '-Mode', 'serve', '-Tool', $ToolPath,
@@ -151,6 +147,8 @@ Wait-Until {
 } 'serve startup'
 $html = (Get-Http "$url/typed/one/").Content
 Assert-True ($html.Contains('src="/_lithosharp/reload.js"') -and $html.Contains('layout-v1')) 'Serve omitted HTML reload injection or custom layout.'
+$assetRevision = Get-AssetRevision $html
+Assert-True ((Get-Http "$url/status.txt").Content -ceq 'asset-v1') 'The initial preview omitted the public asset.'
 $reloadClient = Get-Http "$url/_lithosharp/reload.js"
 Assert-True ($reloadClient.StatusCode -eq 200 -and $reloadClient.Content.Contains("EventSource('/_lithosharp/reload')")) 'Serve omitted the external reload client.'
 Assert-True ((Get-Snapshot $serverOutput) -ceq '{}') 'Memory-only preview wrote production files.'
@@ -183,25 +181,40 @@ Wait-Until {
         $after = (Get-Http "$url/_lithosharp/watch-barrier" -Method 'Post').Content | ConvertFrom-Json
     } catch { return $false }
     if (!(Test-CompletedContentGeneration $beforeContentEdit $before $observed $observedHtml $after 'content-v2')) { return $false }
+    Assert-True ((Get-AssetRevision $observedHtml) -ceq $assetRevision) 'A text-only edit invalidated public assets.'
     $script:completedContentState = $observed
     return $true
 } 'content HTML and counts from the same completed generation'
 $state = $completedContentState
 Assert-True ($state.success -and $state.buildReport.cacheHitCount -gt 0 -and ($state.buildReport.cacheHitCount + $state.buildReport.cacheMissCount) -eq 2) 'Content rebuild failed to reuse the unmodified page or count both pages.'
 
+$beforeAsset = Invoke-RestMethod "$url/_lithosharp/watch-barrier" -Method Post -NoProxy -TimeoutSec $TimeoutSeconds
+$null = Invoke-WatchInputEdit { [IO.File]::WriteAllText($assetPath, 'asset-v2') }
+Wait-Sse 'reload'
+Wait-Until {
+    $before = Invoke-RestMethod "$url/_lithosharp/watch-barrier" -Method Post -NoProxy -TimeoutSec $TimeoutSeconds
+    $asset = Get-Http "$url/status.txt"
+    $currentHtml = (Get-Http "$url/typed/one/").Content
+    $after = Invoke-RestMethod "$url/_lithosharp/watch-barrier" -Method Post -NoProxy -TimeoutSec $TimeoutSeconds
+    if (!(Test-WatchTerminalBarrier $before $after) -or $before.generation -le $beforeAsset.generation) { return $false }
+    Assert-True ($before.watch.ownerId -ceq $beforeAsset.watch.ownerId -and $before.watch.hostId -ceq $beforeAsset.watch.hostId -and
+        $before.watch.restartReasons -eq 0 -and $before.watch.inputRevision -gt $beforeAsset.watch.inputRevision) 'A public file edit restarted the factory or reused a stale revision.'
+    return $asset.StatusCode -eq 200 -and $asset.Content -ceq 'asset-v2' -and (Get-AssetRevision $currentHtml) -cne $assetRevision
+} 'reloaded public assets with a new revision'
+
 $source = $source.Replace('layout-v1', 'layout-v2')
-[IO.File]::WriteAllText($sourcePath, $source)
+$null = Invoke-WatchInputEdit { [IO.File]::WriteAllText($sourcePath, $source) }
 Wait-Sse 'reload'
 Wait-Until { (Get-Http "$url/typed/one/").Content.Contains('layout-v2') } 'C# layout rebuild'
 $beforeError = Get-Snapshot $serverOutput
 $compileFailureWatch = [Diagnostics.Stopwatch]::StartNew()
-[IO.File]::WriteAllText($sourcePath, $source + "`nthis is invalid C#;`n")
+$null = Invoke-WatchInputEdit { [IO.File]::WriteAllText($sourcePath, $source + "`nthis is invalid C#;`n") }
 Wait-Sse 'error'
 $compileFailureWatch.Stop()
 $failedBarrier = Invoke-RestMethod "$url/_lithosharp/watch-barrier" -Method Post -NoProxy -TimeoutSec $TimeoutSeconds
 $state = (Get-Http "$url/_lithosharp/diagnostics").Content | ConvertFrom-Json
 Assert-True (!$failedBarrier.success -and !$state.success -and $state.generation -eq $failedBarrier.generation -and
-    ![string]::IsNullOrWhiteSpace($state.error)) 'Compile error did not reach diagnostics endpoint.'
+    $state.error.Contains('LSC7002') -and ($failedBarrier.watch.restartReasons -band 32)) 'Compile error did not reach diagnostics endpoint.'
 Assert-True ($beforeError -ceq (Get-Snapshot $serverOutput)) 'Compile failure changed the previous output.'
 Assert-True ((Get-Http "$url/typed/one/").Content.Contains('layout-v2')) 'Serve lost the last successful page after compile failure.'
 
@@ -230,8 +243,11 @@ finally {
     if ($probeResponse) { $probeResponse.Dispose() }
     if ($probeRead -and $probeRead.IsFaulted) { $null = $probeRead.Exception }
 }
-[IO.File]::WriteAllText($sourcePath, $source)
+$null = Invoke-WatchInputEdit { [IO.File]::WriteAllText($sourcePath, $source) }
 Wait-Sse 'reload'
+$recovered = Invoke-RestMethod "$url/_lithosharp/watch-barrier" -Method Post -NoProxy -TimeoutSec $TimeoutSeconds
+Assert-True ($recovered.success -and $recovered.generation -gt $failedBarrier.generation -and
+    $recovered.watch.hostId -cne $failedBarrier.watch.hostId -and $recovered.watch.ownerId -ceq $failedBarrier.watch.ownerId) 'Compiler recovery did not replace the failed factory generation.'
 
 $outside = Join-Path $fixture 'outside'
 $null = New-Item -ItemType Directory -Path $outside

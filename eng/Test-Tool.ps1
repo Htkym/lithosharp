@@ -269,16 +269,19 @@ try {
     $source = [IO.File]::ReadAllText($sourcePath)
     $cliOutput = Join-Path $fixture 'cli-output'
     $directOutput = Join-Path $fixture 'direct-output'
-    $common = @($project, '-c', 'Release', '-o', $cliOutput, '--format', 'json')
+    $cliState = Join-Path $fixture 'cli-state'
+    $common = @($project, '-c', 'Release', '-o', $cliOutput, '--state-dir', $cliState, '--format', 'json')
     Write-Host 'Checking build, direct-library equivalence and inspection...'
     $build = Invoke-Dotnet -Arguments (@($ToolPath, 'build') + $common) | ConvertFrom-Json
     Assert-True ($build.success -and $build.exitCode -eq 0 -and $build.schemaVersion -eq '1.0' -and $build.diagnostics -is [array]) 'Build omitted its stable JSON envelope.'
     Assert-True ($build.generatedFiles -contains 'typed/one/index.html' -and $build.generatedFiles -contains 'typed/two.html') 'Typed guide routes are missing.'
+    Assert-True ($build.outputDirectory -eq $cliOutput -and $build.siteBasePath -ceq '/' -and !$build.cached) 'Build did not report the selected output and site path.'
     $fixtureDll = Join-Path $site "bin/Release/$Framework/ToolFixture.dll"
     $null = Invoke-Dotnet -Arguments @($fixtureDll)
     $before = Get-Snapshot $cliOutput
     Assert-True ($before -cne '{}' -and $before -ceq (Get-Snapshot $directOutput)) 'Published CLI and direct-library bytes differ.'
-    $cache = Get-Snapshot (Join-Path $site '.lithosharp')
+    $cache = Get-Snapshot $cliState
+    Assert-True ($cache -cne '{}') 'Build left the requested state directory empty.'
     $common += '--no-restore'
     $inspect = Invoke-Dotnet -Arguments (@($ToolPath, 'inspect') + $common) | ConvertFrom-Json
     $dry = Invoke-Dotnet -Arguments (@($ToolPath, 'build', '--dry-run') + $common) | ConvertFrom-Json
@@ -295,13 +298,15 @@ try {
         Assert-True (!$route.success -and $route.error -match 'Duplicate route' -and $direct.Trim() -ceq $route.error) 'CLI route error differs from the library.'
     } finally { Remove-Item -LiteralPath $routeFlag }
     Assert-True ($before -ceq (Get-Snapshot $cliOutput)) 'Non-publishing commands or failed builds changed published output.'
-    Assert-True ($cache -ceq (Get-Snapshot (Join-Path $site '.lithosharp'))) 'Non-publishing commands changed state.'
+    Assert-True ($cache -ceq (Get-Snapshot $cliState)) 'Non-publishing commands changed state.'
 
     Write-Host 'Checking output diagnostics and ownership...'
+    $verify = @($ToolPath, 'verify-dist', '-o', $cliOutput, '--base-url', 'https://example.test/', '--format')
+    $clean = Invoke-Dotnet -Arguments ($verify + 'json') | ConvertFrom-Json
+    Assert-True ($clean.diagnostics -is [array] -and $clean.diagnostics.Count -eq 0 -and $before -ceq (Get-Snapshot $cliOutput)) 'Verification rejected or rewrote generated output.'
     $unowned = Join-Path $cliOutput 'user.html'
     [IO.File]::WriteAllText($unowned, '<!doctype html><title>User</title><a href="missing.html">broken</a>')
     $withUser = Get-Snapshot $cliOutput
-    $verify = @($ToolPath, 'verify-dist', '-o', $cliOutput, '--base-url', 'https://example.test/', '--format')
     $text = Invoke-Dotnet -Arguments ($verify + 'text') -ExpectedExit 1
     $json = Invoke-Dotnet -Arguments ($verify + 'json') -ExpectedExit 1 | ConvertFrom-Json
     $sarif = Invoke-Dotnet -Arguments ($verify + 'sarif') -ExpectedExit 1 | ConvertFrom-Json
@@ -328,7 +333,7 @@ try {
     Assert-True (@($capabilities.contracts).Count -eq 5) 'Capability report did not list the five stable contracts.'
     $capabilityNames = @($capabilities.capabilities | ForEach-Object name)
     Assert-True (@($capabilityNames | Sort-Object -Unique).Count -eq $capabilityNames.Count) 'Capability report duplicated a capability name.'
-    foreach ($required in @('document-inspection', 'versioned-snapshot', 'serve-shutdown', 'source-route-lookup', 'preflight-static-inputs', 'preflight-trusted-catalog')) {
+    foreach ($required in @('document-inspection', 'versioned-snapshot', 'serve-shutdown', 'source-route-lookup', 'csharp-reference-rename', 'proofreading', 'open-knowledge-format', 'publication-compatibility', 'preflight-static-inputs', 'preflight-trusted-catalog')) {
         Assert-True ($capabilityNames -contains $required) "Capability report omitted '$required'."
     }
     foreach ($name in @('preflight-static-inputs', 'preflight-trusted-catalog')) {
@@ -350,6 +355,9 @@ try {
     Assert-True ($usage.schemaVersion -eq '1.0' -and $usage.success -eq $false -and $usage.exitCode -eq 2) 'JSON usage error omitted the stable envelope.'
 
     Assert-True ($usage.diagnostics -is [array] -and $usage.diagnostics.Count -eq 0 -and $usage.error -match 'bogus-option') 'Usage failure omitted its error or diagnostic array.'
+    $manifest = Join-Path $fixture 'dry-run-manifest.json'
+    $invalidPlan = Invoke-Dotnet -Arguments (@($ToolPath, 'build', '--dry-run', '--emit-deploy-manifest', $manifest) + $common) -ExpectedExit 2 | ConvertFrom-Json
+    Assert-True (!$invalidPlan.success -and $invalidPlan.error.Contains('--dry-run') -and !(Test-Path -LiteralPath $manifest)) 'Dry-run emitted a deployment manifest or omitted the conflict.'
     $invalid = Invoke-Dotnet -Arguments @($ToolPath, 'migrate', 'docusaurus', $site, '--format', 'json') -ExpectedExit 2 | ConvertFrom-Json
     Assert-True ($invalid.schemaVersion -eq '1.0' -and !$invalid.success -and $invalid.exitCode -eq 2) 'Migrate usage error omitted the stable envelope.'
     . (Join-Path $PSScriptRoot 'Test-ToolServe.ps1')
