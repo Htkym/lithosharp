@@ -304,9 +304,16 @@ internal sealed class SiteBuild
             token.ThrowIfCancellationRequested();
             try
             {
-                using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, 1);
+                using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1);
                 var data = GC.AllocateUninitializedArray<byte>(checked((int)file.Length));
-                if (file.ReadAtLeast(data, data.Length, throwOnEndOfStream: false) == data.Length && file.Length == data.Length)
+                if (data.Length == 0 && OperatingSystem.IsWindows())
+                {
+                    using var empty = File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+                    if (RandomAccess.GetLength(empty) == 0)
+                        return [];
+                }
+                else if ((data.Length != 0 || attempt != 0)
+                    && file.ReadAtLeast(data, data.Length, throwOnEndOfStream: false) == data.Length && file.Length == data.Length)
                     return data;
                 if (Stopwatch.GetElapsedTime(start).TotalMilliseconds >= 500)
                     throw new IOException($"Input changed while reading '{path}'.");

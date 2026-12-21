@@ -45,6 +45,16 @@ public sealed class PreviewBuildTests
     }
 
     [Test]
+    public async Task OpenSharedEditorHandlesDoNotBlockNonEmptySnapshots()
+    {
+        using var work = new TemporaryWorkspace();
+        var request = Create(work, out var file);
+        using var writer = new FileStream(file, FileMode.Open, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete);
+        var preview = await new SiteBuild(preview: true).RunAsync(request, default);
+        await Assert.That(Encoding.UTF8.GetString(preview.Preview!["a.html"])).Contains("Start");
+    }
+
+    [Test]
     public async Task ReusedReferrerIsCheckedWhenItsDestinationChangesAndRecovers()
     {
         using var work = new TemporaryWorkspace();
