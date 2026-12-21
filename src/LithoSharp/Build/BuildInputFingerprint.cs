@@ -172,7 +172,13 @@ internal static class BuildInputFingerprint
                 FileNameNormalized);
             if (length == 0)
             {
-                throw new Win32Exception(Marshal.GetLastPInvokeError());
+                var error = new Win32Exception(Marshal.GetLastPInvokeError());
+                throw error.NativeErrorCode switch
+                {
+                    2 => new FileNotFoundException(error.Message, error),
+                    3 => new DirectoryNotFoundException(error.Message, error),
+                    _ => error
+                };
             }
 
             if (length < buffer.Capacity)
