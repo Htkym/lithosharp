@@ -1,7 +1,6 @@
 using System.Reflection;
 using System.Runtime.Loader;
 using LithoSharp.Content;
-using LithoSharp.Content.Compilation;
 using LithoSharp.Diagnostics;
 
 namespace LithoSharp.Tool;
@@ -20,7 +19,8 @@ internal sealed class FactoryHost(string project, string configuration, bool mac
     public async Task<DocsSite> CreateAsync(bool rebuild, CancellationToken token, string? assembly = null)
     {
         using var redirect = machine ? new FactoryOutput() : null;
-        var reload = rebuild || factory is null || await RoutesChangedAsync(token);
+        var changedRoutes = rebuild || factory is null ? null : await ChangedRoutesAsync(token);
+        var reload = rebuild || factory is null || changedRoutes is not null;
         if (reload)
         {
             Dispose();
@@ -34,11 +34,7 @@ internal sealed class FactoryHost(string project, string configuration, bool mac
                 throw new InvalidDataException("The project must contain exactly one public ISiteFactory with a parameterless constructor.");
             factory = (ISiteFactory)Activator.CreateInstance(factories[0])!;
             if (preview is not null)
-                strictRoots = types.Where(t => t.GetProperty("Manifest", BindingFlags.Public | BindingFlags.Static)
-                        ?.IsDefined(typeof(StaticSiteManifestSourceAttribute)) == true)
-                    .Select(t => t.GetCustomAttribute<StaticContentCollectionAttribute>())
-                    .OfType<StaticContentCollectionAttribute>().Where(a => a.EmitStaticSiteManifest)
-                    .Select(a => Path.GetFullPath(string.IsNullOrEmpty(a.InputRoot) ? "." : a.InputRoot, root)).Distinct().ToArray();
+                changedRoutes = await BindCompiledRoutesAsync(types, changedRoutes, token);
             Id = Guid.NewGuid();
         }
         var site = await factory!.CreateAsync(new SiteFactoryContext(root), token)
@@ -48,21 +44,39 @@ internal sealed class FactoryHost(string project, string configuration, bool mac
         {
             ignored = [Path.GetFullPath(site.PublicDir, root), Path.GetFullPath(preview.Output ?? site.OutputDir, root),
                 Path.GetFullPath(preview.StateDir ?? ".lithosharp", root)];
-            routeHeaders = await RoutesAsync(token);
+            routeHeaders = changedRoutes is null ? await RoutesAsync(token) : changedRoutes
+                .Where(p => DevServer.ShouldWatch(root, ignored, p.Key)).ToDictionary(StringComparer.Ordinal);
         }
         return site;
     }
 
-    private async ValueTask<bool> RoutesChangedAsync(CancellationToken token)
+    private async ValueTask<Dictionary<string, string?>?> BindCompiledRoutesAsync(Type[] types,
+        Dictionary<string, string?>? inputs, CancellationToken token)
     {
-        if (strictRoots.Length == 0)
-            return false;
-        var current = await RoutesAsync(token);
-        return current.Count != routeHeaders.Count ||
-            current.Any(p => !routeHeaders.TryGetValue(p.Key, out var old) || old != p.Value);
+        var catalogs = types.Where(t => t.GetProperty("Manifest", BindingFlags.Public | BindingFlags.Static)
+                ?.IsDefined(typeof(StaticSiteManifestSourceAttribute)) == true
+                && t.GetCustomAttribute<StaticContentCollectionAttribute>() is { EmitStaticSiteManifest: true })
+            .Select(t => t.GetProperty("Catalog", BindingFlags.Public | BindingFlags.Static)?.GetValue(null))
+            .OfType<StaticContentCatalog>().ToArray();
+        strictRoots = catalogs.Select(c => Path.GetFullPath(c.InputRoot.Length == 0 ? "." : c.InputRoot, root)).Distinct().ToArray();
+        if (catalogs.Length == 0 || catalogs.Any(c => c.InputRoot.Length == 0 || c.InputProfile != ContentInputProfile.Markdown))
+            return inputs;
+        var members = catalogs.SelectMany(c => c.Entries).Select(e => Path.GetFullPath(e.SourcePath, root)).ToHashSet(StringComparer.Ordinal);
+        inputs ??= await RoutesAsync(token, members);
+        return members.ToDictionary(path => path, path => inputs.GetValueOrDefault(path), StringComparer.Ordinal);
     }
 
-    private async Task<Dictionary<string, string?>> RoutesAsync(CancellationToken token)
+    private async ValueTask<Dictionary<string, string?>?> ChangedRoutesAsync(CancellationToken token)
+    {
+        if (strictRoots.Length == 0)
+            return null;
+        var current = await RoutesAsync(token);
+        var changed = current.Count != routeHeaders.Count ||
+            current.Any(p => !routeHeaders.TryGetValue(p.Key, out var old) || old != p.Value);
+        return changed ? current : null;
+    }
+
+    private async Task<Dictionary<string, string?>> RoutesAsync(CancellationToken token, HashSet<string>? members = null)
     {
         var result = new Dictionary<string, string?>(StringComparer.Ordinal);
         foreach (var directory in strictRoots.Where(Directory.Exists))
@@ -70,7 +84,7 @@ internal sealed class FactoryHost(string project, string configuration, bool mac
             foreach (var input in ContentPath.Discover(directory, ContentInputProfile.Markdown, token).Files)
             {
                 var path = input.FullPath;
-                if (!DevServer.ShouldWatch(root, ignored, path))
+                if (!DevServer.ShouldWatch(root, ignored, path) || members is not null && !members.Contains(path))
                     continue;
                 byte[] bytes;
                 try
@@ -81,7 +95,7 @@ internal sealed class FactoryHost(string project, string configuration, bool mac
                 {
                     continue;
                 }
-                var header = FrontMatterSplitter.TrySplit(System.Text.Encoding.UTF8.GetString(bytes), token);
+                var header = ContentLoader.ReadHeader(path, System.Text.Encoding.UTF8.GetString(bytes), token);
                 result[path] = ContentLoader.Metadata(header.Yaml, path, token).GetValueOrDefault("route") as string;
             }
         }

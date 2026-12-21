@@ -46,7 +46,7 @@ public sealed class DevServerLifecycleTests
     [Test]
     public async Task OnlyChangesToGeneratedRoutesRecompileMarkdownProjects()
     {
-        using var fixture = await Fixture.CreateAsync(null);
+        using var fixture = await Fixture.CreateAsync("render");
         var project = XElement.Load(fixture.Project);
         project.Add(XElement.Parse($"""
             <ItemGroup>
@@ -62,6 +62,7 @@ public sealed class DevServerLifecycleTests
         project.Add(XElement.Parse("""
             <Target Name="RecordBuild" AfterTargets="Build">
               <WriteLinesToFile File="../barriers/builds" Lines="built" />
+              <WaitForOwnedCompileRelease Condition="Exists('articles/two.md')" BarrierDirectory="$(MSBuildProjectDirectory)/../barriers" />
             </Target>
             """));
         project.Save(fixture.Project);
@@ -78,10 +79,16 @@ public sealed class DevServerLifecycleTests
         var assets = Directory.CreateDirectory(Path.Combine(root, "public")).FullName;
         var page = Path.Combine(articles, "one.md");
         await File.WriteAllTextAsync(page, "---\nroute: /one/\n---\n# One", System.Text.Encoding.UTF8);
+        var initial = Path.Combine(articles, "initial.md");
+        await File.WriteAllTextAsync(initial, "---\nroute: /initial/\n---\n# Initial");
         await using var serve = ServeProcess.Start(fixture);
+        await WaitForFileAsync(Path.Combine(fixture.Barriers, "render-entered"));
+        File.Delete(initial);
+        await File.WriteAllTextAsync(Path.Combine(fixture.Barriers, "render-release"), "release");
         var startup = await serve.WaitForEventAsync(value => IsEvent(value, "startup"));
         var host = Host(startup);
         var builds = Path.Combine(fixture.Barriers, "builds");
+        await WaitForNewHost();
         using var http = new HttpClient { BaseAddress = new Uri(startup.GetProperty("url").GetString()!) };
         await File.WriteAllTextAsync(page, "---\nroute: /one/\n---\n# Edited", System.Text.Encoding.UTF8);
         await File.WriteAllTextAsync(Path.Combine(root, "notes.md"), "# Notes");
@@ -95,15 +102,29 @@ public sealed class DevServerLifecycleTests
             var completed = await serve.WaitForEventAsync(Terminal);
             await Assert.That(CompletedHost(completed)).IsEqualTo(host);
         } while (!(await http.GetStringAsync("index.html")).Contains("edited-assets", StringComparison.Ordinal));
-        await Assert.That(File.ReadAllLines(builds)).Count().IsEqualTo(1);
+        await Assert.That(File.ReadAllLines(builds)).Count().IsEqualTo(2);
 
         await File.WriteAllTextAsync(page, "---\nroute: /changed/\n---\n# Edited", System.Text.Encoding.UTF8);
-        await CheckRecompiled(2);
+        await WaitForNewHost();
+        await Assert.That(File.ReadAllLines(builds)).Count().IsEqualTo(3);
         var second = Path.Combine(articles, "two.md");
         await File.WriteAllTextAsync(second, "---\nroute: /two/\n---\n# Two");
-        await CheckRecompiled(3);
+        await WaitForFileAsync(Path.Combine(fixture.Barriers, "compile-entered"));
+        await Assert.That(File.ReadAllLines(builds)).Count().IsEqualTo(4);
         File.Delete(second);
-        await CheckRecompiled(4);
+        await File.WriteAllTextAsync(Path.Combine(fixture.Barriers, "compile-release"), "release");
+        await WaitForNewHost();
+        await WaitForNewHost();
+        await Assert.That(File.ReadAllLines(builds)).Count().IsEqualTo(5);
+
+        var lastPublished = await http.GetStringAsync("index.html");
+        var oversized = Path.Combine(fixture.Barriers, "oversized.md");
+        await File.WriteAllTextAsync(oversized, "---\nroute: /" + new string('a', 1024 * 1024) + "/\n---\n# Limited");
+        File.Move(oversized, page, overwrite: true);
+        var failed = await serve.WaitForEventAsync(value => IsEvent(value, "rebuild-failed"));
+        await Assert.That(failed.GetProperty("error").GetString()).Contains("LSM013");
+        await Assert.That(await http.GetStringAsync("index.html")).IsEqualTo(lastPublished);
+        await Assert.That(File.ReadAllLines(builds)).Count().IsEqualTo(5);
         await serve.ShutdownAsync("route-changes-complete");
         await serve.WaitForExitAsync();
         await Assert.That(serve.ExitCode).IsEqualTo(0);
@@ -112,11 +133,10 @@ public sealed class DevServerLifecycleTests
         static string? Host(JsonElement value) => value.GetProperty("watch").GetProperty("hostId").GetString();
         static string? CompletedHost(JsonElement value) => IsEvent(value, "rebuild-failed")
             ? throw new InvalidOperationException(value.GetProperty("error").GetString()) : Host(value);
-        async Task CheckRecompiled(int expected)
+        async Task WaitForNewHost()
         {
             var current = await serve.WaitForEventAsync(value => Terminal(value) && (Host(value) != host || IsEvent(value, "rebuild-failed")));
             host = CompletedHost(current);
-            await Assert.That(File.ReadAllLines(builds)).Count().IsEqualTo(expected);
         }
     }
 

@@ -41,9 +41,8 @@ internal static class ContentLoader
 
     internal static string Fingerprint => $"{LithoMarkdownCompiler.ImplementationVersion}/{SyntamarkInfo.ParserVersion}/{Options.ProfileId}/{Options.Hash}";
 
-    internal static GuidePage? Load(string path, string text, CancellationToken token, string? explicitTitle = null)
+    internal static FrontMatterSplit ReadHeader(string path, string text, CancellationToken token)
     {
-        RouteGraph.ValidatePath(path);
         var split = FrontMatterSplitter.TrySplit(text, token);
         if (split.Status == FrontMatterSplitStatus.Incomplete)
         {
@@ -52,6 +51,13 @@ internal static class ContentLoader
         }
         if (split.Status == FrontMatterSplitStatus.UnterminatedFrontMatter)
             throw new InvalidDataException($"{path}({split.FailureLine},1): LMD001 Invalid YAML header.");
+        return split;
+    }
+
+    internal static GuidePage? Load(string path, string text, CancellationToken token, string? explicitTitle = null)
+    {
+        RouteGraph.ValidatePath(path);
+        var split = ReadHeader(path, text, token);
         var body = split.Body;
         var header = text.AsSpan(0, split.BodyStartOffset);
         var firstLine = 1 + header.Count('\n') + header.Count('\r') - header.Count("\r\n");
