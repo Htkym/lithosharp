@@ -41,38 +41,6 @@ public sealed class AgentReadyValidationReuseTests
     };
 
     [Test]
-    public async Task PipelineWithoutQualityReusesFactsAndHonorsCacheDisable()
-    {
-        using var workspace = new ValidationWorkspace();
-        var output = Path.Combine(workspace.Root, "output");
-        var timestamp = new DateTimeOffset(2026, 11, 15, 0, 0, 0, TimeSpan.Zero);
-        var site = new SiteSettings { Title = "Public site", BaseUrl = BaseUrl, Language = "ja", TimeZone = "UTC" };
-        var customization = new SiteCustomization
-        {
-            GenerateLlmsTxt = true,
-            AgentReady = new() { Enabled = true, StructuredData = new() { Mode = AgentReadyStructuredDataMode.Automatic } },
-        };
-        var options = new SiteGenerationOptions { BuildTimestamp = timestamp, MaxDegreeOfParallelism = 1 };
-        var post = new MarkdownPost(Path.Combine(workspace.Root, "guide.md"), "guide",
-            new() { Title = "Guide", Date = timestamp }, "Public body", "guide.html");
-        var generator = new SiteGenerator();
-        var cold = await generator.GenerateWithOptionsAsync(site, [post], output, true, customization, options, default);
-        var original = await File.ReadAllBytesAsync(Path.Combine(output, "guide.html"));
-        var warm = await generator.GenerateWithOptionsAsync(site, [post], output, false, customization, options, default);
-        await Assert.That(cold.AgentReadyValidationFacts.CacheParseCount > 0).IsTrue();
-        await Assert.That(warm.AgentReadyValidationFacts.DirectParseCount).IsEqualTo(0);
-        await Assert.That(warm.AgentReadyValidationFacts.CacheParseCount).IsEqualTo(0);
-        await Assert.That(warm.AgentReadyValidationFacts.CacheHitCount).IsEqualTo(cold.AgentReadyValidationFacts.CacheParseCount);
-        var disabled = await generator.GenerateWithOptionsAsync(site, [post], output, false, customization,
-            options with { HtmlFactsCacheEnabled = false }, default);
-        await Assert.That(disabled.AgentReadyValidationFacts.DirectParseCount).IsEqualTo(cold.AgentReadyValidationFacts.CacheParseCount);
-        await Assert.That(disabled.AgentReadyValidationFacts.CacheParseCount).IsEqualTo(0);
-        await Assert.That(disabled.AgentReadyValidationFacts.CacheHitCount).IsEqualTo(0);
-        await Assert.That((await File.ReadAllBytesAsync(Path.Combine(output, "guide.html"))).SequenceEqual(original)).IsTrue();
-        await Assert.That(disabled.QualityReport.Diagnostics.SequenceEqual(warm.QualityReport.Diagnostics)).IsTrue();
-    }
-
-    [Test]
     public async Task WarmFactsStillReadOutputAndRevalidateCurrentArtifactGraphAndPlan()
     {
         using var workspace = new ValidationWorkspace();

@@ -121,37 +121,6 @@ public sealed class MarkdownProfileIntegrationTests
         await Assert.That(ReferenceEquals(legacy, docs)).IsFalse();
     }
 
-    [Test]
-    public async Task ChangingSiteProfileRegeneratesCachedArticleWithFootnotes()
-    {
-        using var workspace = new TemporaryWorkspace();
-        var output = Path.Combine(workspace.Root, "output");
-        var timestamp = new DateTimeOffset(2026, 9, 6, 12, 0, 0, TimeSpan.Zero);
-        var post = new MarkdownPost("guide.md", "guide",
-            new PostFrontMatter { Title = "Guide", Date = timestamp, Summary = "Guide." },
-            "# Guide\n\nText[^n].\n\n[^n]: Note.\n", "posts/guide.html");
-        var settings = new SiteSettings { Title = "Profiles", BaseUrl = "https://example.test/docs/" };
-        var customization = new SiteCustomization { Template = new BlogSiteTemplate(), FaviconSourceDirectory = Path.Combine(workspace.Root, "no-favicons") };
-        var options = new SiteGenerationOptions { BuildTimestamp = timestamp };
-        var generator = new SiteGenerator();
-        var first = await generator.GenerateWithOptionsAsync(settings, [post], output, true,
-            customization, options, CancellationToken.None);
-        var path = Path.Combine(output, "posts", "guide.html");
-        await Assert.That(await File.ReadAllTextAsync(path)).Contains("Text[^n]");
-        var docs = options with
-        {
-            PreviousBuildPlan = first.BuildPlan,
-            Markdown = new MarkdownOptions { ProfileId = MarkdownOptions.DocumentationProfile },
-        };
-        var second = await generator.GenerateWithOptionsAsync(settings, [post], output, false,
-            customization, docs, CancellationToken.None);
-        await Assert.That(await File.ReadAllTextAsync(path)).Contains("role=\"doc-noteref\"");
-        await generator.GenerateWithOptionsAsync(settings, [post], output, false,
-            customization, options with { PreviousBuildPlan = second.BuildPlan }, CancellationToken.None);
-        await Assert.That(await File.ReadAllTextAsync(path)).Contains("Text[^n]");
-        await Assert.That(await File.ReadAllTextAsync(path)).DoesNotContain("role=\"doc-noteref\"");
-    }
-
     private static LithoMarkdownCompiler Compiler(string profile) => new(
         MarkdownCompilerOptions.Default with { Markdown = new MarkdownOptions { ProfileId = profile } });
 }

@@ -95,14 +95,10 @@ public sealed class DevServerLifecycleTests
     public async Task ThrowingRebuildReportsCurrentGenerationAndKeepsLastPublication()
     {
         using var fixture = await Fixture.CreateAsync(null);
-        var lifecyclePath = Path.Combine(fixture.Barriers, "watch-lifecycle.jsonl");
-        await File.WriteAllTextAsync(lifecyclePath, "");
-        await using var serve = ServeProcess.Start(fixture, lifecyclePath);
+        await using var serve = ServeProcess.Start(fixture);
         var startup = await serve.WaitForEventAsync(value => IsEvent(value, "startup"));
         var source = Path.Combine(fixture.ProjectDirectory, "Factory.cs");
         var original = await File.ReadAllTextAsync(source);
-        // A failed C# recompilation throws ProjectCompilationException in the
-        // parent rebuild loop, rather than returning a host failure response.
         await File.WriteAllTextAsync(source, "This is intentionally invalid C# source.");
         var failure = await serve.WaitForEventAsync(value => IsEvent(value, "rebuild-failed"));
         await Assert.That(failure.TryGetProperty("generation", out _)).IsTrue();
@@ -121,16 +117,13 @@ public sealed class DevServerLifecycleTests
         await serve.ShutdownAsync("shutdown-rebuild-generation");
         await serve.WaitForExitAsync();
         await Assert.That(serve.ExitCode).IsEqualTo(0);
-        var lifecycle = (await File.ReadAllLinesAsync(lifecyclePath))
-            .Select(line => JsonSerializer.Deserialize<JsonElement>(line)).ToArray();
-        await Assert.That(lifecycle.Any(row => row.GetProperty("event").GetString() == "RestartConsumed"
-            && row.GetProperty("generation").GetInt64() == generation && row.GetProperty("restartReasons").GetInt32() != 0)).IsTrue();
-        await Assert.That(lifecycle.Any(row => row.GetProperty("event").GetString() == "HostStopRequested"
-            && row.GetProperty("reason").GetString() == "Recompile")).IsTrue();
-        var starts = lifecycle.Where(row => row.GetProperty("event").GetString() == "HostStarted").ToArray();
-        await Assert.That(starts.Select(row => row.GetProperty("hostId").GetString()).Distinct().Count()).IsGreaterThan(1);
-        await Assert.That(lifecycle.Any(row => row.GetProperty("event").GetString() == "HostExited"
-            && row.GetProperty("reason").GetString() == "GracefulClose")).IsTrue();
+        var initialWatch = startup.GetProperty("watch");
+        var failureWatch = failure.GetProperty("watch");
+        var restoredWatch = recovered.GetProperty("watch");
+        await Assert.That(failureWatch.GetProperty("restartReasons").GetInt32()).IsNotEqualTo(0);
+        await Assert.That(failureWatch.GetProperty("previousHostId").GetString()).IsEqualTo(initialWatch.GetProperty("hostId").GetString());
+        await Assert.That(restoredWatch.GetProperty("ownerId").GetString()).IsEqualTo(initialWatch.GetProperty("ownerId").GetString());
+        await Assert.That(restoredWatch.GetProperty("hostId").GetString()).IsNotEqualTo(initialWatch.GetProperty("hostId").GetString());
         await Assert.That(serve.Events.All(row => row.GetProperty("event").GetString() is
             "startup" or "rebuild-started" or "rebuild-succeeded" or "rebuild-failed" or "control-ack" or "shutdown")).IsTrue();
     }
@@ -140,7 +133,6 @@ public sealed class DevServerLifecycleTests
     {
         Fixture? fixture = null;
         ServeProcess? serve = null;
-        Task? releaseStartup = null;
         Exception? primary = null;
         var cleanupFailures = new List<Exception>();
         try
@@ -150,19 +142,10 @@ public sealed class DevServerLifecycleTests
             var read = Path.Combine(fixture.Barriers, "render-entered");
             await WaitForFileAsync(read);
             await Assert.That(await File.ReadAllTextAsync(read)).IsEqualTo("before-initial-read");
-            // The only watched edit is queued while the real first host render is held.
-            // The .mdx extension avoids the unrelated conservative C# restart path.
             await File.WriteAllTextAsync(Path.Combine(fixture.ProjectDirectory, "content.mdx"), "startup-order-latest-content");
             await File.WriteAllTextAsync(Path.Combine(fixture.Barriers, "render-release"), "release");
             await WaitForFileAsync(Path.Combine(fixture.Barriers, "startup-output-entered"));
-            var barriers = fixture.Barriers;
-            // This delay controls the real synchronous Serving stderr write. It does not
-            // infer a source read or rebuild from a sleep; both must be observed below.
-            releaseStartup = Task.Run(async () =>
-            {
-                await Task.Delay(1000);
-                await File.WriteAllTextAsync(Path.Combine(barriers, "startup-output-release"), "release");
-            });
+            await File.WriteAllTextAsync(Path.Combine(fixture.Barriers, "startup-output-release"), "release");
             var first = await serve.WaitForEventAsync(value => IsEvent(value, "startup")
                 || IsEvent(value, "rebuild-started") || IsEvent(value, "rebuild-succeeded") || IsEvent(value, "rebuild-failed"));
             await Assert.That(IsEvent(first, "startup")).IsTrue();
@@ -203,15 +186,6 @@ public sealed class DevServerLifecycleTests
                     cleanupFailures.Add(failure);
                 }
             }
-            if (releaseStartup is not null)
-                try
-                {
-                    await releaseStartup;
-                }
-                catch (Exception failure)
-                {
-                    cleanupFailures.Add(failure);
-                }
             if (serve is not null)
                 try
                 {
@@ -225,7 +199,6 @@ public sealed class DevServerLifecycleTests
             {
                 Console.WriteLine("STARTUP_ORDER_OBSERVATION " + JsonSerializer.Serialize(new
                 {
-                    startupDelayMilliseconds = 1000,
                     sourceEditCount = 1,
                     events = serve?.Events.Where(value => IsEvent(value, "startup") || IsEvent(value, "rebuild-started")
                         || IsEvent(value, "rebuild-succeeded") || IsEvent(value, "rebuild-failed")).Select(value => new
@@ -300,7 +273,7 @@ public sealed class DevServerLifecycleTests
                         new XElement("ImplicitUsings", "enable"), new XElement("Nullable", "enable"),
                         new XElement("UseSharedCompilation", "false")),
                     new XElement("ItemGroup", new XElement("Reference", new XAttribute("Include", "LithoSharp"),
-                        new XElement("HintPath", typeof(SiteGenerator).Assembly.Location))),
+                        new XElement("HintPath", typeof(DocsSite).Assembly.Location))),
                     new XElement("UsingTask", new XAttribute("TaskName", "WaitForOwnedCompileRelease"),
                         new XAttribute("TaskFactory", "RoslynCodeTaskFactory"),
                         new XAttribute("AssemblyFile", "$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll"),
@@ -423,7 +396,7 @@ public sealed class DevServerLifecycleTests
                 {
                     var barriers = Environment.GetEnvironmentVariable("LITHOSHARP_OWNED_STARTUP_OUTPUT_BARRIERS");
                     if (string.IsNullOrEmpty(barriers)) throw new InvalidOperationException("Owned startup-output barrier configuration required.");
-                    Console.SetError(new StartupOutputWriter(Console.Error, barriers));
+                    Console.SetOut(new StartupOutputWriter(Console.Out, barriers));
                 }
                 private sealed class StartupOutputWriter(TextWriter original, string barriers) : TextWriter
                 {
@@ -432,7 +405,7 @@ public sealed class DevServerLifecycleTests
                     public override void Write(string? value) => original.Write(value);
                     public override void WriteLine(string? value)
                     {
-                        if (value is not null && value.StartsWith("Serving ", StringComparison.Ordinal))
+                        if (value is not null && value.Contains("\"event\":\"startup\"", StringComparison.Ordinal))
                         {
                             File.WriteAllText(Path.Combine(barriers, "startup-output-entered"), "entered");
                             while (!File.Exists(Path.Combine(barriers, "startup-output-release"))) Thread.Sleep(10);
@@ -448,26 +421,20 @@ public sealed class DevServerLifecycleTests
             using LithoSharp.Configuration;
             public sealed class LifecycleFactory : ISiteFactory
             {
-                public Task<SiteDefinition> CreateAsync(SiteFactoryContext context, CancellationToken cancellationToken = default) =>
-                    Task.FromResult(new SiteDefinition(new SiteSettings { BaseUrl = "https://example.test/" }, [])
-                    { Customization = new() { Template = new ControlledTemplate(context.ProjectDirectory) } });
-                private sealed class ControlledTemplate(string project) : ISiteTemplate
+                public async Task<DocsSite> CreateAsync(SiteFactoryContext context, CancellationToken cancellationToken = default)
                 {
-                    public async Task<SiteTemplateResult> RenderAsync(SiteTemplateContext context, CancellationToken cancellationToken = default)
+                    var project = context.ProjectDirectory;
+                    var text = await File.ReadAllTextAsync(Path.Combine(project, "content.txt"), cancellationToken);
+                    var barriers = Path.GetFullPath(Path.Combine(project, "../barriers"));
+                    var entered = Path.Combine(barriers, "render-entered");
+                    if (File.Exists(Path.Combine(barriers, "render-arm")) && !File.Exists(entered))
                     {
-                        var text = await File.ReadAllTextAsync(Path.Combine(project, "content.txt"), cancellationToken);
-                        var barriers = Path.GetFullPath(Path.Combine(project, "../barriers"));
-                        var entered = Path.Combine(barriers, "render-entered");
-                        if (File.Exists(Path.Combine(barriers, "render-arm")) && !File.Exists(entered))
-                        {
-                            var entering = entered + ".pending";
-                            await File.WriteAllTextAsync(entering, text, cancellationToken);
-                            File.Move(entering, entered);
-                            while (!File.Exists(Path.Combine(barriers, "render-release"))) await Task.Delay(10, cancellationToken);
-                        }
-                        var html = "<html><head><title>Lifecycle</title><meta name='description' content='Lifecycle'><link rel='canonical' href='https://example.test/index.html'></head><body><h1>" + text + "</h1></body></html>";
-                        return new SiteTemplateResult([new SiteTemplateFile { RelativePath = "index.html", Content = html }]);
+                        var entering = entered + ".pending";
+                        await File.WriteAllTextAsync(entering, text, cancellationToken);
+                        File.Move(entering, entered);
+                        while (!File.Exists(Path.Combine(barriers, "render-release"))) await Task.Delay(10, cancellationToken);
                     }
+                    return new DocsSite { Pages = [new GuideSource("index.md", "# " + text)] };
                 }
             }
             """;
@@ -500,7 +467,7 @@ public sealed class DevServerLifecycleTests
             output = ReadOutputAsync();
         }
 
-        public static ServeProcess Start(Fixture fixture, string? lifecyclePath = null)
+        public static ServeProcess Start(Fixture fixture)
         {
             var tool = FindExactTool();
             var start = new ProcessStartInfo("dotnet")
@@ -523,12 +490,6 @@ public sealed class DevServerLifecycleTests
             start.Environment["UseSharedCompilation"] = "false";
             start.Environment["DOTNET_CLI_USE_MSBUILD_SERVER"] = "0";
             start.Environment["MSBUILDDISABLENODEREUSE"] = "1";
-            if (lifecyclePath is not null)
-            {
-                start.Environment["LITHOSHARP_WATCH_DIAGNOSTICS_FILE"] = lifecyclePath;
-                start.Environment["LITHOSHARP_WATCH_DIAGNOSTICS_UNTIL"] = DateTimeOffset.UtcNow.AddMinutes(5).ToUnixTimeMilliseconds()
-                    .ToString(System.Globalization.CultureInfo.InvariantCulture);
-            }
             return new ServeProcess(Process.Start(start) ?? throw new InvalidOperationException("Cannot start owned serve fixture."), fixture);
         }
 
@@ -622,7 +583,7 @@ public sealed class DevServerLifecycleTests
 
         private static string FindExactTool()
         {
-            var expectedCore = SHA256.HashData(File.ReadAllBytes(typeof(SiteGenerator).Assembly.Location));
+            var expectedCore = SHA256.HashData(File.ReadAllBytes(typeof(DocsSite).Assembly.Location));
             for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
             {
                 foreach (var candidate in new[]

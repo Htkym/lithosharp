@@ -32,7 +32,7 @@ public sealed class OkfVersionSelectionTests
             var bundle = await OkfBundle.ReadAsync(input);
             await Assert.That(bundle.IsSuccess).IsFalse();
             await Assert.That(bundle.SpecificationVersion).IsNull();
-            await Assert.That(() => bundle.CreateSiteOptions(new("knowledge"))).Throws<InvalidOperationException>();
+            await Assert.That(() => bundle.CreateSite(new SiteSettings())).Throws<InvalidOperationException>();
             await Assert.That(() => bundle.CreateAuxiliaryAssets("knowledge")).Throws<InvalidOperationException>();
             await bundle.ExportPreservedAsync(Path.Combine(workspace.Root, "output"));
             await Assert.That(await File.ReadAllTextAsync(Path.Combine(workspace.Root, "output", "concept.md"))).Contains("type: Reference");
@@ -86,28 +86,24 @@ public sealed class OkfVersionSelectionTests
     {
         using var workspace = new TemporaryWorkspace();
         var input = Path.Combine(workspace.Root, "input");
-        var output = Path.Combine(workspace.Root, "output");
+        var output = Path.Combine(workspace.Root, "dist");
         await Write(input, "index.md", "---\nokf_version: \"0.2\"\n---\n# Bundle\n");
         await Write(input, "source.md", "---\ntype: Reference\nresource: target.md\ngenerated: {by: process:new, at: 2026-11-20T00:00:00Z}\nverified: {by: human:old, at: 2026-11-19T00:00:00Z}\n---\n# Source\n");
         await Write(input, "target.md", "---\ntype: Reference\n---\n# Target\n");
         await Write(input, "other.md", "---\ntype: Reference\n---\n# Other\n");
         var asOf = new DateTimeOffset(2026, 11, 20, 0, 0, 0, TimeSpan.Zero);
         var settings = new SiteSettings { BaseUrl = "https://example.test/", Language = "en", TimeZone = "UTC" };
-        var customization = new SiteCustomization { Template = new DocsSiteTemplate(), FaviconSourceDirectory = Path.Combine(workspace.Root, "none") };
         var legacy = await OkfBundle.ReadAsync(input, new() { AsOf = asOf });
-        var first = await new SiteGenerator().GenerateWithOptionsAsync(settings, [], output, false, customization,
-            legacy.CreateSiteOptions(new("knowledge")) with { BuildTimestamp = asOf }, CancellationToken.None);
+        await legacy.CreateSite(settings).BuildAsync(workspace.Root);
         await Assert.That(await File.ReadAllTextAsync(Path.Combine(output, "knowledge", "source.html"))).Contains("HumanReviewed");
         await Write(input, "index.md", "---\nokf_version: \"0.3\"\n---\n# Bundle\n");
         var current = await OkfBundle.ReadAsync(input, new() { AsOf = asOf });
-        var second = await new SiteGenerator().GenerateWithOptionsAsync(settings, [], output, false, customization,
-            current.CreateSiteOptions(new("knowledge")) with { BuildTimestamp = asOf, PreviousBuildPlan = first.BuildPlan }, CancellationToken.None);
+        await current.CreateSite(settings).BuildAsync(workspace.Root);
         await Assert.That(await File.ReadAllTextAsync(Path.Combine(output, "knowledge", "source.html"))).Contains("Unverified");
         await Assert.That(await File.ReadAllTextAsync(Path.Combine(output, "knowledge", "target.html"))).Contains("Referenced by");
         await Write(input, "source.md", "---\ntype: Reference\nresource: other.md\n---\n# Source\n");
         var retargeted = await OkfBundle.ReadAsync(input, new() { AsOf = asOf });
-        await new SiteGenerator().GenerateWithOptionsAsync(settings, [], output, false, customization,
-            retargeted.CreateSiteOptions(new("knowledge")) with { BuildTimestamp = asOf, PreviousBuildPlan = second.BuildPlan }, CancellationToken.None);
+        await retargeted.CreateSite(settings).BuildAsync(workspace.Root);
         await Assert.That((await File.ReadAllTextAsync(Path.Combine(output, "knowledge", "target.html"))).Contains("Referenced by")).IsFalse();
         await Assert.That(await File.ReadAllTextAsync(Path.Combine(output, "knowledge", "other.html"))).Contains("Referenced by");
     }

@@ -15,22 +15,21 @@ public sealed class AgentReadyPolicyTests
         await Assert.That(decision.ShouldProvideMarkdown).IsFalse();
         await Assert.That(decision.RequiresMarkdown).IsFalse();
         await Assert.That(decision.InitialStatus).IsEqualTo(PublicMarkdownStatus.NotRequested);
-        await Assert.That(new SiteCustomization().AgentReady.Enabled).IsFalse();
     }
 
     [Test]
-    [Arguments(false, false, PublicMarkdownMode.Auto, AgentIndexMode.Auto, true, true, true)]
-    [Arguments(true, false, PublicMarkdownMode.Auto, AgentIndexMode.Auto, true, false, false)]
-    [Arguments(false, true, PublicMarkdownMode.Auto, AgentIndexMode.Auto, true, false, false)]
-    [Arguments(true, false, PublicMarkdownMode.Required, AgentIndexMode.Auto, true, true, false)]
-    [Arguments(false, true, PublicMarkdownMode.Required, AgentIndexMode.Include, true, true, true)]
-    [Arguments(false, false, PublicMarkdownMode.Disabled, AgentIndexMode.Auto, true, false, true)]
-    [Arguments(false, false, PublicMarkdownMode.Required, AgentIndexMode.Include, false, true, false)]
-    [Arguments(false, false, PublicMarkdownMode.Auto, AgentIndexMode.Exclude, true, true, false)]
-    public async Task ProvisionAndIndexSelectionAreIndependent(bool noIndex, bool unlisted, PublicMarkdownMode mode,
-        AgentIndexMode indexing, bool derivedLlms, bool provides, bool listed)
+    [Arguments(false, false, (int)PublicMarkdownMode.Auto, (int)AgentIndexMode.Auto, true, true, true)]
+    [Arguments(true, false, (int)PublicMarkdownMode.Auto, (int)AgentIndexMode.Auto, true, false, false)]
+    [Arguments(false, true, (int)PublicMarkdownMode.Auto, (int)AgentIndexMode.Auto, true, false, false)]
+    [Arguments(true, false, (int)PublicMarkdownMode.Required, (int)AgentIndexMode.Auto, true, true, false)]
+    [Arguments(false, true, (int)PublicMarkdownMode.Required, (int)AgentIndexMode.Include, true, true, true)]
+    [Arguments(false, false, (int)PublicMarkdownMode.Disabled, (int)AgentIndexMode.Auto, true, false, true)]
+    [Arguments(false, false, (int)PublicMarkdownMode.Required, (int)AgentIndexMode.Include, false, true, false)]
+    [Arguments(false, false, (int)PublicMarkdownMode.Auto, (int)AgentIndexMode.Exclude, true, true, false)]
+    public async Task ProvisionAndIndexSelectionAreIndependent(bool noIndex, bool unlisted, int mode,
+        int indexing, bool derivedLlms, bool provides, bool listed)
     {
-        var metadata = new PageMetadata { NoIndex = noIndex, AgentReady = new() { MarkdownMode = mode, Indexing = indexing } };
+        var metadata = new PageMetadata { NoIndex = noIndex, AgentReady = new() { MarkdownMode = (PublicMarkdownMode)mode, Indexing = (AgentIndexMode)indexing } };
         var decision = AgentReadyPolicy.Evaluate(new() { Enabled = true }, metadata, unlisted, derivedLlms, Timestamp, "Production");
         await Assert.That(decision.ShouldProvideMarkdown).IsEqualTo(provides);
         await Assert.That(decision.ShouldIndex).IsEqualTo(listed);

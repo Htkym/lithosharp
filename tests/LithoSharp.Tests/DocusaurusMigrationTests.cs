@@ -222,24 +222,9 @@ public sealed class DocusaurusMigrationTests
         using var workspace = new TemporaryWorkspace();
         var site = await WriteSourceAsync(workspace.Root);
         var destination = Path.Combine(workspace.Root, "converted");
-        var manifest = (await DocusaurusMigration.ConvertAsync(site, destination, ExpectedRoutes(), Options)).Manifest;
-
-        await using var docs = new DocumentationSite(new(workspace.Root, WorkerDirectory()) { Cacheable = true });
-        docs.AddCollection(new("guide", manifest.Variants
-            .Select(variant => new DocumentVariant(variant.Version, variant.Locale,
-                Path.Combine(destination, variant.InputDirectory), variant.SuggestedRoutePrefix)).ToArray())
-        { UseMdx = true });
-        docs.AddBlog(new MdxBlogCollection("news", Path.Combine(destination, "blog"), "blog")
-        {
-            Authors = new Dictionary<string, BlogAuthor> { ["ada"] = new("Ada Lovelace") },
-        });
+        var conversion = await DocusaurusMigration.ConvertAsync(site, destination, ExpectedRoutes(), Options);
         var output = Path.Combine(workspace.Root, "out");
-        // Blog dates act as publication starts, so the timestamp stays fixed after the fixture dates.
-        var generation = await new SiteGenerator().GenerateWithOptionsAsync(
-            new SiteSettings { BaseUrl = "https://example.test/mig/" }, [], output, clean: true,
-            new() { Template = new DocsSiteTemplate() },
-            new() { Extensions = [docs], BuildTimestamp = new DateTimeOffset(2024, 6, 1, 0, 0, 0, TimeSpan.Zero) }, CancellationToken.None);
-        await Assert.That(generation.BuildReport.Diagnostics).IsEmpty();
+        await DocusaurusCorpusTests.PublishAsync(conversion, destination, output, WorkerDirectory());
 
         var expected = new[]
         {
@@ -578,14 +563,5 @@ public sealed class DocusaurusMigrationTests
         var file = analyzed.Files.Single(item => item.SourcePath == "docs/hook.mdx");
         await Assert.That(file.Verdict).IsEqualTo(DocusaurusMigrationVerdict.ManualActionRequired);
         await Assert.That(file.Issues.Any(issue => issue.Message.Contains("plugin-content-docs"))).IsTrue();
-    }
-
-    [Test]
-    public async Task BlogFrontMatterKeys_MatchMdxBinder()
-    {
-        var actual = typeof(MdxBlogFrontMatter).GetProperties()
-            .Select(property => System.Text.RegularExpressions.Regex.Replace(property.Name, "([a-z0-9])([A-Z])", "$1_$2").ToLowerInvariant())
-            .Order(StringComparer.Ordinal).ToArray();
-        await Assert.That(actual).IsEquivalentTo(DocusaurusMigration.BlogFrontMatterKeys.Order(StringComparer.Ordinal).ToArray());
     }
 }

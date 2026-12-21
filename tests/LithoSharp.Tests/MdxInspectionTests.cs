@@ -91,51 +91,6 @@ public sealed class MdxInspectionTests
 
     [Test]
     [NotInParallel("MdxToolchain")]
-    public async Task BuildAndAnalysis_AgreeOnSyntaxFailure()
-    {
-        using var workspace = new TemporaryWorkspace();
-        var source = Path.Combine(workspace.Root, "content");
-        Directory.CreateDirectory(source);
-        const string text = "---\ntitle: Broken\n---\n# Broken\n\n<Unclosed>\n";
-        await File.WriteAllTextAsync(Path.Combine(source, "broken.mdx"), text);
-
-        SiteBuildExtensionException? buildFailure = null;
-        await using (var mdx = new MdxSite(new(workspace.Root, Path.Combine(FindRepository(), "src/LithoSharp.Mdx/worker"))))
-        {
-            mdx.AddCollection(new MdxContentCollectionLoader<MdxIntegrationTests.FrontMatter>(new("mdx"), source,
-                entry => SiteRoute.ForDirectoryIndex(Path.ChangeExtension(entry.Id.Value, null)), entry => new(entry.FrontMatter.Title)));
-            try
-            {
-                await new SiteGenerator().GenerateWithOptionsAsync(
-                    new LithoSharp.Configuration.SiteSettings(), [], Path.Combine(workspace.Root, "out"), true, null,
-                    new() { Extensions = [mdx], BuildTimestamp = DateTimeOffset.UnixEpoch }, default);
-            }
-            catch (SiteBuildExtensionException exception)
-            {
-                buildFailure = exception;
-            }
-        }
-
-        await Assert.That(buildFailure).IsNotNull();
-        var buildDiagnostic = buildFailure!.Diagnostics.First(item => item.Id == "LSMDX001");
-        await using (var session = new MdxInspectionSession(WorkspaceOptions(workspace)))
-        {
-            var analyzed = await session.AnalyzeAsync("content/broken.mdx", text);
-            var diagnostic = analyzed.Diagnostics.Single(item => item.Id == "LSMDX001");
-            await Assert.That(diagnostic.Severity).IsEqualTo(buildDiagnostic.Severity);
-            await Assert.That(diagnostic.Message).IsEqualTo(buildDiagnostic.Message);
-            await Assert.That(diagnostic.Location?.Line).IsEqualTo(6);
-            await Assert.That(diagnostic.Location?.Line).IsEqualTo(buildDiagnostic.Location?.Line);
-            await Assert.That(diagnostic.Location?.Column).IsEqualTo(buildDiagnostic.Location?.Column);
-            await Assert.That(diagnostic.Location?.FilePath).IsEqualTo(buildDiagnostic.Location?.FilePath);
-            await Assert.That(diagnostic.Location?.EndLine).IsEqualTo(buildDiagnostic.Location?.EndLine);
-            await Assert.That(diagnostic.Location?.EndColumn).IsEqualTo(buildDiagnostic.Location?.EndColumn);
-            await Assert.That(diagnostic.Category).IsEqualTo(buildDiagnostic.Category);
-        }
-    }
-
-    [Test]
-    [NotInParallel("MdxToolchain")]
     public async Task CodeFenceAndMdxCodeBlock_DoNotExecute()
     {
         using var workspace = new TemporaryWorkspace();

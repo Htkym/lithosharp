@@ -186,21 +186,6 @@ public sealed class FrontMatterSchemaTests
         await CheckConsistencyAsync(schema, new ReflectionContentFrontMatterBinder<FixtureFrontMatter>());
     }
 
-    [Test]
-    public async Task UserDefinedMdxBlogSchemaMatchesBinder()
-    {
-        var schema = FrontMatterSchemas.For<MdxBlogFrontMatter>();
-
-        await Assert.That(schema.IsBuiltIn).IsFalse();
-        var byKey = schema.Fields.ToDictionary(field => field.Key, StringComparer.Ordinal);
-        await Assert.That(byKey["title"].Type).IsEqualTo("string");
-        await Assert.That(byKey["authors"].Type).IsEqualTo("array");
-        await Assert.That(byKey["image"].Type).IsEqualTo("string");
-        await Assert.That(byKey["description"].Type).IsEqualTo("string");
-
-        await CheckConsistencyAsync(schema, new ReflectionContentFrontMatterBinder<MdxBlogFrontMatter>());
-    }
-
     private static async Task CheckConsistencyAsync<TFrontMatter>(
         FrontMatterSchema schema, ReflectionContentFrontMatterBinder<TFrontMatter> binder)
         where TFrontMatter : notnull

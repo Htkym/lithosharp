@@ -33,10 +33,10 @@ public sealed class MdxRendererTests
         await File.WriteAllTextAsync(path, body);
         await File.WriteAllTextAsync(Path.Combine(workspace.Root, "_Part.mdx"), "---\nprivate: SECRET\n---\n\n**Partial**\n");
         var renderer = new MdxRenderer(Worker());
-        var routes = new Dictionary<string, string>
+        var routes = new Dictionary<string, NavigationEntry>
         {
-            [path] = "/docs/intro.html",
-            [Path.Combine(workspace.Root, "next.md")] = "/docs/start/"
+            [path] = new("/docs/intro.html", "Intro", ""),
+            [Path.Combine(workspace.Root, "next.md")] = new("/docs/start/", "Start", "")
         };
         renderer.Configure("/docs/", routes);
         var tree = await renderer.RenderAsync(workspace.Root, path, body, CancellationToken.None);
@@ -69,7 +69,7 @@ public sealed class MdxRendererTests
         await File.WriteAllTextAsync(path, body);
         await File.WriteAllTextAsync(Path.Combine(workspace.Root, "_Part.mdx"), "---\ninvalid: [\n---\n\nText");
         var renderer = new MdxRenderer(Worker());
-        renderer.Configure("/", new Dictionary<string, string> { [path] = "/intro.html" });
+        renderer.Configure("/", new Dictionary<string, NavigationEntry> { [path] = new("/intro.html", "Intro", "") });
         await Assert.That(async () => await renderer.RenderAsync(workspace.Root, path, body, CancellationToken.None))
             .Throws<InvalidDataException>().WithMessageContaining(diagnostic);
         await Assert.That(renderer.Assets.Count).IsEqualTo(0);

@@ -1,5 +1,3 @@
-using LithoSharp.Pages;
-using LithoSharp.Routing;
 using LithoSharp.Testing;
 
 namespace LithoSharp.Tests;
@@ -20,14 +18,10 @@ public sealed class SiteTestingDocumentTests
     }
 
     [Test]
-    public void RenderHelpersSupportComponentsAndLayouts()
+    public void RenderedNodesAndEmptyDocumentsExposeSnapshots()
     {
-        var site = new LithoSharp.Configuration.SiteSettings { BaseUrl = "https://example.test/" };
-        using var component = SiteTestDocument.RenderComponent(new TestComponent(), "component", ComponentRenderingContext.Create(site));
-        component.AssertText("p", "component");
-        var page = new SitePage<string>(new PageId("page"), SiteRoute.ForFile("page.html"), "layout", new PageMetadata("Page"));
-        using var layout = SiteTestDocument.RenderLayout(new TestLayout(), page, PageRenderingContext.Create(site));
-        layout.AssertText("main", "layout");
+        using var article = SiteTestDocument.Render(HtmlNode.Element("main", new HtmlNode("p", "<component>")));
+        article.AssertText("p", "<component>");
         using var empty = SiteTestDocument.Parse("");
         _ = empty.Snapshot;
     }
@@ -43,7 +37,7 @@ public sealed class SiteTestingDocumentTests
         await Assert.That(() => document.AssertElement(" ")).Throws<ArgumentException>();
         await Assert.That(() => document.AssertAttribute("p", null!, "x")).Throws<ArgumentNullException>();
         await Assert.That(() => document.AssertText("p", "x")).Throws<SiteTestException>();
-        await Assert.That(() => SiteTestDocument.RenderComponent(new NullComponent(), "x", ComponentRenderingContext.Create(new LithoSharp.Configuration.SiteSettings()))).Throws<InvalidOperationException>();
+        await Assert.That(() => SiteTestDocument.Render(null!)).Throws<ArgumentNullException>();
     }
 
     [Test]
@@ -53,20 +47,5 @@ public sealed class SiteTestingDocumentTests
         document.Dispose();
         await Assert.That(() => document.AssertElement("p")).Throws<ObjectDisposedException>();
         await Assert.That(() => _ = document.Snapshot).Throws<ObjectDisposedException>();
-    }
-
-    private sealed class TestComponent : ISiteComponent<string>
-    {
-        public IHtmlContent Render(string props, ComponentRenderingContext context) => Html.UnsafeRaw($"<p>{Html.Encode(props)}</p>");
-    }
-
-    private sealed class TestLayout : IPageLayout<string>
-    {
-        public IHtmlContent Render(SitePage<string> page, PageRenderingContext context) => Html.UnsafeRaw($"<main>{Html.Encode(page.Content)}</main>");
-    }
-
-    private sealed class NullComponent : ISiteComponent<string>
-    {
-        public IHtmlContent Render(string props, ComponentRenderingContext context) => null!;
     }
 }

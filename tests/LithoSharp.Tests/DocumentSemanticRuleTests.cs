@@ -105,34 +105,6 @@ public sealed class DocumentSemanticRuleTests
         await Assert.That(() => DocumentSemanticRule.RequiredWhen("title", "status..state", "stable")).Throws<ArgumentException>();
     }
 
-    [Test]
-    public async Task ActualDocsBuildRejectsMissingVersionAndDraftPrerequisitesThenInvalidatesOldSuccess()
-    {
-        using var workspace = new TemporaryWorkspace();
-        var input = Path.Combine(workspace.Root, "docs");
-        Directory.CreateDirectory(input);
-        var intro = Path.Combine(input, "intro.md");
-        var topic = Path.Combine(input, "topic.md");
-        await File.WriteAllTextAsync(intro, "---\ntitle: Intro\nprerequisites: [topic]\n---\n# Intro\n");
-        await File.WriteAllTextAsync(topic, "---\ntitle: Topic\nsupported_version: '3.0'\ndraft: true\n---\n# Topic\n");
-        await using var docs = new DocumentationSite(new(workspace.Root));
-        docs.AddCollection(new("guide", [new("v1", "en", input, "docs")]) { SemanticRules = DocumentSemanticRuleSet.Documentation });
-        async Task Build() => await new SiteGenerator().GenerateWithOptionsAsync(new SiteSettings(), [], Path.Combine(workspace.Root, "out"), false, new() { Template = new DocsSiteTemplate() }, new() { Extensions = [docs] }, default);
-        await Assert.That(Build).Throws<LithoSharp.Build.SiteBuildExtensionException>();
-        await Assert.That(docs.SemanticResults.SelectMany(item => item.Diagnostics).Any(item => item.Id == "LSDOC210")).IsTrue();
-        var unpublished = docs.SemanticResults.SelectMany(item => item.Diagnostics).Single(item => item.Id == "LSDOC212");
-        await Assert.That(unpublished.Location!.Line).IsEqualTo(3);
-        await Assert.That(unpublished.RelatedLocations.Single().FilePath).IsEqualTo(topic);
-        await File.WriteAllTextAsync(intro, "---\ntitle: Intro\nsupported_version: '3.0'\nprerequisites: [topic]\n---\n# Intro\n");
-        await File.WriteAllTextAsync(topic, "---\ntitle: Topic\nsupported_version: '3.0'\n---\n# Topic\n");
-        await Build();
-        await Assert.That(docs.SemanticResults.Any(item => item.State == DocumentSemanticState.Failed || item.State == DocumentSemanticState.Deferred)).IsFalse();
-        await File.WriteAllTextAsync(topic, "---\ntitle: [\n---\n# Broken\n");
-        await Assert.That(Build).Throws<LithoSharp.Build.SiteBuildExtensionException>();
-        await Assert.That(docs.SemanticSnapshot).IsNull();
-        await Assert.That(docs.SemanticResults.All(item => item.State == DocumentSemanticState.Deferred)).IsTrue();
-    }
-
     private static DocumentPage Page(DocumentKey key, SiteRoute? route = null) => new(key, key.Id + ".md", new() { Title = key.Id }, route ?? SiteRoute.ForDirectoryIndex(key.Version + "/" + key.Locale + "/" + key.Id));
     private sealed class ConditionalFrontMatter
     {

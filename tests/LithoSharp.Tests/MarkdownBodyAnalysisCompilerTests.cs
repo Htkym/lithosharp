@@ -120,58 +120,6 @@ public sealed class MarkdownBodyAnalysisCompilerTests
     }
 
     [Test]
-    public async Task IncompletePostAnalysisPreservesPublishedArticleAndSearchWithoutCachingFailure()
-    {
-        using var workspace = new TemporaryWorkspace();
-        var output = Path.Combine(workspace.Root, "output");
-        var compiler = new LithoMarkdownCompiler();
-        var generator = new SiteGenerator(compiler);
-        var timestamp = new DateTimeOffset(2026, 9, 6, 12, 0, 0, TimeSpan.Zero);
-        var post = new MarkdownPost("content/post.md", "post",
-            new PostFrontMatter { Title = "Post", Date = timestamp, Summary = "Published summary." },
-            "## Published heading\n\nPublished body.", "posts/post.html");
-        var settings = new SiteSettings { BaseUrl = "https://example.test/" };
-        var customization = new SiteCustomization { Template = new BlogSiteTemplate() };
-        var options = new SiteGenerationOptions { BuildTimestamp = timestamp };
-        var first = await generator.GenerateWithOptionsAsync(settings, [post], output, clean: true,
-            customization, options, CancellationToken.None);
-        var articlePath = Path.Combine(output, "posts", "post.html");
-        var searchPath = Path.Combine(output, "search-index.json");
-        var article = await File.ReadAllBytesAsync(articlePath);
-        var search = await File.ReadAllBytesAsync(searchPath);
-        var partition = SiteGenerator.MeasureCache(output).CacheDirectory;
-        var cache = new SiteBuildCache(Path.GetDirectoryName(partition)!, Path.GetFileName(partition));
-        var oversized = post with { MarkdownBody = new string('x', 1024 * 1024 + 1) };
-        SiteQualityValidationException? failure = null;
-
-        try
-        {
-            await generator.GenerateWithOptionsAsync(settings, [oversized], output, clean: false,
-                customization, options with { PreviousBuildPlan = first.BuildPlan }, CancellationToken.None);
-        }
-        catch (SiteQualityValidationException exception)
-        {
-            failure = exception;
-        }
-
-        await Assert.That(failure).IsNotNull();
-        var diagnostic = failure!.Diagnostics.Single(item => item.Id == MarkdownAnalysisAdapter.IncompleteAnalysisDiagnosticId);
-        await Assert.That(diagnostic.Severity).IsEqualTo(SiteDiagnosticSeverity.Error);
-        await Assert.That(diagnostic.Location!.FilePath).IsEqualTo(post.FilePath);
-        await Assert.That(diagnostic.Location.Line).IsNull();
-        await Assert.That(diagnostic.Location.Column).IsNull();
-        await Assert.That(await File.ReadAllBytesAsync(articlePath)).IsEquivalentTo(article);
-        await Assert.That(await File.ReadAllBytesAsync(searchPath)).IsEquivalentTo(search);
-        await Assert.That(await cache.ReadPostParseAsync(compiler.Fingerprint,
-            MarkdownDocumentFingerprints.SourceHash(oversized.MarkdownBody), oversized.MarkdownBody.Length, CancellationToken.None))
-            .IsNull();
-        await Assert.That(await cache.ReadPostParseAsync(compiler.Fingerprint,
-            MarkdownDocumentFingerprints.SourceHash(post.MarkdownBody), post.MarkdownBody.Length, CancellationToken.None))
-            .IsNotNull();
-        await Assert.That(compiler.ParseCount).IsEqualTo(2);
-    }
-
-    [Test]
     public async Task PartialAnalysisRetainsRenderingBlocksAndReportsUnavailableFacts()
     {
         const string body = "# Guide\n\nA paragraph.\n";

@@ -325,25 +325,9 @@ public sealed class LithoParserRobustnessTests
 
             ## Section
             """);
-        var posts = await new MarkdownPostReader().ReadAllAsync(content);
-        var output = Path.Combine(workspace.Root, "output");
-        var generator = new SiteGenerator(new LithoMarkdownCompiler());
-        await generator.GenerateAsync(
-            new SiteSettings
-            {
-                Title = "Litho Site",
-                Description = "Litho frontend.",
-                BaseUrl = "https://example.test/",
-                Language = "en",
-                TimeZone = "UTC",
-            },
-            posts,
-            output,
-            clean: true,
-            new SiteCustomization { Template = new BlogSiteTemplate() });
-
-        var post = await File.ReadAllTextAsync(Path.Combine(output, "posts", "post.html"));
-        await Assert.That(post).Contains("<h2 id=\"body-title\">");
-        await Assert.That(post).Contains("class=\"toc-list\"");
+        await new DocsSite { RoutePrefix = "posts", Blog = true }.BuildAsync(workspace.Root);
+        var post = await File.ReadAllTextAsync(Path.Combine(workspace.Root, "dist", "posts", "post.html"));
+        await Assert.That(post).Contains("<h1 id=\"body-title\">Litho Post</h1>");
+        await Assert.That(post).Contains("class=\"docs-toc\"");
     }
 }

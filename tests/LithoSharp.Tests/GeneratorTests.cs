@@ -376,8 +376,8 @@ public sealed partial class GeneratorTests
     public async Task MetadataAndConstructorDefaultsRemainValid(bool referencedModel)
     {
         var model = referencedModel
-            ? "using Front = LithoSharp.Content.PostFrontMatter;"
-            : "public sealed class Front { public string Title { get; set; } public string Summary { get; set; } public Front() { Title = \"default\"; Summary = \"constructor default\"; } }";
+            ? "using Front = LithoSharp.Configuration.SiteSettings;"
+            : "public sealed class Front { public string Title { get; set; } public string Description { get; set; } public Front() { Title = \"default\"; Description = \"constructor default\"; } }";
         var source = $$"""
             #nullable enable
             using System.Collections.Generic;
@@ -391,7 +391,7 @@ public sealed partial class GeneratorTests
                     var expected = new ReflectionContentFrontMatterBinder<Front>().Bind(values);
                     var actual = Guides.Binder.Bind(values);
                     return expected.IsSuccess && actual.IsSuccess && expected.Value!.Title == actual.Value!.Title
-                        && expected.Value.Summary == actual.Value.Summary ? "matched" : "binding differs";
+                        && expected.Value.Description == actual.Value.Description ? "matched" : "binding differs";
                 }
             }
             """;

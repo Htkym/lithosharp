@@ -23,7 +23,7 @@ public sealed class MarkdownComponentReferenceTests
         var target = Source with { Id = "target" };
         var snapshot = new DocumentSemanticSnapshot(new([Page(Source), Page(target)]), [source], true);
         var standalone = ComponentRenderingContext.Create(new SiteSettings());
-        var context = new ComponentRenderingContext(null, standalone.Configuration) { Document = source, DocumentSemantics = snapshot };
+        var context = new ComponentRenderingContext(standalone.Site) { Document = source, DocumentSemantics = snapshot };
         var registry = Registry();
         var compiler = Compiler(registry);
         var valid = compiler.Analyze(Body, new DocumentSource("source.md", 0), CancellationToken.None, null, context);
@@ -38,7 +38,7 @@ public sealed class MarkdownComponentReferenceTests
 
         var partial = new DocumentSemanticSnapshot(new([Page(Source)]), [source], false);
         var unavailable = compiler.Analyze(missing, new DocumentSource("source.md", 0), CancellationToken.None, null,
-            new ComponentRenderingContext(null, standalone.Configuration) { Document = source, DocumentSemantics = partial });
+            new ComponentRenderingContext(standalone.Site) { Document = source, DocumentSemantics = partial });
         await Assert.That(unavailable.Semantics!.Diagnostics.Any(static item => item.Id == "LSDOC211")).IsFalse();
         await Assert.That(unavailable.Semantics.Diagnostics.Any(static item => item.Id == "LSDOC214")).IsTrue();
         await Assert.That(unavailable.Semantics.Diagnostics.Any(static item => item.Id == MarkdownComponentDiagnosticIds.ReferenceContextUnavailable)).IsTrue();
@@ -60,46 +60,12 @@ public sealed class MarkdownComponentReferenceTests
     }
 
     [Test]
-    public async Task DocumentationBuildCapturesReferencePublicationAndInvalidatesCachedConsumers()
-    {
-        using var workspace = new TemporaryWorkspace();
-        var input = Path.Combine(workspace.Root, "content");
-        Directory.CreateDirectory(input);
-        var target = Path.Combine(input, "target.md");
-        await File.WriteAllTextAsync(Path.Combine(input, "source.md"), "---\nid: source\ntitle: Source\n---\n" + Body);
-        await File.WriteAllTextAsync(target, "---\nid: target\ntitle: Target\n---\n# Target\n");
-        await using var docs = new DocumentationSite(new(workspace.Root) { NodeExecutable = "unavailable-node-for-markdown" });
-        docs.AddCollection(new("guide", [new("v1", "en", input, "docs")]));
-        var output = Path.Combine(workspace.Root, "output");
-        var options = new SiteGenerationOptions
-        {
-            Extensions = [docs],
-            Markdown = new MarkdownOptions { ProfileId = MarkdownOptions.DocumentationProfile, Components = Registry() },
-            BuildTimestamp = new DateTimeOffset(2026, 11, 13, 0, 0, 0, TimeSpan.Zero),
-        };
-        var generator = new SiteGenerator();
-        async Task Build() => await generator.GenerateWithOptionsAsync(new SiteSettings { BaseUrl = "https://example.test/base/" }, [],
-            output, false, new() { Template = new DocsSiteTemplate() }, options, CancellationToken.None);
-        await Build();
-        var path = Path.Combine(output, "docs", "source", "index.html");
-        var valid = await File.ReadAllTextAsync(path);
-        await Assert.That(valid).Contains("href=\"/base/docs/target/\"");
-        await Build();
-        await File.WriteAllTextAsync(target, "---\nid: target\ntitle: Target\ndraft: true\n---\n# Target\n");
-        await Assert.That(Build).Throws<SiteQualityValidationException>();
-        await Assert.That(await File.ReadAllTextAsync(path)).IsEqualTo(valid);
-        await File.WriteAllTextAsync(target, "---\nid: target\ntitle: Target updated\n---\n# Target\n");
-        await Build();
-        await Assert.That(await File.ReadAllTextAsync(path)).Contains("href=\"/base/docs/target/\"");
-    }
-
-    [Test]
     public async Task CanceledRenderingDoesNotInvokeComponentCode()
     {
         using var canceled = new CancellationTokenSource();
         canceled.Cancel();
         var standalone = ComponentRenderingContext.Create(new SiteSettings());
-        var context = new ComponentRenderingContext(null, standalone.Configuration with { Cancellation = canceled.Token });
+        var context = new ComponentRenderingContext(standalone.Site) { Cancellation = canceled.Token };
         await Assert.That(() => Compiler(Registry()).Compile(Body, context)).Throws<OperationCanceledException>();
     }
 

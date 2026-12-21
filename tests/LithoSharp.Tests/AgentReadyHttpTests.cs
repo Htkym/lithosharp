@@ -1,6 +1,5 @@
 using System.Net;
 using System.Net.Http.Headers;
-using System.Reflection;
 using System.Text;
 using LithoSharp.Diagnostics;
 using LithoSharp.Quality;
@@ -12,12 +11,9 @@ public sealed class AgentReadyHttpTests
     [Test]
     public async Task LocalServeMapsMarkdownWithoutStartingAServer()
     {
-        var assembly = System.Reflection.Assembly.LoadFrom(FindTool());
-        var mapping = assembly.GetType("LithoSharp.Tool.DevServer", throwOnError: true)!
-            .GetMethod("ContentType", BindingFlags.NonPublic | BindingFlags.Static)!;
-        await Assert.That((string)mapping.Invoke(null, ["guide.md"])!).IsEqualTo("text/markdown; charset=utf-8");
-        await Assert.That((string)mapping.Invoke(null, ["guide.MD"])!).IsEqualTo("text/markdown; charset=utf-8");
-        await Assert.That((string)mapping.Invoke(null, ["robots.txt"])!).IsEqualTo("text/plain; charset=utf-8");
+        await Assert.That(AtomicPublisher.Mime("guide.md")).IsEqualTo("text/markdown; charset=utf-8");
+        await Assert.That(AtomicPublisher.Mime("guide.MD")).IsEqualTo("text/markdown; charset=utf-8");
+        await Assert.That(AtomicPublisher.Mime("robots.txt")).IsEqualTo("text/plain; charset=utf-8");
     }
 
     [Test]
@@ -171,16 +167,5 @@ public sealed class AgentReadyHttpTests
             : uri.AbsolutePath.Contains("__lithosharp-missing-", StringComparison.Ordinal) ? Text(HttpStatusCode.NotFound, "text/html", "Not found")
             : Text(HttpStatusCode.OK, "text/html", "Home");
         public void Dispose() => workspace.Dispose();
-    }
-
-    private static string FindTool()
-    {
-        for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
-        {
-            var path = Path.Combine(directory.FullName, "src", "LithoSharp.Tool", "bin", "Release", "net10.0", "LithoSharp.Tool.dll");
-            if (File.Exists(path))
-                return path;
-        }
-        throw new InvalidOperationException("Build the Release Tool before running the pure local-serve MIME mapping test. No server is started by this test.");
     }
 }

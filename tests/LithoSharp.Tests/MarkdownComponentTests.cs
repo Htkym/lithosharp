@@ -13,23 +13,9 @@ public sealed class MarkdownComponentTests
     private const string Badge = ":::component name=\"version-badge\" version=\"<3&>\" stability=\"Stable\"\n:::";
 
     [Test]
-    public async Task PageContextForwardsCapturedEnvironmentAssetsAndTime()
-    {
-        var standalone = ComponentRenderingContext.Create(new SiteSettings { BaseUrl = "https://example.test/base/" });
-        var assets = AssetRegistry.Empty.WithGenerated([new("probe", "probe.txt", new byte[] { 1 })], standalone.Site.BaseUrl);
-        var timestamp = new DateTimeOffset(2026, 11, 13, 0, 0, 0, TimeSpan.Zero);
-        var configuration = standalone.Configuration with { EnvironmentName = "Preview", Assets = assets, BuildTimestamp = timestamp };
-        var page = new PageRenderingContext(new SiteGenerator(), configuration);
-        await Assert.That(page.EnvironmentName).IsEqualTo("Preview");
-        await Assert.That(ReferenceEquals(page.Assets, assets)).IsTrue();
-        await Assert.That(page.BuildTimestamp).IsEqualTo(timestamp);
-        await Assert.That(page.Site.BaseUrl).IsEqualTo("https://example.test/base/");
-    }
-
-    [Test]
     public async Task RegisteredComponentsBindTypedPropsAndPreserveGenericContainers()
     {
-        var compiler = Compiler(DocsSampleComponents.Registry);
+        var compiler = Compiler(Registry);
         var result = compiler.Analyze(Badge, new DocumentSource("page.md", 0), CancellationToken.None, null,
             ComponentRenderingContext.Create(new SiteSettings()));
         await Assert.That(result.Html).Contains("<span class=\"version-badge\" data-stability=\"Stable\">Version &lt;3&amp;&gt;</span>");
@@ -62,7 +48,7 @@ public sealed class MarkdownComponentTests
         })
         {
             var raw = "😀\r\n\r\n" + body.Replace("\n", "\r\n", StringComparison.Ordinal);
-            var result = Compiler(DocsSampleComponents.Registry).Analyze(raw,
+            var result = Compiler(Registry).Analyze(raw,
                 new DocumentSource("original.md", 27) { BodyStartLine = 6 }, CancellationToken.None, null,
                 ComponentRenderingContext.Create(new SiteSettings()));
             var failure = result.Semantics!.Diagnostics.Single(diagnostic => diagnostic.Severity == SiteDiagnosticSeverity.Error);
@@ -99,56 +85,17 @@ public sealed class MarkdownComponentTests
             .Contains("stability: enum");
     }
 
-    [Test]
-    public async Task DeclaredComponentInputsInvalidateBuildsWithoutCachingContextBoundHtml()
-    {
-        using var workspace = new TemporaryWorkspace();
-        var file = Path.Combine(workspace.Root, "version.txt");
-        await File.WriteAllTextAsync(file, "one");
-        var output = Path.Combine(workspace.Root, "output");
-        var calls = 0;
-        var timestamp = new DateTimeOffset(2026, 11, 13, 0, 0, 0, TimeSpan.Zero);
-        var post = new MarkdownPost("page.md", "page", new PostFrontMatter { Title = "Components", Date = timestamp.AddDays(-1) },
-            Badge, "posts/page.html");
-        var customization = new SiteCustomization { Template = new BlogSiteTemplate(), FaviconSourceDirectory = Path.Combine(workspace.Root, "no-favicon") };
-        var options = new SiteGenerationOptions
-        {
-            BuildTimestamp = timestamp,
-            EnvironmentName = "Preview",
-            BuildCacheDirectory = Path.Combine(workspace.Root, "cache"),
-            Markdown = new MarkdownOptions { ProfileId = MarkdownOptions.DocumentationProfile, Components = Registry("config-one") },
-        };
-        var generator = new SiteGenerator();
-        await generator.GenerateWithOptionsAsync(new SiteSettings(), [post], output, true, customization, options, CancellationToken.None);
-        await Assert.That(calls).IsEqualTo(1);
-        calls = 0;
-        var unchanged = await generator.GenerateWithOptionsAsync(new SiteSettings(), [post], output, false, customization, options, CancellationToken.None);
-        await Assert.That(calls).IsEqualTo(0);
-        await Assert.That(unchanged.BuildReport.Nodes.Single(node => node.NodeId == "page:markdown:posts/page.html").CacheHit).IsTrue();
-        var partition = SiteGenerator.MeasureCache(output, options).CacheDirectory;
-        var cache = new SiteBuildCache(Path.GetDirectoryName(partition)!, Path.GetFileName(partition));
-        await Assert.That(await cache.ReadPostParseAsync(generator.MarkdownCompiler.Fingerprint,
-            MarkdownDocumentFingerprints.ExactBodyCacheHash(post.MarkdownBody), post.MarkdownBody.Length, CancellationToken.None)).IsNull();
-        using var manifest = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(output, ".lithosharp-output-manifest.json")));
-        var nodes = await cache.LoadAsync(manifest.RootElement.GetProperty("buildCache").GetString(), CancellationToken.None);
-        var outcome = nodes["page:markdown:posts/page.html"].CollectionDiagnostics;
-        await Assert.That(outcome).IsNotNull();
-        await Assert.That(outcome!.Diagnostics).IsEmpty();
-        await File.WriteAllTextAsync(file, "two");
-        var changed = await generator.GenerateWithOptionsAsync(new SiteSettings(), [post], output, false, customization, options, CancellationToken.None);
-        await Assert.That(calls).IsEqualTo(1);
-        await Assert.That(changed.BuildReport.Nodes.Single(node => node.NodeId == "page:markdown:posts/page.html").CacheHit).IsFalse();
-        await Assert.That(await File.ReadAllTextAsync(Path.Combine(output, "posts", "page.html"))).Contains("config-one:two:Preview");
-        calls = 0;
-        options = options with { Markdown = options.Markdown with { Components = Registry("config-two") } };
-        await generator.GenerateWithOptionsAsync(new SiteSettings(), [post], output, false, customization, options, CancellationToken.None);
-        await Assert.That(calls).IsEqualTo(1);
-        await Assert.That(await File.ReadAllTextAsync(Path.Combine(output, "posts", "page.html"))).Contains("config-two:two:Preview");
+    private static readonly MarkdownComponentRegistry Registry = new([
+        MarkdownComponentRegistration.Create("version-badge", new BadgeComponent(), GeneratedVersionBadges.Binder, "badge:v1")
+    ]);
 
-        MarkdownComponentRegistry Registry(string configuration) => new([
-            MarkdownComponentRegistration.Create("version-badge", new FileComponent(file, configuration, () => calls++),
-                GeneratedVersionBadges.Binder, configuration, [ContentDependency.FromFile("version.txt")], workspace.Root)
-        ]);
+    private sealed class BadgeComponent : ISiteComponent<VersionBadgeProps>
+    {
+        public IHtmlContent Render(VersionBadgeProps props, ComponentRenderingContext context) =>
+            Html.UnsafeRaw(DocsSampleComponents.Render("version-badge", new Dictionary<string, object?>
+            {
+                ["version"] = props.Version, ["stability"] = props.Stability.ToString()
+            }).ToHtml());
     }
 
     private static LithoMarkdownCompiler Compiler(MarkdownComponentRegistry registry) => new(
@@ -165,14 +112,5 @@ public sealed class MarkdownComponentTests
     {
         public IHtmlContent Render(VersionBadgeProps props, ComponentRenderingContext context) =>
             throw new InvalidOperationException("The editor must not invoke component rendering.");
-    }
-
-    private sealed class FileComponent(string path, string configuration, Action rendered) : ISiteComponent<VersionBadgeProps>
-    {
-        public IHtmlContent Render(VersionBadgeProps props, ComponentRenderingContext context)
-        {
-            rendered();
-            return new HtmlText(configuration + ":" + File.ReadAllText(path) + ":" + context.EnvironmentName);
-        }
     }
 }
