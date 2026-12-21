@@ -223,16 +223,22 @@ internal sealed class AtomicPublisher : IDisposable
         try
         {
             var paths = artifacts.Keys.Order(StringComparer.Ordinal).ToArray();
+            var directories = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var name in paths)
+            {
+                token.ThrowIfCancellationRequested();
+                RouteGraph.ValidatePath(name);
+                var parent = Path.GetDirectoryName(name);
+                if (!string.IsNullOrEmpty(parent) && directories.Add(parent))
+                    Directory.CreateDirectory(Path.Combine(staging, parent));
+            }
             var entries = new DeployFile[paths.Length];
             Parallel.For(0, paths.Length, new ParallelOptions { CancellationToken = token }, i =>
             {
                 var name = paths[i];
                 var bytes = artifacts[name];
-                RouteGraph.ValidatePath(name);
-                var path = Path.Combine(staging, name);
-                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-                using var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
-                stream.Write(bytes);
+                using var file = File.OpenHandle(Path.Combine(staging, name), FileMode.CreateNew, FileAccess.Write, FileShare.Read);
+                RandomAccess.Write(file, bytes, 0);
                 entries[i] = new(name, bytes.Length, Mime(name), Hash(bytes));
             });
             validate();
