@@ -1,3 +1,5 @@
+using LithoSharp.Diagnostics;
+
 namespace LithoSharp.Tool;
 
 internal static class Program
@@ -64,3 +66,8 @@ internal static class Program
 }
 
 internal sealed class CliUsageException(string message) : Exception(message);
+
+internal sealed class ProjectCompilationException(string message, IReadOnlyList<SiteDiagnostic>? diagnostics = null) : Exception(message)
+{
+    internal IReadOnlyList<SiteDiagnostic> Diagnostics { get; } = diagnostics ?? [];
+}

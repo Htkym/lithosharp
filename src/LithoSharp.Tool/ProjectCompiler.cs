@@ -102,8 +102,3 @@ internal static class ProjectCompiler
 }
 
 internal sealed record ProcessResult(int ExitCode, string StandardOutput, string StandardError);
-
-internal sealed class ProjectCompilationException(string message, IReadOnlyList<SiteDiagnostic>? diagnostics = null) : Exception(message)
-{
-    internal IReadOnlyList<SiteDiagnostic> Diagnostics { get; } = diagnostics ?? [];
-}

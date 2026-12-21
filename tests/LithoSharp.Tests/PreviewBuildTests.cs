@@ -1,0 +1,123 @@
+using System.Text;
+using TUnit.Core.Enums;
+
+namespace LithoSharp.Tests;
+
+public sealed class PreviewBuildTests
+{
+    private static BuildRequest Create(TemporaryWorkspace work, out string file)
+    {
+        var config = Path.Combine(work.Root, "lithosharp.json");
+        file = Path.Combine(Directory.CreateDirectory(Path.Combine(work.Root, "content")).FullName, "a.md");
+        File.WriteAllText(config, "{}");
+        File.WriteAllText(file, "# Start\n\n## Scope\n\nSee [the end](b.md#answer).");
+        File.WriteAllText(Path.Combine(work.Root, "content", "b.md"), "# End\n\n## Answer\n\nOld");
+        return new(config);
+    }
+
+    [Test, RunOn(OS.Windows)]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task SaveWhileLockedYieldsToTheWriterAndHonorsShutdown(bool cancel)
+    {
+        using var work = new TemporaryWorkspace();
+        var request = Create(work, out var file);
+        var build = new SiteBuild(preview: true);
+        await build.RunAsync(request, default);
+        using var stop = new CancellationTokenSource();
+        using var writer = new FileStream(file, FileMode.Create, FileAccess.Write, FileShare.None);
+        writer.Write("# Changed"u8);
+        var pending = build.RunAsync(request, stop.Token);
+        await Assert.That(pending.IsCompleted).IsFalse();
+        if (cancel)
+        {
+            stop.Cancel();
+            await Assert.That(() => pending).Throws<OperationCanceledException>();
+        }
+        else
+        {
+            writer.Dispose();
+            var compiled = await pending;
+            await Assert.That(compiled.ParsedPages).IsEqualTo(1);
+            await Assert.That(Encoding.UTF8.GetString(compiled.Preview!["a.html"])).Contains("Changed");
+        }
+    }
+
+    [Test]
+    public async Task ReusedReferrerIsCheckedWhenItsDestinationChangesAndRecovers()
+    {
+        using var work = new TemporaryWorkspace();
+        var request = Create(work, out _);
+        var build = new SiteBuild(preview: true);
+        var initial = await build.RunAsync(request, default);
+        await Assert.That(initial.ParsedPages).IsEqualTo(2);
+        var destination = Path.Combine(work.Root, "content", "b.md");
+        File.WriteAllText(destination, "# End\n\n## Different\n\nNew");
+        var failure = await Assert.That(() => build.RunAsync(request, default)).Throws<InvalidDataException>();
+        await Assert.That(failure!.Message).Contains("a.md(5,");
+        await Assert.That(failure.Message).Contains("LMD005");
+        await Assert.That(Encoding.UTF8.GetString(initial.Preview!["b.html"])).Contains("Old");
+        File.WriteAllText(destination, "---\nroute: end\n---\n# End\n\n## Answer\n\nNew");
+        var next = await build.RunAsync(request, default);
+        await Assert.That(next.ReusedPages).IsEqualTo(1);
+        await Assert.That(next.ParsedPages).IsEqualTo(1);
+        await Assert.That(Encoding.UTF8.GetString(next.Preview!["a.html"])).Contains("/end.html#answer");
+        await Assert.That(next.Preview!.ContainsKey("b.html")).IsFalse();
+        await Assert.That(Directory.Exists(next.Directory)).IsFalse();
+        await Assert.That(Directory.Exists(Path.Combine(work.Root, ".lithosharp"))).IsFalse();
+    }
+
+    [Test]
+    public async Task CssPublicAndConfigEditsReuseAllMarkdownAndKeepLastSnapshotImmutable()
+    {
+        using var work = new TemporaryWorkspace();
+        var request = Create(work, out _);
+        File.WriteAllText(request.Project, """{"theme":{"cssFiles":["theme.css"]},"footer":"first"}""");
+        var asset = Path.Combine(Directory.CreateDirectory(Path.Combine(work.Root, "public")).FullName, "data.txt");
+        var style = Path.Combine(work.Root, "theme.css");
+        File.WriteAllText(style, "a{color:navy}");
+        File.WriteAllText(asset, "old");
+        var build = new SiteBuild(preview: true);
+        var before = await build.RunAsync(request, default);
+        File.WriteAllText(style, "a{color:green}");
+        File.WriteAllText(asset, "new");
+        File.WriteAllText(request.Project, """{"theme":{"cssFiles":["theme.css"]},"footer":"second"}""");
+        var after = await build.RunAsync(request, default);
+        await Assert.That(after.ReusedPages).IsEqualTo(2);
+        await Assert.That(after.ParsedPages).IsEqualTo(0);
+        await Assert.That(Encoding.UTF8.GetString(before.Preview!["theme.css"])).Contains("navy");
+        await Assert.That(Encoding.UTF8.GetString(after.Preview!["theme.css"])).Contains("green");
+        await Assert.That(Encoding.UTF8.GetString(after.Preview["data.txt"])).IsEqualTo("new");
+        await Assert.That(Encoding.UTF8.GetString(after.Preview["a.html"])).Contains("<footer>second</footer>");
+    }
+
+    [Test]
+    public async Task IdenticalTypedBodyUsesTheCurrentTitleRouteLanguageAndAliases()
+    {
+        using var work = new TemporaryWorkspace();
+        var request = Create(work, out _);
+        var build = new SiteBuild(preview: true);
+        Task<BuildOutput> Render(string title, string route, string language, string old) =>
+            build.RunAsync(request with
+            {
+                Definition = new DocsSite
+                {
+                    Pages = [new GuideSource("same.md", "# Same\n\n## Steps")
+                    {
+                        Title = title, Route = route, Language = language,
+                        AnchorAliases = new Dictionary<string, string> { [old] = "steps" }
+                    }]
+                }
+            }, default);
+        var first = await Render("Before", "first", "en", "one");
+        var changed = await Render("After", "next", "en", "two");
+        var latest = await Render("After", "next", "ja", "three");
+        await Assert.That(latest.ReusedPages).IsEqualTo(1);
+        await Assert.That(Encoding.UTF8.GetString(first.Preview!["first.html"])).Contains("Before");
+        await Assert.That(Encoding.UTF8.GetString(changed.Preview!["next.html"])).Contains("After");
+        var html = Encoding.UTF8.GetString(latest.Preview!["next.html"]);
+        await Assert.That(html).Contains("lang=\"ja\"");
+        await Assert.That(html).Contains("id=\"three\"");
+        await Assert.That(html).DoesNotContain("id=\"two\"");
+    }
+}

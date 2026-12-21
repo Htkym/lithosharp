@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
 using LithoSharp.Quality;
@@ -35,7 +36,7 @@ internal sealed class SiteBuild
         var deploy = request.DeployManifest is { } destination ? AtomicPublisher.Normalize(Path.GetFullPath(destination, root)) : null;
         if (deploy is not null && (AtomicPublisher.Contains(deploy, request.Project) || request.DryRun))
             throw new InvalidDataException("A deploy manifest requires a separate file and a publishing build.");
-        var json = request.Definition is null ? File.ReadAllBytes(request.Project) : [];
+        var json = request.Definition is null ? await ReadAsync(request.Project, token) : [];
         var site = request.Definition ?? JsonSerializer.Deserialize(json.AsSpan().StartsWith(Encoding.UTF8.Preamble) ? json.AsSpan(3) : json, SiteJson.Default.DocsSite)
             ?? throw new InvalidDataException("Expected a site configuration.");
         site.Validate();
@@ -47,6 +48,7 @@ internal sealed class SiteBuild
         if (AtomicPublisher.Contains(assets, content) || AtomicPublisher.Contains(content, assets))
             throw new InvalidDataException("Public assets must be separate from Markdown sources.");
         var inputs = new Dictionary<string, byte[]>(StringComparer.Ordinal);
+        var disk = new List<(string Name, string Path)>();
         foreach (var directory in new[] { content, assets })
         {
             if (!Directory.Exists(directory) || directory == content && site.Pages.Count > 0)
@@ -63,16 +65,27 @@ internal sealed class SiteBuild
                 RouteGraph.ValidatePath(name);
                 if (directory == assets && name.Split('/').Any(s => s.StartsWith('.') && s != ".well-known"))
                     throw new InvalidDataException($"Hidden public input '{name}'.");
-                inputs.Add((directory == content ? "c/" : "p/") + name, File.ReadAllBytes(file.FullName));
+                disk.Add(((directory == content ? "c/" : "p/") + name, file.FullName));
             }
         }
+        var parallel = new ParallelOptions { CancellationToken = token };
+        if (!preview && disk.Count >= 16)
+        {
+            var buffers = new byte[disk.Count][];
+            Parallel.For(0, disk.Count, parallel, i => buffers[i] = File.ReadAllBytes(disk[i].Path));
+            for (var i = 0; i < disk.Count; i++)
+                inputs.Add(disk[i].Name, buffers[i]);
+        }
+        else
+            foreach (var (key, path) in disk)
+                inputs.Add(key, await ReadAsync(path, token));
         foreach (var css in site.Theme.CssFiles)
         {
             RouteGraph.ValidatePath(css);
             if (!css.EndsWith(".css", StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException($"Expected a CSS file: {css}");
             if (!inputs.ContainsKey("p/" + css))
-                inputs.Add("p/" + css, File.ReadAllBytes(Input(css)));
+                inputs.Add("p/" + css, await ReadAsync(Input(css), token));
         }
         foreach (var (name, bytes) in site.Assets)
         {
@@ -103,7 +116,6 @@ internal sealed class SiteBuild
         _ = TimeZoneInfo.FindSystemTimeZoneById(site.Site.TimeZone);
         var pages = new GuidePage?[sources.Length];
         var reused = 0;
-        var parallel = new ParallelOptions { CancellationToken = token };
         Parallel.For(0, sources.Length, parallel, i =>
         {
             var key = sources[i];
@@ -250,6 +262,28 @@ internal sealed class SiteBuild
                 throw new InvalidDataException($"Input overlaps output or escapes the project: {path}");
             GeneratedSiteInspector.EnsureSafeAncestors(full);
             return full;
+        }
+    }
+
+    private async ValueTask<byte[]> ReadAsync(string path, CancellationToken token)
+    {
+        if (!preview || !OperatingSystem.IsWindows())
+            return File.ReadAllBytes(path);
+        var start = Stopwatch.GetTimestamp();
+        for (var attempt = 0; ; attempt++)
+        {
+            token.ThrowIfCancellationRequested();
+            try
+            {
+                return File.ReadAllBytes(path);
+            }
+            catch (IOException e) when ((e.HResult & 0xffff) is 32 or 33 && Stopwatch.GetElapsedTime(start).TotalMilliseconds < 500)
+            {
+                if (attempt < 3)
+                    await Task.Yield();
+                else
+                    await Task.Delay(Math.Min(attempt, 10), token);
+            }
         }
     }
 }

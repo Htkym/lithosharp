@@ -24,10 +24,15 @@
     <None Include="README.md" Pack="true" PackagePath="/" />
     <ProjectReference Include="..\LithoSharp\LithoSharp.csproj" />
     <ProjectReference Include="..\LithoSharp.Mdx\LithoSharp.Mdx.csproj" />
-    <ProjectReference Include="..\LithoSharp.Testing\LithoSharp.Testing.csproj" />
-    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.13.0" />
     <Compile Include="../LithoSharp.LanguageServer/*.cs" Exclude="../LithoSharp.LanguageServer/Program.cs" Link="LanguageServer/%(Filename)%(Extension)" />
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(PublishAot)' == 'true'">
+    <Compile Remove="*Command.cs;ContentCommands.cs;CompilerDiagnostic*.cs;CSharpRenamePreview.cs;ExplicitCSharpSnapshot.cs;FactoryHost.cs;ManagedCli.cs;ProjectCompiler.cs" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(PublishAot)' != 'true'">
+    <ProjectReference Include="../LithoSharp.Testing/LithoSharp.Testing.csproj" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.13.0" />
   </ItemGroup>
   <ItemGroup><None Include="../LithoSharp/icon.png" Pack="true" PackagePath="/" /></ItemGroup>
   <ItemGroup>
