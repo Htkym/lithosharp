@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text.Json;
+using TUnit.Core.Enums;
 
 namespace LithoSharp.Tests;
 
@@ -151,6 +152,30 @@ public sealed class PublicationTransactionTests
         await Assert.That(File.ReadAllText(other)).IsEqualTo("mine");
         await Assert.That(File.ReadAllText(old)).Contains("Original");
         await Assert.That(Directory.GetDirectories(request.StateDir!, "staging-*")).IsEmpty();
+    }
+
+    [Test, RunOn(OS.Windows)]
+    public async Task BrieflyOpenPageDoesNotLoseTheNextPublication()
+    {
+        using var work = new TemporaryWorkspace();
+        var request = Setup(work);
+        await new SiteBuild().RunAsync(request, default);
+        var pending = Manifest(request) + ".pending";
+        var html = Path.Combine(request.Output!, "a.html");
+        File.WriteAllText(Source(work), "# New version");
+        Task<BuildOutput> publishing;
+        using (File.OpenRead(html))
+        {
+            await Assert.That(() => new SiteBuild().RunAsync(request, default)).Throws<IOException>();
+            await Assert.That(File.ReadAllText(html)).Contains("Original");
+            await Assert.That(File.Exists(pending)).IsFalse();
+            publishing = Task.Run(() => new SiteBuild().RunAsync(request, default));
+            await Assert.That(SpinWait.SpinUntil(() => File.Exists(pending) || publishing.IsCompleted, TimeSpan.FromSeconds(10))).IsTrue();
+        }
+        await publishing;
+        await Assert.That(File.ReadAllText(html)).Contains("New version");
+        await Assert.That(File.Exists(pending)).IsFalse();
+        await Assert.That((await new SiteBuild().RunAsync(request, default)).Cached).IsTrue();
     }
 
     [Test]

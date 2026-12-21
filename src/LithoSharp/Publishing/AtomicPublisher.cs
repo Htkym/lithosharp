@@ -92,9 +92,9 @@ internal sealed class AtomicPublisher : IDisposable
         if (!Directory.Exists(backup))
             return saved;
         if (!Directory.Exists(output))
-            Directory.Move(backup, output);
+            MoveDirectory(backup, output);
         else
-            Directory.Move(backup, backup + "." + Guid.NewGuid().ToString("N"));
+            MoveDirectory(backup, backup + "." + Guid.NewGuid().ToString("N"));
         return saved;
     }
 
@@ -260,12 +260,12 @@ internal sealed class AtomicPublisher : IDisposable
             File.Move(temp, pending);
             try
             {
-                Commit(artifacts, staging);
+                Commit(artifacts, staging, token);
             }
             catch
             {
                 if (Directory.Exists(backup) && !Directory.Exists(output))
-                    Directory.Move(backup, output);
+                    MoveDirectory(backup, output);
                 if (!Directory.Exists(backup))
                     File.Delete(pending);
                 throw;
@@ -283,14 +283,34 @@ internal sealed class AtomicPublisher : IDisposable
         }
     }
 
-    private void Commit(Dictionary<string, byte[]> artifacts, string staging)
+    private static void MoveDirectory(string source, string destination, CancellationToken token = default)
+    {
+        for (var delay = 1; ; delay *= 2)
+        {
+            token.ThrowIfCancellationRequested();
+            try
+            {
+                Directory.Move(source, destination);
+                return;
+            }
+            catch (IOException error) when (OperatingSystem.IsWindows() && (error.HResult & 0xffff) is 5 or 32
+                && delay <= 128 && Directory.Exists(source) && !Path.Exists(destination))
+            {
+                token.WaitHandle.WaitOne(delay);
+                GeneratedSiteInspector.EnsureSafeAncestors(source);
+                GeneratedSiteInspector.EnsureSafeAncestors(destination);
+            }
+        }
+    }
+
+    private void Commit(Dictionary<string, byte[]> artifacts, string staging, CancellationToken token)
     {
         if (Directory.Exists(output))
         {
-            Directory.Move(output, backup);
+            MoveDirectory(output, backup, token);
             CheckOwnership(backup, artifacts);
         }
-        Directory.Move(staging, output);
+        MoveDirectory(staging, output, token);
         var emitted = false;
         var replaced = false;
         try
@@ -315,7 +335,7 @@ internal sealed class AtomicPublisher : IDisposable
         }
         catch
         {
-            Directory.Move(output, staging);
+            MoveDirectory(output, staging);
             if (replaced)
                 File.Move(previousDeploy, deploy!, true);
             else if (emitted)
