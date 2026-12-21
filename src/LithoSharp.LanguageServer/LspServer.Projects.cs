@@ -183,8 +183,10 @@ public sealed partial class LspServer
         lock (stateGate)
         {
             ProjectContextEntry? sourceOwner = null;
-            foreach (var entry in contexts.Where(entry => ClaimsSource(entry, uri)))
+            foreach (var entry in contexts)
             {
+                if (!ClaimsSource(entry, uri))
+                    continue;
                 if (sourceOwner is not null)
                     return null;
                 sourceOwner = entry;

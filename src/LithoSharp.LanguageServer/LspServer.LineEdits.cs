@@ -92,6 +92,7 @@ public sealed partial class LspServer
         return new DocumentBuffer
         {
             Uri = buffer.Uri,
+            File = buffer.File,
             LanguageId = buffer.LanguageId,
             Version = version,
             Source = source,

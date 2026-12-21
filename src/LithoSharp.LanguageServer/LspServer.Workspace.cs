@@ -213,33 +213,35 @@ public sealed partial class LspServer
         return ids;
     }
 
-    private (LinkTarget? Target, string? Anchor) ResolveLink(string path, ProjectContextEntry? context, string url)
+    private (LinkTarget? Target, string? Anchor) ResolveLink(DocumentFile source, ProjectContextEntry? context, string url)
     {
         var hash = url.IndexOf('#');
         var anchor = hash >= 0 && hash < url.Length - 1 ? Uri.UnescapeDataString(url[(hash + 1)..]) : null;
-        var destination = (hash < 0 ? url : url[..hash]).Split('?')[0];
+        var end = url.AsSpan().IndexOfAny('?', '#');
+        var destination = end < 0 ? url : url[..end];
         if (destination.Length == 0)
-            return (new LinkTarget(path), anchor);
+            return (new LinkTarget(source.Path), anchor);
         if (destination.StartsWith('/'))
             return (context?.Targets.GetValueOrDefault(destination) is { } file
-                ? new LinkTarget(file) : RouteForLink(path, destination), anchor);
+                ? new LinkTarget(file) : RouteForLink(source.Root, destination), anchor);
         if (!destination.EndsWith(".md", StringComparison.OrdinalIgnoreCase) || Uri.TryCreate(destination, UriKind.Absolute, out _))
             return default;
         try
         {
             var decoded = Uri.UnescapeDataString(destination);
-            return Path.IsPathRooted(decoded) ? default : (new LinkTarget(Path.GetFullPath(decoded, Path.GetDirectoryName(path)!)), anchor);
+            return Path.IsPathRooted(decoded) ? default : (new LinkTarget(Path.GetFullPath(decoded, Path.GetDirectoryName(source.Path)!)), anchor);
         }
         catch (Exception error) when (error is ArgumentException or NotSupportedException or IOException) { return default; }
     }
 
     private void UpdateLinks(DocumentBuffer buffer)
     {
-        if (FileName(buffer.Uri) is not { } path)
+        if (buffer.File is not { } file)
         {
             PublishLinks(new IndexedDocument(buffer, null, [], [], [], null));
             return;
         }
+        var path = file.Path;
         var info = buffer.Facts!;
         liveDocuments.TryGetValue(path, out var previous);
         HashSet<string>? ids;
@@ -257,7 +259,7 @@ public sealed partial class LspServer
             errors = issues.ToArray();
         }
         IndexedDocument current;
-        var site = sites.Count != 0 && WorkspaceRoot(path) is { } root ? sites.GetValueOrDefault(root) : null;
+        var site = file.Root is { } root ? sites.GetValueOrDefault(root) : null;
         if (previous is not null && ReferenceEquals(previous.Configuration, site) && ReferenceEquals(previous.Context, buffer.InspectionContext)
             && ReferenceEquals(previous.Facts.Body, info.Body)
             && (previous.Paragraph is null || previous.Paragraph.Line == buffer.Paragraph?.Line))
@@ -305,7 +307,7 @@ public sealed partial class LspServer
                 return;
             if (!current.Links.TryGetValue(link.Url, out var resolved))
             {
-                var (destination, anchor) = ResolveLink(path, buffer.InspectionContext, link.Url);
+                var (destination, anchor) = ResolveLink(file, buffer.InspectionContext, link.Url);
                 if (destination is not { } target)
                     return;
                 current.Links.Add(link.Url, resolved = new IndexedLink(target, anchor));
@@ -337,8 +339,7 @@ public sealed partial class LspServer
         if (!buffers.TryGetValue(buffer.Uri, out var latest) || !ReferenceEquals(latest, buffer)
             || buffer.InspectionGeneration != clientContextGeneration || !ReferenceEquals(ContextFor(buffer.Uri), buffer.InspectionContext))
             return;
-        var noHeaderRequired = buffer.InspectionContext is null && declarativeRoots.Count != 0
-            && FileName(buffer.Uri) is { } path && WorkspaceRoot(path) is { } root && declarativeRoots.Contains(root);
+        var noHeaderRequired = buffer.InspectionContext is null && buffer.File?.Root is { } root && declarativeRoots.Contains(root);
         List<SiteDiagnostic> diagnostics = [];
         foreach (var item in document.Facts.Diagnostics)
             if (item.Location?.Line is not null && item.Location.FilePath == document.Facts.SourcePath

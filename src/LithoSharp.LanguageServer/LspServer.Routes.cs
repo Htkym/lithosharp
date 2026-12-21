@@ -92,9 +92,9 @@ public sealed partial class LspServer
         }
     }
 
-    private LinkTarget? RouteForLink(string path, string destination)
+    private LinkTarget? RouteForLink(string? root, string destination)
     {
-        if (destination.StartsWith("//", StringComparison.Ordinal) || WorkspaceRoot(path) is not { } root
+        if (root is null || destination.StartsWith("//", StringComparison.Ordinal)
             || !sites.TryGetValue(root, out var directory))
             return null;
         var origin = directory.Site.BaseUri;

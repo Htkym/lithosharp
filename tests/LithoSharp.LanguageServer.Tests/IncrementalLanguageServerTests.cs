@@ -194,4 +194,69 @@ public sealed class IncrementalLanguageServerTests
             await Assert.That(heading.GetProperty("children")[0].GetProperty("name").GetString()).IsEqualTo("Tail");
         }
     }
+
+    [Test]
+    [Arguments("\n")]
+    [Arguments("\r\n")]
+    public async Task AdjacentUnicodeLinesRetainEachLinkRangeAcrossPendingEdits(string newline)
+    {
+        await using var client = LspTestClient.Start();
+        var initialize = client.NextId();
+        client.SendRequest(initialize, "initialize", new { capabilities = new { } });
+        await client.WaitForAsync(message => message.TryGetProperty("id", out var value) && value.GetString() == initialize);
+        client.SendNotification("initialized", new { });
+        const string uri = "file:///proj/unicode.md";
+        const string first = "日本😀 ";
+        const string second = "🍵e\u0301 ";
+        const string tail = "次📖 ";
+        const string addition = "👩‍💻";
+        string[] lines = ["---", "aliases: [案内]", "---", "# 最初", "",
+            first + "[一](#案内)", second + "[二](#欠落)", "", tail + "[三](#案内)", ""];
+        client.SendNotification("textDocument/didOpen", new
+        {
+            textDocument = new { uri, version = 1, text = string.Join(newline, lines), languageId = "markdown" },
+        });
+        await Verify(1, (6, second.Length));
+        Apply(2, Edit(5, first.Length + 5, 2, "欠落"));
+        await Verify(2, (5, first.Length), (6, second.Length));
+        Apply(3, Edit(6, 0, 0, addition), Edit(6, addition.Length + second.Length + 5, 2, "案内"));
+        await Verify(3, (5, first.Length));
+        Apply(4, Edit(1, 10, 2, "欠落"));
+        await Verify(4, (6, addition.Length + second.Length), (8, tail.Length));
+        Apply(5, Edit(8, tail.Length + 5, 2, "欠落"));
+        await Verify(5, (6, addition.Length + second.Length));
+        Apply(6, Edit(6, 0, addition.Length, ""));
+        Apply(7, Edit(5, 0, first.Length, "🍵"));
+        Apply(8, Edit(1, 10, 2, "案内"));
+        await Verify(8, (5, "🍵".Length), (8, tail.Length));
+
+        static object Edit(int line, int index, int length, string text) => new
+        {
+            range = new { start = new { line, character = index }, end = new { line, character = index + length } },
+            rangeLength = length,
+            text,
+        };
+
+        void Apply(int version, params object[] contentChanges) => client.SendNotification("textDocument/didChange",
+            new { textDocument = new { uri, version }, contentChanges });
+
+        async Task Verify(int version, params (int Line, int Character)[] expected)
+        {
+            var publication = await client.WaitForAsync(message =>
+                message.TryGetProperty("method", out var method) && method.GetString() == "textDocument/publishDiagnostics"
+                && message.GetProperty("params").GetProperty("version").GetInt32() == version);
+            var diagnostics = publication.GetProperty("params").GetProperty("diagnostics").EnumerateArray()
+                .OrderBy(item => item.GetProperty("range").GetProperty("start").GetProperty("line").GetInt32()).ToArray();
+            await Assert.That(diagnostics.Length).IsEqualTo(expected.Length);
+            for (var i = 0; i < diagnostics.Length; i++)
+            {
+                await Assert.That(diagnostics[i].GetProperty("code").GetString()).IsEqualTo("LMD005");
+                var range = diagnostics[i].GetProperty("range");
+                await Assert.That(range.GetProperty("start").GetProperty("line").GetInt32()).IsEqualTo(expected[i].Line);
+                await Assert.That(range.GetProperty("start").GetProperty("character").GetInt32()).IsEqualTo(expected[i].Character);
+                await Assert.That(range.GetProperty("end").GetProperty("line").GetInt32()).IsEqualTo(expected[i].Line);
+                await Assert.That(range.GetProperty("end").GetProperty("character").GetInt32()).IsEqualTo(expected[i].Character + 8);
+            }
+        }
+    }
 }

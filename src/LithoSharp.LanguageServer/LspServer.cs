@@ -29,9 +29,12 @@ public sealed partial class LspServer
     private bool shutdownRequested;
     private long clientContextGeneration;
 
+    private sealed record DocumentFile(string Path, string? Root);
+
     private sealed class DocumentBuffer
     {
         public required string Uri;
+        public required DocumentFile? File;
         public required string LanguageId;
         public required long Version;
         public long? OpenGeneration;

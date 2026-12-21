@@ -27,7 +27,15 @@ public sealed partial class LspServer
             }
             if (!IsMarkdown(languageId, uri))
                 RemoveOpenLinks(uri);
-            buffers[uri] = new DocumentBuffer { Uri = uri, LanguageId = languageId, Version = version, Source = text, OpenGeneration = openGeneration };
+            buffers[uri] = new DocumentBuffer
+            {
+                Uri = uri,
+                File = FileName(uri) is { } file ? new(file, WorkspaceRoot(file)) : null,
+                LanguageId = languageId,
+                Version = version,
+                Source = text,
+                OpenGeneration = openGeneration,
+            };
         }
 
         TrackDocumentAnalysis(uri, version);
@@ -91,6 +99,7 @@ public sealed partial class LspServer
             var next = new DocumentBuffer
             {
                 Uri = uri,
+                File = buffer.File,
                 LanguageId = buffer.LanguageId,
                 Version = version,
                 Source = current,
@@ -120,8 +129,8 @@ public sealed partial class LspServer
             }
 
             version = buffer.Version;
-            if (IsMarkdown(buffer.LanguageId, uri) && FileName(uri) is { } path && WorkspaceRoot(path) is not null)
-                workspaceChanges.Writer.TryWrite(path);
+            if (IsMarkdown(buffer.LanguageId, uri) && buffer.File is { Root: not null } file)
+                workspaceChanges.Writer.TryWrite(file.Path);
         }
 
         TrackDocumentAnalysis(uri, version);
