@@ -57,8 +57,19 @@ for (const [file, body] of html) {
 assert(page('404.html', 'en').includes('noindex,follow'));
 
 const inventory = json(path.join(site, 'documentation-inventory.json'));
-for (const entry of inventory.entries)
-    for (const locale of ['en', 'ja']) page([entry.collection, locale, entry.id, ''].join('/'), locale);
+for (const entry of inventory.entries) {
+    for (const locale of ['en', 'ja']) {
+        const route = [entry.collection, locale, entry.id, ''].join('/');
+        const body = page(route, locale);
+        if (!entry.historical) continue;
+        const article = body.match(/<article\b[^>]*id="docs-main"[^>]*>[\s\S]*?<\/article>/)?.[0];
+        const current = `${base.pathname}reference/${locale}/migration-${inventory.sourceVersion}/`;
+        assert(article?.includes(`href="${current}"`), `Archive missing a link to current instructions: ${route}`);
+        const label = locale === 'ja' ? '過去の資料' : 'Archive';
+        const archive = body.split(`<summary>${label}</summary>`)[1]?.split('</details>')[0];
+        assert(archive?.includes(`href="${base.pathname}${route}"`), `Missing archive entry: ${route}`);
+    }
+}
 
 const metadata = json(path.join(inputs, 'api/public-symbols.json'));
 assert.equal(metadata.source, 'selected-package-metadata-and-xml');
@@ -86,16 +97,27 @@ for (const assembly of assemblies) {
 }
 
 const aliases = json(path.join(site, 'anchor-aliases.json'));
+const checkedAliases = new Set();
 for (const [route, entries] of Object.entries(aliases)) {
     const body = page(route, route.includes('/ja/') ? 'ja' : 'en');
     const ids = new Set([...body.matchAll(/\sid="([^"]+)"/g)].map(match => match[1]));
     for (const [alias, target] of Object.entries(entries)) {
         assert(ids.has(alias), `Missing compatibility ID: ${route}#${alias}`);
         assert(ids.has(target), `Missing compatibility target: ${route}#${target}`);
+        const marker = body.indexOf(`<span id="${alias}"`);
+        assert(marker >= 0, `Missing alias marker: ${route}#${alias}`);
+        const title = body.slice(0, marker).match(/<h1 id="([^"]+)">[^<]*<\/h1>(?:<span\b[^>]*><\/span>)*$/)?.[1];
+        const heading = body.slice(marker).match(/^(?:<span\b[^>]*><\/span>)+<h[2-6] id="([^"]+)"/)?.[1];
+        assert(target === title || target === heading, `Misplaced alias: ${route}#${alias} -> ${target}`);
+        checkedAliases.add(route + '#' + alias);
     }
 }
 
 const bindings = [
+    ['packages/en/src-lithosharp-tool', 'preflight', 'existing-sites'],
+    ['packages/ja/src-lithosharp-tool', '既存出力の検査', '既存サイトを扱う'],
+    ['overview/en/introduction', 'quick-start-build-and-serve-a-docs-site', 'publish-a-guide'],
+    ['overview/ja/introduction', 'quick-start-docs', 'ガイドを公開する'],
     ['samples/ja/samples-lithosharp-docssample', 'c', 'cの型定義から生成物の検査まで'],
     ['reference/ja/Testing-v2-api', 'section-2', '移行'],
     ['history/ja/migration-2.0', 'docs', '既存docsを型付きコンテンツへ移す'],
@@ -112,6 +134,7 @@ for (const [route, alias, heading] of bindings) {
     const target = body.match(new RegExp(`<span id="${alias}"[^>]*></span>(?:<span[^>]*></span>)*<h[2-6] id="([^"]+)"`));
     assert.equal(target?.[1], heading, `Alias must precede its heading: ${route}#${alias}`);
     assert(!body.includes(`&lt;a id=&quot;${alias}&quot;`), `Escaped marker: ${route}`);
+    checkedAliases.add(route + '/#' + alias);
 }
 for (const locale of ['en', 'ja']) {
     const snippet = page(`examples/${locale}/typed-content/`, locale);
@@ -139,4 +162,4 @@ for (const entry of llms) {
     for (const heading of entry.headings) assert(body.includes(`id="${heading.id}"`), file);
 }
 for (const language of ['en', 'ja']) assert(sitemap.includes(`/${language}/knowledge/`));
-console.log(`Verified ${html.size} HTML pages, ${apiRoutes.size} API pages, ${bindings.length} aliases and ${manifest.length} published files.`);
+console.log(`Verified ${html.size} HTML pages, ${apiRoutes.size} API pages, ${checkedAliases.size} aliases and ${manifest.length} published files.`);

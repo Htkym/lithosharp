@@ -45,9 +45,9 @@ public sealed class WebsiteFactory : ISiteFactory
         if (!loaded.IsSuccess || loaded.Collection is null)
             throw new InvalidDataException(string.Join("\n", loaded.Diagnostics.Select(d => d.Message)));
         pages.AddRange(loaded.Collection.ToPages(entry => entry.Body, DateTimeOffset.UnixEpoch));
-        PublicDocumentation.Register(root, baseUrl, pages, assets, cancellationToken);
+        var archive = PublicDocumentation.Register(root, baseUrl, pages, assets, cancellationToken);
         var api = PublicApiDocumentation.Register(root, Path.Combine(root, "bin", output), material, pages, cancellationToken);
-        var menu = new WebsiteMenu(new Uri(baseUrl).AbsolutePath, api);
+        var menu = new WebsiteMenu(new Uri(baseUrl).AbsolutePath, api, archive);
         return new DocsSite
         {
             Site = new SiteSettings

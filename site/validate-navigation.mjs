@@ -42,7 +42,10 @@ for (const name of pages) {
     edges.set(name, links);
     assert.deepEqual(active, utilities.has(name) ? [] : [name], `Active menu item: ${name}`);
     assert(alternates.has(name), `Missing language control: ${name}`);
-    assert(html.includes('href="#docs-main"') && html.includes('<article id="docs-main">'), `Missing skip destination: ${name}`);
+    const skip = html.match(/<a\b(?=[^>]*\sclass="skip")(?=[^>]*\shref="#docs-main")[^>]*>[^<]+<\/a>/g);
+    const target = html.match(/<article\b[^>]*\sid="docs-main"[^>]*>/g);
+    assert.equal(skip?.length, 1, `Expected one labeled skip link: ${name}`);
+    assert.equal(target?.length, 1, `Expected one article as the skip destination: ${name}`);
     if (/^(en|ja)\/tooling\//.test(name)) {
         assert(menu.includes('rel="prev"') && menu.includes('rel="next"'), `Missing adjacent pages: ${name}`);
         assert(!html.includes('class="docs-toc"'), `Unexpected empty table of contents: ${name}`);

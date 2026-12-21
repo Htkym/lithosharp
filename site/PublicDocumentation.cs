@@ -6,12 +6,12 @@ using Syntamark;
 
 internal static class PublicDocumentation
 {
-    private sealed record Source(string Locale, string Path, string Title, string Hash, string Collection, string Id)
+    private sealed record Source(string Locale, string Path, string Title, string Hash, string Collection, string Id, bool Historical)
     {
         internal string Route => $"{Collection}/{Locale}/{Id}/";
     }
 
-    internal static void Register(string siteRoot, string baseUrl, List<GuideSource> pages,
+    internal static IReadOnlyDictionary<string, string> Register(string siteRoot, string baseUrl, List<GuideSource> pages,
         Dictionary<string, byte[]> assets, CancellationToken cancellationToken)
     {
         var repository = Path.GetFullPath("..", siteRoot);
@@ -33,7 +33,8 @@ internal static class PublicDocumentation
         {
             var source = entry.GetProperty("source").GetProperty(locale);
             return new Source(locale, source.GetProperty("path").GetString()!, source.GetProperty("title").GetString()!,
-                source.GetProperty("sha256").GetString()!, entry.GetProperty("collection").GetString()!, entry.GetProperty("id").GetString()!);
+                source.GetProperty("sha256").GetString()!, entry.GetProperty("collection").GetString()!,
+                entry.GetProperty("id").GetString()!, entry.GetProperty("historical").GetBoolean());
         })).ToArray();
         var routes = sources.ToDictionary(source => source.Path, source => prefix + source.Route, StringComparer.OrdinalIgnoreCase);
         foreach (var source in sources)
@@ -45,6 +46,14 @@ internal static class PublicDocumentation
                 throw new InvalidDataException("Public documentation changed after its inventory/review: " + source.Path);
             var text = new UTF8Encoding(false, true).GetString(bytes).TrimStart('\uFEFF');
             text = ProjectLanguageLinks(text, source, sources, repository);
+            if (source.Historical)
+            {
+                var version = WebsiteVersion.Document;
+                var note = source.Locale == "ja"
+                    ? $"これは旧版向けの手順です。LithoSharp {version} を使う場合は、[{version} への移行手順](migration-{version}.ja.md)をご覧ください。"
+                    : $"This guide covers an earlier release. For LithoSharp {version}, see [the current upgrade guide](migration-{version}.md).";
+                text = text.Insert(text.IndexOf('\n'), "\n\n" + note);
+            }
             var analysis = MarkdownParser.Analyze(text, MarkdownAnalysisParts.Links, "website-reference", source.Path, source.Hash);
             if (analysis.Status != MarkdownParseStatus.Complete || analysis.Links is null
                 || analysis.GetAvailability(MarkdownAnalysisParts.Links) != MarkdownAnalysisAvailability.Complete)
@@ -93,6 +102,8 @@ internal static class PublicDocumentation
                 Title = source.Title, Route = source.Route, Language = source.Locale, AnchorAliases = aliases.GetValueOrDefault(source.Route) ?? []
             });
         }
+        return sources.Where(source => source.Historical)
+            .ToDictionary(source => source.Route, source => "history/" + source.Locale, StringComparer.Ordinal);
     }
 
     private static string ProjectLanguageLinks(string text, Source source, IReadOnlyList<Source> sources, string repository)

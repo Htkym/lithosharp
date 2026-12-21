@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 
 const site = path.dirname(fileURLToPath(import.meta.url));
 const repository = path.dirname(site);
+const sourceVersion = JSON.parse(readFileSync(path.join(repository, 'eng/version-matrix.json'), 'utf8')).lithosharpTarget.split('.').slice(0, 2).join('.');
 const compare = (left, right) => left < right ? -1 : left > right ? 1 : 0;
 const files = [];
 function walk(directory, depth = 0) {
@@ -32,8 +33,9 @@ for (const english of files.filter(file => !file.endsWith('.ja.md')).sort()) {
     if (!isGuide && !isReadme) continue;
     const japanese = english.slice(0, -3) + '.ja.md';
     assert(existsSync(path.join(repository, japanese)), `Missing Japanese public document: ${english}`);
-    const historical = english === 'docs/migration-2.0.md';
-    const collection = historical ? 'history' : isGuide ? 'reference' : english === 'README.md' ? 'overview'
+    const migration = english.match(/^docs\/migration-(\d+\.\d+)\.md$/);
+    const historical = migration !== null && migration[1] !== sourceVersion;
+    const collection = english === 'docs/migration-2.0.md' ? 'history' : isGuide ? 'reference' : english === 'README.md' ? 'overview'
         : english.startsWith('samples/') ? 'samples' : 'packages';
     const id = isGuide ? path.posix.basename(english, '.md') : english === 'README.md' ? 'introduction'
         : path.posix.dirname(english).replaceAll('/', '-').replaceAll('.', '-').toLowerCase();
@@ -97,7 +99,7 @@ const sourceSurfaces = {
 };
 const historicalSources = files.filter(file => file.startsWith('docs/history/')).sort().map(file => ({ ...receipt(file),
     disposition: 'Preserved historical source; linked to its repository archive without inventing a current-version variant.' }));
-const inventory = { schemaVersion: 1, sourceVersion: JSON.parse(readFileSync(path.join(repository, 'eng/version-matrix.json'), 'utf8')).lithosharpTarget.split('.').slice(0, 2).join('.'), locales: ['en', 'ja'], implementationHashEncoding: 'utf8-with-lf',
+const inventory = { schemaVersion: 1, sourceVersion, locales: ['en', 'ja'], implementationHashEncoding: 'utf8-with-lf',
     entries, historicalSources, apiContracts, sourceSurfaces };
 const output = path.join(site, 'documentation-inventory.json');
 const serialized = '{\n' + Object.entries(inventory).map(([key, value]) => {

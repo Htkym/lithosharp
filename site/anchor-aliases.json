@@ -1,10 +1,45 @@
 {
+  "overview/en/introduction/": {
+    "can-i-author-in-vs-code": "choose-the-integration",
+    "do-i-need-node.js-react-or-a-server-runtime": "choose-the-integration",
+    "documentation-and-examples": "more-examples",
+    "faq": "choose-the-integration",
+    "how-is-agent-ready-publishing-different-from-okf": "choose-the-integration",
+    "inspect-an-okf-bundle": "choose-the-integration",
+    "quick-start-build-and-serve-a-docs-site": "publish-a-guide",
+    "what-gets-checked": "publish-a-guide",
+    "when-to-use-lithosharp": "choose-the-integration"
+  },
+  "overview/ja/introduction/": {
+    "agent-ready-okf": "用途に合わせて選ぶ",
+    "agent-ready-の公開機能と-okf-はどう違いますか": "用途に合わせて選ぶ",
+    "node.js-react": "用途に合わせて選ぶ",
+    "node.js-や-react-は必要ですか": "用途に合わせて選ぶ",
+    "okf": "用途に合わせて選ぶ",
+    "okf-バンドルの検査と検証": "用途に合わせて選ぶ",
+    "quick-start-docs": "ガイドを公開する",
+    "quick-start-docs-サイトの生成とプレビュー": "ガイドを公開する",
+    "section-3": "関連資料",
+    "vs-code": "用途に合わせて選ぶ",
+    "vs-code-から編集できますか": "用途に合わせて選ぶ",
+    "よくある質問": "用途に合わせて選ぶ",
+    "ドキュメントとサンプル": "関連資料",
+    "主な用途": "用途に合わせて選ぶ",
+    "工程ごとの検査": "ガイドを公開する"
+  },
   "packages/en/src-lithosharp-analyzers/": {
     "lsa1003": "analysis-scope",
     "lsa1004": "analysis-scope",
     "lsa1005": "analysis-scope",
     "lsa1203": "analysis-scope",
     "lsa1403": "analysis-scope"
+  },
+  "packages/en/src-lithosharp-images/": {
+    "lithosharp.images": "social-cards-in-lithosharp"
+  },
+  "packages/en/src-lithosharp-tool/": {
+    "inspect-existing-output": "existing-sites",
+    "preflight": "existing-sites"
   },
   "packages/en/templates-lithosharp-projecttemplates/": {
     "lithosharp-project-templates": "project-template-migration"
@@ -15,6 +50,13 @@
     "lsa1005": "解析の範囲",
     "lsa1203": "解析の範囲",
     "lsa1403": "解析の範囲"
+  },
+  "packages/ja/src-lithosharp-images/": {
+    "lithosharp.images": "social-cards-in-lithosharp"
+  },
+  "packages/ja/src-lithosharp-tool/": {
+    "preflight": "既存サイトを扱う",
+    "既存出力の検査": "既存サイトを扱う"
   },
   "packages/ja/templates-lithosharp-projecttemplates/": {
     "lithosharp": "プロジェクトテンプレートの移行",
@@ -84,5 +126,41 @@
   },
   "reference/ja/typed-yaml-collections/": {
     "型付き-yaml-コレクション": "yaml-コレクションの移行"
+  },
+  "samples/en/samples-lithosharp-docssample/": {
+    "lithosharp-docs-sample": "lithosharp.docssample",
+    "testing": "from-a-c-model-to-checked-output",
+    "what-it-shows": "from-a-c-model-to-checked-output"
+  },
+  "samples/en/samples-lithosharp-mdxsample/": {
+    "mdx-and-react-sample": "lithosharp.mdxsample"
+  },
+  "samples/en/samples-lithosharp-sample/": {
+    "lithosharp-blog-sample": "lithosharp.sample",
+    "run-it": "lithosharp.sample",
+    "testing": "lithosharp.sample",
+    "what-it-shows": "lithosharp.sample"
+  },
+  "samples/ja/samples-lithosharp-docssample/": {
+    "lithosharp-docs": "lithosharp.docssample",
+    "lithosharp-docs-サンプル": "lithosharp.docssample",
+    "section-1": "cの型定義から生成物の検査まで",
+    "section-2": "cの型定義から生成物の検査まで",
+    "このサンプルで示すもの": "cの型定義から生成物の検査まで",
+    "ファクトリのテスト": "cの型定義から生成物の検査まで"
+  },
+  "samples/ja/samples-lithosharp-mdxsample/": {
+    "mdx-react": "lithosharp.mdxsample",
+    "mdx-と-react-のサンプル": "lithosharp.mdxsample"
+  },
+  "samples/ja/samples-lithosharp-sample/": {
+    "lithosharp-blog": "lithosharp.sample",
+    "lithosharp-blog-サンプル": "lithosharp.sample",
+    "section": "lithosharp.sample",
+    "section-1": "lithosharp.sample",
+    "section-2": "lithosharp.sample",
+    "サンプルで示すこと": "lithosharp.sample",
+    "ファクトリのテスト": "lithosharp.sample",
+    "実行": "lithosharp.sample"
   }
 }

@@ -1,7 +1,7 @@
 using LithoSharp;
 using static LithoSharp.HtmlNode;
 
-internal sealed class WebsiteMenu(string root, IReadOnlyDictionary<string, string> parents)
+internal sealed class WebsiteMenu(string root, IReadOnlyDictionary<string, string> parents, IReadOnlyDictionary<string, string> archive)
 {
     private static readonly (string English, string Japanese, string[] Documents)[] Guides =
     [
@@ -22,11 +22,13 @@ internal sealed class WebsiteMenu(string root, IReadOnlyDictionary<string, strin
         ("history", "Archive", "過去の資料")
     ];
 
-    private sealed class Index(string root, IReadOnlyList<NavigationEntry> entries, IReadOnlyDictionary<string, string> parents)
+    private sealed class Index(string root, IReadOnlyList<NavigationEntry> entries, IReadOnlyDictionary<string, string> parents,
+        IReadOnlyDictionary<string, string> archive)
     {
         internal Dictionary<string, string> Titles { get; } = entries.ToDictionary(e => e.Url[root.Length..], e => e.Title);
         internal ILookup<string, string> Collections { get; } = entries.Where(e => e.Group is not ("content" or "api"))
-            .ToLookup(e => string.Join('/', e.Url[root.Length..].Split('/').Take(2)), e => e.Url[root.Length..]);
+            .Select(e => e.Url[root.Length..])
+            .ToLookup(path => archive.GetValueOrDefault(path) ?? string.Join('/', path.Split('/').Take(2)));
         internal ILookup<string, string> Children { get; } = parents.ToLookup(p => p.Value, p => p.Key);
     }
 
@@ -34,7 +36,7 @@ internal sealed class WebsiteMenu(string root, IReadOnlyDictionary<string, strin
 
     internal HtmlNode Render(NavigationContext context)
     {
-        var pages = LazyInitializer.EnsureInitialized(ref index, () => new Index(root, context.Entries, parents));
+        var pages = LazyInitializer.EnsureInitialized(ref index, () => new Index(root, context.Entries, parents, archive));
         var current = context.Url[root.Length..];
         var locale = context.Language;
         var ja = locale == "ja";

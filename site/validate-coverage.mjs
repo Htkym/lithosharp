@@ -63,7 +63,9 @@ for (const entry of inventory.entries) {
     const key = entry.collection + '/' + entry.id;
     const review = referenceReviews.reviews.find(review => review.collection === entry.collection && review.id === entry.id);
     assert(review, `Unreviewed canonical document: ${key}`);
-    assert.equal(review.version, entry.historical ? '2.2' : documentVersion, `Stale canonical review version: ${key}`);
+    const version = entry.id === 'migration-2.0' ? '2.2' : entry.id.match(/^migration-(\d+\.\d+)$/)?.[1] ?? documentVersion;
+    assert.equal(entry.historical, version !== documentVersion, `Incorrect archive status: ${key}`);
+    assert.equal(review.version, version, `Stale canonical review version: ${key}`);
     assert(!reviewed.has(key), `Duplicate canonical review: ${key}`);
     reviewed.add(key);
     for (const locale of ['en', 'ja']) {
