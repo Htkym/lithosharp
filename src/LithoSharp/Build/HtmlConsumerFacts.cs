@@ -2,7 +2,6 @@ using ParsedHtmlText = global::LithoSharp.HtmlParsing.HtmlText;
 using System.Text;
 using LithoSharp.HtmlParsing;
 using LithoSharp.Quality;
-using LithoSharp.Search;
 using LithoSharp.Internal;
 
 namespace LithoSharp.Build;
@@ -32,8 +31,8 @@ internal sealed class HtmlConsumerFacts
         HtmlRawAttributeFacts? raw = null)
     {
         var source = raw?.Materials?.Search;
-        IReadOnlyList<SearchSection>? sections = source is null ? null : Array.AsReadOnly(source.Sections.Select(section =>
-            new SearchSection(section.Heading.SearchTitle.Value, section.Heading.Anchor!, section.Body.Value)).ToArray());
+        IReadOnlyList<HtmlSearchSection>? sections = source is null ? null : Array.AsReadOnly(source.Sections.Select(section =>
+            new HtmlSearchSection(section.Heading.SearchTitle.Value, section.Heading.Anchor!, section.Body.Value)).ToArray());
         var search = includeSearch ? new SearchProjection(source?.Body.Value ?? parsed.BodyText,
             source?.IndexText.Value ?? parsed.SearchText, sections ?? parsed.SearchSections(), source) : null;
         var quality = includeQuality ? QualityProjection.Freeze(QualityHtmlFacts.From(parsed, token)) : null;
@@ -67,7 +66,7 @@ internal sealed class HtmlConsumerFacts
             return RequiredSearch.Text;
         }
     }
-    internal IReadOnlyList<SearchSection> SearchSections()
+    internal IReadOnlyList<HtmlSearchSection> SearchSections()
     {
         Check();
         return RequiredSearch.Sections;
@@ -115,7 +114,7 @@ internal sealed class HtmlConsumerFacts
     }
     internal long RetentionCharge => 256L + (search?.Charge ?? 0) + (quality?.Charge ?? 0) + (raw?.RetentionCharge ?? 0);
 
-    private sealed record SearchProjection(string Body, string Text, IReadOnlyList<SearchSection> Sections, HtmlSearchSourceSnapshot? Source = null)
+    private sealed record SearchProjection(string Body, string Text, IReadOnlyList<HtmlSearchSection> Sections, HtmlSearchSourceSnapshot? Source = null)
     {
         internal long Charge => 128L + 2L * (Body.Length + (long)Text.Length)
             + Sections.Sum(section => 64L + 2L * (section.Title.Length + (long)section.Anchor.Length + section.Body.Length));

@@ -4,7 +4,6 @@ using LithoSharp.Diagnostics;
 using LithoSharp.HtmlParsing;
 using LithoSharp.Quality;
 using LithoSharp.Routing;
-using LithoSharp.Search;
 
 namespace LithoSharp.Tests;
 
@@ -23,7 +22,7 @@ public sealed class BuildHtmlFactsTests
         await Assert.That(consumers.Count(result => result.NewParse)).IsEqualTo(1);
         await Assert.That(consumers[0].Facts.SearchText).DoesNotContain("Navigation");
         var acquiredSections = consumers[0].Facts.SearchSections();
-        await Assert.That(() => ((IList<SearchSection>)acquiredSections)[0] = acquiredSections[0])
+        await Assert.That(() => ((IList<HtmlSearchSection>)acquiredSections)[0] = acquiredSections[0])
             .Throws<NotSupportedException>();
         var a = consumers[0].Facts.ToQuality();
         var b = consumers[1].Facts.ToQuality();

@@ -22,6 +22,23 @@ public sealed class SectionSearchTests
     }
 
     [Test]
+    [Arguments("説明")]
+    [Arguments("😀")]
+    [Arguments("e\u0301")]
+    [Arguments("👨‍👩‍👧‍👦")]
+    public async Task ExcerptsOnlySplitBetweenTextElements(string element)
+    {
+        var original = string.Concat(Enumerable.Repeat(element, 200));
+        var files = SearchIndexer.Build([new("/guide#section", "Guide", "Section", original)], 1);
+        using var index = JsonDocument.Parse(files.Single().Value);
+        var excerpt = index.RootElement.GetProperty("entries")[0][3].GetString()!;
+        await Assert.That(excerpt.Length <= 180).IsTrue();
+        await Assert.That(excerpt.EndsWith('…')).IsTrue();
+        await Assert.That(original.StartsWith(excerpt[..^1], StringComparison.Ordinal)).IsTrue();
+        await Assert.That(System.Globalization.StringInfo.ParseCombiningCharacters(original)).Contains(excerpt.Length - 1);
+    }
+
+    [Test]
     [Arguments(100)]
     [Arguments(101)]
     public async Task EditsInsertionsAndRemovalsProduceTheSameFilesAsAFreshBuild(int pages)

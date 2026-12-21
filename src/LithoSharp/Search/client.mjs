@@ -217,13 +217,9 @@
     input.addEventListener('focus', update);
     widget.addEventListener('focusout', event => { if (!widget.contains(event.relatedTarget)) close(); });
     widget.addEventListener('submit', event => {
-      if (composing) { event.preventDefault(); return; }
-      if (!input.value.trim()) { event.preventDefault(); return; }
-      const link = results.querySelector('a[aria-selected=true]');
-      if (link && widget.hasAttribute('data-search-open')) {
-        event.preventDefault();
-        link.click();
-      }
+      event.preventDefault();
+      if (!composing && input.value.trim() && widget.hasAttribute('data-search-open'))
+        results.querySelector('a[aria-selected=true]')?.click();
     });
     widget.addEventListener('click', event => {
       if (event.target.closest('[data-autocomplete-clear]')) { input.value = ''; update(); input.focus(); }

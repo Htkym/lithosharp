@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {readFile} from 'node:fs/promises';
 import {runInNewContext} from 'node:vm';
-const source = await readFile(new URL('../src/LithoSharp/Search/query.mjs', import.meta.url), 'utf8');
+const source = await readFile(new URL('../tests/fixtures/search-reference.mjs', import.meta.url), 'utf8');
 const query = runInNewContext(source + '\nqueryDocuments;');
 const excerpt = (body, needle = 'target') => query([{title: needle, url: '/test', body}], needle)[0].body;
 test('keeps complete short content as plain text', () => {

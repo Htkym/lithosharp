@@ -33,6 +33,8 @@ try {
   const field = page.getByRole('combobox');
   await page.keyboard.press('Control+k');
   assert.ok(await field.evaluate(el => document.activeElement === el));
+  await field.press('Enter');
+  assert.equal(page.url(), 'https://fixture.test/book/');
   await field.evaluate(input => {
     input.dispatchEvent(new CompositionEvent('compositionstart', {bubbles:true}));
     input.value = 'ＣＳＶ登録';
@@ -40,7 +42,11 @@ try {
   });
   await field.press('Enter');
   assert.equal(page.url(), 'https://fixture.test/book/');
-  await field.dispatchEvent('compositionend');
+  await field.evaluate(input => {
+    input.dispatchEvent(new CompositionEvent('compositionend', {bubbles:true}));
+    input.form.requestSubmit();
+  });
+  assert.equal(page.url(), 'https://fixture.test/book/');
   const links = page.getByRole('option');
   await links.first().waitFor();
   assert.deepEqual(await links.evaluateAll(items => items.map(a => a.getAttribute('href'))),

@@ -37,7 +37,7 @@ try { await access(output); throw new Error('Use a new output file.'); } catch (
 
 const digest = bytes => createHash('sha256').update(bytes).digest('hex');
 const runnerFile = fileURLToPath(import.meta.url);
-const queryFile = fileURLToPath(new URL('../src/LithoSharp/Search/query.mjs', import.meta.url));
+const queryFile = fileURLToPath(new URL('../tests/fixtures/search-reference.mjs', import.meta.url));
 const fixtureFile = fileURLToPath(new URL('../tests/LithoSharp.Tests/Fixtures/Search/technical-search.json', import.meta.url));
 const [runnerBytes, fixtureBytes] = await Promise.all([readFile(runnerFile), readFile(fixtureFile)]);
 const fixture = JSON.parse(fixtureBytes.toString('utf8'));

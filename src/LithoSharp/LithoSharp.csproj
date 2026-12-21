@@ -41,8 +41,6 @@
     <None Include="../LithoSharp.Generators/buildTransitive/LithoSharp.Generators.props" Pack="true" PackagePath="buildTransitive/LithoSharp.props" />
     <None Include="../LithoSharp.Analyzers/static-value-contract.json" Pack="true" PackagePath="/" />
     <None Include="../../licenses/Syntamark.LICENSE.txt;../../licenses/AngleSharp.LICENSE.txt;../../THIRD-PARTY-NOTICES.md" Pack="true" PackagePath="licenses/" />
-    <EmbeddedResource Include="Search/query.mjs" />
-    <EmbeddedResource Include="Search/autocomplete.mjs" />
     <EmbeddedResource Include="Search/client.mjs" />
     <EmbeddedResource Include="Browser/code-copy.mjs" />
     <EmbeddedResource Include="Browser/navigation.mjs" />

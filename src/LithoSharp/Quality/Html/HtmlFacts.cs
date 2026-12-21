@@ -1,8 +1,9 @@
 using System.Text;
-using LithoSharp.Search;
 using ParsedHtmlText = global::LithoSharp.HtmlParsing.HtmlText;
 
 namespace LithoSharp.HtmlParsing;
+
+internal sealed record HtmlSearchSection(string Title, string Anchor, string Body);
 
 // One immutable, bounded tree per HTML input. No selector, mutation or cross-build cache contract.
 internal sealed partial class HtmlFacts
@@ -117,8 +118,8 @@ internal sealed partial class HtmlFacts
         }
     }
 
-    public IReadOnlyList<SearchSection> SearchSections()
-        => Array.AsReadOnly(SectionRoots().Select(section => new SearchSection(TextContent(section.Heading.Id, search: true),
+    public IReadOnlyList<HtmlSearchSection> SearchSections()
+        => Array.AsReadOnly(SectionRoots().Select(section => new HtmlSearchSection(TextContent(section.Heading.Id, search: true),
             Attribute(section.Heading, "id")!, SiteFiles.NormalizeForIndex(string.Concat(section.Body
                 .Select(root => TextContent(root, search: true) + " "))))).ToArray());
 

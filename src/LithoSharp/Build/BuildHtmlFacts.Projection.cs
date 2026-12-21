@@ -2,7 +2,6 @@ using ParsedHtmlText = global::LithoSharp.HtmlParsing.HtmlText;
 using System.Text;
 using LithoSharp.HtmlParsing;
 using LithoSharp.Quality;
-using LithoSharp.Search;
 using LithoSharp.Internal;
 
 namespace LithoSharp.Build;

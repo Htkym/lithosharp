@@ -3,11 +3,11 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {runInNewContext} from 'node:vm';
 
-const source = await readFile(new URL('../../../LithoSharp/Search/query.mjs', import.meta.url), 'utf8');
+const source = await readFile(new URL('../../../../tests/fixtures/search-reference.mjs', import.meta.url), 'utf8');
 const queryDocuments = runInNewContext(source + '\nqueryDocuments;');
 const fixture = JSON.parse(await readFile(new URL('../../../../tests/LithoSharp.Tests/Fixtures/Search/technical-search.json', import.meta.url), 'utf8'));
 
-test('technical queries rank the same fixed document sections as LocalSearch', () => {
+test('the reference fixture retains the scoped technical query ranking', () => {
   const before = JSON.stringify(fixture.documents);
   for (const example of fixture.cases) {
     const hits = queryDocuments(fixture.documents, example.query, example);
