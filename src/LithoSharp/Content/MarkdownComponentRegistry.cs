@@ -125,8 +125,8 @@ internal abstract class MarkdownComponentRegistration
     }
     private static string Identity(Type type) => $"{type.AssemblyQualifiedName}/{type.Module.ModuleVersionId:N}";
 
-    internal abstract ContentParseResult<MarkdownComponentOutput> Render(IReadOnlyDictionary<string, object?> values,
-        SiteSourceLocation? location, ComponentRenderingContext context, bool publicMarkdown);
+    internal abstract ContentParseResult<string> Render(IReadOnlyDictionary<string, object?> values,
+        SiteSourceLocation? location, ComponentRenderingContext context);
 
     private sealed class TypedRegistration<TProps>(string name, ISiteComponent<TProps> component,
         IContentFrontMatterBinder<TProps> binder, string? schema, string fingerprint,
@@ -135,33 +135,18 @@ internal abstract class MarkdownComponentRegistration
     {
         private readonly Lock gate = new();
 
-        internal override ContentParseResult<MarkdownComponentOutput> Render(IReadOnlyDictionary<string, object?> values,
-            SiteSourceLocation? location, ComponentRenderingContext context, bool publicMarkdown)
+        internal override ContentParseResult<string> Render(IReadOnlyDictionary<string, object?> values,
+            SiteSourceLocation? location, ComponentRenderingContext context)
         {
             lock (gate)
             {
                 var bound = binder.Bind(values, location);
                 if (!bound.IsSuccess)
-                    return ContentParseResult<MarkdownComponentOutput>.Failure(bound.Diagnostics);
+                    return ContentParseResult<string>.Failure(bound.Diagnostics);
                 if (bound.Value is null)
                     throw new InvalidOperationException($"Component binder '{Name}' returned no props.");
                 var html = context.Render(component, bound.Value).ToHtmlString();
-                string? markdown = null;
-                var markdownFailed = false;
-                if (publicMarkdown && component is AgentReady.IPublicMarkdownComponent<TProps> provider)
-                {
-                    try
-                    {
-                        markdown = provider.RenderPublicMarkdown(bound.Value, context);
-                    }
-                    catch (Exception failure) when (failure is not OperationCanceledException and not OutOfMemoryException)
-                    {
-                        // Auto provision can fail closed without discarding successful HTML.
-                        // Do not publish arbitrary exception text containing private inputs.
-                        markdownFailed = true;
-                    }
-                }
-                return ContentParseResult<MarkdownComponentOutput>.Success(new(html, markdown, markdownFailed), bound.Diagnostics);
+                return ContentParseResult<string>.Success(html, bound.Diagnostics);
             }
         }
     }

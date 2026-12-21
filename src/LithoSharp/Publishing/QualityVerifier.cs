@@ -28,6 +28,8 @@ internal static class QualityVerifier
             {
                 if (!Uri.TryCreate(url, link.Value, out var target) || target.Scheme is not ("http" or "https" or "mailto" or "tel"))
                     throw Failure("Invalid URL");
+                if (target.Scheme is "http" or "https" && target.UserInfo.Length != 0)
+                    throw new InvalidDataException($"{article.Source.Position(Math.Max(0, link.Offset))}: LMD002 URLs cannot contain credentials.");
                 if (target.Authority != origin.Authority || target.Scheme != origin.Scheme)
                     continue;
                 if (!target.AbsolutePath.StartsWith(origin.AbsolutePath, StringComparison.Ordinal))

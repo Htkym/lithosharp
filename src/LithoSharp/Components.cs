@@ -21,7 +21,6 @@ internal sealed class ComponentRenderingContext
     public AssetRegistry Assets { get; init; } = AssetRegistry.Empty;
     public DocumentSemanticDocument? Document { get; init; }
     public DocumentSemanticSnapshot? DocumentSemantics { get; init; }
-    internal bool SuppressPublicMarkdown { get; init; }
     internal CancellationToken Cancellation { get; init; }
     public static ComponentRenderingContext Create(SiteSettings site) => new(site ?? throw new ArgumentNullException(nameof(site)));
 

@@ -31,6 +31,19 @@ internal sealed class SiteBuild
 
     internal async Task<BuildOutput> RunAsync(BuildRequest request, CancellationToken token)
     {
+        try
+        {
+            return await BuildAsync(request, token).ConfigureAwait(false);
+        }
+        catch (AggregateException e) when (e.Flatten().InnerExceptions.All(error => error is InvalidDataException))
+        {
+            var errors = e.Flatten().InnerExceptions.Select(error => error.Message).Order(StringComparer.Ordinal);
+            throw new InvalidDataException(string.Join(Environment.NewLine, errors), e);
+        }
+    }
+
+    private async Task<BuildOutput> BuildAsync(BuildRequest request, CancellationToken token)
+    {
         token.ThrowIfCancellationRequested();
         var root = AtomicPublisher.Normalize(Path.GetDirectoryName(request.Project)!);
         var deploy = request.DeployManifest is { } destination ? AtomicPublisher.Normalize(Path.GetFullPath(destination, root)) : null;

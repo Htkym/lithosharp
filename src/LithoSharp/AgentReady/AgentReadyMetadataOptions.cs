@@ -48,17 +48,6 @@ internal sealed record AgentReadyPageStructuredDataOptions
     public string? ImageUrl { get; init; }
 }
 
-internal sealed partial record AgentReadyOptions
-{
-    public AgentReadyStructuredDataOptions StructuredData { get; init; } = new();
-    public AgentReadyRobotsOptions Robots { get; init; } = new();
-}
-
-internal sealed partial record AgentReadyPageOptions
-{
-    public AgentReadyPageStructuredDataOptions StructuredData { get; init; } = new();
-}
-
 /// <summary>Public facts shared by built-in and custom document heads. URLs are absolute HTTP(S) URLs.</summary>
 internal sealed record AgentReadyHeadData
 {
