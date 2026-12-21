@@ -1,6 +1,6 @@
 ---
 title: Selective hydration
-id: islands
+route: islands
 tags: [Islands]
 ---
 import Counter from './Counter.jsx'
@@ -13,7 +13,7 @@ Only the counters become React roots. The document stays static.
 
 <Island component={Counter} props={{initial: 20}} schema={{type:'object',properties:{initial:{type:'integer'}},additionalProperties:false}} strategy="idle" />
 
-<div style={{height: '110vh'}} aria-hidden="true" />
+<div className="island-spacer" aria-hidden="true" />
 
 <Island component={Counter} props={{initial: 30}} schema={{type:'object',properties:{initial:{type:'integer'}},additionalProperties:false}} strategy="visible" />
 

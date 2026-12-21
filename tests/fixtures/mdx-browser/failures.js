@@ -1,34 +1,39 @@
-async page => {
-  const browser = page.context().browser();
-  const fallback = await browser.newContext({serviceWorkers: 'block'});
+import assert from 'node:assert/strict';
+
+export default async function failures(page, origin) {
+  await page.addInitScript(() => {
+    for (const name of ['requestIdleCallback', 'IntersectionObserver', 'matchMedia'])
+      Object.defineProperty(window, name, {value: undefined, configurable: true});
+    globalThis.hydrated = new Set();
+    document.addEventListener('lithosharp:hydrated', event => hydrated.add(event.detail.id));
+  });
+  await page.goto(origin + '/guide/islands/');
+  await page.waitForFunction(() => hydrated.size === 4);
+  for (const value of [10, 20, 30, 40]) {
+    await page.getByRole('button', {name: 'Count ' + value, exact: true}).click();
+    await page.getByRole('button', {name: 'Count ' + (value + 1), exact: true}).waitFor();
+  }
+  const recovery = await page.context().browser().newContext();
   try {
-    await fallback.addInitScript(() => {
-      for (const name of ['requestIdleCallback', 'IntersectionObserver', 'matchMedia']) Object.defineProperty(window, name, {value: undefined, configurable: true});
+    const tab = await recovery.newPage();
+    tab.setDefaultTimeout(15000);
+    await tab.addInitScript(() => {
+      sessionStorage.fixtureLoads = Number(sessionStorage.fixtureLoads ?? 0) + 1;
+      globalThis.hydrated = new Set();
+      document.addEventListener('lithosharp:hydrated', event => hydrated.add(event.detail.id));
     });
-    const tab = await fallback.newPage();
-    await tab.goto('http://127.0.0.1:4317/guide/islands/');
-    await tab.waitForFunction(() => [...(globalThis[Symbol.for('lithosharp.islands')]?.values() ?? [])].filter(value => value.root).length === 4);
-    for (const value of [10, 20, 30, 40]) {
-      await tab.getByRole('button', {name: 'Count ' + value, exact: true}).click();
-      if (await tab.getByRole('button', {name: 'Count ' + (value + 1), exact: true}).count() !== 1) throw new Error('Missing API fallback did not hydrate.');
-    }
-  } finally { await fallback.close(); }
-  const failure = await browser.newContext({serviceWorkers: 'block'});
-  try {
-    const tab = await failure.newPage();
-    await tab.route('**/_mdx/chunks/Counter-*.js', route => route.abort());
-    await tab.goto('http://127.0.0.1:4317/guide/islands/');
-    await tab.locator('[data-ls-chunk-retry]').waitFor();
-    if (!await tab.getByRole('button', {name: 'Count 10', exact: true}).isVisible()) throw new Error('Chunk failure removed the static fallback.');
-    await tab.unroute('**/_mdx/chunks/Counter-*.js');
-    await Promise.all([
-      tab.waitForNavigation({waitUntil: 'load'}),
-      tab.locator('[data-ls-chunk-retry]').click()
-    ]);
-    // The SSR button is clickable before the reloaded island's async imports finish.
-    await tab.waitForFunction(() => globalThis[Symbol.for('lithosharp.islands')]?.get(document.querySelector('[data-island=load]'))?.root);
+    const missing = '**/_mdx/chunks/Counter-*.js';
+    await tab.route(missing, route => route.abort());
+    await tab.goto(origin + '/guide/islands/', {waitUntil: 'commit'});
+    const retry = tab.locator('[data-ls-chunk-retry]');
+    await tab.waitForFunction(() => sessionStorage.fixtureLoads === '2' && document.querySelector('[data-ls-chunk-retry]'));
+    await retry.waitFor();
+    assert.ok(await tab.getByRole('button', {name: 'Count 10', exact: true}).isVisible());
+    await tab.unroute(missing);
+    await retry.click();
+    await tab.waitForFunction(() => sessionStorage.fixtureLoads === '3' && hydrated.has(document.querySelector('[data-island=load]')?.id));
     await tab.getByRole('button', {name: 'Count 10', exact: true}).click();
-    if (await tab.getByRole('button', {name: 'Count 11', exact: true}).count() !== 1) throw new Error('Normal reload did not recover a failed chunk.');
-  } finally { await failure.close(); }
+    await tab.getByRole('button', {name: 'Count 11', exact: true}).waitFor();
+  } finally { await recovery.close(); }
   return {missingBrowserApis: 'passed', chunkFailureStaticFallback: 'passed', normalReloadRecovery: 'passed'};
 }

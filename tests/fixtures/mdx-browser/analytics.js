@@ -1,27 +1,27 @@
-async page => {
-  const context = await page.context().browser().newContext({serviceWorkers: 'block'});
+import assert from 'node:assert/strict';
+
+export default async function analytics(page, origin) {
   const views = [];
-  try {
-    const tab = await context.newPage();
-    await tab.route('**/_docs/client-*.js', async route => {
-      const response = await route.fetch();
-      const body = (await response.text()).replace('"analytics":null', '"analytics":{"endpoint":"http://127.0.0.1:4317/metrics","domain":"fixture","provider":"json"}');
-      await route.fulfill({response, body});
-    });
-    await tab.route('**/metrics', async route => { views.push(JSON.parse(route.request().postData())); await route.fulfill({status: 204, body: ''}); });
-    await tab.goto('http://127.0.0.1:4317/guide/static/');
-    if (views.length) throw new Error('Analytics ran without consent');
-    await Promise.all([tab.waitForResponse('**/metrics'), tab.evaluate(() => document.dispatchEvent(new CustomEvent('lithosharp:consent', {detail: {granted: true}})))]);
-    await Promise.all([tab.waitForResponse('**/metrics'), tab.locator('#docs-sidebar a[href="/guide/interactive/"]').click()]);
-    await tab.waitForURL('**/guide/interactive/');
-    await tab.getByRole('button', {name: 'Count 3', exact: true}).click();
-    if (views.length !== 2) throw new Error('Expected one initial and one navigation page view');
-    await tab.evaluate(() => document.dispatchEvent(new CustomEvent('lithosharp:consent', {detail: {granted: true}})));
-    if (views.length !== 2) throw new Error('Repeated consent double-counted the page');
-    await tab.evaluate(() => document.dispatchEvent(new CustomEvent('lithosharp:consent', {detail: {granted: false}})));
-    await tab.locator('#docs-sidebar a[href="/guide/static/"]').click();
-    await tab.waitForURL('**/guide/static/');
-    if (views.length !== 2) throw new Error('Analytics ran after consent withdrawal');
-    return {beforeConsent: 0, pageViews: views.length, duplicateViews: 0, afterWithdrawal: 0};
-  } finally { await context.close(); }
+  const endpoint = origin + '/metrics';
+  await page.route(endpoint, async route => {
+    const request = route.request();
+    views.push({method: request.method(), referral: request.headers().referer, body: request.postDataJSON()});
+    await route.fulfill({status: 204, body: ''});
+  });
+  await page.goto(origin + '/guide/static/?private=omitted#private');
+  const allow = page.getByRole('button', {name: 'Allow page views'});
+  await allow.waitFor();
+  assert.deepEqual(views, []);
+  await Promise.all([page.waitForResponse(endpoint), allow.click()]);
+  await Promise.all([page.waitForResponse(endpoint), page.getByRole('link', {name: 'Open the interactive example'}).click()]);
+  await page.waitForURL(origin + '/guide/interactive/');
+  assert.equal(await allow.getAttribute('aria-pressed'), 'true');
+  await page.evaluate(() => document.dispatchEvent(new CustomEvent('lithosharp:consent', {detail: {granted: true}})));
+  await allow.click();
+  assert.equal(await allow.getAttribute('aria-pressed'), 'false');
+  await page.getByRole('link', {name: 'Return to static documentation'}).click();
+  await page.waitForURL(origin + '/guide/static/');
+  assert.deepEqual(views, ['static','interactive'].map(name =>
+    ({method: 'POST', referral: undefined, body: {path: new URL(origin).pathname + '/guide/' + name + '/'}})));
+  return {beforeConsent: 0, pageViews: views.length, duplicateViews: 0, afterWithdrawal: 0};
 }
