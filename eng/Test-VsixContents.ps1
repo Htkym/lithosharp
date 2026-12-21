@@ -165,6 +165,7 @@ foreach ($required in @(
     'extension/package.json', 'extension/out/src/extension.js', 'extension/LICENSE.txt',
     'extension/out/src/languageServer.js', 'extension/out/src/lspClient.js',
     'extension/resources/worker/worker.mjs', 'extension/resources/worker/compiler.mjs',
+    'extension/resources/worker/guide.mjs', 'extension/resources/worker/render.mjs',
     'extension/resources/worker/public-markdown.mjs',
     'extension/resources/worker/package.json', 'extension/resources/worker/package-lock.json',
     'extension/resources/worker/worker.json', 'extension/resources/worker/runtime/components.mjs'
