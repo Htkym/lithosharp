@@ -209,4 +209,84 @@ public sealed class WorkspaceLinkTests
             await Assert.That(diagnostics.GetValueOrDefault("LMD005", -1)).IsEqualTo(missing ?? -1);
         }
     }
+
+    [Test]
+    public async Task PublishedRoutesFollowUnsavedOverridesAndConfigurationChanges()
+    {
+        var root = Directory.CreateTempSubdirectory("lithosharp-routes-");
+        try
+        {
+            var docs = root.CreateSubdirectory("articles");
+            var config = Path.Combine(root.FullName, "lithosharp.json");
+            const string json = """
+                {"site":{"baseUrl":"https://example.org/manual/"},"contentDir":"articles","urlStyle":"clean","routePrefix":"guide"}
+                """;
+            await File.WriteAllTextAsync(config, json);
+            var source = new Uri(Path.Combine(docs.FullName, "intro.md")).AbsoluteUri;
+            var target = Path.Combine(docs.FullName, "target.md");
+            var targetUri = new Uri(target).AbsoluteUri;
+            await File.WriteAllTextAsync(target, "---\nroute: custom\n---\n# Before\n");
+            await using var client = LspTestClient.Start();
+            var id = client.NextId();
+            client.SendRequest(id, "initialize", new { rootUri = new Uri(root.FullName).AbsoluteUri });
+            await client.WaitForAsync(message => message.TryGetProperty("id", out var value) && value.GetString() == id);
+            client.SendNotification("initialized", new { });
+            const string links = "# Intro\n\n[one](/manual/guide/custom/#topic) [two](/guide/custom/?q=1#topic) [asset](/public/landing.html)\n";
+            Open(source, links);
+            await Expect(1, "LMD005");
+            Open(targetUri, "---\nroute: custom\n---\n# Topic\n");
+            await Expect(1, null);
+            Change(targetUri, 2, "---\nroute: moved\n---\n# Topic\n");
+            await Expect(1, "LMD003");
+            client.SendNotification("textDocument/didClose", new { textDocument = new { uri = targetUri } });
+            await Expect(1, "LMD005");
+            await File.WriteAllTextAsync(config, json.Replace("clean", "html", StringComparison.Ordinal));
+            client.SendNotification("workspace/didChangeWatchedFiles", new
+            {
+                changes = new[] { new { uri = new Uri(config).AbsoluteUri, type = 2 } },
+            });
+            await Expect(1, "LMD003");
+            Change(source, 2, links.Replace("custom/", "custom.html", StringComparison.Ordinal));
+            await Expect(2, "LMD005");
+            Change(source, 3, links.Replace("custom/", "custom.html", StringComparison.Ordinal).Replace("#topic", "#before", StringComparison.Ordinal));
+            await Expect(3, null);
+            const string saved = "---\nroute: custom\n---\n# Updated\n";
+            Open(targetUri, saved);
+            await Expect(3, "LMD005");
+            await File.WriteAllTextAsync(target, saved);
+            client.SendNotification("textDocument/didSave", new { textDocument = new { uri = targetUri } });
+            client.SendNotification("textDocument/didClose", new { textDocument = new { uri = targetUri } });
+            await Expect(3, "LMD005");
+
+            void Open(string uri, string text) => client.SendNotification("textDocument/didOpen", new
+            {
+                textDocument = new { uri, version = 1, text, languageId = "markdown" },
+            });
+
+            void Change(string uri, int version, string text) => client.SendNotification("textDocument/didChange", new
+            {
+                textDocument = new { uri, version }, contentChanges = new[] { new { text } },
+            });
+
+            async Task Expect(int version, string? code)
+            {
+                JsonElement issues;
+                do
+                {
+                    var publication = await client.WaitForAsync(message => message.TryGetProperty("method", out var method)
+                        && method.GetString() == "textDocument/publishDiagnostics"
+                        && message.GetProperty("params").GetProperty("uri").GetString() == source
+                        && message.GetProperty("params").GetProperty("version").GetInt32() == version);
+                    issues = publication.GetProperty("params").GetProperty("diagnostics");
+                }
+                while (code is null ? issues.GetArrayLength() != 0
+                    : !issues.EnumerateArray().Any(item => item.GetProperty("code").GetString() == code));
+                await Assert.That(issues.GetArrayLength()).IsEqualTo(code is null ? 0 : 2);
+            }
+        }
+        finally
+        {
+            root.Delete(recursive: true);
+        }
+    }
 }

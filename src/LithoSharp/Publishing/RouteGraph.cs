@@ -14,13 +14,7 @@ internal sealed class RouteGraph
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var page in pages)
         {
-            var path = page.Route?.TrimStart('/') ?? Path.ChangeExtension(page.Path, null);
-            var prefix = config.RoutePrefix.Trim('/');
-            if (prefix.Length != 0)
-                path = prefix + "/" + path;
-            var route = path.EndsWith('/') || config.UrlStyle == "clean" && !path.EndsWith(".html", StringComparison.OrdinalIgnoreCase)
-                ? SiteRoute.ForDirectoryIndex(path.TrimEnd('/'), config.Site.BaseUrl)
-                : SiteRoute.ForFile(path.EndsWith(".html", StringComparison.OrdinalIgnoreCase) ? path : path + ".html", config.Site.BaseUrl);
+            var route = RouteFor(config, page.Path, page.Route);
             if (!names.Add(route.RelativeOutputPath) || !routes.TryAdd(page.Path, route))
                 throw new InvalidDataException($"{page.Path}: Duplicate route '{route.PublicPath}'.");
             if (page.ApiSymbols is not null)
@@ -40,6 +34,17 @@ internal sealed class RouteGraph
     internal SiteRoute this[GuidePage page] => routes[page.Path];
     internal bool SiteHasApi => symbols.Count > 0;
     internal string? Symbol(string name) => symbols.TryGetValue(name, out var url) && url.Length > 0 ? url : null;
+
+    internal static SiteRoute RouteFor(DocsSite config, string sourcePath, string? customRoute)
+    {
+        var path = customRoute?.TrimStart('/') ?? Path.ChangeExtension(sourcePath, null);
+        var prefix = config.RoutePrefix.Trim('/');
+        if (prefix.Length != 0)
+            path = prefix + "/" + path;
+        return path.EndsWith('/') || config.UrlStyle == "clean" && !path.EndsWith(".html", StringComparison.OrdinalIgnoreCase)
+            ? SiteRoute.ForDirectoryIndex(path.TrimEnd('/'), config.Site.BaseUrl)
+            : SiteRoute.ForFile(path.EndsWith(".html", StringComparison.OrdinalIgnoreCase) ? path : path + ".html", config.Site.BaseUrl);
+    }
 
     internal static void ValidatePath(string value)
     {

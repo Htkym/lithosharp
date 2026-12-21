@@ -25,6 +25,8 @@ public sealed partial class LspServer
             {
                 workspace.Remove(projectId, path);
             }
+            if (!IsMarkdown(languageId, uri))
+                RemoveOpenLinks(uri);
             buffers[uri] = new DocumentBuffer { Uri = uri, LanguageId = languageId, Version = version, Text = text, OpenGeneration = openGeneration };
         }
 
@@ -119,6 +121,8 @@ public sealed partial class LspServer
             }
 
             version = buffer.Version;
+            if (IsMarkdown(buffer.LanguageId, uri) && FileName(uri) is { } path && WorkspaceRoot(path) is not null)
+                workspaceChanges.Writer.TryWrite(path);
         }
 
         TrackDocumentAnalysis(uri, version);
@@ -138,11 +142,7 @@ public sealed partial class LspServer
             if (!buffers.TryGetValue(uri, out var buffer) || !MatchesOpenGeneration(@params, buffer))
                 return;
             buffers.Remove(uri);
-            if (FileName(uri) is { } path && liveDocuments.TryGetValue(path, out var document) && document.Buffer.Uri == uri)
-            {
-                ForgetLinks(path, document);
-                PublishDependents(path);
-            }
+            RemoveOpenLinks(uri);
             projectIds = contexts.Select(entry => entry.ProjectId).Distinct().ToArray();
         }
 
@@ -153,6 +153,15 @@ public sealed partial class LspServer
         foreach (var projectId in projectIds)
         {
             workspace.Remove(projectId, UriPath(uri));
+        }
+    }
+
+    private void RemoveOpenLinks(string uri)
+    {
+        if (FileName(uri) is { } path && liveDocuments.TryGetValue(path, out var document) && document.Buffer.Uri == uri)
+        {
+            ForgetLinks(path, document);
+            PublishDependents(path, SetRoute(path, diskPages.GetValueOrDefault(path)).Removed);
         }
     }
 

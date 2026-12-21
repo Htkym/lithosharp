@@ -338,6 +338,20 @@ test('a mismatched incremental edit replaces queued ranges with the authoritativ
   client.stop();
 });
 
+test('only Markdown and site configuration changes reach watched-file notifications', async () => {
+  const double = scripted();
+  const client = clientFor(double, {sets: []}, 0);
+  await client.start();
+  client.watchedFileChanged('file:///site/lithosharp.json', 2);
+  client.watchedFileChanged('file:///site/content/guide.md', 3);
+  client.watchedFileChanged('file:///site/other.json', 1);
+  const frames = double.child.written.filter(line => line.includes('workspace/didChangeWatchedFiles'));
+  assert.deepEqual(frames.map(frame => JSON.parse(frame.slice(frame.indexOf('{'))).params.changes[0]), [
+    {uri: 'file:///site/lithosharp.json', type: 2}, {uri: 'file:///site/content/guide.md', type: 3},
+  ]);
+  client.stop();
+});
+
 test('100 rapid edits coalesce onto the final version', async () => {
   const double = scripted();
   const sink = { sets: [] as { uri: string; count: number }[] };

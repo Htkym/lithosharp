@@ -1093,7 +1093,7 @@ export function activate(context: vscode.ExtensionContext): void {
   };
   const featureRange = (range: import('./editorFeatures.js').EditorRange): vscode.Range =>
     new vscode.Range(range.start.line, range.start.character, range.end.line, range.end.character);
-  const inputWatcher = vscode.workspace.createFileSystemWatcher('**/*.{md,mdx,cs,csproj,props,targets,yaml,yml}');
+  const inputWatcher = vscode.workspace.createFileSystemWatcher('**/{*.md,*.mdx,*.cs,*.csproj,*.props,*.targets,*.yaml,*.yml,lithosharp.json}');
 
   context.subscriptions.push(
     { dispose: () => { disposed = true; capabilityProbe?.abort(); capabilityProbe = undefined; lsp?.stop(); lsp = undefined; } },

@@ -10,16 +10,14 @@ import { performance } from 'node:perf_hooks';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const clientFile = path.resolve(import.meta.dirname, '../out/src/lspClient.js');
+const compiled = path.resolve(import.meta.dirname, '../out/src');
 const clientSource = path.resolve(import.meta.dirname, '../src/lspClient.ts');
-if (fs.statSync(clientSource).mtimeMs > fs.statSync(clientFile).mtimeMs) {
+if (fs.statSync(clientSource).mtimeMs > fs.statSync(path.join(compiled, 'lspClient.js')).mtimeMs) {
   throw new Error('Recompile the extension before measuring: the LSP client source is newer than its built output.');
 }
-const { LspClient } = require('../out/src/lspClient.js');
-const { spawnProcess } = require('../out/src/process.js');
 const repoRoot = path.resolve(import.meta.dirname, '..', '..', '..');
 const options = { out: path.join(repoRoot, '.local', 'performance', 'editor'),
-  cli: '', server: path.join(repoRoot, 'src/LithoSharp.LanguageServer/bin/Release/net10.0/LithoSharp.LanguageServer.dll'),
+  cli: '', extension: '', server: path.join(repoRoot, 'src/LithoSharp.LanguageServer/bin/Release/net10.0/LithoSharp.LanguageServer.dll'),
   worker: path.join(repoRoot, 'src/LithoSharp.Mdx/worker'), samples: 100, warmup: 10,
   soak: 1000, gap: 300, timeout: 60000, languages: 'md,mdx' };
 for (let index = 2; index < process.argv.length; index++) {
@@ -46,9 +44,19 @@ for (const name of ['editor-latency.json', 'editor-soak.json']) {
 }
 
 const hash = file => fs.existsSync(file) ? createHash('sha256').update(fs.readFileSync(file)).digest('hex') : null;
+const clientRoot = options.extension ? path.resolve(options.extension, 'out/src') : compiled;
+if (options.extension) {
+  for (const file of fs.readdirSync(compiled).filter(file => file.endsWith('.js'))) {
+    if (hash(path.join(clientRoot, file)) !== hash(path.join(compiled, file)))
+      throw new Error('Installed client differs from the compiled candidate: ' + file);
+  }
+}
+const clientFile = path.join(clientRoot, 'lspClient.js');
+const { LspClient } = require(clientFile);
+const { spawnProcess } = require(path.join(clientRoot, 'process.js'));
 const command = (file, args) => { try { return execFileSync(file, args, { encoding: 'utf8', windowsHide: true, timeout: 5000 }).trim(); } catch { return null; } };
 const identity = {
-  serverCommand, serverSha256: hash(options.server), clientSha256: hash(clientFile), clientSourceSha256: hash(clientSource),
+  serverCommand, clientFile, serverSha256: hash(options.server), clientSha256: hash(clientFile), clientSourceSha256: hash(clientSource),
   harnessSha256: hash(import.meta.filename), sourceCommit: command('git', ['-C', repoRoot, 'rev-parse', 'HEAD']),
   dotnetSdk: command('dotnet', ['--version']), node: process.version,
   workerLockSha256: languages.includes('mdx') ? hash(path.join(options.worker, 'package-lock.json')) : null,
@@ -85,16 +93,21 @@ function summary(samples) {
 }
 function indexedWorkspace() {
   const root = fs.mkdtempSync(path.join(options.out, 'workspace-'));
-  fs.writeFileSync(path.join(root, 'lithosharp.json'), '{}');
+  fs.writeFileSync(path.join(root, 'lithosharp.json'), JSON.stringify({
+    site: {baseUrl: 'https://example.org/manual/'}, routePrefix: 'guide', urlStyle: 'clean',
+  }));
+  const content = path.join(root, 'content');
+  fs.mkdirSync(content);
   const names = Array.from({length: 128}, (_, i) => 'chapter-' + i + '.md');
-  for (const name of names) fs.writeFileSync(path.join(root, name), '# Soak Title\n');
+  for (const name of names) fs.writeFileSync(path.join(content, name),
+    (name === names[0] ? '---\nroute: custom\n---\n' : '') + '# Soak Title\n');
   return {uri: pathToFileURL(root).href, name: 'chapters', names};
 }
 function document(kind, size, workspace) {
   const header = '---\ntitle: Soak\n---\n# Soak Title\n\n[edit](#soak-title)\n\n' + (kind === 'mdx' ? 'import Counter from "./Counter.jsx";\n\n<Counter />\n\n' : '');
   const body = workspace ? workspace.names.map(name => 'Paragraph with [link](./' + name + '#soak-title).\n\n').join('')
     : 'Paragraph with stable text and a [link](./other.md).\n\n';
-  const start = workspace ? header.replace('(#soak-title)', '(./chapter-0.md#soak-title)') : header;
+  const start = workspace ? header.replace('(#soak-title)', '(/manual/guide/custom/#soak-title)') : header;
   return (start + body.repeat(Math.ceil(size / body.length))).slice(0, size);
 }
 async function growth(sink, uri, before) {
@@ -155,13 +168,13 @@ try {
     const workspace = shape.name === 'workspace' ? indexedWorkspace() : undefined;
     const opened = await open(workspace); const { client, sink } = opened;
     if (workspace) {
-      const probe = workspace.uri + '/probe.md';
+      const probe = workspace.uri + '/content/probe.md';
       client.didOpen({uri: probe, languageId: 'markdown', version: 1, text: '[missing](./absent.md)\n'});
       let publication = await growth(sink, probe, 0);
       while (!publication.codes.includes('LMD003')) publication = await growth(sink, probe, publication.seq);
       client.didClose(probe);
     }
-    const uri = (workspace?.uri ?? 'file:///soak') + '/doc.' + kind;
+    const uri = (workspace ? workspace.uri + '/content' : 'file:///soak') + '/doc.' + kind;
     const base = document(kind, 50 * 1024, workspace);
     const target = shape.name === 'header' ? 'frontmatter' : kind === 'md' ? 'anchor' : 'label';
     const round = { kind, target, indexedFiles: workspace?.names.length ?? 0, utf16Length: base.length, shape: shape.name, status: 'running', debounceMs: 0, warmupSamples: [], rawSamples: [], summary: null };

@@ -296,7 +296,7 @@ export class LspClient {
   }
 
   watchedFileChanged(uri: string, type: 1 | 2 | 3): void {
-    if (this.ready && this.options.isTrusted() && uri.toLowerCase().endsWith('.md'))
+    if (this.ready && this.options.isTrusted() && /(?:\.md|\/lithosharp\.json)$/i.test(uri))
       this.connection?.sendNotification('workspace/didChangeWatchedFiles', {changes: [{uri, type}]});
   }
 

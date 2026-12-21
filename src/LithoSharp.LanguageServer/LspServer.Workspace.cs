@@ -14,7 +14,7 @@ public sealed partial class LspServer
     private static readonly StringComparer FileNames = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
     private readonly Dictionary<string, HashSet<string>?> diskHeadings = new(FileNames);
     private readonly Dictionary<string, IndexedDocument> liveDocuments = new(FileNames);
-    private readonly Dictionary<string, HashSet<string>> backlinks = new(FileNames);
+    private readonly Dictionary<LinkTarget, HashSet<string>> backlinks = [];
     private readonly HashSet<string> workspaceRoots = new(FileNames);
     private readonly HashSet<string> declarativeRoots = new(FileNames);
     private readonly Channel<string> workspaceChanges = Channel.CreateUnbounded<string>(new() { SingleReader = true });
@@ -22,13 +22,13 @@ public sealed partial class LspServer
     private Task? indexing;
     private bool workspaceReady;
 
-    private sealed record IndexedLink(string Target, string? Anchor)
+    private sealed record IndexedLink(LinkTarget Target, string? Anchor)
     {
         internal readonly HashSet<DocumentLinkInfo> Occurrences = [];
     }
 
     private sealed record IndexedDocument(DocumentBuffer Buffer, HashSet<string>? Headings, SiteDiagnostic[] Errors,
-        Dictionary<string, IndexedLink> Links, Dictionary<string, int> Targets)
+        Dictionary<string, IndexedLink> Links, Dictionary<LinkTarget, int> Targets, SiteDirectory? Configuration)
     {
         internal DocumentInfo Facts { get; } = Buffer.Facts!;
         internal ParagraphInspection? Paragraph { get; } = Buffer.Paragraph;
@@ -62,8 +62,7 @@ public sealed partial class LspServer
             {
                 path = Path.TrimEndingDirectorySeparator(path);
                 workspaceRoots.Add(path);
-                if (File.Exists(Path.Combine(path, "lithosharp.json")))
-                    declarativeRoots.Add(path);
+                ReadSite(path);
             }
         }
     }
@@ -90,8 +89,8 @@ public sealed partial class LspServer
             return;
         foreach (var change in changes.EnumerateArray())
             if (change.ValueKind == JsonValueKind.Object && TryString(change, "uri", out var uri)
-                && FileName(uri) is { } path && path.EndsWith(".md", StringComparison.OrdinalIgnoreCase)
-                && WorkspaceRoot(path) is not null)
+                && FileName(uri) is { } path && WorkspaceRoot(path) is { } root
+                && (path.EndsWith(".md", StringComparison.OrdinalIgnoreCase) || FileNames.Equals(path, Path.Combine(root, "lithosharp.json"))))
                 workspaceChanges.Writer.TryWrite(path);
     }
 
@@ -130,7 +129,10 @@ public sealed partial class LspServer
                     PublishLinks(document);
             }
             await foreach (var path in workspaceChanges.Reader.ReadAllAsync(token).ConfigureAwait(false))
-                IndexFile(path, token);
+                if (FileNames.Equals(Path.GetFileName(path), "lithosharp.json"))
+                    ReadSite(Path.GetDirectoryName(path)!);
+                else
+                    IndexFile(path, token);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
     }
@@ -140,6 +142,7 @@ public sealed partial class LspServer
         if (WorkspaceRoot(path) is not { } root)
             return;
         HashSet<string>? headings = null;
+        PageRoute? page = null;
         var exists = true;
         try
         {
@@ -150,6 +153,7 @@ public sealed partial class LspServer
                 var inspection = DocumentInspection.Inspect(path, reader.ReadToEnd(),
                     new DocumentInspectionOptions { Markdown = new MarkdownOptions { ProfileId = MarkdownOptions.DocumentationProfile } }, token);
                 headings = Headings(inspection, []);
+                page = PageRoute.From(inspection);
             }
         }
         catch (Exception error) when (error is FileNotFoundException or DirectoryNotFoundException)
@@ -164,11 +168,21 @@ public sealed partial class LspServer
         {
             token.ThrowIfCancellationRequested();
             if (exists)
+            {
                 diskHeadings[path] = headings;
+                diskPages[path] = page;
+            }
             else
+            {
                 diskHeadings.Remove(path);
-            if (workspaceReady && !liveDocuments.ContainsKey(path))
-                PublishDependents(path);
+                diskPages.Remove(path);
+            }
+            if (!liveDocuments.ContainsKey(path))
+            {
+                var change = SetRoute(path, page);
+                if (workspaceReady)
+                    PublishDependents(path, change.Removed);
+            }
         }
     }
 
@@ -199,21 +213,22 @@ public sealed partial class LspServer
         return ids;
     }
 
-    private static (string? Target, string? Anchor) ResolveLink(string path, ProjectContextEntry? context, string url)
+    private (LinkTarget? Target, string? Anchor) ResolveLink(string path, ProjectContextEntry? context, string url)
     {
         var hash = url.IndexOf('#');
         var anchor = hash >= 0 && hash < url.Length - 1 ? Uri.UnescapeDataString(url[(hash + 1)..]) : null;
         var destination = (hash < 0 ? url : url[..hash]).Split('?')[0];
         if (destination.Length == 0)
-            return (path, anchor);
+            return (new LinkTarget(path), anchor);
         if (destination.StartsWith('/'))
-            return (context?.Targets.GetValueOrDefault(destination), anchor);
+            return (context?.Targets.GetValueOrDefault(destination) is { } file
+                ? new LinkTarget(file) : RouteForLink(path, destination), anchor);
         if (!destination.EndsWith(".md", StringComparison.OrdinalIgnoreCase) || Uri.TryCreate(destination, UriKind.Absolute, out _))
             return default;
         try
         {
             var decoded = Uri.UnescapeDataString(destination);
-            return Path.IsPathRooted(decoded) ? default : (Path.GetFullPath(decoded, Path.GetDirectoryName(path)!), anchor);
+            return Path.IsPathRooted(decoded) ? default : (new LinkTarget(Path.GetFullPath(decoded, Path.GetDirectoryName(path)!)), anchor);
         }
         catch (Exception error) when (error is ArgumentException or NotSupportedException or IOException) { return default; }
     }
@@ -222,7 +237,7 @@ public sealed partial class LspServer
     {
         if (FileName(buffer.Uri) is not { } path)
         {
-            PublishLinks(new IndexedDocument(buffer, null, [], [], new(FileNames)));
+            PublishLinks(new IndexedDocument(buffer, null, [], [], [], null));
             return;
         }
         var info = buffer.Facts!;
@@ -241,11 +256,12 @@ public sealed partial class LspServer
             errors = issues.ToArray();
         }
         IndexedDocument current;
-        if (previous is not null && ReferenceEquals(previous.Context, buffer.InspectionContext)
+        var site = sites.Count != 0 && WorkspaceRoot(path) is { } root ? sites.GetValueOrDefault(root) : null;
+        if (previous is not null && ReferenceEquals(previous.Configuration, site) && ReferenceEquals(previous.Context, buffer.InspectionContext)
             && ReferenceEquals(previous.Facts.Body, info.Body)
             && (previous.Paragraph is null || previous.Paragraph.Line == buffer.Paragraph?.Line))
         {
-            current = new(buffer, ids, errors, previous.Links, previous.Targets);
+            current = new(buffer, ids, errors, previous.Links, previous.Targets, site);
             if (buffer.Paragraph is { } changed && !ReferenceEquals(previous.Paragraph, changed))
             {
                 foreach (var old in previous.Paragraph?.Links ?? info.Links)
@@ -253,7 +269,8 @@ public sealed partial class LspServer
                         && edge.Occurrences.Remove(old) && edge.Occurrences.Count == 0)
                     {
                         current.Links.Remove(old.Url);
-                        if (edge.Target is { } target && --current.Targets[target] == 0)
+                        var target = edge.Target;
+                        if (--current.Targets[target] == 0)
                         {
                             current.Targets.Remove(target);
                             RemoveBacklink(target, path);
@@ -267,7 +284,7 @@ public sealed partial class LspServer
         {
             if (previous is not null)
                 ForgetLinks(path, previous);
-            current = new(buffer, ids, errors, new(StringComparer.Ordinal), new(FileNames));
+            current = new(buffer, ids, errors, new(StringComparer.Ordinal), [], site);
             foreach (var link in info.Links)
                 if (buffer.Paragraph is null || link.Location?.Line != buffer.Paragraph.Line)
                     Add(link);
@@ -276,9 +293,10 @@ public sealed partial class LspServer
                     Add(link);
         }
         liveDocuments[path] = current;
+        var address = ReferenceEquals(previous?.Facts, info) ? default : SetRoute(path, PageRoute.From(info));
         PublishLinks(current);
-        if (ids is null || previous?.Headings is null || !ids.SetEquals(previous.Headings))
-            PublishDependents(path);
+        if (address.Changed || ids is null || previous?.Headings is null || !ids.SetEquals(previous.Headings))
+            PublishDependents(path, address.Removed);
 
         void Add(DocumentLinkInfo link)
         {
@@ -286,8 +304,8 @@ public sealed partial class LspServer
                 return;
             if (!current.Links.TryGetValue(link.Url, out var resolved))
             {
-                var (target, anchor) = ResolveLink(path, buffer.InspectionContext, link.Url);
-                if (target is null)
+                var (destination, anchor) = ResolveLink(path, buffer.InspectionContext, link.Url);
+                if (destination is not { } target)
                     return;
                 current.Links.Add(link.Url, resolved = new IndexedLink(target, anchor));
                 current.Targets[target] = current.Targets.GetValueOrDefault(target) + 1;
@@ -306,18 +324,10 @@ public sealed partial class LspServer
             RemoveBacklink(target, path);
     }
 
-    private void RemoveBacklink(string target, string path)
+    private void RemoveBacklink(LinkTarget target, string path)
     {
         if (backlinks.TryGetValue(target, out var sources) && sources.Remove(path) && sources.Count == 0)
             backlinks.Remove(target);
-    }
-
-    private void PublishDependents(string path)
-    {
-        if (backlinks.TryGetValue(path, out var sources))
-            foreach (var source in sources)
-                if (!FileNames.Equals(source, path) && liveDocuments.TryGetValue(source, out var document))
-                    PublishLinks(document);
     }
 
     private void PublishLinks(IndexedDocument document)
@@ -335,12 +345,20 @@ public sealed partial class LspServer
             diagnostics.AddRange(result.Findings.Select(item => item.Diagnostic).Where(item => item.Location?.Line is not null));
         foreach (var edge in document.Links.Values)
         {
-            HashSet<string>? anchors;
-            if (liveDocuments.TryGetValue(edge.Target, out var open))
-                anchors = open.Headings;
-            else if (!diskHeadings.TryGetValue(edge.Target, out anchors))
+            string? target = edge.Target.Path;
+            if (edge.Target.Route is not null)
             {
-                if (workspaceReady && WorkspaceRoot(edge.Target) is not null)
+                routeFiles.TryGetValue(edge.Target, out var files);
+                if (files?.Count > 1)
+                    continue;
+                target = files?.FirstOrDefault();
+            }
+            HashSet<string>? anchors;
+            if (target is not null && liveDocuments.TryGetValue(target, out var open))
+                anchors = open.Headings;
+            else if (target is null || !diskHeadings.TryGetValue(target, out anchors))
+            {
+                if (workspaceReady && (target is null || WorkspaceRoot(target) is not null))
                     foreach (var link in edge.Occurrences)
                         diagnostics.Add(new SiteDiagnostic("LMD003", SiteDiagnosticSeverity.Error,
                             $"Missing document '{link.Url}'.", link.Location));
