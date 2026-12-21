@@ -134,7 +134,7 @@ function Wait-Rebuild($Serve, [string] $Url, [string] $EventName, $Baseline, [st
         $before = Get-WatchBarrier $Url
         if (!(Test-SameCompletedGeneration $before $event)) { return $false }
         $state = (Get-Http "$Url/_lithosharp/diagnostics").Content | ConvertFrom-Json
-        $page = Get-Http "$Url/typed/two/index.html"
+        $page = Get-Http "$Url/typed/two.html"
         $after = Get-WatchBarrier $Url
         return (Test-SameCompletedGeneration $after $event) -and
             $state.generation -eq $event.generation -and $state.success -eq $event.success -and
@@ -156,72 +156,8 @@ function Stop-Serve($Serve) {
 }
 
 try {
-    $project = Join-Path $site 'ControlFixture.csproj'
-    $reference = [Security.SecurityElement]::Escape((Join-Path $repo 'src/LithoSharp/LithoSharp.csproj'))
-    [IO.File]::WriteAllText($project, @"
-<Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup>
-    <OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework>
-    <ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable>
-  </PropertyGroup>
-  <ItemGroup><ProjectReference Include="$reference" /></ItemGroup>
-</Project>
-"@)
-    [IO.File]::WriteAllText((Join-Path $site 'Program.cs'), @'
-using System.Security.Cryptography;
-using System.Text;
-using LithoSharp;
-using LithoSharp.Configuration;
-using LithoSharp.Content;
-using LithoSharp.Pages;
-using LithoSharp.Quality;
-using LithoSharp.Routing;
-
-public static class Program
-{
-    public static int Main() => 0;
-}
-
-public sealed class ControlFactory : ISiteFactory
-{
-    public async Task<SiteDefinition> CreateAsync(SiteFactoryContext context, CancellationToken cancellationToken = default)
-    {
-        var root = context.ProjectDirectory;
-        var entries = new List<ContentEntry<string, string>>();
-        foreach (var id in new[] { "one", "two" })
-        {
-            var body = await File.ReadAllTextAsync(Path.Combine(root, id + ".txt"), cancellationToken);
-            entries.Add(new(new ContentEntryId(id), id + ".txt",
-                Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(body))), "Control page", body));
-        }
-        var collection = new ContentCollection<string, string>(new ContentCollectionId("control"), root, entries,
-            entry => entry.Id.Value == "two" ? SiteRoute.ForFile("typed/two/index.html") : SiteRoute.ForDirectoryIndex("typed/one"),
-            entry => new PageMetadata(entry.FrontMatter, "Control description", publishFrom: DateTimeOffset.UnixEpoch),
-            transformationId: new ContentTransformationId("control:1"), isCacheable: true);
-        return new SiteDefinition(new SiteSettings { Title = "Control fixture", Description = "Serve control", BaseUrl = "https://example.test/" }, [])
-        {
-            OutputDirectory = "../control-output",
-            Customization = new SiteCustomization { Template = new BlogSiteTemplate(), FaviconSourceDirectory = Path.Combine(root, "no-icons") },
-            Options = new SiteGenerationOptions
-            {
-                BuildTimestamp = DateTimeOffset.FromUnixTimeSeconds(1700000000),
-                BuildCacheDirectory = Path.Combine(root, ".lithosharp"),
-                Quality = new SiteQualityOptions(),
-                ContentCollections = [new SiteContentCollection<string, string>(collection, new ControlLayout()) { RendererFingerprint = "control-layout:1", IsThreadSafe = true }],
-            },
-        };
-    }
-}
-
-public sealed class ControlLayout : IPageLayout<ContentEntry<string, string>>
-{
-    public IHtmlContent Render(SitePage<ContentEntry<string, string>> page, PageRenderingContext context) =>
-        new BlogPageLayout().Render(new SitePage<PageLayoutContent>(page.Id, page.Route,
-            new PageLayoutContent(Html.UnsafeRaw("<h1>Control page</h1><p>" + Html.Encode(page.Content.Body) + "</p>")), page.Metadata), context);
-}
-'@)
-    [IO.File]::WriteAllText((Join-Path $site 'one.txt'), 'control-v1')
-    [IO.File]::WriteAllText((Join-Path $site 'two.txt'), 'stable-content')
+    & (Join-Path $PSScriptRoot 'New-ToolFixture.ps1') -Site $site
+    $project = Join-Path $site 'ToolFixture.csproj'
     $common = @($project, '-c', 'Release')
     $cliOutput = Join-Path $fixture 'control-output'
 
@@ -250,15 +186,15 @@ public sealed class ControlLayout : IPageLayout<ContentEntry<string, string>>
         Assert-True ($startup.generation -eq 1) 'Initial generation is not 1.'
         $routes = @($startup.routes | ForEach-Object { "$($_.path)`t$($_.publicPath)" } | Sort-Object)
         Assert-True ($routes -contains "typed/one/index.html`t/typed/one/") 'Directory route mapping is missing or double-prefixed.'
-        Assert-True ($routes -contains "typed/two/index.html`t/typed/two/index.html") 'File route mapping is missing.'
+        Assert-True ($routes -contains "typed/two.html`t/typed/two.html") 'File route mapping is missing.'
         $url = $startup.url
         $page = Get-Http "$url/typed/one/"
         Assert-True ($page.StatusCode -eq 200) 'Directory index was not served.'
-        Assert-True ($page.Content.Contains('control-v1')) 'Served page does not match the output file.'
+        Assert-True ($page.Content.Contains('control-v1')) 'Served page does not match the source.'
         Assert-True ($page.Content.Contains('src="/_lithosharp/reload.js"')) 'Serve omitted HTML reload injection.'
         $reload = Get-Http "$url/_lithosharp/reload.js"
         Assert-True ($reload.StatusCode -eq 200 -and $reload.Content.Contains("EventSource('/_lithosharp/reload')")) 'Serve omitted the external reload client.'
-        Assert-True (![IO.File]::ReadAllText((Join-Path $cliOutput 'typed/one/index.html'), [Text.Encoding]::UTF8).Contains('EventSource(')) 'Serve persisted its injected client into production output.'
+        Assert-True (!(Test-Path -LiteralPath $cliOutput)) 'Memory-only serve created an output directory.'
         Assert-True ((Get-Http "$url/no-such-page/").StatusCode -eq 404) 'Unknown path did not fall back to 404.'
         $state = (Get-Http "$url/_lithosharp/diagnostics").Content | ConvertFrom-Json
         Assert-True ($state.success -and $state.generation -ge $startup.generation -and $state.schemaVersion -eq '1.0') 'Diagnostics endpoint did not expose structured generation state.'
@@ -269,7 +205,7 @@ public sealed class ControlLayout : IPageLayout<ContentEntry<string, string>>
         Assert-True ($errorEvent.success -eq $false -and $errorEvent.error -notmatch 'not json') 'Invalid input leaked into the error or missed its shape.'
         Assert-True ((Get-Http "$url/typed/one/").StatusCode -eq 200) 'Server stopped after invalid input.'
         $serve.Stdin.Write('{"schemaVers')
-        Start-Sleep -Milliseconds 300
+        $serve.Stdin.Flush()
         $serve.Stdin.WriteLine('ion":"1.0","command":"bogus","requestId":"frag-1"}')
         $fragError = Wait-Event $serve 'control-error' { param($e) $e.requestId -eq 'frag-1' }
         Assert-True ($fragError.error -match 'Unknown control command') 'Fragmented control message was not reassembled.'
@@ -287,6 +223,8 @@ public sealed class ControlLayout : IPageLayout<ContentEntry<string, string>>
         [IO.File]::WriteAllText((Join-Path $site 'two.txt'), 'control-v3')
         $null = Wait-Rebuild $serve $url 'rebuild-succeeded' $baseline 'control-v3'
 
+        Assert-True (!(Test-Path -LiteralPath $cliOutput)) 'Memory-only rebuild wrote preview files.'
+        Assert-True (!(Test-Path -LiteralPath (Join-Path $site '.lithosharp'))) 'Memory-only rebuild changed state.'
         Write-Host 'Checking idempotent structured shutdown...'
         $serve.Stdin.WriteLine('{"schemaVersion":"1.0","command":"shutdown","requestId":"stop-1"}')
         $serve.Stdin.WriteLine('{"schemaVersion":"1.0","command":"shutdown","requestId":"stop-2"}')
@@ -327,13 +265,24 @@ public sealed class ControlLayout : IPageLayout<ContentEntry<string, string>>
     } finally { Stop-Serve $eof }
 
     Write-Host 'Checking mid-startup shutdown...'
+    [IO.File]::WriteAllText((Join-Path $site 'wait.flag'), 'wait')
+    $hostFile = Join-Path $fixture 'active-host.pid'
     $early = Start-Serve 'serve-early' (@($ToolPath, 'serve') + $common + @('-o', (Join-Path $fixture 'early-output'), '--port', '0', '--format', 'json', '--control-stdin'))
     try {
+        $deadline = [Diagnostics.Stopwatch]::StartNew()
+        while (!(Test-Path -LiteralPath $hostFile) -or !(Get-Content -LiteralPath $hostFile -Raw)) {
+            if ($early.Process.HasExited -or $deadline.Elapsed.TotalSeconds -gt $TimeoutSeconds) {
+                throw 'The in-process startup factory did not begin.'
+            }
+            Start-Sleep -Milliseconds 50
+        }
+        Assert-True ([int](Get-Content -LiteralPath $hostFile -Raw) -eq $early.Process.Id) 'The startup factory ran outside the managed CLI.'
         $early.Stdin.WriteLine('{"schemaVersion":"1.0","command":"shutdown","requestId":"early-1"}')
+        $null = Wait-Event $early 'control-ack' { param($e) $e.requestId -eq 'early-1' -and $e.success }
         $earlyExit = Wait-Exit $early
         Assert-True ($earlyExit -eq 0) "Mid-startup shutdown exited $earlyExit instead of 0."
         $earlyShutdowns = @(Get-Events $early | Where-Object { $_.event -eq 'shutdown' })
-        Assert-True ($earlyShutdowns.Count -eq 1) 'Mid-startup shutdown was not exactly-once.'
+        Assert-True ($earlyShutdowns.Count -eq 1 -and $earlyShutdowns[0].generation -eq 0) 'Mid-startup shutdown was not exactly-once.'
     } finally { Stop-Serve $early }
 
     Write-Host 'Serve control passed: startup/routes/placement, control validation, generations, failure retention, idempotent shutdown, EOF, and mid-startup stop.'

@@ -103,13 +103,13 @@ try {
 <Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>$framework</TargetFramework><ImplicitUsings>enable</ImplicitUsings></PropertyGroup><ItemGroup><Reference Include="LithoSharp"><HintPath>$core</HintPath></Reference></ItemGroup><Target Name="RewriteSelectedInput" BeforeTargets="CoreCompile"><WriteLinesToFile File="$inputXml" Lines="---&#xA;title: After&#xA;---&#xA;# After" Overwrite="true" Encoding="UTF-8" /></Target></Project>
 "@)
     [IO.File]::WriteAllText((Join-Path $site 'Factory.cs'), @'
-using LithoSharp; using LithoSharp.Configuration;
+using LithoSharp;
 public sealed class Factory : ISiteFactory {
- public Task<SiteDefinition> CreateAsync(SiteFactoryContext context, CancellationToken cancellationToken = default) {
+ public Task<DocsSite> CreateAsync(SiteFactoryContext context, CancellationToken cancellationToken = default) {
   Console.WriteLine("trusted factory output");
   File.AppendAllText(Path.Combine(Environment.GetEnvironmentVariable("PREFLIGHT_FIXTURE")!, "factory-calls.txt"), "factory\n");
   if (Environment.GetEnvironmentVariable("PREFLIGHT_FACTORY_FAILURE") == "1") throw new IOException("fixture factory failure");
-  return Task.FromResult(new SiteDefinition(new SiteSettings(), []) { OutputDirectory = "output" });
+  return Task.FromResult(new DocsSite { Site = new() { Title = "Preflight", BaseUrl = "https://example.org/" }, OutputDir = "output" });
  }
 }
 '@)

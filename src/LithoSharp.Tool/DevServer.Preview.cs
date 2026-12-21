@@ -14,19 +14,77 @@ internal static partial class DevServer
 {
     internal static async Task<int> PreviewAsync(BuildRequest request, CommandOptions options, CancellationToken token, IProjectSite? project)
     {
-        var root = Path.GetDirectoryName(request.Project)!;
         var machine = options.Value("format") == "json";
         var control = options.Has("control-stdin");
         if (control && !machine)
             throw new CliUsageException("serve --control-stdin requires --format json.");
+        var port = ParsePort(options.Value("port"));
+        var host = options.Value("host") ?? "127.0.0.1";
+        if (host is "*" or "+")
+            throw new CliUsageException("Use an explicit address for --host.");
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(token);
+        var controller = new ServeController(stop);
+        if (control)
+            _ = Task.Run(() => ControlLoop(controller, token));
+        var started = false;
+        try
+        {
+            return await RunPreviewAsync(request, project, stop, machine, host, port, options.Has("open"), () => started = true);
+        }
+        catch (OperationCanceledException) when (stop.IsCancellationRequested && !started)
+        {
+            if (machine)
+            {
+                var shutdown = SiteCommands.Envelope(true, 0);
+                shutdown["event"] = "shutdown";
+                shutdown["generation"] = 0;
+                Console.WriteLine(shutdown.ToJsonString());
+            }
+            return 0;
+        }
+        catch (Exception e) when (machine && !started)
+        {
+            var failure = SiteCommands.Envelope(false, 1);
+            failure["event"] = "startup-failed";
+            failure["generation"] = 0;
+            failure["requestedPort"] = port;
+            failure["error"] = SiteCommands.Message(e);
+            Console.WriteLine(failure.ToJsonString());
+            return 1;
+        }
+        finally
+        {
+            controller.CompleteControl();
+        }
+    }
+
+    private sealed record PreviewState(BuildOutput Site, int Generation, string Error = "")
+    {
+        internal string Diagnostics()
+        {
+            var success = Error.Length == 0;
+            var data = SiteCommands.Envelope(success, success ? 0 : 1);
+            data["generation"] = Generation;
+            data["error"] = Error;
+            data["buildReport"] = new JsonObject
+            {
+                ["cacheHitCount"] = Site.ReusedPages,
+                ["cacheMissCount"] = Site.ParsedPages
+            };
+            return data.ToJsonString();
+        }
+    }
+
+    private static async Task<int> RunPreviewAsync(BuildRequest request, IProjectSite? project, CancellationTokenSource stop,
+        bool machine, string host, int port, bool open, Action listening)
+    {
+        var root = Path.GetDirectoryName(request.Project)!;
         var changes = Channel.CreateBounded<bool>(new BoundedChannelOptions(1)
         {
             SingleReader = true, FullMode = BoundedChannelFullMode.DropWrite
         });
         var compiler = new SiteBuild(preview: true, mdx: new Mdx.MdxRenderer());
         var hub = new ReloadHub();
-        var error = "";
         var generation = 1;
         var ignored = new[] { Path.GetFullPath(request.StateDir ?? ".lithosharp", root), Path.GetFullPath(request.Output ?? "dist", root) };
         var publicRoot = Path.Combine(root, "public");
@@ -39,6 +97,7 @@ internal static partial class DevServer
                 Volatile.Write(ref publicRoot, Path.GetFullPath(site.PublicDir, root));
                 input = request with { Definition = site };
             }
+            using var redirect = project is not null && machine ? new FactoryOutput() : null;
             return await compiler.RunAsync(input, stop.Token);
         }
         var progress = new WatchBuildProgress();
@@ -58,14 +117,10 @@ internal static partial class DevServer
             changes.Writer.TryWrite(true);
         }, stop.Cancel);
         using var watcher = CreateWatcher(root, () => ignored, queue);
-        var current = await BuildAsync(false);
+        var current = new PreviewState(await BuildAsync(false), generation);
         var initial = progress.Witness(new(0, 0), project?.Id ?? owner, null);
         progress.Complete(new(0, 0), generation, initial, true);
-        ignored[1] = current.Directory;
-        var port = ParsePort(options.Value("port"));
-        var host = options.Value("host") ?? "127.0.0.1";
-        if (host is "*" or "+")
-            throw new CliUsageException("Use an explicit address for --host.");
+        Volatile.Write(ref ignored[1], current.Site.Directory);
         var builder = WebApplication.CreateSlimBuilder();
         builder.Logging.ClearProviders();
         builder.WebHost.UseUrls($"http://{host}:{port}");
@@ -79,7 +134,7 @@ internal static partial class DevServer
         app.MapGet("/_lithosharp/diagnostics", async context =>
         {
             context.Response.ContentType = "application/json";
-            await context.Response.WriteAsync(new JsonObject { ["error"] = Volatile.Read(ref error) }.ToJsonString(), context.RequestAborted);
+            await context.Response.WriteAsync(Volatile.Read(ref current).Diagnostics(), context.RequestAborted);
         });
         if (machine)
             app.MapPost("/_lithosharp/watch-barrier", async context =>
@@ -93,7 +148,7 @@ internal static partial class DevServer
             });
         app.MapFallback("/{**path}", async context =>
         {
-            var snapshot = Volatile.Read(ref current);
+            var snapshot = Volatile.Read(ref current).Site;
             var path = context.Request.Path.Value ?? "/";
             var prefix = Uri.UnescapeDataString(snapshot.BasePath);
             var name = path.StartsWith(prefix, StringComparison.Ordinal) ? path[prefix.Length..] : "";
@@ -112,6 +167,7 @@ internal static partial class DevServer
                 await context.Response.WriteAsync(ReloadScriptTag, context.RequestAborted);
         });
         await app.StartAsync(stop.Token);
+        listening();
         var url = app.Urls.First();
         var startup = Event("startup");
         startup["watch"] = JsonSerializer.SerializeToNode(initial, PreviewJson.Default.WatchGeneration);
@@ -119,19 +175,16 @@ internal static partial class DevServer
         startup["host"] = host;
         startup["requestedPort"] = port;
         startup["actualPort"] = new Uri(url).Port;
-        startup["basePath"] = current.BasePath;
-        startup["siteBasePath"] = current.BasePath;
-        startup["routes"] = new JsonArray(current.Files.Select(p => (JsonNode)new JsonObject
-            { ["path"] = p, ["publicPath"] = current.BasePath + p }).ToArray());
+        startup["basePath"] = current.Site.BasePath;
+        startup["siteBasePath"] = current.Site.BasePath;
+        startup["routes"] = new JsonArray(current.Site.Files.Select(p => (JsonNode)new JsonObject
+            { ["path"] = p, ["publicPath"] = current.Site.BasePath + PublicPath(p) }).ToArray());
         if (machine)
             Console.WriteLine(startup.ToJsonString());
         else
-            Console.WriteLine($"Serving {current.Directory} at {url}{current.BasePath}");
-        if (options.Has("open"))
-            OpenBrowser(url + current.BasePath);
-        var controller = new ServeController(stop);
-        if (control)
-            _ = Task.Run(() => ControlLoop(controller, stop.Token));
+            Console.WriteLine($"Serving {current.Site.Directory} at {url}{current.Site.BasePath}");
+        if (open)
+            OpenBrowser(url + current.Site.BasePath);
         try
         {
             await foreach (var signal in changes.Reader.ReadAllAsync(stop.Token))
@@ -146,16 +199,15 @@ internal static partial class DevServer
                     if (machine)
                         Console.WriteLine(Event("rebuild-started").ToJsonString());
                     var next = await BuildAsync(batch.RestartReasons != 0);
-                    Volatile.Write(ref current, next);
-                    Volatile.Write(ref error, "");
+                    Volatile.Write(ref current, new PreviewState(next, generation));
                     hub.Publish("reload");
                     success = true;
                 }
                 catch (Exception e) when (e is not OperationCanceledException)
                 {
-                    Volatile.Write(ref error, SiteCommands.Message(e));
+                    Volatile.Write(ref current, new PreviewState(current.Site, generation, SiteCommands.Message(e)));
                     hub.Publish("error");
-                    Console.Error.WriteLine(error);
+                    Console.Error.WriteLine(current.Error);
                     progress.RememberRestart(batch.RestartReasons);
                 }
                 var witness = progress.Witness(batch, project?.Id ?? owner, previous);
@@ -163,9 +215,9 @@ internal static partial class DevServer
                 {
                     var line = Event(success ? "rebuild-succeeded" : "rebuild-failed", success);
                     line["watch"] = JsonSerializer.SerializeToNode(witness, PreviewJson.Default.WatchGeneration);
-                    line["routeCount"] = current.Files.Length;
+                    line["routeCount"] = current.Site.Files.Length;
                     if (!success)
-                        line["error"] = error;
+                        line["error"] = current.Error;
                     Console.WriteLine(line.ToJsonString());
                 }
                 progress.Complete(batch, generation, witness, success);
@@ -174,7 +226,6 @@ internal static partial class DevServer
         catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
         finally
         {
-            controller.CompleteControl();
             watcher.EnableRaisingEvents = false;
             queue.Stop();
             stop.Cancel();
@@ -184,12 +235,16 @@ internal static partial class DevServer
             Console.WriteLine(Event("shutdown").ToJsonString());
         return 0;
 
+        static string PublicPath(string path) => path == "index.html" || path.EndsWith("/index.html", StringComparison.Ordinal)
+            ? path[..^"index.html".Length]
+            : path;
+
         JsonObject Event(string kind, bool success = true)
         {
             var line = SiteCommands.Envelope(success, success ? 0 : 1);
             line["event"] = kind;
             line["generation"] = generation;
-            line["outputDirectory"] = current.Directory;
+            line["outputDirectory"] = current.Site.Directory;
             return line;
         }
     }

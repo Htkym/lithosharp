@@ -15,8 +15,8 @@ internal static partial class DevServer
 
     private sealed class ServeController
     {
+        private readonly TextWriter output = Console.Out;
         private readonly CancellationTokenSource stopSource;
-        private int shutdowns;
         private readonly Lock controlGate = new();
         private bool controlCompleted;
 
@@ -34,19 +34,23 @@ internal static partial class DevServer
             {
                 if (controlCompleted)
                     return;
-                if (Interlocked.Increment(ref shutdowns) == 1)
-                {
-                    if (requestId is not null)
-                    {
-                        WriteControl(requestId, null);
-                    }
-
-                    stopSource.Cancel();
-                }
-                else if (requestId is not null)
-                {
+                if (requestId is not null)
                     WriteControl(requestId, null);
-                }
+                stopSource.Cancel();
+            }
+        }
+
+        public void WriteControl(string? requestId, string? error)
+        {
+            var response = SiteCommands.Envelope(error is null, error is null ? 0 : 1);
+            response["event"] = error is null ? "control-ack" : "control-error";
+            response["requestId"] = requestId;
+            if (error is not null)
+                response["error"] = error;
+            lock (controlGate)
+            {
+                if (!controlCompleted)
+                    output.WriteLine(response.ToJsonString());
             }
         }
     }
@@ -91,7 +95,7 @@ internal static partial class DevServer
             }
             catch (JsonException)
             {
-                WriteControl(null, "Unknown control format. Send one JSON object per line.");
+                controller.WriteControl(null, "Unknown control format. Send one JSON object per line.");
                 continue;
             }
 
@@ -100,7 +104,7 @@ internal static partial class DevServer
                 var root = message.RootElement;
                 if (root.ValueKind != JsonValueKind.Object)
                 {
-                    WriteControl(null, "Unknown control format. Send one JSON object per line.");
+                    controller.WriteControl(null, "Unknown control format. Send one JSON object per line.");
                     continue;
                 }
 
@@ -108,7 +112,7 @@ internal static partial class DevServer
                     && id.ValueKind == JsonValueKind.String ? id.GetString() : null;
                 if (string.IsNullOrEmpty(requestId) || requestId.Length > 256)
                 {
-                    WriteControl(null, "Control requests require a string requestId.");
+                    controller.WriteControl(null, "Control requests require a string requestId.");
                     continue;
                 }
 
@@ -116,7 +120,7 @@ internal static partial class DevServer
                     && version.ValueKind == JsonValueKind.String ? version.GetString() ?? "" : "";
                 if (!ToolingCompatibility.IsCompatible(schema))
                 {
-                    WriteControl(requestId, "Unsupported control schema version. Use schema version 1.0.");
+                    controller.WriteControl(requestId, "Unsupported control schema version. Use schema version 1.0.");
                     continue;
                 }
 
@@ -124,23 +128,13 @@ internal static partial class DevServer
                     || command.ValueKind != JsonValueKind.String
                     || command.GetString() != "shutdown")
                 {
-                    WriteControl(requestId, "Unknown control command. The only supported command is shutdown.");
+                    controller.WriteControl(requestId, "Unknown control command. The only supported command is shutdown.");
                     continue;
                 }
 
                 controller.RequestShutdown(requestId);
             }
         }
-    }
-
-    private static void WriteControl(string? requestId, string? error)
-    {
-        var response = SiteCommands.Envelope(error is null, error is null ? 0 : 1);
-        response["event"] = error is null ? "control-ack" : "control-error";
-        response["requestId"] = requestId;
-        if (error is not null)
-            response["error"] = error;
-        Console.WriteLine(response.ToJsonString());
     }
 
     private static FileSystemWatcher CreateWatcher(
