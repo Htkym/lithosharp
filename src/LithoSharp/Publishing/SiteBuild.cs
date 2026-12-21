@@ -1,0 +1,205 @@
+using System.Text;
+using System.Text.Json;
+using LithoSharp.Quality;
+using LithoSharp.Searching;
+
+namespace LithoSharp;
+
+internal sealed record BuildRequest(string Project, string? Output = null, string? StateDir = null,
+    string? DeployManifest = null, bool DryRun = false, DocsSite? Definition = null);
+
+internal sealed record BuildOutput(string Directory, string BasePath, string[] Files, string[] Warnings, bool Cached,
+    Dictionary<string, byte[]>? Preview = null);
+
+internal sealed class SiteBuild
+{
+    private static readonly UTF8Encoding Strict = new(false, true);
+    private readonly Dictionary<string, (string Hash, GuidePage? Page)> parsed = new(StringComparer.Ordinal);
+    private Dictionary<string, Article> rendered = new(StringComparer.Ordinal);
+    private string? configurationHash;
+    private string? lastStructure;
+    private readonly SearchSession search = new();
+    private readonly bool preview;
+    private readonly Func<string, string, string, CancellationToken, Task<HtmlNode>>? mdx;
+
+    internal SiteBuild(bool preview = false, Func<string, string, string, CancellationToken, Task<HtmlNode>>? mdx = null)
+    {
+        this.preview = preview;
+        this.mdx = mdx;
+    }
+
+    internal async Task<BuildOutput> RunAsync(BuildRequest request, CancellationToken token)
+    {
+        var root = Path.GetDirectoryName(request.Project)!;
+        var json = request.Definition is null ? File.ReadAllBytes(request.Project) : [];
+        var site = request.Definition ?? JsonSerializer.Deserialize(json.AsSpan().StartsWith(Encoding.UTF8.Preamble) ? json.AsSpan(3) : json, SiteJson.Default.DocsSite)
+            ?? throw new InvalidDataException("Expected a site configuration.");
+        site.Validate();
+        var output = Path.GetFullPath(request.Output ?? site.OutputDir, root);
+        var state = Path.GetFullPath(request.StateDir ?? ".lithosharp", root);
+        var content = Input(site.ContentDir);
+        var assets = Input(site.PublicDir);
+        var basePath = site.BaseUri.AbsolutePath;
+        var inputs = new Dictionary<string, byte[]>(StringComparer.Ordinal);
+        foreach (var directory in new[] { content, assets })
+        {
+            if (!Directory.Exists(directory))
+                continue;
+            GeneratedSiteInspector.EnsureSafeAncestors(directory);
+            foreach (var file in AtomicPublisher.Files(directory))
+            {
+                if (directory == content && file.Extension.ToLowerInvariant() is not (".md" or ".mdx"))
+                    continue;
+                var name = Path.GetRelativePath(directory, file.FullName).Replace('\\', '/');
+                RouteGraph.ValidatePath(name);
+                if (directory == assets && name.Split('/').Any(s => s.StartsWith('.') && s != ".well-known"))
+                    throw new InvalidDataException($"Hidden public input '{name}'.");
+                inputs.Add((directory == content ? "c/" : "p/") + name, File.ReadAllBytes(file.FullName));
+            }
+        }
+        foreach (var css in site.Theme.CssFiles)
+        {
+            RouteGraph.ValidatePath(css);
+            if (!css.EndsWith(".css", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException($"Expected a CSS file: {css}");
+            if (!inputs.ContainsKey("p/" + css))
+                inputs.Add("p/" + css, File.ReadAllBytes(Input(css)));
+        }
+        foreach (var page in site.Pages)
+            inputs.Add("c/" + page.Path, Strict.GetBytes(page.Markdown));
+        var sources = inputs.Keys.Where(k => k.StartsWith("c/", StringComparison.Ordinal)).Order(StringComparer.Ordinal).ToArray();
+        if (sources.Length == 0 && site.Api.Projects.Length == 0)
+            throw new InvalidDataException($"No Markdown files in '{content}'.");
+        var configHash = AtomicPublisher.Hash(json);
+        var fingerprint = new StringBuilder(typeof(SiteBuild).Assembly.GetName().Version!.ToString()).Append(configHash);
+        var hashes = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var (key, value) in inputs.OrderBy(i => i.Key, StringComparer.Ordinal))
+        {
+            var hash = AtomicPublisher.Hash(value);
+            hashes.Add(key, hash);
+            fingerprint.Append(key.Length).Append(':').Append(key).Append(hash);
+        }
+        var stamp = AtomicPublisher.Hash(Encoding.UTF8.GetBytes(fingerprint.ToString()));
+        var cacheable = request.Definition is null && site.Api.Projects.Length == 0 &&
+            sources.All(k => !k.EndsWith(".mdx", StringComparison.OrdinalIgnoreCase));
+        using var publisher = preview || request.DryRun ? null : new AtomicPublisher(root, output, state, request.DeployManifest);
+        if (publisher?.Check(cacheable ? stamp : null) is { } previous)
+            return new(output, basePath, previous.Files.Select(f => f.Path).ToArray(), previous.Warnings, true);
+        _ = TimeZoneInfo.FindSystemTimeZoneById(site.Site.TimeZone);
+        var pages = new GuidePage?[sources.Length];
+        var parallel = new ParallelOptions { CancellationToken = token };
+        Parallel.For(0, sources.Length, parallel, i =>
+        {
+            var key = sources[i];
+            if (preview && parsed.TryGetValue(key, out var hit) && hashes[key] == hit.Hash)
+            {
+                pages[i] = hit.Page;
+                return;
+            }
+            var text = Strict.GetString(inputs[key]).TrimStart('\uFEFF');
+            pages[i] = ContentLoader.Load(key[2..], text, token);
+        });
+        if (preview)
+        {
+            parsed.Clear();
+            for (var i = 0; i < sources.Length; i++)
+                parsed.Add(sources[i], (hashes[sources[i]], pages[i]));
+        }
+        var active = pages.OfType<GuidePage>().ToList();
+        for (var i = 0; i < active.Count; i++)
+        {
+            var page = active[i];
+            if (page.Path.EndsWith(".mdx", StringComparison.OrdinalIgnoreCase))
+            {
+                if (mdx is null)
+                    throw new InvalidDataException($"{page.Path}: Configure the MDX renderer.");
+                active[i] = page with { Component = await mdx(root, Path.Combine(content, page.Path), page.Body, token) };
+            }
+        }
+        var (excerpts, compiled) = await CompilerBridge.ExpandAsync(root, site, active, token);
+        if (compiled || !cacheable)
+        {
+            stamp = "";
+            cacheable = false;
+        }
+        var routes = new RouteGraph(site, active);
+        var pipeline = new RenderPipeline(site, routes, excerpts);
+        var structure = string.Join("\n", routes.Entries.Select(e => e.Url + "\0" + e.Title));
+        var reuse = preview && cacheable && configurationHash == configHash && lastStructure == structure;
+        var articles = new Article[active.Count];
+        Parallel.For(0, active.Count, parallel, i =>
+        {
+            var page = active[i];
+            articles[i] = reuse && rendered.TryGetValue(page.Path, out var old) && ReferenceEquals(old.Source, page)
+                ? old : pipeline.Render(page);
+        });
+        var files = RenderPipeline.BaseAssets();
+        foreach (var (key, value) in inputs)
+            if (key.StartsWith("p/", StringComparison.Ordinal))
+                files.Add(key[2..], value);
+        var guides = articles.SelectMany(a => a.Facts.Related.Values.Select(url => (Url: url.Split('#')[0], Page: a.Source)))
+            .ToLookup(pair => pair.Url, pair => new NavigationEntry(routes[pair.Page].PublicPath, pair.Page.Title, ""));
+        var urls = new List<string>();
+        var html = new byte[articles.Length][];
+        Parallel.For(0, articles.Length, parallel, i =>
+        {
+            var article = articles[i];
+            var route = routes[article.Source];
+            html[i] = pipeline.Document(article, guides[route.PublicPath].Distinct());
+        });
+        for (var i = 0; i < articles.Length; i++)
+        {
+            var page = articles[i].Source;
+            var route = routes[page];
+            files.Add(route.RelativeOutputPath, html[i]);
+            AddCard(route.PublicPath, page.Title);
+            urls.Add(route.PublicPath);
+        }
+        foreach (var name in new[] { "index.html", "404.html", "search.html" })
+        {
+            if (name == "index.html" && files.ContainsKey(name))
+                continue;
+            files.Add(name, pipeline.Utility(name));
+            var url = name == "index.html" ? basePath : basePath + name;
+            AddCard(url, name == "index.html" ? site.Site.Title : Path.GetFileNameWithoutExtension(name));
+            if (name == "index.html")
+                urls.Add(url);
+        }
+        var index = search.Build(articles.SelectMany(a => a.Facts.Sections).ToArray(), articles.Length);
+        foreach (var (key, value) in index)
+            files.Add(key, value);
+        files.Add("sitemap.xml", Encoding.UTF8.GetBytes("<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">" +
+            string.Concat(urls.Select(url => "<url><loc>" + Html.Encode(new Uri(site.BaseUri, url).AbsoluteUri) + "</loc></url>")) + "</urlset>"));
+        if (site.AgentReady || site.Okf)
+            KnowledgeIndex.Write(site, routes, articles, files);
+        var warnings = articles.SelectMany(a => a.Warnings).ToArray();
+        void Validate() => QualityVerifier.Verify(site, routes, articles, files);
+        if (preview)
+        {
+            Validate();
+            rendered = articles.ToDictionary(a => a.Source.Path, StringComparer.Ordinal);
+            lastStructure = structure;
+            configurationHash = configHash;
+        }
+        else if (request.DryRun)
+        {
+            using var check = new AtomicPublisher(root, output, state, null);
+            check.Publish(stamp, files, warnings, Validate, true, token);
+        }
+        else
+            publisher!.Publish(stamp, files, warnings, Validate, false, token);
+        return new(output, basePath, files.Keys.Order(StringComparer.Ordinal).ToArray(), warnings, false, preview ? files : null);
+
+        void AddCard(string url, string title) => files.Add(Cards.Path(url), Cards.Create(site.Site.Title, title));
+
+        string Input(string path)
+        {
+            var full = Path.GetFullPath(path, root);
+            if (!AtomicPublisher.Contains(root, full) || AtomicPublisher.Contains(full, output) || AtomicPublisher.Contains(output, full)
+                || AtomicPublisher.Contains(state, full) || AtomicPublisher.Contains(full, state))
+                throw new InvalidDataException($"Input overlaps output or escapes the project: {path}");
+            GeneratedSiteInspector.EnsureSafeAncestors(full);
+            return full;
+        }
+    }
+}

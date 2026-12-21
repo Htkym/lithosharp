@@ -16,7 +16,7 @@ using Microsoft.Extensions.Logging;
 
 namespace LithoSharp.Tool;
 
-internal static class DevServer
+internal static partial class DevServer
 {
     private const string ReloadScript =
         "(()=>{const e=new EventSource('/_lithosharp/reload');e.onmessage=x=>{if(x.data==='reload')location.reload();if(x.data==='error')fetch('/_lithosharp/diagnostics').then(r=>r.json()).then(d=>{let p=document.getElementById('__lithosharp_error');if(!p){p=document.body.appendChild(document.createElement('pre'));p.id='__lithosharp_error';Object.assign(p.style,{position:'fixed',inset:'0',margin:'0',padding:'1rem',overflow:'auto',zIndex:2147483647,color:'#fff',background:'#400'});}p.textContent=d.error||d.diagnosticsText||'Build failed';});};})();";
@@ -439,26 +439,14 @@ internal static class DevServer
                 {
                     if (requestId is not null)
                     {
-                        WriteMachine(new
-                        {
-                            SchemaVersion = MachineOutput.SchemaVersion,
-                            Event = "control-ack",
-                            RequestId = requestId,
-                            Success = true,
-                        });
+                        WriteControl(requestId, null);
                     }
 
                     stopSource.Cancel();
                 }
                 else if (requestId is not null)
                 {
-                    WriteMachine(new
-                    {
-                        SchemaVersion = MachineOutput.SchemaVersion,
-                        Event = "control-ack",
-                        RequestId = requestId,
-                        Success = true,
-                    });
+                    WriteControl(requestId, null);
                 }
             }
         }
@@ -504,7 +492,7 @@ internal static class DevServer
             }
             catch (JsonException)
             {
-                ControlError(null, "Unknown control format. Send one JSON object per line.");
+                WriteControl(null, "Unknown control format. Send one JSON object per line.");
                 continue;
             }
 
@@ -513,7 +501,7 @@ internal static class DevServer
                 var root = message.RootElement;
                 if (root.ValueKind != JsonValueKind.Object)
                 {
-                    ControlError(null, "Unknown control format. Send one JSON object per line.");
+                    WriteControl(null, "Unknown control format. Send one JSON object per line.");
                     continue;
                 }
 
@@ -521,7 +509,7 @@ internal static class DevServer
                     && id.ValueKind == JsonValueKind.String ? id.GetString() : null;
                 if (string.IsNullOrEmpty(requestId) || requestId.Length > 256)
                 {
-                    ControlError(null, "Control requests require a string requestId.");
+                    WriteControl(null, "Control requests require a string requestId.");
                     continue;
                 }
 
@@ -529,7 +517,7 @@ internal static class DevServer
                     && version.ValueKind == JsonValueKind.String ? version.GetString() ?? "" : "";
                 if (!ToolingCompatibility.IsCompatible(schema))
                 {
-                    ControlError(requestId, "Unsupported control schema version. Use schema version 1.0.");
+                    WriteControl(requestId, "Unsupported control schema version. Use schema version 1.0.");
                     continue;
                 }
 
@@ -537,7 +525,7 @@ internal static class DevServer
                     || command.ValueKind != JsonValueKind.String
                     || command.GetString() != "shutdown")
                 {
-                    ControlError(requestId, "Unknown control command. The only supported command is shutdown.");
+                    WriteControl(requestId, "Unknown control command. The only supported command is shutdown.");
                     continue;
                 }
 
@@ -546,14 +534,15 @@ internal static class DevServer
         }
     }
 
-    private static void ControlError(string? requestId, string error) => WriteMachine(new
+    private static void WriteControl(string? requestId, string? error)
     {
-        SchemaVersion = MachineOutput.SchemaVersion,
-        Event = "control-error",
-        RequestId = requestId,
-        Success = false,
-        Error = error,
-    });
+        var response = SiteCommands.Envelope(error is null, error is null ? 0 : 1);
+        response["event"] = error is null ? "control-ack" : "control-error";
+        response["requestId"] = requestId;
+        if (error is not null)
+            response["error"] = error;
+        Console.WriteLine(response.ToJsonString());
+    }
 
     // Exact completed response only. Never serialize inspection paths, source,
     // props or arbitrary extension values into this bounded machine witness.

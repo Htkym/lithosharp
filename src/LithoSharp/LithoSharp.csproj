@@ -41,6 +41,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <ProjectReference Include="../LithoSharp.Generators/LithoSharp.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
     <EmbeddedResource Include="Search/query.mjs" />
     <EmbeddedResource Include="Search/autocomplete.mjs" />
     <EmbeddedResource Include="Search/client.mjs" />

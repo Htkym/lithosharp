@@ -36,6 +36,13 @@
           "Syntamark": "[3.0.0, 3.0.0]"
         }
       },
+      "lithosharp.languageserver": {
+        "type": "Project",
+        "dependencies": {
+          "LithoSharp": "[5.0.0, )",
+          "LithoSharp.Mdx": "[5.0.0, )"
+        }
+      },
       "lithosharp.mdx": {
         "type": "Project",
         "dependencies": {
@@ -82,6 +89,13 @@
         "type": "Project",
         "dependencies": {
           "Syntamark": "[3.0.0, 3.0.0]"
+        }
+      },
+      "lithosharp.languageserver": {
+        "type": "Project",
+        "dependencies": {
+          "LithoSharp": "[5.0.0, )",
+          "LithoSharp.Mdx": "[5.0.0, )"
         }
       },
       "lithosharp.mdx": {

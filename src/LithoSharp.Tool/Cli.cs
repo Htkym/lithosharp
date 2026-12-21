@@ -279,6 +279,9 @@ internal sealed class CommandOptions
                 "-o" => "output",
                 "-c" => "configuration",
                 "-f" => "format",
+                "--state-dir" => "state-dir",
+                "--emit-deploy-manifest" => "emit-deploy-manifest",
+                "--dry-run" => "dry-run",
                 "--output" => "output",
                 "--configuration" => "configuration",
                 "--format" => "format",
@@ -298,7 +301,7 @@ internal sealed class CommandOptions
                     throw new CliUsageException("Specify only one site project.");
                 project = argument;
             }
-            else if (key is "clean" or "open" or "control-stdin")
+            else if (key is "clean" or "open" or "control-stdin" or "dry-run")
                 values[key] = null;
             else if (++index >= args.Count)
                 throw new CliUsageException($"Option '{argument}' requires a value.");

@@ -1,0 +1,95 @@
+using LithoSharp.Content.Compilation;
+using Syntamark.Compilation;
+using static LithoSharp.HtmlNode;
+
+namespace LithoSharp;
+
+internal sealed class MarkdownNodes(GuidePage page, RouteGraph routes, IReadOnlyDictionary<LithoCode, string> excerpts)
+{
+    internal IEnumerable<HtmlNode> Convert(IReadOnlyList<LithoBlock> blocks, bool strip)
+    {
+        foreach (var block in blocks)
+        {
+            if (strip && ReferenceEquals(block, page.Blocks[0]))
+                continue;
+            var node = block switch
+            {
+                LithoHeading h => HeadingNode(h),
+                LithoParagraph p => Element("p", Inline(p.Inlines)),
+                LithoBreak => new("hr"),
+                LithoCode code => Element("pre", new HtmlNode("code", excerpts.GetValueOrDefault(code) ?? code.Text)
+                    .With(("class", string.IsNullOrEmpty(code.Info) ? null : "language-" + code.Info))),
+                LithoHtmlBlock raw => Text(raw.Text),
+                LithoQuote quote => Element("blockquote", Convert(quote.Children, false).ToArray()),
+                LithoAdmonition notice => Element("aside", [new("strong", notice.Title), .. Convert(notice.Children, false)])
+                    .With(("role", "note"), ("class", notice.Kind)),
+                LithoDirective directive => Element("div", Convert(directive.Children, false).ToArray())
+                    .With(("class", directive.Name)),
+                LithoList list => Element(list.Ordered ? "ol" : "ul", list.Items.Select(item =>
+                    Element("li", [.. item.Checked is bool check ? new[] { new HtmlNode("input").With(
+                        ("type", "checkbox"), ("disabled", ""), ("checked", check ? "" : null)) } : [],
+                        .. Convert(item.Children, false)])).ToArray())
+                    .With(("start", list.Ordered && list.Start != 1 ? list.Start.ToString() : null)),
+                LithoMath math => new HtmlNode("div", math.Content).With(("class", "math")),
+                LithoTable t => Element("table", t.Rows.Select((row, i) =>
+                    Element("tr", row.Select((cell, column) => Element(i == 0 ? "th" : "td", Inline(cell))
+                        .With(("align", t.Align.ElementAtOrDefault(column)))).ToArray())).ToArray()),
+                LithoFootnoteDefinition foot => Element("aside", Convert(foot.Children, false).ToArray())
+                    .With(("id", $"fn-{foot.Number}")),
+                _ => throw new InvalidDataException($"{page.Path}: Unsupported Markdown block.")
+            };
+            yield return node with { Offset = block.Span.Start, Length = block.Span.Length };
+        }
+    }
+
+    private HtmlNode HeadingNode(LithoHeading h)
+    {
+        var heading = page.Headings[h];
+        var content = Inline(h.Inlines);
+        if (content.LastOrDefault() is { Tag: "", Value: { } last } && last.EndsWith(" {#" + heading.Id + "}", StringComparison.Ordinal))
+            content[^1] = Text(last[..^(heading.Id.Length + 4)]);
+        return Element("h" + Math.Max(2, (int)h.Level), content).With(("id", heading.Id));
+    }
+
+    private HtmlNode[] Inline(IReadOnlyList<LithoInline> inlines)
+    {
+        var nodes = new List<HtmlNode>(inlines.Count);
+        var stack = new Stack<(HtmlNode Node, List<HtmlNode> Parent)>();
+        foreach (var (inline, exit) in LithoInline.Walk(inlines, includeImageLabels: false))
+        {
+            if (exit)
+            {
+                var (container, parent) = stack.Pop();
+                parent.Add(container with { Children = nodes.ToArray() });
+                nodes = parent;
+                continue;
+            }
+            var offset = inline is LithoLink { LinkSyntax.Target: { Length: > 0 } target } ? target.Start : inline.Span.Start;
+            var node = inline switch
+            {
+                LithoText t => Text(t.Text),
+                LithoCodeSpan c => new HtmlNode("code", c.Code),
+                LithoEmphasis e => new(e.Level == 2 ? "strong" : "em"),
+                LithoStrike => new("del"),
+                LithoLineBreak b => b.Hard ? new("br") : Text("\n"),
+                LithoLink l => new HtmlNode(l.Image ? "img" : "a").With(
+                    (l.Image ? "src" : "href", routes.Link(page, l.Url, offset)),
+                    ("title", l.Title), ("alt", l.Image ? LithoLegacyTextPolicy.Label(l.Label) : null)),
+                LithoAutolink a => new HtmlNode("a", a.Text).With(("href", routes.Link(page, a.Href, offset))),
+                LithoMathInline math => new HtmlNode("span", math.Content).With(("class", "math")),
+                LithoFootnoteReference foot => new HtmlNode("a", foot.Label).With(("href", "#fn-" + foot.Number)),
+                LithoHtmlInline html => Text(html.Text),
+                _ => throw new InvalidDataException($"{page.Position(offset)}: Unsupported Markdown inline.")
+            };
+            node = node with { Offset = offset, Length = inline.Span.Length };
+            if (inline is LithoEmphasis or LithoStrike or LithoLink { Image: false })
+            {
+                stack.Push((node, nodes));
+                nodes = [];
+            }
+            else
+                nodes.Add(node);
+        }
+        return nodes.ToArray();
+    }
+}

@@ -1,0 +1,115 @@
+using System.Diagnostics;
+using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using LithoSharp.Internal;
+using Syntamark.Compilation;
+
+namespace LithoSharp;
+
+internal sealed record CompilerRequest(string BaseDir, string[] Projects, VerifySnippet[] Snippets);
+internal sealed record VerifySnippet(string Path, int Line, int Column, string Code, string? File, string? Region);
+internal sealed record CompilerResponse(ApiPage[] Pages, CompilerError[] Errors, CodeExcerpt[] Excerpts);
+internal sealed record ApiPage(string Path, string Title, string Markdown, Dictionary<string, string> Symbols);
+internal sealed record CompilerError(string Path, int Line, int Column, string Code, string Message);
+internal sealed record CodeExcerpt(int Index, string Code);
+
+internal static partial class CompilerBridge
+{
+    internal static async Task<(Dictionary<LithoCode, string> Excerpts, bool Compiled)> ExpandAsync(
+        string root, DocsSite site, List<GuidePage> pages, CancellationToken token)
+    {
+        var excerpts = new Dictionary<LithoCode, string>(ReferenceEqualityComparer.Instance);
+        var snippets = new List<VerifySnippet>();
+        var fences = new List<LithoCode>();
+        foreach (var page in pages)
+        {
+            foreach (var code in Descendants(page.Blocks).OfType<LithoCode>())
+            {
+                var start = code.Span.Start;
+                var end = page.Body.IndexOf('\n', start);
+                if (end < 0)
+                    continue;
+                var header = page.Body[start..end].Trim().TrimStart((char)96, '~').Trim();
+                if (!VerifyHeader().IsMatch(header))
+                    continue;
+                var (line, _) = new SourceText(page.Body).GetLineAndColumn(start);
+                string? Option(string key) => FenceOption().Matches(header).FirstOrDefault(m =>
+                    m.Groups[1].Value == key)?.Groups[2].Value.Trim('"', '\'');
+                snippets.Add(new(Path.Combine(site.ContentDir, page.Path), line + page.FirstLine, 1,
+                    code.Text, Option("file") ?? Option("source"), Option("region")));
+                fences.Add(code);
+            }
+        }
+        if (snippets.Count == 0 && site.Api.Projects.Length == 0)
+            return (excerpts, false);
+        var compiler = Path.Combine(AppContext.BaseDirectory, "compiler", "LithoSharp.Compiler.dll");
+        if (!File.Exists(compiler))
+            throw new FileNotFoundException("Install the LithoSharp compiler companion for api.projects and csharp verify.", compiler);
+        var startInfo = new ProcessStartInfo("dotnet")
+        {
+            ArgumentList = { compiler },
+            WorkingDirectory = root,
+            StandardInputEncoding = new UTF8Encoding(false),
+            StandardOutputEncoding = Encoding.UTF8,
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false
+        };
+        ChildProcess.Configure(startInfo);
+        using var process = Process.Start(startInfo) ?? throw new IOException("Could not start the API compiler.");
+        var output = process.StandardOutput.ReadToEndAsync(token);
+        var errors = process.StandardError.ReadToEndAsync(token);
+        try
+        {
+            await process.StandardInput.WriteAsync(JsonSerializer.Serialize(
+                new CompilerRequest(root, site.Api.Projects, snippets.ToArray()), SiteJson.Default.CompilerRequest).AsMemory(), token);
+            process.StandardInput.Close();
+            await ChildProcess.WaitForExitOrKillTreeAsync(process, token);
+        }
+        finally
+        {
+            if (!process.HasExited)
+                process.Kill(entireProcessTree: true);
+        }
+        var result = await output;
+        var error = await errors;
+        if (string.IsNullOrWhiteSpace(result))
+            throw new InvalidDataException($"API compiler exited with {process.ExitCode}. {error}");
+        var response = JsonSerializer.Deserialize(result, SiteJson.Default.CompilerResponse)
+            ?? throw new InvalidDataException("Invalid compiler response.");
+        if (response.Errors.Length != 0 || process.ExitCode != 0)
+            throw new InvalidDataException(string.Join("\n", response.Errors.Select(e =>
+                $"{e.Path}({e.Line},{e.Column}): {e.Code} {e.Message}")) + error);
+        foreach (var api in response.Pages)
+            pages.Add(ContentLoader.Load(api.Path, api.Markdown, token, api.Title)! with { ApiSymbols = api.Symbols });
+        foreach (var excerpt in response.Excerpts)
+            excerpts.Add(fences[excerpt.Index], excerpt.Code);
+        return (excerpts, true);
+    }
+
+    private static IEnumerable<LithoBlock> Descendants(IReadOnlyList<LithoBlock> blocks)
+    {
+        foreach (var block in blocks)
+        {
+            yield return block;
+            IReadOnlyList<LithoBlock> children = block switch
+            {
+                LithoAdmonition a => a.Children,
+                LithoDirective d => d.Children,
+                LithoQuote q => q.Children,
+                LithoList l => l.Items.SelectMany(i => i.Children).ToArray(),
+                LithoFootnoteDefinition f => f.Children,
+                _ => []
+            };
+            foreach (var child in Descendants(children))
+                yield return child;
+        }
+    }
+
+    [GeneratedRegex(@"^(?:cs|csharp|c#)\s+verify(?:\s|$)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex VerifyHeader();
+    [GeneratedRegex("""(?:^|\s)(file|region|source)=("[^"]+"|'[^']+'|\S+)""")]
+    private static partial Regex FenceOption();
+}

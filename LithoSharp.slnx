@@ -1,5 +1,6 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/LithoSharp.Compiler/LithoSharp.Compiler.csproj" />
     <Project Path="src/LithoSharp/LithoSharp.csproj" />
     <Project Path="src/LithoSharp.Generators/LithoSharp.Generators.csproj" />
     <Project Path="src/LithoSharp.Analyzers/LithoSharp.Analyzers.csproj" />
@@ -11,6 +12,7 @@
     <Project Path="src/LithoSharp.LanguageServer/LithoSharp.LanguageServer.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/LithoSharp.Compiler.Tests/LithoSharp.Compiler.Tests.csproj" />
     <Project Path="tests/LithoSharp.Tests/LithoSharp.Tests.csproj" />
     <Project Path="tests/LithoSharp.LanguageServer.Tests/LithoSharp.LanguageServer.Tests.csproj" />
   </Folder>
