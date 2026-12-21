@@ -18,7 +18,6 @@ if (Test-Path -LiteralPath $output) { throw 'OutputDirectory must be new.' }
 foreach ($id in @('LithoSharp', 'LithoSharp.Mdx')) {
     if (!(Test-Path -LiteralPath (Join-Path $packages "$id.$CandidateVersion.nupkg") -PathType Leaf)) { throw "Missing candidate package: $id" }
 }
-if (!(Test-Path -LiteralPath (Join-Path $worker 'node_modules/esbuild') -PathType Container)) { throw 'Restore the locked worker before building delivery fixtures.' }
 $work = Join-Path ([IO.Path]::GetTempPath()) ('ldel-' + [Guid]::NewGuid().ToString('N').Substring(0, 8))
 $project = Join-Path $work 'p'
 $content = Join-Path $work 'input'
@@ -62,7 +61,21 @@ Copy-Item -LiteralPath (Join-Path $repo 'global.json') -Destination (Join-Path $
 $feed = [Security.SecurityElement]::Escape((Join-Path $repo 'eng/markdown/feed'))
 $packageSource = [Security.SecurityElement]::Escape($packages)
 $config = Join-Path $work 'NuGet.Config'
-[IO.File]::WriteAllText($config, "<configuration><packageSources><clear/><add key=`"candidate`" value=`"$packageSource`"/><add key=`"markdown`" value=`"$feed`"/><add key=`"nuget`" value=`"https://api.nuget.org/v3/index.json`"/></packageSources></configuration>")
+[IO.File]::WriteAllText($config, @"
+<configuration>
+  <packageSources>
+    <clear/>
+    <add key="candidate" value="$packageSource"/>
+    <add key="markdown" value="$feed"/>
+    <add key="nuget" value="https://api.nuget.org/v3/index.json"/>
+  </packageSources>
+  <packageSourceMapping>
+    <packageSource key="candidate"><package pattern="LithoSharp"/><package pattern="LithoSharp.Mdx"/></packageSource>
+    <packageSource key="markdown"><package pattern="Syntamark"/></packageSource>
+    <packageSource key="nuget"><package pattern="*"/></packageSource>
+  </packageSourceMapping>
+</configuration>
+"@)
 [IO.File]::WriteAllText((Join-Path $content 'a.mdx'), @'
 ---
 title: Page A
@@ -92,6 +105,8 @@ import Counter from './Counter.jsx'
 
 # Page B
 
+HydraulicConstellation also appears on this page.
+
 <Island component={Counter} props={{initial: 10}} schema={{type:'object',properties:{initial:{type:'integer'}},additionalProperties:false}} strategy="load"/>
 
 [Previous page](./a.mdx)
@@ -99,21 +114,21 @@ import Counter from './Counter.jsx'
 [IO.File]::WriteAllText((Join-Path $content 'Counter.jsx'), "import {useState} from 'react';export default function Counter({initial}){const [n,set]=useState(initial);return <button onClick={()=>set(n+1)}>Count {n}</button>}")
 [IO.File]::WriteAllText((Join-Path $project 'Program.cs'), @'
 using LithoSharp;
-using LithoSharp.Configuration;
-using LithoSharp.Documentation;
 using LithoSharp.Mdx;
 
 foreach (var (folder, prefix) in new[] { ("root", "/"), ("sub", "/sub/") })
 {
-    await using var docs = new DocumentationSite(new(args[0], args[1]) { Cacheable = true, Hydration = "selective" })
-    { Browser = new() { Navigation = true, Search = true, Offline = false } };
-    docs.AddCollection(new("guide", [new("current", "en", args[0], "guide")]) { UseMdx = true });
-    await new SiteGenerator().GenerateWithOptionsAsync(
-        new SiteSettings { Title = "Delivery", BaseUrl = "https://example.test" + prefix, Language = "en", TimeZone = "UTC" },
-        [], Path.Combine(args[2], folder), true,
-        new() { Template = new DocsSiteTemplate { EnableSearch = true, EnableHeaderSearch = true },
-            Theme = new() { UseExternalThemeRestoration = true }, FaviconSourceDirectory = Path.Combine(args[0], "no-favicons") },
-        new() { Extensions = [docs], BuildTimestamp = DateTimeOffset.UnixEpoch }, default);
+    var site = new DocsSite
+    {
+        Site = new() { Title = "Delivery", BaseUrl = "https://example.test" + prefix },
+        Template = new() { EnableHeaderSearch = true },
+        ContentDir = "input",
+        OutputDir = Path.Combine(args[2], folder),
+        RoutePrefix = "guide",
+        UrlStyle = "clean",
+        Renderer = new MdxRenderer(args[1])
+    };
+    await site.BuildAsync(args[0]);
 }
 '@)
 $projectFile = Join-Path $project 'Delivery.csproj'
@@ -129,12 +144,27 @@ foreach ($id in @('LithoSharp', 'LithoSharp.Mdx', 'Syntamark')) {
     $resolved[$id] = $expected
     $packagePath = if ($id -eq 'Syntamark') { Join-Path $repo ("eng/markdown/feed/$id.$expected.nupkg") } else { Join-Path $packages "$id.$expected.nupkg" }
     $hashes[$id] = (Get-FileHash -LiteralPath $packagePath -Algorithm SHA256).Hash.ToLowerInvariant()
+    $installed = Join-Path $work ('n/' + $assets.libraries[$key].path)
+    $archive = Join-Path $installed "$id.$expected.nupkg".ToLowerInvariant()
+    if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash -ne $hashes[$id]) { throw "Restored package mismatch: $key" }
+    if ($id -eq 'LithoSharp.Mdx') { $packageWorker = Join-Path $installed 'contentFiles/any/any/worker' }
 }
-dotnet run --project $projectFile --configuration Release --no-restore -- $content $worker $output
+$runtime = Join-Path $work 'worker'
+Copy-Item -LiteralPath $packageWorker -Destination $runtime -Recurse
+foreach ($file in 'compiler.mjs', 'render.mjs', 'package-lock.json') {
+    $sourceHash = (Get-FileHash -LiteralPath (Join-Path $worker $file) -Algorithm SHA256).Hash
+    if ((Get-FileHash -LiteralPath (Join-Path $runtime $file) -Algorithm SHA256).Hash -ne $sourceHash) {
+        throw "Candidate MDX worker differs from its source: $file"
+    }
+}
+npm ci --prefix $runtime --ignore-scripts --no-audit --no-fund --prefer-offline
+if ($LASTEXITCODE -ne 0) { throw "Cannot restore the packaged worker: $runtime" }
+dotnet run --project $projectFile --configuration Release --no-restore -- $work $runtime $output
 if ($LASTEXITCODE -ne 0) { throw "Candidate delivery fixture generation failed: $work" }
 $receipt = [ordered]@{ schemaVersion = 1; source = 'candidate-packages'; packages = $resolved; packageHashes = $hashes;
-    workerCompilerHash = (Get-FileHash -LiteralPath (Join-Path $worker 'compiler.mjs') -Algorithm SHA256).Hash.ToLowerInvariant();
-    workerLockHash = (Get-FileHash -LiteralPath (Join-Path $worker 'package-lock.json') -Algorithm SHA256).Hash.ToLowerInvariant(); fixtureWorkDirectory = $work;
+    workerCompilerHash = (Get-FileHash -LiteralPath (Join-Path $runtime 'compiler.mjs') -Algorithm SHA256).Hash.ToLowerInvariant();
+    workerRendererHash = (Get-FileHash -LiteralPath (Join-Path $runtime 'render.mjs') -Algorithm SHA256).Hash.ToLowerInvariant();
+    workerLockHash = (Get-FileHash -LiteralPath (Join-Path $runtime 'package-lock.json') -Algorithm SHA256).Hash.ToLowerInvariant(); fixtureWorkDirectory = $work;
     placements = @(@{ name = 'root'; directory = 'root'; basePath = '/' }, @{ name = 'sub'; directory = 'sub'; basePath = '/sub/' }) }
 [IO.File]::WriteAllText((Join-Path $output 'fixture.json'), ($receipt | ConvertTo-Json -Depth 8) + "`n")
 Write-Host "Candidate delivery fixture: $output"
