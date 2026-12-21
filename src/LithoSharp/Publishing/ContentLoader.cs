@@ -20,16 +20,12 @@ internal sealed record GuidePage(string Path, string Title, string? Route, strin
     internal HtmlNode? Component { get; init; }
     internal string? MainId => Blocks.FirstOrDefault() is MarkdownHeadingNode { Level: 1 } h ? Headings[h].Id : null;
 
-    internal IEnumerable<string> AliasesFor(string id)
-    {
-        if (Source is { } source)
-            foreach (var (alias, target) in source.AnchorAliases)
-                if (OldIds.GetValueOrDefault(target, target) == id)
-                    yield return alias;
-        foreach (var (alias, target) in OldIds)
-            if (target == id && Source?.AnchorAliases.ContainsKey(alias) != true)
-                yield return alias;
-    }
+    internal IEnumerable<string> AliasIds => (Source?.AnchorAliases.Keys ?? []).Concat(OldIds.Keys);
+
+    internal string? AliasTarget(string alias) => Source?.AnchorAliases.TryGetValue(alias, out var target) == true
+        ? OldIds.GetValueOrDefault(target, target) : OldIds.GetValueOrDefault(alias);
+
+    internal IEnumerable<string> AliasesFor(string id) => AliasIds.Where(alias => alias != id && AliasTarget(alias) == id);
 
     internal string Position(int offset)
     {

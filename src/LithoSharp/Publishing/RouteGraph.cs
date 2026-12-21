@@ -73,7 +73,7 @@ internal sealed class RouteGraph
         if (target.Length == 0)
         {
             if (link.StartsWith('#') && page.Document?.ResolveAnchor(link) is { } heading
-                && page.OldIds.TryGetValue(heading.Slug, out var id))
+                && page.AliasTarget(heading.Slug) is { } id)
                 return "#" + id;
             return link;
         }

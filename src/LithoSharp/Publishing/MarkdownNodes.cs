@@ -7,8 +7,7 @@ namespace LithoSharp;
 internal sealed class MarkdownNodes(DocsSite site, GuidePage page, RouteGraph routes, IReadOnlyDictionary<MarkdownCodeNode, string> excerpts)
 {
     private MarkdownFootnoteRenderPlan Footnotes => field ??= MarkdownFootnoteRenderPlan.Create(page.Blocks,
-        page.Headings.Values.Select(h => h.Id).Concat(page.OldIds.Keys).Concat(page.Aliases)
-            .Concat(page.Source?.AnchorAliases.Keys ?? []).ToArray(), default);
+        page.Headings.Values.Select(h => h.Id).Concat(page.AliasIds).Concat(page.Aliases).ToArray(), default);
 
     internal IEnumerable<HtmlNode> Convert(IReadOnlyList<MarkdownBlock> blocks, bool strip)
     {

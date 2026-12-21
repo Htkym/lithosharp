@@ -151,10 +151,16 @@ public sealed class PreviewBuildTests
             {
                 Definition = new DocsSite
                 {
-                    Pages = [new GuideSource("same.md", "# Same\n\n## Steps.Here\n\n## 結果")
+                    Pages = [new GuideSource("same.md", "# Same\n\n## Steps.Here\n\n## 結果\n\n## Install {#setup}\n\n[Go](#install-setup)")
                     {
                         Title = title, Route = route, Language = language,
-                        AnchorAliases = new Dictionary<string, string> { [old] = "steps.here", ["section"] = "steps.here" }
+                        AnchorAliases = new Dictionary<string, string>
+                        {
+                            [old] = "steps.here",
+                            ["section"] = "steps.here",
+                            ["stepshere"] = "steps.here",
+                            ["install-setup"] = "steps.here"
+                        }
                     }]
                 }
             }, default);
@@ -168,7 +174,8 @@ public sealed class PreviewBuildTests
         await Assert.That(html).Contains("lang=\"ja\"");
         var steps = html.IndexOf("<h2 id=\"stepshere\"", StringComparison.Ordinal);
         await Assert.That(steps).IsGreaterThan(0);
-        foreach (var id in new[] { "three", "steps.here", "section" })
+        await Assert.That(html).Contains("href=\"#stepshere\">Go</a>");
+        foreach (var id in new[] { "three", "steps.here", "section", "install-setup" })
         {
             await Assert.That(html[..steps]).Contains($"id=\"{id}\"");
             await Assert.That(html[steps..]).DoesNotContain($"id=\"{id}\"");
