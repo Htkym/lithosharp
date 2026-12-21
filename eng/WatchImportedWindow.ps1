@@ -30,7 +30,7 @@ function ConvertTo-WatchBarrier($Value) {
     return [ordered]@{ generation = $generation; watch = $watch }
 }
 function Get-WatchImportedWindow($Barrier, [object[]] $Terminals, [long] $ObservedGeneration,
-    [bool] $ContentMatched, [bool] $StateMatched, [switch] $Warmup) {
+    [bool] $ContentMatched, [bool] $StateMatched, $RendererBefore, $RendererAfter, [switch] $Warmup) {
     $result = [ordered]@{ status = 'INVALID'; reason = 'OWNER_BARRIER_MISSING'; normalReuseProven = $false }
     $acknowledged = ConvertTo-WatchBarrier $Barrier
     if ($null -eq $acknowledged) { return $result }
@@ -40,32 +40,21 @@ function Get-WatchImportedWindow($Barrier, [object[]] $Terminals, [long] $Observ
     $window = @($Terminals | Where-Object { $_.generation -gt $baseline -and $_.generation -le $ObservedGeneration })
     if ($window.Count -ne $ObservedGeneration - $baseline) { return $result }
     $hostId = $baseWatch.hostId; $revision = $baseWatch.inputRevision; $witness = $null; $recovery = $false
-    $workerStarted = $false
     for ($i = 0; $i -lt $window.Count; $i++) {
         $event = $window[$i]; $watch = ConvertTo-WatchWitness (Get-WatchField $event 'watch')
-        $work = Get-WatchField $event 'mdxWork'
         if ($event.generation -ne $baseline + $i + 1 -or $event.event -cne 'rebuild-succeeded' -or
             $event.success -isnot [bool] -or !$event.success -or $event.exitCode -cne 0 -or $null -eq $watch -or
             $watch.ownerId -cne $baseWatch.ownerId -or $watch.previousHostId -cne $hostId -or $watch.inputRevision -lt $revision) { return $result }
-        $workers = Get-WatchNonnegative (Get-WatchField $work 'workerStarts')
-        $rendered = Get-WatchNonnegative (Get-WatchField $work 'renderedPages')
-        $compiled = Get-WatchNonnegative (Get-WatchField $work 'compiledModules'); $hit = Get-WatchField $work 'cacheHit'
-        if ($null -eq $workers -or $null -eq $rendered -or $null -eq $compiled -or $hit -isnot [bool]) { return $result }
-        if ($watch.restartReasons -eq 144) {
-            # WatcherError|Other requires conservative host replacement, not ordinary component reuse.
+        if ($watch.restartReasons -eq 16) {
             if ($recovery) { $result.reason = 'REPEATED_WATCHER_RECOVERY'; return $result }
-            $coldRecovery = !$hit -and $workers -eq 1 -and $rendered -ge 1
-            $cachedRecovery = $hit -and $workers -eq 0 -and $rendered -eq 0 -and $compiled -eq 0
-            if ($watch.hostId -ceq $hostId -or !($coldRecovery -or $cachedRecovery)) { return $result }
+            if ($watch.hostId -ceq $hostId) { return $result }
             $recovery = $true
-            $workerStarted = $workers -eq 1; $witness = $null
+            $witness = $null
         } else {
-            $coldWarmup = $Warmup -and $recovery -and !$workerStarted -and $workers -eq 1 -and $rendered -ge 1 -and !$hit
-            if ($watch.restartReasons -ne 0 -or $watch.hostId -cne $hostId -or ($workers -ne 0 -and !$coldWarmup)) {
+            if ($watch.restartReasons -ne 0 -or $watch.hostId -cne $hostId) {
                 $result.reason = 'UNEXPLAINED_RESTART'; return $result
             }
-            if ($rendered -ge 1 -and !$hit) { $witness = $event.generation; $workerStarted = $true }
-            elseif (!($hit -and $rendered -eq 0 -and $compiled -eq 0)) { return $result }
+            if ($watch.inputRevision -gt $revision) { $witness = $event.generation }
         }
         $hostId = $watch.hostId; $revision = $watch.inputRevision
     }
@@ -78,19 +67,34 @@ function Get-WatchImportedWindow($Barrier, [object[]] $Terminals, [long] $Observ
     }
     if ($null -eq $witness) { $result.status = 'PENDING'; return $result }
     if ($Warmup) { $result.status = 'WARMUP_COMPLETE'; $result.reason = $null; return $result }
+    $beforeId = Get-WatchField $RendererBefore 'rendererId'
+    $beforeSequence = Get-WatchNonnegative (Get-WatchField $RendererBefore 'sequence')
+    $afterSequence = Get-WatchNonnegative (Get-WatchField $RendererAfter 'sequence')
+    if (!(Test-WatchId $beforeId) -or (Get-WatchField $RendererAfter 'rendererId') -cne $beforeId -or
+        $null -eq $beforeSequence -or $beforeSequence -lt 1 -or $null -eq $afterSequence -or $afterSequence -le $beforeSequence) {
+        $result.reason = 'RENDERER_WITNESS_INVALID'; return $result
+    }
+    $result.rendererId = $beforeId
+    $result.sequenceBefore = $beforeSequence; $result.sequenceAfter = $afterSequence
     $result.status = 'REUSE_PROVEN'; $result.reason = $null; $result.normalReuseProven = $true
     return $result
+}
+function Test-WatchTerminalBarrier($Terminal, $Barrier) {
+    $acknowledged = ConvertTo-WatchBarrier $Barrier
+    $last = ConvertTo-WatchWitness (Get-WatchField $Terminal 'watch')
+    if ($null -eq $acknowledged -or $null -eq $last -or $Terminal.generation -ne $acknowledged.generation) { return $false }
+    foreach ($key in @('ownerId', 'hostId', 'previousHostId', 'inputRevision', 'restartReasons')) {
+        if ($last[$key] -cne $acknowledged.watch[$key]) { return $false }
+    }
+    return $true
 }
 function Get-WatchImportedHandoff($Barrier, [object[]] $Terminals, $RetryBarrier) {
     $next = ConvertTo-WatchBarrier $RetryBarrier
     if ($null -eq $next) { return [ordered]@{ status = 'INVALID'; reason = 'OWNER_BARRIER_MISSING'; normalReuseProven = $false } }
     $result = Get-WatchImportedWindow $Barrier $Terminals $next.generation $true $true -Warmup
     if ($result.status -cne 'WARMUP_COMPLETE') { return $result }
-    $last = ConvertTo-WatchWitness $result.terminalWindow[-1].watch
-    foreach ($key in @('ownerId', 'hostId', 'previousHostId', 'inputRevision', 'restartReasons')) {
-        if ($last[$key] -cne $next.watch[$key]) {
-            $result.status = 'INVALID'; $result.reason = 'HANDOFF_BARRIER_MISMATCH'; return $result
-        }
+    if (!(Test-WatchTerminalBarrier $result.terminalWindow[-1] $RetryBarrier)) {
+        $result.status = 'INVALID'; $result.reason = 'HANDOFF_BARRIER_MISMATCH'
     }
     return $result
 }
