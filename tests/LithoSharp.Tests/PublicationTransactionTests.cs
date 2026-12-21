@@ -1,0 +1,188 @@
+using System.Security.Cryptography;
+using System.Text.Json;
+
+namespace LithoSharp.Tests;
+
+public sealed class PublicationTransactionTests
+{
+    private static BuildRequest Setup(TemporaryWorkspace work)
+    {
+        var project = Path.Combine(work.Root, "lithosharp.json");
+        File.WriteAllText(project, "{}");
+        File.WriteAllText(Path.Combine(Directory.CreateDirectory(Path.Combine(work.Root, "content")).FullName, "a.md"), "# Original");
+        return new(project, Path.Combine(work.Root, "dist"), Path.Combine(work.Root, "state"));
+    }
+
+    private static string Source(TemporaryWorkspace work) => Path.Combine(work.Root, "content", "a.md");
+    private static string Manifest(BuildRequest request) => Directory.GetFiles(request.StateDir!, "*.json").Single();
+
+    [Test]
+    public async Task UnchangedLengthAndTimestampStillInvalidateTheSnapshot()
+    {
+        using var work = new TemporaryWorkspace();
+        var request = Setup(work);
+        var first = await new SiteBuild().RunAsync(request, default);
+        var html = Path.Combine(first.Directory, "a.html");
+        var script = File.ReadAllBytes(Path.Combine(first.Directory, "assets/search.js"));
+        var input = Source(work);
+        var timestamp = File.GetLastWriteTimeUtc(input);
+        File.WriteAllText(input, "# Modified");
+        File.SetLastWriteTimeUtc(input, timestamp);
+        var next = await new SiteBuild().RunAsync(request, default);
+        await Assert.That(next.Cached).IsFalse();
+        await Assert.That(File.ReadAllText(html)).Contains("Modified");
+        await Assert.That(File.ReadAllBytes(Path.Combine(first.Directory, "assets/search.js")).SequenceEqual(script)).IsTrue();
+        File.Delete(html);
+        await Assert.That((await new SiteBuild().RunAsync(request, default)).Cached).IsFalse();
+        await Assert.That(File.ReadAllText(html)).Contains("Modified");
+        await Assert.That((await new SiteBuild().RunAsync(request, default)).Cached).IsTrue();
+    }
+
+    [Test]
+    public async Task RenameRemovesTheOldRouteAndMirrorOnlyWhenTheyAreStillOwned()
+    {
+        using var work = new TemporaryWorkspace();
+        var request = Setup(work);
+        var first = await new SiteBuild().RunAsync(request, default);
+        var old = Path.Combine(first.Directory, "a.html");
+        var mirror = Path.Combine(first.Directory, "a.md");
+        var captured = File.ReadAllBytes(mirror);
+        File.WriteAllText(mirror, "Manual edit");
+        File.WriteAllText(Source(work), "---\nroute: new-view\n---\n# New");
+        await Assert.That(() => new SiteBuild().RunAsync(request, default)).Throws<IOException>();
+        await Assert.That(File.ReadAllText(old)).Contains("Original");
+        await Assert.That(File.ReadAllText(mirror)).IsEqualTo("Manual edit");
+        File.WriteAllBytes(mirror, captured);
+        var moved = await new SiteBuild().RunAsync(request, default);
+        await Assert.That(moved.Files).Contains("new-view.html");
+        await Assert.That(moved.Files).Contains("new-view.md");
+        await Assert.That(File.Exists(old) || File.Exists(mirror)).IsFalse();
+        await Assert.That(File.ReadAllText(Path.Combine(moved.Directory, "llms.txt"))).Contains("new-view.md");
+    }
+
+    [Test]
+    [Arguments("lithosharp.json")]
+    [Arguments("content/a.md")]
+    [Arguments("public/upload.json")]
+    [Arguments("dist/upload.json")]
+    [Arguments("state/upload.json")]
+    [Arguments("assets/theme.css")]
+    public async Task DeploymentCannotOverwriteAnInputOrPublishAdministrativeFiles(string name)
+    {
+        using var work = new TemporaryWorkspace();
+        var request = Setup(work) with { DeployManifest = Path.Combine(work.Root, name) };
+        File.WriteAllText(request.Project, """{"theme":{"cssFiles":["assets/theme.css"]}}""");
+        var style = Path.Combine(Directory.CreateDirectory(Path.Combine(work.Root, "assets")).FullName, "theme.css");
+        File.WriteAllText(style, "body{color:navy}");
+        await Assert.That(() => new SiteBuild().RunAsync(request, default)).Throws<InvalidDataException>();
+        await Assert.That(File.ReadAllText(Source(work))).IsEqualTo("# Original");
+        await Assert.That(File.ReadAllText(style)).IsEqualTo("body{color:navy}");
+        await Assert.That(File.ReadAllText(request.Project)).Contains("cssFiles");
+        await Assert.That(Directory.Exists(request.Output)).IsFalse();
+    }
+
+    [Test]
+    public async Task UnrelatedManifestSurvivesAndGeneratedManifestCanBeRefreshed()
+    {
+        using var work = new TemporaryWorkspace();
+        var request = Setup(work) with { DeployManifest = Path.Combine(work.Root, "artifacts.json") };
+        File.WriteAllText(request.DeployManifest, "private");
+        await Assert.That(() => new SiteBuild().RunAsync(request, default)).Throws<IOException>();
+        await Assert.That(File.ReadAllText(request.DeployManifest)).IsEqualTo("private");
+        File.Delete(request.DeployManifest);
+        await new SiteBuild().RunAsync(request, default);
+        var first = File.ReadAllBytes(request.DeployManifest);
+        File.Delete(request.DeployManifest);
+        await Assert.That((await new SiteBuild().RunAsync(request, default)).Cached).IsTrue();
+        await Assert.That(File.ReadAllBytes(request.DeployManifest).SequenceEqual(first)).IsTrue();
+        File.WriteAllText(Source(work), "# Edited");
+        var result = await new SiteBuild().RunAsync(request, default);
+        using var report = JsonDocument.Parse(File.ReadAllBytes(request.DeployManifest));
+        var rows = report.RootElement.EnumerateArray().ToArray();
+        await Assert.That(rows.Select(x => x.GetProperty("path").GetString()).SequenceEqual(result.Files)).IsTrue();
+        foreach (var row in rows)
+        {
+            var bytes = File.ReadAllBytes(Path.Combine(result.Directory, row.GetProperty("path").GetString()!));
+            await Assert.That(row.GetProperty("sha256").GetString()).IsEqualTo(Convert.ToHexStringLower(SHA256.HashData(bytes)));
+            await Assert.That(row.GetProperty("size").GetInt64()).IsEqualTo(bytes.LongLength);
+        }
+    }
+
+    [Test]
+    public async Task CancellationOrLateFileCannotDestroyExistingOutput()
+    {
+        using var work = new TemporaryWorkspace();
+        var request = Setup(work);
+        await new SiteBuild().RunAsync(request, default);
+        var old = Path.Combine(request.Output!, "a.html");
+        var other = Path.Combine(request.Output!, "work-in-progress");
+        var artifacts = new Dictionary<string, byte[]> { ["a.html"] = "candidate"u8.ToArray() };
+        using (var publisher = new AtomicPublisher(work.Root, request.Output!, request.StateDir!, null))
+        {
+            using var cancel = new CancellationTokenSource();
+            await Assert.That(() => publisher.Publish("new", artifacts, [], cancel.Cancel, false, cancel.Token))
+                .Throws<OperationCanceledException>();
+            await Assert.That(() => publisher.Publish("new", artifacts, [], () => File.WriteAllText(other, "mine"), false, default))
+                .Throws<IOException>();
+        }
+        await Assert.That(File.ReadAllText(other)).IsEqualTo("mine");
+        await Assert.That(File.ReadAllText(old)).Contains("Original");
+        await Assert.That(Directory.GetDirectories(request.StateDir!, "staging-*")).IsEmpty();
+    }
+
+    [Test]
+    public async Task InterruptedDirectorySwapRestoresTheLastPublishedSiteBeforeValidation()
+    {
+        using var work = new TemporaryWorkspace();
+        var request = Setup(work);
+        await new SiteBuild().RunAsync(request, default);
+        var state = Manifest(request);
+        File.Copy(state, state + ".pending");
+        Directory.Move(request.Output!, state + ".previous");
+        File.WriteAllText(Source(work), "# Wrong\n\n[missing](#missing)");
+        await Assert.That(() => new SiteBuild().RunAsync(request, default)).Throws<InvalidDataException>();
+        await Assert.That(File.ReadAllText(Path.Combine(request.Output!, "a.html"))).Contains("Original");
+        await Assert.That(File.Exists(state + ".pending")).IsFalse();
+        await Assert.That(Directory.Exists(state + ".previous")).IsFalse();
+    }
+
+    [Test]
+    public async Task ACompletedSwapRecoversItsVerifiedManifest()
+    {
+        using var work = new TemporaryWorkspace();
+        var request = Setup(work);
+        await new SiteBuild().RunAsync(request, default);
+        var state = Manifest(request);
+        File.Move(state, state + ".pending");
+        var recovered = await new SiteBuild().RunAsync(request, default);
+        await Assert.That(recovered.Cached).IsTrue();
+        await Assert.That(File.Exists(state)).IsTrue();
+        await Assert.That(File.Exists(state + ".pending")).IsFalse();
+    }
+
+    [Test]
+    [Arguments("{\"files\":null}")]
+    [Arguments("null")]
+    [Arguments("{\"fingerprint\":\"fake\",\"warnings\":[],\"files\":[]}")]
+    public async Task MalformedOrEmptyOwnershipNeverDeletesFiles(string state)
+    {
+        using var work = new TemporaryWorkspace();
+        var request = Setup(work);
+        var site = await new SiteBuild().RunAsync(request, default);
+        File.WriteAllText(Manifest(request), state);
+        var error = await Assert.That(() => new SiteBuild().RunAsync(request, default)).Throws<Exception>();
+        await Assert.That(error is IOException or InvalidDataException).IsTrue();
+        await Assert.That(File.ReadAllText(Path.Combine(site.Directory, "a.html"))).Contains("Original");
+    }
+
+    [Test]
+    public async Task OnlyOneWriterCanLeaseAnOutputAndFailureReleasesTheLease()
+    {
+        using var work = new TemporaryWorkspace();
+        var request = Setup(work);
+        using (new AtomicPublisher(work.Root, request.Output!, request.StateDir!, null))
+            await Assert.That(() => new SiteBuild().RunAsync(request, default)).Throws<IOException>();
+        await new SiteBuild().RunAsync(request, default);
+        await Assert.That(Directory.GetFiles(request.StateDir!, "*.lock").Length).IsEqualTo(1);
+    }
+}

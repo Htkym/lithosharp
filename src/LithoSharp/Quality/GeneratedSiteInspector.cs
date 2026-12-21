@@ -254,8 +254,11 @@ internal static class GeneratedSiteInspector
     internal static void EnsureSafeAncestors(string path)
     {
         for (DirectoryInfo? current = new(path); current is not null; current = current.Parent)
-            if (current.Exists)
-                RejectReparsePoint(current.FullName, current.Attributes);
+        {
+            var attributes = current.Attributes;
+            if (attributes != (FileAttributes)(-1))
+                RejectReparsePoint(current.FullName, attributes);
+        }
     }
 
     private static void RejectReparsePoint(string path, FileAttributes attributes)

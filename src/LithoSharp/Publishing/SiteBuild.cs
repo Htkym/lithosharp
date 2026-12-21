@@ -30,13 +30,17 @@ internal sealed class SiteBuild
 
     internal async Task<BuildOutput> RunAsync(BuildRequest request, CancellationToken token)
     {
-        var root = Path.GetDirectoryName(request.Project)!;
+        token.ThrowIfCancellationRequested();
+        var root = AtomicPublisher.Normalize(Path.GetDirectoryName(request.Project)!);
+        var deploy = request.DeployManifest is { } destination ? AtomicPublisher.Normalize(Path.GetFullPath(destination, root)) : null;
+        if (deploy is not null && (AtomicPublisher.Contains(deploy, request.Project) || request.DryRun))
+            throw new InvalidDataException("A deploy manifest requires a separate file and a publishing build.");
         var json = request.Definition is null ? File.ReadAllBytes(request.Project) : [];
         var site = request.Definition ?? JsonSerializer.Deserialize(json.AsSpan().StartsWith(Encoding.UTF8.Preamble) ? json.AsSpan(3) : json, SiteJson.Default.DocsSite)
             ?? throw new InvalidDataException("Expected a site configuration.");
         site.Validate();
-        var output = Path.GetFullPath(request.Output ?? site.OutputDir, root);
-        var state = Path.GetFullPath(request.StateDir ?? ".lithosharp", root);
+        var output = AtomicPublisher.Normalize(Path.GetFullPath(request.Output ?? site.OutputDir, root));
+        var state = AtomicPublisher.Normalize(Path.GetFullPath(request.StateDir ?? ".lithosharp", root));
         var content = Input(site.ContentDir);
         var assets = Input(site.PublicDir);
         var basePath = site.BaseUri.AbsolutePath;
@@ -93,7 +97,7 @@ internal sealed class SiteBuild
         var stamp = AtomicPublisher.Hash(Encoding.UTF8.GetBytes(fingerprint.ToString()));
         var cacheable = site.Cards is null && request.Definition is null && site.Api.Projects.Length == 0 &&
             sources.All(k => !k.EndsWith(".mdx", StringComparison.OrdinalIgnoreCase));
-        using var publisher = preview || request.DryRun ? null : new AtomicPublisher(root, output, state, request.DeployManifest);
+        using var publisher = preview || request.DryRun ? null : new AtomicPublisher(root, output, state, deploy);
         if (publisher?.Check(cacheable ? stamp : null) is { } previous)
             return new(output, basePath, previous.Files.Select(f => f.Path).ToArray(), previous.Warnings, true);
         _ = TimeZoneInfo.FindSystemTimeZoneById(site.Site.TimeZone);
@@ -239,8 +243,9 @@ internal sealed class SiteBuild
 
         string Input(string path)
         {
-            var full = Path.GetFullPath(path, root);
-            if (!AtomicPublisher.Contains(root, full) || AtomicPublisher.Contains(full, output) || AtomicPublisher.Contains(output, full)
+            var full = AtomicPublisher.Normalize(Path.GetFullPath(path, root));
+            if (deploy is not null && (AtomicPublisher.Contains(full, deploy) || AtomicPublisher.Contains(deploy, full))
+                || !AtomicPublisher.Contains(root, full) || AtomicPublisher.Contains(full, output) || AtomicPublisher.Contains(output, full)
                 || AtomicPublisher.Contains(state, full) || AtomicPublisher.Contains(full, state))
                 throw new InvalidDataException($"Input overlaps output or escapes the project: {path}");
             GeneratedSiteInspector.EnsureSafeAncestors(full);
