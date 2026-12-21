@@ -89,11 +89,11 @@ public sealed class DevServerLifecycleTests
         await File.WriteAllTextAsync(Path.Combine(assets, "example.cs"), "class Example { }");
         await File.WriteAllTextAsync(Path.Combine(assets, "style.css"), "p { color: teal }");
         await File.WriteAllTextAsync(Path.Combine(root, "lithosharp.json"), "{}");
-        await File.WriteAllTextAsync(Path.Combine(root, "content.txt"), "edited-assets");
+        await File.AppendAllTextAsync(Path.Combine(root, "content.txt"), "-edited-assets");
         do
         {
             var completed = await serve.WaitForEventAsync(Terminal);
-            await Assert.That(Host(completed)).IsEqualTo(host);
+            await Assert.That(CompletedHost(completed)).IsEqualTo(host);
         } while (!(await http.GetStringAsync("index.html")).Contains("edited-assets", StringComparison.Ordinal));
         await Assert.That(File.ReadAllLines(builds)).Count().IsEqualTo(1);
 
@@ -110,12 +110,12 @@ public sealed class DevServerLifecycleTests
 
         static bool Terminal(JsonElement value) => IsEvent(value, "rebuild-succeeded") || IsEvent(value, "rebuild-failed");
         static string? Host(JsonElement value) => value.GetProperty("watch").GetProperty("hostId").GetString();
+        static string? CompletedHost(JsonElement value) => IsEvent(value, "rebuild-failed")
+            ? throw new InvalidOperationException(value.GetProperty("error").GetString()) : Host(value);
         async Task CheckRecompiled(int expected)
         {
             var current = await serve.WaitForEventAsync(value => Terminal(value) && (Host(value) != host || IsEvent(value, "rebuild-failed")));
-            if (IsEvent(current, "rebuild-failed"))
-                throw new InvalidOperationException(current.GetProperty("error").GetString());
-            host = Host(current);
+            host = CompletedHost(current);
             await Assert.That(File.ReadAllLines(builds)).Count().IsEqualTo(expected);
         }
     }
@@ -506,7 +506,10 @@ public sealed class DevServerLifecycleTests
                 public async Task<DocsSite> CreateAsync(SiteFactoryContext context, CancellationToken cancellationToken = default)
                 {
                     var project = context.ProjectDirectory;
-                    var text = await File.ReadAllTextAsync(Path.Combine(project, "content.txt"), cancellationToken);
+                    string text;
+                    using (var reader = new StreamReader(File.Open(Path.Combine(project, "content.txt"),
+                        FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)))
+                        text = await reader.ReadToEndAsync(cancellationToken);
                     var barriers = Path.GetFullPath(Path.Combine(project, "../barriers"));
                     var entered = Path.Combine(barriers, "render-entered");
                     if (File.Exists(Path.Combine(barriers, "render-arm")) && !File.Exists(entered))
