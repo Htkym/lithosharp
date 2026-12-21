@@ -44,6 +44,82 @@ public sealed class DevServerLifecycleTests
     }
 
     [Test]
+    public async Task OnlyChangesToGeneratedRoutesRecompileMarkdownProjects()
+    {
+        using var fixture = await Fixture.CreateAsync(null);
+        var project = XElement.Load(fixture.Project);
+        project.Add(XElement.Parse($"""
+            <ItemGroup>
+              <Analyzer Include="{typeof(Generators.StaticContentGenerator).Assembly.Location}" />
+              <CompilerVisibleProperty Include="MSBuildProjectDirectory" />
+              <CompilerVisibleItemMetadata Include="AdditionalFiles" MetadataName="LithoSharpCollection" />
+              <CompilerVisibleItemMetadata Include="AdditionalFiles" MetadataName="LithoSharpId" />
+              <CompilerVisibleItemMetadata Include="AdditionalFiles" MetadataName="LithoSharpRoute" />
+              <AdditionalFiles Include="articles/*.md" LithoSharpCollection="articles" LithoSharpId="%(Filename)" LithoSharpRoute="articles/%(Filename)/" />
+            </ItemGroup>
+            """));
+        project.Add(XElement.Parse("""
+            <Target Name="RecordBuild" AfterTargets="Build">
+              <WriteLinesToFile File="../barriers/builds" Lines="built" />
+            </Target>
+            """));
+        project.Save(fixture.Project);
+        var root = fixture.ProjectDirectory;
+        await File.WriteAllTextAsync(Path.Combine(root, "Collections.cs"), """
+            using LithoSharp.Content;
+            public sealed class Meta { public string Route { get; init; } = ""; }
+            [StaticContentCollection(typeof(Meta), typeof(string), "articles", InputRoot = "articles", EmitStaticSiteManifest = true)]
+            public static partial class Articles { }
+            [StaticContentCollection(typeof(Meta), typeof(string), "components")]
+            public static partial class Components { }
+            """);
+        var articles = Directory.CreateDirectory(Path.Combine(root, "articles")).FullName;
+        var assets = Directory.CreateDirectory(Path.Combine(root, "public")).FullName;
+        var page = Path.Combine(articles, "one.md");
+        await File.WriteAllTextAsync(page, "---\nroute: /one/\n---\n# One", System.Text.Encoding.UTF8);
+        await using var serve = ServeProcess.Start(fixture);
+        var startup = await serve.WaitForEventAsync(value => IsEvent(value, "startup"));
+        var host = Host(startup);
+        var builds = Path.Combine(fixture.Barriers, "builds");
+        using var http = new HttpClient { BaseAddress = new Uri(startup.GetProperty("url").GetString()!) };
+        await File.WriteAllTextAsync(page, "---\nroute: /one/\n---\n# Edited", System.Text.Encoding.UTF8);
+        await File.WriteAllTextAsync(Path.Combine(root, "notes.md"), "# Notes");
+        await File.WriteAllTextAsync(Path.Combine(assets, "example.md"), "# Example");
+        await File.WriteAllTextAsync(Path.Combine(assets, "example.cs"), "class Example { }");
+        await File.WriteAllTextAsync(Path.Combine(assets, "style.css"), "p { color: teal }");
+        await File.WriteAllTextAsync(Path.Combine(root, "lithosharp.json"), "{}");
+        await File.WriteAllTextAsync(Path.Combine(root, "content.txt"), "edited-assets");
+        do
+        {
+            var completed = await serve.WaitForEventAsync(Terminal);
+            await Assert.That(Host(completed)).IsEqualTo(host);
+        } while (!(await http.GetStringAsync("index.html")).Contains("edited-assets", StringComparison.Ordinal));
+        await Assert.That(File.ReadAllLines(builds)).Count().IsEqualTo(1);
+
+        await File.WriteAllTextAsync(page, "---\nroute: /changed/\n---\n# Edited", System.Text.Encoding.UTF8);
+        await CheckRecompiled(2);
+        var second = Path.Combine(articles, "two.md");
+        await File.WriteAllTextAsync(second, "---\nroute: /two/\n---\n# Two");
+        await CheckRecompiled(3);
+        File.Delete(second);
+        await CheckRecompiled(4);
+        await serve.ShutdownAsync("route-changes-complete");
+        await serve.WaitForExitAsync();
+        await Assert.That(serve.ExitCode).IsEqualTo(0);
+
+        static bool Terminal(JsonElement value) => IsEvent(value, "rebuild-succeeded") || IsEvent(value, "rebuild-failed");
+        static string? Host(JsonElement value) => value.GetProperty("watch").GetProperty("hostId").GetString();
+        async Task CheckRecompiled(int expected)
+        {
+            var current = await serve.WaitForEventAsync(value => Terminal(value) && (Host(value) != host || IsEvent(value, "rebuild-failed")));
+            if (IsEvent(current, "rebuild-failed"))
+                throw new InvalidOperationException(current.GetProperty("error").GetString());
+            host = Host(current);
+            await Assert.That(File.ReadAllLines(builds)).Count().IsEqualTo(expected);
+        }
+    }
+
+    [Test]
     public Task StdinShutdownCancelsBlockedInitialProjectCompilation() => AssertStartupCancellation("compile");
 
     [Test]
@@ -521,7 +597,7 @@ public sealed class DevServerLifecycleTests
                 while (events.Reader.TryRead(out var value))
                     if (predicate(value))
                         return value;
-            throw new InvalidOperationException("Serve event missing. "
+            throw new InvalidOperationException("Serve event missing. " + string.Join(Environment.NewLine, Events.TakeLast(3))
                 + (error.IsCompletedSuccessfully ? error.Result : "stderr remains open; owned cleanup follows"), parseFailure);
         }
 

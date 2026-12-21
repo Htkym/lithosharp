@@ -6,19 +6,22 @@ using LithoSharp.Diagnostics;
 
 namespace LithoSharp.Tool;
 
-internal sealed class FactoryHost(string project, string configuration, bool machine, bool noRestore = false) : IDisposable, IProjectSite
+internal sealed class FactoryHost(string project, string configuration, bool machine, bool noRestore = false,
+    BuildRequest? preview = null) : IDisposable, IProjectSite
 {
     private FactoryLoadContext? context;
     private ISiteFactory? factory;
     private readonly string root = Path.GetDirectoryName(project)!;
     private string[] strictRoots = [];
+    private string[] ignored = [];
     private Dictionary<string, string?> routeHeaders = [];
     public Guid Id { get; private set; }
 
     public async Task<DocsSite> CreateAsync(bool rebuild, CancellationToken token, string? assembly = null)
     {
         using var redirect = machine ? new FactoryOutput() : null;
-        if (rebuild || factory is null)
+        var reload = rebuild || factory is null || await RoutesChangedAsync(token);
+        if (reload)
         {
             Dispose();
             assembly ??= await ProjectCompiler.BuildAsync(project, configuration, token, machine, noRestore: noRestore);
@@ -30,19 +33,27 @@ internal sealed class FactoryHost(string project, string configuration, bool mac
             if (factories.Length != 1)
                 throw new InvalidDataException("The project must contain exactly one public ISiteFactory with a parameterless constructor.");
             factory = (ISiteFactory)Activator.CreateInstance(factories[0])!;
-            strictRoots = types.Select(t => t.GetCustomAttribute<StaticContentCollectionAttribute>())
-                .OfType<StaticContentCollectionAttribute>()
-                .Select(a => Path.GetFullPath(string.IsNullOrEmpty(a.InputRoot) ? "." : a.InputRoot, root)).Distinct().ToArray();
-            routeHeaders = await RoutesAsync(token);
+            if (preview is not null)
+                strictRoots = types.Where(t => t.GetProperty("Manifest", BindingFlags.Public | BindingFlags.Static)
+                        ?.IsDefined(typeof(StaticSiteManifestSourceAttribute)) == true)
+                    .Select(t => t.GetCustomAttribute<StaticContentCollectionAttribute>())
+                    .OfType<StaticContentCollectionAttribute>().Where(a => a.EmitStaticSiteManifest)
+                    .Select(a => Path.GetFullPath(string.IsNullOrEmpty(a.InputRoot) ? "." : a.InputRoot, root)).Distinct().ToArray();
             Id = Guid.NewGuid();
         }
-        var site = await factory.CreateAsync(new SiteFactoryContext(root), token)
+        var site = await factory!.CreateAsync(new SiteFactoryContext(root), token)
             ?? throw new InvalidDataException("The site factory returned no definition.");
         site.Validate();
+        if (reload && preview is not null && strictRoots.Length != 0)
+        {
+            ignored = [Path.GetFullPath(site.PublicDir, root), Path.GetFullPath(preview.Output ?? site.OutputDir, root),
+                Path.GetFullPath(preview.StateDir ?? ".lithosharp", root)];
+            routeHeaders = await RoutesAsync(token);
+        }
         return site;
     }
 
-    public async ValueTask<bool> RoutesChangedAsync(CancellationToken token)
+    private async ValueTask<bool> RoutesChangedAsync(CancellationToken token)
     {
         if (strictRoots.Length == 0)
             return false;
@@ -56,10 +67,20 @@ internal sealed class FactoryHost(string project, string configuration, bool mac
         var result = new Dictionary<string, string?>(StringComparer.Ordinal);
         foreach (var directory in strictRoots.Where(Directory.Exists))
         {
-            foreach (var input in ContentPath.Discover(directory, [".md"], token).Files)
+            foreach (var input in ContentPath.Discover(directory, ContentInputProfile.Markdown, token).Files)
             {
                 var path = input.FullPath;
-                var bytes = await SiteBuild.ReadSnapshotAsync(path, token);
+                if (!DevServer.ShouldWatch(root, ignored, path))
+                    continue;
+                byte[] bytes;
+                try
+                {
+                    bytes = await SiteBuild.ReadSnapshotAsync(path, token);
+                }
+                catch (IOException error) when (error is FileNotFoundException or DirectoryNotFoundException)
+                {
+                    continue;
+                }
                 var header = FrontMatterSplitter.TrySplit(System.Text.Encoding.UTF8.GetString(bytes), token);
                 result[path] = ContentLoader.Metadata(header.Yaml, path, token).GetValueOrDefault("route") as string;
             }

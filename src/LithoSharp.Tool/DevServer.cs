@@ -192,7 +192,7 @@ internal static partial class DevServer
         return watcher;
     }
 
-    private static bool ShouldWatch(string root, IReadOnlyList<string> ignoredPaths, string path)
+    internal static bool ShouldWatch(string root, IReadOnlyList<string> ignoredPaths, string path)
     {
         var full = Path.GetFullPath(path);
         if (ignoredPaths.Any(ignored => IsWithin(ignored, full)))
