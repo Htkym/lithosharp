@@ -101,8 +101,15 @@ jobs:
       - *restore
       - *worker
       - *build
+      - name: Test .NET 10 projects
+        if: matrix.framework == 'net10.0'
+        run: |
+          for project in LithoSharp.Tests LithoSharp.LanguageServer.Tests; do
+            dotnet test --project "tests/$project/$project.csproj" --no-build --configuration Release --framework net10.0
+          done
       - name: Test solution
-        run: dotnet test --solution LithoSharp.slnx --no-build --configuration Release --framework ${{ matrix.framework }}
+        if: matrix.framework == 'net11.0'
+        run: dotnet test --solution LithoSharp.slnx --no-build --configuration Release --framework net11.0
 
   verify-consumers:
     needs: [verify-and-pack]
