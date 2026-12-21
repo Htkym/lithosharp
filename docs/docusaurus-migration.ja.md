@@ -57,7 +57,7 @@ route一致は宣言されたpage setだけを対象とし、原本サイト全�
 
 ## 変換後の生成と検査
 
-変換で書き出すのはコンテンツと資産であり、コンパイル・検査済みの配布物ではない。[MDXガイド](mdx.ja.md)に従って信頼するLithoSharp projectと`DocumentationSite` collectionを設定し、変換されたvariantのディレクトリをルートへ割り当てる。reportの手動対応と未対応の項目を確認し、MDX workerを明示的にrestoreしてからbuildする。移行処理がDocusaurus pluginやC# site factoryを推測して実行することはない。
+変換では原稿とアセットを書き出します。[MDX ガイド](mdx.ja.md)に従って信頼できるプロジェクトに `DocsSite` を設定し、変換した言語や版ごとのディレクトリを公開先に対応付けます。レポートの手動対応と未対応の項目を確認し、MDX ワーカーを明示的に復元してからビルドします。変換時に Docusaurus のプラグインや C# ファクトリが自動実行されることはありません。
 
 build後は実際の出力先と公開base URLを指定して[`verify-dist`](generated-output-checks.ja.md)を実行する。ローカルHTML/CSS、リンク、anchorを検査できるが、元サイトとのルートの同等性は証明できず、失われた対話機能の再現や部品のブラウザーテストの代替にもならない。route oracleとの比較、生成物検査、部品のブラウザーテストを別々の証拠として残す。
 

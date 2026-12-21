@@ -1,0 +1,88 @@
+{
+  "packages/en/src-lithosharp-analyzers/": {
+    "lsa1003": "analysis-scope",
+    "lsa1004": "analysis-scope",
+    "lsa1005": "analysis-scope",
+    "lsa1203": "analysis-scope",
+    "lsa1403": "analysis-scope"
+  },
+  "packages/en/templates-lithosharp-projecttemplates/": {
+    "lithosharp-project-templates": "project-template-migration"
+  },
+  "packages/ja/src-lithosharp-analyzers/": {
+    "lsa1003": "解析の範囲",
+    "lsa1004": "解析の範囲",
+    "lsa1005": "解析の範囲",
+    "lsa1203": "解析の範囲",
+    "lsa1403": "解析の範囲"
+  },
+  "packages/ja/templates-lithosharp-projecttemplates/": {
+    "lithosharp": "プロジェクトテンプレートの移行",
+    "lithosharp-プロジェクトテンプレート": "プロジェクトテンプレートの移行"
+  },
+  "reference/en/build-graph/": {
+    "build-graph": "build-stages"
+  },
+  "reference/en/code-example-verification/": {
+    "verify-documented-code-examples": "generate-an-api-reference-and-verify-code-examples"
+  },
+  "reference/en/golden-path/": {
+    "golden-paths": "edit-diagnose-and-publish-a-page"
+  },
+  "reference/en/layout-css-contract/": {
+    "layout-and-component-css-contract--レイアウトとcssの契約": "layout-and-component-css-contract",
+    "theme-switching--テーマ切り替え": "theme-switching"
+  },
+  "reference/en/markdown-profiles/": {
+    "markdown-profiles": "markdown-and-components"
+  },
+  "reference/en/site-quality/": {
+    "english": "site-quality-checks",
+    "site-quality-checks--サイト品質検査": "site-quality-checks",
+    "日本語": "site-quality-checks"
+  },
+  "reference/en/source-generators/": {
+    "declaration-and-inputs--宣言と入力": "declaration-and-inputs",
+    "diagnostics-and-dynamic-content--診断と動的コンテンツ": "diagnostics-and-dynamic-content",
+    "generated-api--生成api": "generated-api",
+    "static-content-source-generators--静的コンテンツのsource-generator": "static-content-source-generators"
+  },
+  "reference/en/typed-yaml-collections/": {
+    "typed-yaml-collections": "migrate-a-yaml-collection"
+  },
+  "reference/ja/build-graph/": {
+    "ビルドグラフ": "ビルドの処理順"
+  },
+  "reference/ja/cli/": {
+    "構造化出力と-1x-の互換性": "構造化出力と1.xの互換性"
+  },
+  "reference/ja/code-example-verification/": {
+    "文書のコード例を検証する": "api-リファレンスを生成してコード例を検査する"
+  },
+  "reference/ja/compatibility-contract/": {
+    "html-と公開-api": "html-の互換性",
+    "markdownの解析と検証範囲": "markdown-の解析と検証範囲",
+    "url-とルート": "url-の規則",
+    "公開条件": "ルート値の契約",
+    "出力": "docs-の成果物",
+    "生成サイト互換性契約": "生成サイトの互換性契約"
+  },
+  "reference/ja/golden-path/": {
+    "golden-path": "ページを編集し診断を確認して公開する"
+  },
+  "reference/ja/layout-css-contract/": {
+    "テーマ切り替え": "テーマの切り替え"
+  },
+  "reference/ja/markdown-profiles/": {
+    "markdown-プロファイル": "markdown-とコンポーネント"
+  },
+  "reference/ja/proofreading/": {
+    "任意の校正": "日本語を校正する"
+  },
+  "reference/ja/typed-markdown-collections/": {
+    "リーダーライター属性の移行": "読み書きと属性の移行"
+  },
+  "reference/ja/typed-yaml-collections/": {
+    "型付き-yaml-コレクション": "yaml-コレクションの移行"
+  }
+}

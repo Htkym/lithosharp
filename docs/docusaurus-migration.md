@@ -65,8 +65,7 @@ page set; it does not claim that the original site as a whole is equivalent.
 
 ## Build and verify the converted content
 
-Conversion writes content and assets, not a compiled or checked distribution.
-Configure a trusted LithoSharp project and its `DocumentationSite` collections
+Conversion writes content and assets. Configure a trusted project with `DocsSite`
 using the [MDX guide](mdx.md), map the converted variant directories to routes,
 and review every manual-action and unsupported entry in the report. Restore
 the MDX worker explicitly before building. No Docusaurus plugin or C# site

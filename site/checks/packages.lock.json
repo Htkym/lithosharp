@@ -6,8 +6,9 @@
         "type": "Direct",
         "requested": "[6.0.0, )",
         "resolved": "6.0.0",
-        "contentHash": "ON0aApT2TUZFK4wvvclKVE/degyFXz8qRs4x5jCRAifAlFvxiqoKQvT2jcj0wE/6GCVBtuyNztjSfqbR+aesAg==",
+        "contentHash": "lZ7EdxvVl6NA60My0Mw4959MH69/PSHJyChsIxWAmxY3fTvC5T2zmvyduTOHz4M/0ePM9INybnESjjkiGPBSDQ==",
         "dependencies": {
+          "AngleSharp": "[1.11.2]",
           "Syntamark": "[3.0.0]"
         }
       },
@@ -23,6 +24,11 @@
           "TUnit.Assertions": "1.95.9",
           "TUnit.Engine": "1.95.9"
         }
+      },
+      "AngleSharp": {
+        "type": "Transitive",
+        "resolved": "1.11.2",
+        "contentHash": "Ny7ABb9kPRu93VQj53mjrQ1fhymWaFtYRg2ZqaV3CKEOYrqe5NLKhJSp0MluU3Hj0edPkqbG8XwHezYpnGvVIQ=="
       },
       "Microsoft.ApplicationInsights": {
         "type": "Transitive",

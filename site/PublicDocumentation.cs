@@ -17,6 +17,18 @@ internal static class PublicDocumentation
         var repository = Path.GetFullPath("..", siteRoot);
         using var inventory = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(siteRoot, "documentation-inventory.json")));
         var prefix = new Uri(baseUrl).AbsolutePath;
+        var aliases = JsonSerializer.Deserialize<Dictionary<string, Dictionary<string, string>>>(
+            File.ReadAllBytes(Path.Combine(siteRoot, "anchor-aliases.json")))!;
+        foreach (var locale in new[] { "en", "ja" })
+        {
+            var route = $"packages/{locale}/templates-lithosharp-projecttemplates/";
+            var migration = locale == "ja" ? "# プロジェクトテンプレートの移行\n\n`lithosharp init` でサイトを作成できます。[移行手順](/ja/migration/)をご覧ください。"
+                : "# Project template migration\n\nUse `lithosharp init` to create a site. See [the upgrade guide](/en/migration/).";
+            pages.Add(new(route + "index.md", migration)
+            {
+                Language = locale, Route = route, AnchorAliases = aliases.GetValueOrDefault(route) ?? []
+            });
+        }
         var sources = inventory.RootElement.GetProperty("entries").EnumerateArray().SelectMany(entry => new[] { "en", "ja" }.Select(locale =>
         {
             var source = entry.GetProperty("source").GetProperty(locale);
@@ -32,9 +44,6 @@ internal static class PublicDocumentation
             if (Convert.ToHexStringLower(SHA256.HashData(bytes)) != source.Hash)
                 throw new InvalidDataException("Public documentation changed after its inventory/review: " + source.Path);
             var text = new UTF8Encoding(false, true).GetString(bytes).TrimStart('\uFEFF');
-            var aliases = Aliases(source.Route);
-            foreach (var id in aliases.Keys)
-                text = text.Replace($"<a id=\"{id}\"></a>", "", StringComparison.Ordinal);
             text = ProjectLanguageLinks(text, source, sources, repository);
             var analysis = MarkdownParser.Analyze(text, MarkdownAnalysisParts.Links, "website-reference", source.Path, source.Hash);
             if (analysis.Status != MarkdownParseStatus.Complete || analysis.Links is null
@@ -81,17 +90,10 @@ internal static class PublicDocumentation
                 text = text.Remove(replacement.Key.Start, replacement.Key.Length).Insert(replacement.Key.Start, replacement.Value);
             pages.Add(new GuideSource(source.Path, text)
             {
-                Title = source.Title, Route = source.Route, Language = source.Locale, AnchorAliases = aliases
+                Title = source.Title, Route = source.Route, Language = source.Locale, AnchorAliases = aliases.GetValueOrDefault(source.Route) ?? []
             });
         }
     }
-
-    private static Dictionary<string, string> Aliases(string route) => route switch
-    {
-        "reference/en/layout-css-contract/" => new() { ["theme-switching--テーマ切り替え"] = "theme-switching" },
-        "reference/ja/layout-css-contract/" => new() { ["テーマ切り替え"] = "テーマの切り替え" },
-        _ => []
-    };
 
     private static string ProjectLanguageLinks(string text, Source source, IReadOnlyList<Source> sources, string repository)
     {

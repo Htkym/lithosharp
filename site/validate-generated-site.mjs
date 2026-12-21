@@ -85,6 +85,16 @@ for (const assembly of assemblies) {
     }
 }
 
+const aliases = json(path.join(site, 'anchor-aliases.json'));
+for (const [route, entries] of Object.entries(aliases)) {
+    const body = page(route, route.includes('/ja/') ? 'ja' : 'en');
+    const ids = new Set([...body.matchAll(/\sid="([^"]+)"/g)].map(match => match[1]));
+    for (const [alias, target] of Object.entries(entries)) {
+        assert(ids.has(alias), `Missing compatibility ID: ${route}#${alias}`);
+        assert(ids.has(target), `Missing compatibility target: ${route}#${target}`);
+    }
+}
+
 const bindings = [
     ['samples/ja/samples-lithosharp-docssample', 'c', 'cの型定義から生成物の検査まで'],
     ['reference/ja/Testing-v2-api', 'section-2', '移行'],

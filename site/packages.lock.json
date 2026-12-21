@@ -6,8 +6,9 @@
         "type": "Direct",
         "requested": "[6.0.0, )",
         "resolved": "6.0.0",
-        "contentHash": "ON0aApT2TUZFK4wvvclKVE/degyFXz8qRs4x5jCRAifAlFvxiqoKQvT2jcj0wE/6GCVBtuyNztjSfqbR+aesAg==",
+        "contentHash": "lZ7EdxvVl6NA60My0Mw4959MH69/PSHJyChsIxWAmxY3fTvC5T2zmvyduTOHz4M/0ePM9INybnESjjkiGPBSDQ==",
         "dependencies": {
+          "AngleSharp": "[1.11.2]",
           "Syntamark": "[3.0.0]"
         }
       },
@@ -15,7 +16,7 @@
         "type": "Direct",
         "requested": "[6.0.0, )",
         "resolved": "6.0.0",
-        "contentHash": "njX86GzOTxTmUxBPwKo0IOczRAn8TrHM5QU5YleyNIBT2VYOD6YHPnmYhn8S8Ikrzvx+CPNDRH+CMeH54M6LTQ==",
+        "contentHash": "Z/TgAg9EElNuhnATyawO26sSgRPYSmpWvRlEMm8DPOM7U/rUfFbrIYWZdWVmuB5TIzvgFxSMbL4GeRZ6LdcAKA==",
         "dependencies": {
           "LithoSharp": "6.0.0"
         }
@@ -24,7 +25,7 @@
         "type": "Direct",
         "requested": "[6.0.0, )",
         "resolved": "6.0.0",
-        "contentHash": "KiXuuwac+HD/OjXersWTyI7SMrJHTXKhMhYI0DBHWWMOGCaTrj0xBHSCkvkV7F8LGocg1fJ7P9dsWpQeCLSscw==",
+        "contentHash": "YewJiDJskpljj0+iFvZZaCRCWX689/yEvmArf9Ric9wpwHE5GmhP+OOF1/EgcOKUWxwvCXih9X0/WB7A0QZr0Q==",
         "dependencies": {
           "LithoSharp": "6.0.0"
         }
@@ -38,6 +39,11 @@
           "Microsoft.CodeAnalysis.Analyzers": "5.9.0",
           "Microsoft.CodeAnalysis.Common": "[5.13.0]"
         }
+      },
+      "AngleSharp": {
+        "type": "Transitive",
+        "resolved": "1.11.2",
+        "contentHash": "Ny7ABb9kPRu93VQj53mjrQ1fhymWaFtYRg2ZqaV3CKEOYrqe5NLKhJSp0MluU3Hj0edPkqbG8XwHezYpnGvVIQ=="
       },
       "Microsoft.CodeAnalysis.Analyzers": {
         "type": "Transitive",

@@ -88,9 +88,8 @@ function scanDiagnostics(directory) {
 scanDiagnostics('src');
 const cliPath = 'src/LithoSharp.Tool/Cli.cs';
 const cli = readFileSync(path.join(repository, cliPath), 'utf8');
-const help = cli.slice(cli.indexOf('private static void PrintHelp()'));
 const sourceSurfaces = {
-    cli: { source: receipt(cliPath), usage: [...help.matchAll(/^\s+lithosharp ([^\r\n]+)/gm)].map(match => match[1].trim()), guides: guide('cli') },
+    cli: { source: receipt(cliPath), usage: [...cli.matchAll(/^\s+lithosharp ([^\r\n]+)/gm)].map(match => match[1].trim()), guides: guide('cli') },
     editor: { source: receipt(editorPath), commands: editor.contributes.commands.map(command => command.command).sort(),
         settings: configurations.map(([id, definition]) => ({ id, type: definition.type, default: definition.default })).sort((a, b) => compare(a.id, b.id)), guides: guide('language-server') },
     distribution: { packages: JSON.parse(readFileSync(path.join(repository, 'eng/release-packages.json'), 'utf8')).map(entry => entry.id).sort(), guides: guide('distribution') },
