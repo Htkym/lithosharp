@@ -5,7 +5,7 @@ using System.Text.Json;
 namespace LithoSharp.Inspection;
 
 /// <summary>Generated static constraints for an explicitly acquired project revision and exact input membership.</summary>
-public sealed class FrontMatterSchemaSnapshot
+internal sealed class FrontMatterSchemaSnapshot
 {
     private FrontMatterSchemaSnapshot(string projectId, long generation, string projectHash, string collection,
         string schemaJson, string[] inputPaths)

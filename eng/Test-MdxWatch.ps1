@@ -32,13 +32,24 @@ $worker = (Join-Path $repo 'src/LithoSharp.Mdx/worker').Replace('\', '/')
 $factory = @"
 using LithoSharp;
 using LithoSharp.Configuration;
-using LithoSharp.Documentation;
 using LithoSharp.Mdx;
 public sealed class WatchFactory : ISiteFactory {
- public Task<SiteDefinition> CreateAsync(SiteFactoryContext context, CancellationToken cancellationToken = default) {
-  var docs = new DocumentationSite(new(context.ProjectDirectory, "$worker") {Cacheable=true});
-  docs.AddCollection(new("guide", [new("current", "en", Path.Combine(context.ProjectDirectory,"content"), "guide")]) {UseMdx=true});
-  return Task.FromResult(new SiteDefinition(new SiteSettings(), []) {OutputDirectory="dist", Customization=new(){Template=new DocsSiteTemplate()}, Options=new(){Extensions=[docs],BuildTimestamp=DateTimeOffset.UnixEpoch}});
+ public Task<DocsSite> CreateAsync(SiteFactoryContext context, CancellationToken cancellationToken = default) =>
+    Task.FromResult(new DocsSite {
+        Site = new SiteSettings(), RoutePrefix = "guide", UrlStyle = "clean", Renderer = renderer
+    });
+ private readonly WatchRenderer renderer = new();
+}
+internal sealed class WatchRenderer : IMarkdownRenderer {
+ private readonly MdxRenderer inner = new("$worker");
+ private readonly string identity = Guid.NewGuid().ToString("N");
+ private int sequence;
+ public void Configure(string basePath, IReadOnlyDictionary<string, NavigationEntry> routes) =>
+    inner.Configure(basePath, routes);
+ public IReadOnlyDictionary<string, byte[]> Assets => inner.Assets;
+ public async Task<HtmlNode> RenderAsync(string root, string path, string body, CancellationToken token) {
+    var tree = await inner.RenderAsync(root, path, body, token);
+    return HtmlNode.Element("div", tree).With(("data-watch-renderer", identity + "-" + (++sequence)));
  }
 }
 "@
@@ -90,7 +101,7 @@ function Known-Count($Value) {
 function Known-Bool($Value) { if ($Value -is [bool]) { return $Value }; return $null }
 function Known-Phase([string] $Value) {
     if ($Value -cmatch '^edit [0-9]+ convergence$') { return 'edit-convergence' }
-    if ($Value -cin @('initial MDX build', 'completed MDX warmup', 'completed imported component rebuild', 'MDX diagnostic', 'MDX recovery', 'C# diagnostic', 'factory restart', 'watch add', 'watch delete', 'watch re-add', 'watch rename', 'watch rename cleanup', 'continuous edits convergence', 'stale coalescing', 'long-use MDX diagnostic', 'long-use recovery')) { return $Value }
+    if ($Value -cin @('initial MDX build', 'renderer baseline', 'recovered renderer warmup', 'complete recovered-host handoff', 'completed MDX warmup', 'completed imported component rebuild', 'MDX diagnostic', 'MDX recovery', 'C# diagnostic', 'factory restart', 'watch add', 'watch delete', 'watch re-add', 'watch rename', 'watch rename cleanup', 'continuous edits convergence', 'stale coalescing', 'long-use MDX diagnostic', 'long-use recovery')) { return $Value }
     return 'unknown'
 }
 function Add-WatchPoll([string] $Description, [long] $ElapsedMilliseconds, [bool] $Passed) {
@@ -102,15 +113,8 @@ function Add-WatchPoll([string] $Description, [long] $ElapsedMilliseconds, [bool
         page = $script:pollPage; state = $script:pollState
         generationAdvanced = if ($null -ne $generation -and $null -ne $baseline) { $generation -gt $baseline } else { $null }
         contentConverged = if ($null -ne $script:pollPage) { $script:pollPage.count2 } else { $null }
-        strictReuseSatisfied = if ($null -ne $script:pollPage -and $null -ne $script:pollState -and $null -ne $script:pollState.workerStarts) { $script:pollPage.count2 -and $script:pollState.workerStarts -eq 0 } else { $null }
+        strictReuseSatisfied = if ($null -ne $script:watchEvidence.importedEditClassification) { $script:watchEvidence.importedEditClassification.normalReuseProven } else { $null }
     })
-}
-function Get-WatchMachineWork($Value) {
-    if ($Value -isnot [pscustomobject]) { return $null }
-    $workers = Known-Count $Value.workerStarts; $rendered = Known-Count $Value.renderedPages
-    $compiled = Known-Count $Value.compiledModules; $hit = Known-Bool $Value.cacheHit
-    if ($null -eq $workers -or $null -eq $rendered -or $null -eq $compiled -or $null -eq $hit) { return $null }
-    return [ordered]@{ workerStarts = $workers; renderedPages = $rendered; compiledModules = $compiled; cacheHit = $hit }
 }
 function Receive-WatchMachineEvents {
     if ($null -eq $script:stdoutReader) { return }
@@ -123,14 +127,14 @@ function Receive-WatchMachineEvents {
         $record = ConvertFrom-Json -InputObject $line -ErrorAction Stop
         if ($record -isnot [pscustomobject] -or $record.schemaVersion -isnot [string] -or $record.event -isnot [string] -or $record.schemaVersion -cne '1.0' -or $record.event -cnotin @('startup', 'rebuild-started', 'rebuild-succeeded', 'rebuild-failed', 'shutdown')) { throw 'Unknown live machine event schema.' }
         if ($record.event -ceq 'rebuild-started') {
-            if (!$script:liveStartupSeen -or $script:livePendingBuild) { throw 'Unexpected live rebuild-started sequence.' }
+            if (!$script:liveStartupSeen -or $script:livePendingBuild -or (Known-Count $record.generation) -ne $script:liveLastGeneration + 1) { throw 'Unexpected live rebuild-started sequence.' }
             $script:livePendingBuild = $true; continue
         }
         if ($record.event -ceq 'shutdown') { $script:liveShutdownSeen = $true; continue }
         $generation = Known-Count $record.generation
         if ($null -eq $generation -or $generation -lt 1) { throw 'Unknown live machine generation.' }
         if ($record.event -ceq 'startup') {
-            if ($script:liveStartupSeen -or $generation -ne 1) { throw 'Duplicate or unexpected live startup generation.' }
+            if ($script:liveStartupSeen -or $generation -ne 1 -or $null -eq (ConvertTo-WatchWitness $record.watch)) { throw 'Duplicate or unexpected live startup generation.' }
             $script:liveStartupSeen = $true; $script:liveLastGeneration = $generation; continue
         }
         $success = Known-Bool $record.success; $exitCode = Known-Count $record.exitCode
@@ -141,14 +145,9 @@ function Receive-WatchMachineEvents {
         # count. Older terminal rows may expire during soak; last-generation
         # sequence checking remains continuous. A required window gap rejects.
         if ($script:liveTerminalEvents.Count -eq 4096) { $script:liveTerminalEvents.RemoveAt(0); $script:liveDroppedTerminals++ }
-        # Failed terminal events intentionally have no work snapshot. Optional
-        # property access remains safe under the caller's StrictMode Latest.
-        $workProperty = $record.PSObject.Properties['mdxWork']
-        $terminalWork = if ($record.event -ceq 'rebuild-succeeded' -and $null -ne $workProperty) { Get-WatchMachineWork $workProperty.Value } else { $null }
-        # Old bounded-drain fixtures may lack this additive field; they cannot prove imported reuse.
-        $watch = $null
-        if ($null -ne $record.PSObject.Properties['watch']) { $watch = ConvertTo-WatchWitness $record.watch }
-        $script:liveTerminalEvents.Add([ordered]@{ event = $record.event; generation = $generation; success = $success; exitCode = $exitCode; mdxWork = $terminalWork; watch = $watch })
+        $watch = ConvertTo-WatchWitness $record.watch
+        if ($null -eq $watch) { throw 'Missing or invalid live watch witness.' }
+        $script:liveTerminalEvents.Add([ordered]@{ event = $record.event; generation = $generation; success = $success; exitCode = $exitCode; watch = $watch })
         $script:liveLastGeneration = $generation; $script:livePendingBuild = $false
     }
 }
@@ -166,17 +165,12 @@ function Write-ImportedEditFailureDiagnostic($Classification, $Barrier, [object[
     $status = Get-WatchField $Classification 'status'
     $reason = Get-WatchField $Classification 'reason'
     $rows = @($Window | Select-Object -Last 4 | ForEach-Object {
-        $work = Get-WatchField $_ 'mdxWork'
         $eventName = Get-WatchField $_ 'event'
         [ordered]@{
             generation = Known-Count (Get-WatchField $_ 'generation')
             event = if ($eventName -cin @('rebuild-succeeded', 'rebuild-failed')) { $eventName } else { 'unknown' }
             success = Known-Bool (Get-WatchField $_ 'success'); exitCode = Known-Count (Get-WatchField $_ 'exitCode')
             watch = Watch-Fields (Get-WatchField $_ 'watch')
-            workerStarts = Known-Count (Get-WatchField $work 'workerStarts')
-            renderedPages = Known-Count (Get-WatchField $work 'renderedPages')
-            compiledModules = Known-Count (Get-WatchField $work 'compiledModules')
-            cacheHit = Known-Bool (Get-WatchField $work 'cacheHit')
         }
     })
     $diagnostic = [ordered]@{
@@ -195,6 +189,19 @@ function Get-WatchOwnerBarrier([long] $MinimumGeneration) {
     if ($null -eq $acknowledged -or $acknowledged.generation -lt $MinimumGeneration) { throw 'Owner edit barrier is invalid or moved backwards.' }
     return $barrier
 }
+function Get-WatchRendererBarrier([long] $MinimumGeneration) {
+    $script:frozenBarrier = $null
+    Wait-For {
+        $first = Get-WatchOwnerBarrier $MinimumGeneration
+        $null = Page
+        $last = Get-WatchOwnerBarrier $first.generation
+        if (!(Test-WatchTerminalBarrier $first $last)) { return $false }
+        $script:frozenBarrier = $last
+        $script:rendererBefore = $script:pollPage
+        return $true
+    } 'renderer baseline'
+    return $script:frozenBarrier
+}
 function Test-WatchImportedGeneration([switch] $Warmup) {
     Receive-WatchMachineEvents
     $beforeState = State; $before = $script:pollState
@@ -212,11 +219,10 @@ function Test-WatchImportedGeneration([switch] $Warmup) {
     if ($script:livePendingBuild -or $script:liveLastGeneration -ne $generation) { return $false }
     $window = @($script:liveTerminalEvents | Where-Object { $_.generation -gt $baseline -and $_.generation -le $generation })
     if ($window.Count -ne $generation - $baseline) { throw 'Imported generation terminal witness window has a gap or overflow.' }
-    $latest = $window[-1].mdxWork
-    foreach ($key in @('workerStarts', 'renderedPages', 'compiledModules', 'cacheHit')) {
-        if ($null -eq $before[$key] -or $null -eq $after[$key] -or $before[$key] -cne $latest[$key] -or $after[$key] -cne $latest[$key]) { return $false }
-    }
-    $classification = Get-WatchImportedWindow $script:watchEvidence.importedEditBarrier $window $generation $true $true -Warmup:$Warmup
+    $closing = Get-WatchOwnerBarrier $generation
+    if ($closing.generation -gt $generation) { return $false }
+    if (!(Test-WatchTerminalBarrier $window[-1] $closing)) { throw 'Terminal witness disagrees with the owner barrier.' }
+    $classification = Get-WatchImportedWindow $script:watchEvidence.importedEditBarrier $window $generation $true $true $script:rendererBefore $script:pollPage -Warmup:$Warmup
     $script:watchEvidence.importedEditClassification = $classification
     if ($classification.status -ceq 'PENDING') { return $false }
     if ($classification.status -ceq 'RECOVERY_OBSERVED_REUSE_UNPROVEN') {
@@ -227,6 +233,9 @@ function Test-WatchImportedGeneration([switch] $Warmup) {
         $script:watchEvidence.failureCategory = 'IMPORTED_EDIT_REUSE_FAILED'
         Write-ImportedEditFailureDiagnostic $classification $script:watchEvidence.importedEditBarrier $window $generation
         throw 'Component-edit window has an unknown restart, host change or invalid witness.'
+    }
+    if ($before.cacheHitCount -ne 1 -or $after.cacheHitCount -ne 1 -or $before.cacheMissCount -ne 0 -or $after.cacheMissCount -ne 0) {
+        throw 'A component edit reparsed the unchanged MDX source.'
     }
     $script:watchEvidence.importedEditWitness = $classification
     return $classification.normalReuseProven
@@ -328,7 +337,7 @@ function Read-WatchLifecycleSidecar([string] $Path) {
 function Save-WatchDiagnostics([string] $StdoutText, [string] $StderrText) {
     $document = [ordered]@{
         schemaVersion = 1; outcome = $script:watchEvidence.outcome; failureCategory = $script:watchEvidence.failureCategory
-        timeoutSeconds = $TimeoutSeconds; strictImportedReuse = 'Count2_AND_allTerminalsStarts0_sameHost_ownerBarrier'
+        timeoutSeconds = $TimeoutSeconds; strictImportedReuse = 'Count2_AND_sameRenderer_sameHost_ownerBarrier'
         warmupBaselineGeneration = $script:watchEvidence.warmupBaselineGeneration; warmupCompletedGeneration = $script:watchEvidence.warmupCompletedGeneration
         importedEditBaselineGeneration = $script:watchEvidence.importedEditBaselineGeneration
         importedEditWitness = $script:watchEvidence.importedEditWitness
@@ -370,20 +379,26 @@ function Wait-For([scriptblock] $Condition, [string] $Description) {
 }
 function State {
     $value = Invoke-RestMethod "$origin/_lithosharp/diagnostics" -NoProxy -TimeoutSec 5
-    $mdx = $value.extensions[0].mdx
     $script:pollState = [ordered]@{
         generation = Known-Count $value.generation; success = Known-Bool $value.success
-        diagnosticCount = if ($value.diagnostics -is [array]) { $value.diagnostics.Count } else { $null }
-        pageCount = if ($mdx.pages -is [array]) { $mdx.pages.Count } else { $null }
-        workerStarts = Known-Count $mdx.metrics.workerStarts
-        renderedPages = Known-Count $mdx.metrics.renderedPages; compiledModules = Known-Count $mdx.metrics.compiledModules
-        cacheHit = Known-Bool $mdx.metrics.cacheHit
+        hasError = ![string]::IsNullOrEmpty($value.error)
+        cacheHitCount = Known-Count $value.buildReport.cacheHitCount
+        cacheMissCount = Known-Count $value.buildReport.cacheMissCount
+    }
+    if ($value.schemaVersion -cne '1.0' -or $null -eq $script:pollState.generation -or $null -eq $script:pollState.success -or
+        $script:pollState.success -eq $script:pollState.hasError -or $null -eq $script:pollState.cacheHitCount -or $null -eq $script:pollState.cacheMissCount) {
+        throw 'Missing or inconsistent preview diagnostics.'
     }
     return $value
 }
 function Page {
     $response = Invoke-WebRequest "$origin/guide/index/" -NoProxy -TimeoutSec 5
-    $script:pollPage = [ordered]@{ statusCode = Known-Count ([int]$response.StatusCode); count1 = $response.Content -match 'Count (<!-- -->)?1'; count2 = $response.Content -match 'Count (<!-- -->)?2'; warmupMarker = $response.Content -match 'Watch warmup marker' }
+    if ($response.Content -cnotmatch 'data-watch-renderer="([a-f0-9]{32})-([1-9][0-9]*)"') { throw 'Rendered page lacks its renderer identity.' }
+    $script:pollPage = [ordered]@{
+        rendererId = $Matches[1]; sequence = [long]$Matches[2]; statusCode = Known-Count ([int]$response.StatusCode)
+        count1 = $response.Content -match 'Count (<!-- -->)?1'; count2 = $response.Content -match 'Count (<!-- -->)?2'
+        warmupMarker = $response.Content -match 'Watch warmup marker'
+    }
     return $response.Content
 }
 function Start-WatchFailureEvidence([string] $Phase) {
@@ -400,6 +415,13 @@ function Test-WatchFailedGeneration($Evidence) {
     $observedState = State
     $generation = Known-Count $observedState.generation; $success = Known-Bool $observedState.success
     if ($null -eq $generation -or $success -ne $false -or $generation -le $Evidence.baselineGeneration) { return $false }
+    $expected = if ($Evidence.phase -eq 'C# diagnostic') { 'LSC7002' } else { 'LSMDX001' }
+    if (!$observedState.error.Contains($expected)) { throw "The failed generation did not report $expected." }
+    Receive-WatchMachineEvents
+    if ($script:livePendingBuild -or $script:liveLastGeneration -ne $generation) { return $false }
+    $failed = $script:liveTerminalEvents[-1]
+    if ($failed.event -cne 'rebuild-failed' -or $failed.exitCode -eq 0) { throw 'Missing failed rebuild terminal.' }
+    if ($Evidence.phase -eq 'C# diagnostic' -and !($failed.watch.restartReasons -band 32)) { throw 'The C# edit did not request a restart.' }
     $Evidence.failureGeneration = $generation
     return $true
 }
@@ -518,7 +540,7 @@ namespace LithoSharp.WatchR7 {
     $stdout = $stdoutReader.Completion; $stderr = $process.StandardError.ReadToEndAsync()
     Wait-For { (Page) -match 'Count (<!-- -->)?1' } 'initial MDX build'
     $initialState = State
-    if ($initialState.extensions[0].mdx.metrics.workerStarts -ne 1) { throw 'Initial build did not start one worker.' }
+    if (!$initialState.success -or $script:pollPage.sequence -lt 1) { throw 'Initial renderer did not publish its page.' }
     $warmupBaseline = Known-Count $initialState.generation
     if ($null -eq $warmupBaseline) { throw 'Initial build generation is unavailable.' }
     $script:watchEvidence.warmupBaselineGeneration = $warmupBaseline
@@ -533,7 +555,7 @@ namespace LithoSharp.WatchR7 {
     $retryBarrier = $null
     for ($attempt = 0; $attempt -lt 2; $attempt++) {
         # Every probe owns a new edit and a boundary frozen before that edit.
-        $barrier = if ($attempt -eq 0) { Get-WatchOwnerBarrier $script:watchEvidence.warmupCompletedGeneration } else { $retryBarrier }
+        $barrier = if ($attempt -eq 0) { Get-WatchRendererBarrier $script:watchEvidence.warmupCompletedGeneration } else { $retryBarrier }
         $script:watchEvidence.importedEditBarrier = $barrier
         $script:watchEvidence.importedEditBaselineGeneration = $barrier.generation
         $script:watchEvidence.importedEditClassification = $null
@@ -547,7 +569,7 @@ namespace LithoSharp.WatchR7 {
         $script:watchEvidence.inputEditRetries += Invoke-WatchInputEdit { [IO.File]::WriteAllText($componentPath, $editedComponent) }
         Wait-For {
             (Test-WatchImportedGeneration) -or
-                $script:watchEvidence.importedEditClassification.status -ceq 'RECOVERY_OBSERVED_REUSE_UNPROVEN'
+                ($null -ne $script:watchEvidence.importedEditClassification -and $script:watchEvidence.importedEditClassification.status -ceq 'RECOVERY_OBSERVED_REUSE_UNPROVEN')
         } 'completed imported component rebuild'
         if ($script:watchEvidence.importedEditClassification.normalReuseProven) { break }
         $script:watchEvidence.importedEditRecoveries.Add([ordered]@{
@@ -560,13 +582,13 @@ namespace LithoSharp.WatchR7 {
             throw 'Repeated watcher recovery prevented an ordinary component reuse witness.'
         }
         Write-Host 'Watcher recovery preserved the edit; warming the recovered host before the independent reuse probe.'
-        $script:watchEvidence.importedEditMarker = 'recovery-worker-warmup'
+        $script:watchEvidence.importedEditMarker = 'recovery-renderer-warmup'
         $script:watchEvidence.inputEditRetries += Invoke-WatchInputEdit {
             [IO.File]::WriteAllText($pagePath, $source + "`n$($script:watchEvidence.importedEditMarker).`n")
         }
         # Keep the original barrier: every recovery and warmup terminal stays in this window.
-        Wait-For { Test-WatchImportedGeneration -Warmup } 'recovered host cache-miss warmup'
-        $retryBarrier = Get-WatchOwnerBarrier $script:watchEvidence.importedEditClassification.observedGeneration
+        Wait-For { Test-WatchImportedGeneration -Warmup } 'recovered renderer warmup'
+        $retryBarrier = Get-WatchRendererBarrier $script:watchEvidence.importedEditClassification.observedGeneration
         Wait-For {
             Receive-WatchMachineEvents
             if ($script:liveLastGeneration -lt $retryBarrier.generation) { return $false }
@@ -582,21 +604,22 @@ namespace LithoSharp.WatchR7 {
             return $true
         } 'complete recovered-host handoff'
     }
-    if ((State).extensions[0].mdx.metrics.workerStarts -ne 0) { throw 'A component edit restarted the worker.' }
+    if (!$script:watchEvidence.importedEditWitness.normalReuseProven) { throw 'A component edit replaced the renderer or its host.' }
     $mdxFailure = Start-WatchFailureEvidence 'MDX diagnostic'
     $script:watchEvidence.inputEditRetries += Invoke-WatchInputEdit { [IO.File]::WriteAllText($pagePath, $source + "`n<Unclosed") }
     Wait-For { Test-WatchFailedGeneration $mdxFailure } 'MDX diagnostic'
     if ((Page) -notmatch 'Count (<!-- -->)?2') { throw 'Failed MDX replaced the published page.' }
     $script:watchEvidence.inputEditRetries += Invoke-WatchInputEdit { [IO.File]::WriteAllText($pagePath, $source + "`nRecovered content.`n") }
     Wait-For { Test-WatchRecoveryGeneration $mdxFailure 'Recovered content' } 'MDX recovery'
+    $originalRendererId = $script:pollPage.rendererId
     $csharpFailure = Start-WatchFailureEvidence 'C# diagnostic'
     $script:watchEvidence.inputEditRetries += Invoke-WatchInputEdit { [IO.File]::WriteAllText($factoryPath, $factory + "`ninvalid C# syntax") }
     Wait-For { Test-WatchFailedGeneration $csharpFailure } 'C# diagnostic'
     if ((Page) -notmatch 'Recovered content') { throw 'Failed C# replaced the published page.' }
     $script:watchEvidence.inputEditRetries += Invoke-WatchInputEdit { [IO.File]::WriteAllText($factoryPath, $factory.Replace('new SiteSettings()', 'new SiteSettings { Title="Factory recovered" }')) }
     Wait-For { Test-WatchRecoveryGeneration $csharpFailure 'Factory recovered' } 'factory restart'
-    $restartWorkerStarts = (State).extensions[0].mdx.metrics.workerStarts
-    Write-Host "Factory restart recovered with workerStarts=$restartWorkerStarts."
+    if ($script:pollPage.rendererId -ceq $originalRendererId) { throw 'The C# edit did not replace the renderer.' }
+    Write-Host 'Factory restart recovered with a new renderer.'
     $resources = [Collections.Generic.List[object]]::new()
     $resources.Add((Sample-ServeResources 'baseline-after-restart'))
 
@@ -650,7 +673,6 @@ namespace LithoSharp.WatchR7 {
     $resources.Add((Sample-ServeResources 'after-stale-coalescing'))
 
     Write-Host 'Checking failed rebuild keeps the previous output after long use...'
-    $beforeLongFailure = (Get-Url '/guide/index/').Content
     $longFailure = Start-WatchFailureEvidence 'long-use MDX diagnostic'
     $script:watchEvidence.inputEditRetries += Invoke-WatchInputEdit { [IO.File]::WriteAllText($pagePath, $baseSource + "`n<Unclosed") }
     Wait-For { Test-WatchFailedGeneration $longFailure } 'long-use MDX diagnostic'
@@ -659,6 +681,9 @@ namespace LithoSharp.WatchR7 {
     Wait-For { Test-WatchRecoveryGeneration $longFailure 'Recovered after soak' } 'long-use recovery'
     $resources.Add((Sample-ServeResources 'after-recovery'))
 
+    if ((Test-Path -LiteralPath (Join-Path $project 'dist')) -or (Test-Path -LiteralPath (Join-Path $project '.lithosharp'))) {
+        throw 'An in-memory preview wrote output or state to disk.'
+    }
     $first = $resources[0]
     $last = $resources[$resources.Count - 1]
     $workingGrowth = $last.workingSetBytes - $first.workingSetBytes
@@ -670,8 +695,6 @@ namespace LithoSharp.WatchR7 {
     if ($workingGrowth -gt 500MB) { throw "Unexplained working-set growth: $([Math]::Round($workingGrowth / 1MB, 1))MB." }
     if ($first.handleCount -ge 0 -and $last.handleCount -ge 0 -and $handleGrowth -gt 300) { throw "Unexplained handle growth: $handleGrowth." }
     [IO.File]::WriteAllText((Join-Path $fixture 'watch-resources.json'), ($resources | ConvertTo-Json -Depth 5))
-    # Compare warmed continuous-edit samples. Build-server startup and the deliberate
-    # worker restart after the final failure are different lifecycle phases.
     $steady = @($resources | Where-Object { $_.label -match '^edit-\d+$' })
     if ($IsWindows -and $steady.Count -gt 1 -and $steady[-1].processTreeCount -gt $steady[0].processTreeCount + 2) {
         throw 'Child process count grew during continuous edits; inspect watch-resources.json.'

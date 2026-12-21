@@ -101,12 +101,9 @@ describe('lithosharp smoke', () => {
 
   it('edits surface diagnostics and converge on each change', async () => {
     const dir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'lithosharp-int-'));
-    // Empty setting verifies the actual bundled default, without a server shim
-    // or an explicit development DLL overriding the packaged path.
     const ext = vscode.extensions.getExtension('htkym.lithosharp');
     assert.ok(ext, 'extension is not installed');
-    assert.ok(fs.existsSync(path.join(ext.extensionPath, 'resources', 'language-server', 'LithoSharp.LanguageServer.dll')),
-      'stage the language server before running Extension Host tests');
+    assert.ok(!fs.existsSync(path.join(ext.extensionPath, 'resources', 'language-server')), 'the VSIX must use the CLI language server');
     await vscode.workspace.getConfiguration('lithosharp').update('languageServerPath', '', vscode.ConfigurationTarget.Global);
     await vscode.commands.executeCommand('lithosharp.restartServer');
 
@@ -118,19 +115,20 @@ describe('lithosharp smoke', () => {
     assert.equal(document.languageId, 'markdown', 'Fixture was not recognized as Markdown.');
     await waitFor(() => {
       const diagnostics = vscode.languages.getDiagnostics(uri);
-      return diagnostics.some((item) => String(item.code) === 'LIT001');
-    }, 'LIT001 never appeared');
+      return diagnostics.some((item) => String(item.code) === 'LMD031');
+    }, 'LMD031 never appeared');
     // Wait for a stable single diagnostic: under load a second publish can
     // briefly overlap the first, so require three consecutive quiet polls.
     let stable = 0;
     await waitFor(() => {
-      const count = vscode.languages.getDiagnostics(uri).filter((item) => String(item.code) === 'LIT001').length;
+      const count = vscode.languages.getDiagnostics(uri).filter((item) => String(item.code) === 'LMD031').length;
       stable = count === 1 ? stable + 1 : 0;
       return stable >= 3;
-    }, 'LIT001 did not settle to a single diagnostic');
-    const first = vscode.languages.getDiagnostics(uri).filter((item) => String(item.code) === 'LIT001');
+    }, 'LMD031 did not settle to a single diagnostic');
+    const first = vscode.languages.getDiagnostics(uri).filter((item) => String(item.code) === 'LMD031');
     assert.equal(first.length, 1);
     assert.equal(first[0]!.severity, vscode.DiagnosticSeverity.Warning);
+    assert.equal(document.getText(first[0]!.range), 'a');
     let symbolResponseLogged = false;
     await waitFor(async () => {
       const symbols = await vscode.commands.executeCommand<vscode.DocumentSymbol[]>('vscode.executeDocumentSymbolProvider', uri);
@@ -139,7 +137,7 @@ describe('lithosharp smoke', () => {
         symbolResponseLogged = true;
       }
       return Boolean(symbols?.some((symbol) => symbol.name === 'Smoke heading'));
-    }, 'bundled language server did not supply document symbols');
+    }, 'lithosharp lsp did not supply document symbols');
 
 
     const verifyRestart = process.env['LITHOSHARP_VERIFY_LSP_RESTART'] !== '0';
@@ -153,7 +151,7 @@ describe('lithosharp smoke', () => {
       await vscode.commands.executeCommand('lithosharp.restartServer');
       await waitFor(async () => readyCount(await ownedOutput()) > readyBefore,
         'Restart did not complete a new language server handshake');
-      await waitFor(() => vscode.languages.getDiagnostics(uri).some((item) => String(item.code) === 'LIT001'),
+      await waitFor(() => vscode.languages.getDiagnostics(uri).some((item) => String(item.code) === 'LMD031'),
         'Restart did not reanalyze the already-open Markdown document');
     }
 
@@ -167,8 +165,8 @@ describe('lithosharp smoke', () => {
     });
     await waitFor(() => {
       const diagnostics = vscode.languages.getDiagnostics(uri);
-      return !diagnostics.some((item) => String(item.code) === 'LIT001');
-    }, 'stale LIT001 survived the fix');
+      return !diagnostics.some((item) => String(item.code) === 'LMD031');
+    }, 'stale LMD031 survived the fix');
     if (verifyRestart) {
       await waitFor(async () => {
         const symbols = await vscode.commands.executeCommand<vscode.DocumentSymbol[]>('vscode.executeDocumentSymbolProvider', uri);
@@ -185,8 +183,8 @@ describe('lithosharp smoke', () => {
     });
     await waitFor(() => {
       const diagnostics = vscode.languages.getDiagnostics(uri);
-      return diagnostics.some((item) => String(item.code) === 'LIT001');
-    }, 'LIT001 did not return after reintroducing the error');
+      return diagnostics.some((item) => String(item.code) === 'LMD031');
+    }, 'LMD031 did not return after reintroducing the error');
     if (verifyRestart) {
       await waitFor(async () => {
         const symbols = await vscode.commands.executeCommand<vscode.DocumentSymbol[]>('vscode.executeDocumentSymbolProvider', uri);
@@ -199,7 +197,7 @@ describe('lithosharp smoke', () => {
     it('builds, serves, previews and stops through the installed extension and real CLI', async function () {
       this.timeout(180000);
       const workspace = process.env['LITHOSHARP_TEST_WORKSPACE']!;
-      const expectedHtml = path.join(workspace, 'dist', 'posts', 'hello.html');
+      const expectedHtml = path.join(workspace, 'dist', 'hello.html');
       const marker = 'installed-vsix-fixture-marker';
       assert.ok(!fs.existsSync(expectedHtml), 'Fixture output must not exist before Build.');
       await vscode.commands.executeCommand('lithosharp.build');
@@ -221,7 +219,8 @@ describe('lithosharp smoke', () => {
       assert.equal(packageFolders.length, 1, 'Fixture must use its isolated candidate package cache.');
       assert.equal(path.relative(fs.realpathSync(process.env['NUGET_PACKAGES']!), fs.realpathSync(packageFolders[0]!)), '');
       const fileHash = async (file: string): Promise<string> => createHash('sha256').update(await fs.promises.readFile(file)).digest('hex');
-      const siteCore = path.join(workspace, 'bin', 'Debug', 'net10.0', 'LithoSharp.dll');
+      const siteOutput = path.join(workspace, 'bin', 'Release', 'net10.0');
+      const siteCore = path.join(siteOutput, 'LithoSharp.dll');
       assert.equal(await fileHash(siteCore), process.env['LITHOSHARP_TEST_CORE_DLL_HASH']);
       const cachedCore = path.join(packageFolders[0]!, library.path, 'lib', 'net10.0', 'LithoSharp.dll');
       assert.equal(await fileHash(cachedCore), process.env['LITHOSHARP_TEST_CORE_DLL_HASH']);
@@ -231,8 +230,10 @@ describe('lithosharp smoke', () => {
       assert.equal(path.relative(fs.realpathSync(process.env['LITHOSHARP_TEST_TOOL_CORE_DLL_PATH']!), fs.realpathSync(loaded.path)), '');
       assert.equal(loaded.sha256, process.env['LITHOSHARP_TEST_TOOL_CORE_DLL_HASH']);
       assert.equal(await fileHash(loaded.path), loaded.sha256);
-      assert.equal(path.relative(fs.realpathSync(path.join(workspace, 'bin', 'Debug', 'net10.0', 'site.dll')),
+      assert.equal(path.relative(fs.realpathSync(path.join(siteOutput, 'site.dll')),
         fs.realpathSync(loaded.factoryPath)), '');
+      assert.ok(loaded.builtModule);
+      assert.equal(loaded.loadedModule, loaded.builtModule, 'Factory host must execute the compiled site.dll.');
       await fs.promises.writeFile(path.join(process.env['LITHOSHARP_TEST_EVIDENCE_DIR']!, 'site-provenance.json'),
         JSON.stringify({ version, resolved, libraryType: library.type, packageFolders,
           siteCoreHash: await fileHash(siteCore), cachedCoreHash: await fileHash(cachedCore), loaded }, null, 2));
@@ -243,7 +244,7 @@ describe('lithosharp smoke', () => {
       let previewTab: vscode.Tab | undefined;
       const response = async (): Promise<string> => {
         assert.ok(serverUrl);
-        const result = await fetch(new URL('/posts/hello.html', serverUrl), { signal: AbortSignal.timeout(2000), redirect: 'error' });
+        const result = await fetch(new URL('/hello.html', serverUrl), { signal: AbortSignal.timeout(2000), redirect: 'error' });
         assert.equal(result.status, 200);
         return result.text();
       };

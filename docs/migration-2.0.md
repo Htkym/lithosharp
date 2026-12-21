@@ -1,5 +1,7 @@
 # Upgrade to 2.2.0
 
+> Historical instructions for v2. Use [Upgrade to LithoSharp 6](migration-6.0.md) for current package names and commands.
+
 [日本語](migration-2.0.ja.md)
 
 This guide covers the upgrade to LithoSharp 2.2.0, including optional migration
@@ -132,4 +134,4 @@ To compile a trusted project and inspect its factory/catalog, use:
 .tools/lithosharp preflight site.csproj --mode trusted --input page.md --format json
 ```
 
-Trusted mode executes project and factory/catalog code, but does not render or publish output. Coverage remains Partial; final HTML, dynamic processing and whole-site membership are outside this proof. Success means no Error in the reported phase, not permission for a later build. Runtime validation and final quality checks still apply to normal builds. See the [Tool guide](../src/LithoSharp.Tool/README.md#preflight) for the report format.
+Trusted mode executes project and factory/catalog code, but does not render or publish output. Coverage remains Partial; final HTML, dynamic processing and whole-site membership are outside this proof. Success means no Error in the reported phase, not permission for a later build. Runtime validation and final quality checks still apply to normal builds. See the [Tool guide](../src/LithoSharp.Tool/README.md#preflight-checks) for the report format.

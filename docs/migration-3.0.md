@@ -1,5 +1,9 @@
 # Upgrade to LithoSharp 3
 
+> Historical instructions for v3. Use [Upgrade to LithoSharp 6](migration-6.0.md) for current package names and commands.
+
+[日本語](migration-3.0.ja.md)
+
 Keep the existing site and published output while testing the upgrade in a new
 output directory. Compare public URLs and anchors against a baseline captured
 from a successful publication. A build never promotes that baseline.

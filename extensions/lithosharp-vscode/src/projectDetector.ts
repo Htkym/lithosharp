@@ -26,7 +26,7 @@ export interface WorkspaceFlags {
   toolManifest: boolean;
 }
 
-const IGNORED_SEGMENTS = new Set(['bin', 'obj', 'node_modules', '.git', '.vs']);
+const IGNORED_SEGMENTS = new Set(['bin', 'obj', 'node_modules', '.git', '.vs', '.lithosharp', 'dist']);
 const MAX_FILES = 200;
 
 /**
@@ -38,6 +38,10 @@ export async function findProjectCandidates(workspaceFolder: string, workspaceNa
   const found: ProjectCandidate[] = [];
   const files = await listFiles(workspaceFolder, 2);
   for (const file of files) {
+    if (path.basename(file) === 'lithosharp.json') {
+      found.push({ workspaceFolder, workspaceName: name, projectPath: file, displayName: path.basename(path.dirname(file)), kind: 'lithosharp' });
+      continue;
+    }
     if (!file.endsWith('.csproj')) {
       continue;
     }
@@ -106,7 +110,7 @@ async function listFiles(root: string, maxDepth: number): Promise<string[]> {
         if (depth < maxDepth) {
           await walk(full, depth + 1);
         }
-      } else if (entry.isFile()) {
+      } else if (entry.isFile() && (entry.name.endsWith('.csproj') || entry.name === 'lithosharp.json')) {
         out.push(full);
         if (out.length >= MAX_FILES) {
           return;

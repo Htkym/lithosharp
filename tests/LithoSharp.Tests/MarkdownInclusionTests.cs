@@ -1,4 +1,4 @@
-using Syntamark.Compilation;
+using Syntamark;
 using LithoSharp.Content;
 using LithoSharp.Content.Compilation;
 using LithoSharp.Pages;
@@ -99,74 +99,16 @@ public sealed class MarkdownInclusionTests
     }
 
     [Test]
-    public async Task PostReader_ResolvesInclusions()
-    {
-        using var workspace = new TemporaryWorkspace();
-        var content = Path.Combine(workspace.Root, "content");
-        await WriteAsync(content, "post.md", PostWithIncludes);
-        await WriteAsync(content, "snippets/demo.cs", DemoSource);
-
-        var posts = await new MarkdownPostReader().ReadAllAsync(content);
-
-        await Assert.That(posts.Single().MarkdownBody).Contains("var answer = 42;");
-        await Assert.That(posts.Single().MarkdownBody).Contains("// header");
-        // Fence lines (with source attributes) are preserved; only bodies resolve.
-        await Assert.That(posts.Single().MarkdownBody).Contains("```csharp source=");
-    }
-
-    [Test]
-    public async Task PostReader_RejectsMissingFile()
-    {
-        using var workspace = new TemporaryWorkspace();
-        var content = Path.Combine(workspace.Root, "content");
-        await WriteAsync(content, "post.md", PostWithIncludes.Replace(
-            "./snippets/demo.cs", "./snippets/absent.cs"));
-
-        await Assert.That(async () => await new MarkdownPostReader().ReadAllAsync(content))
-            .Throws<InvalidOperationException>()
-            .WithMessageContaining("LSM011");
-    }
-
-    [Test]
-    public async Task PostReader_RejectsMissingRegion()
-    {
-        using var workspace = new TemporaryWorkspace();
-        var content = Path.Combine(workspace.Root, "content");
-        await WriteAsync(content, "post.md", PostWithIncludes.Replace(
-            "region=\"main\"", "region=\"absent\""));
-        await WriteAsync(content, "snippets/demo.cs", DemoSource);
-
-        await Assert.That(async () => await new MarkdownPostReader().ReadAllAsync(content))
-            .Throws<InvalidOperationException>()
-            .WithMessageContaining("LSM012");
-    }
-
-    [Test]
-    public async Task PostReader_RejectsEscape()
-    {
-        using var workspace = new TemporaryWorkspace();
-        var content = Path.Combine(workspace.Root, "content");
-        await WriteAsync(content, "post.md", PostWithIncludes.Replace(
-            "./snippets/demo.cs", "../outside.cs"));
-
-        await Assert.That(async () => await new MarkdownPostReader().ReadAllAsync(content))
-            .Throws<InvalidOperationException>();
-    }
-
-    [Test]
     public async Task TypedLoader_FoldsTargetsIntoFingerprint()
     {
         using var workspace = new TemporaryWorkspace();
         const string includePath = "snippets/de\u0301mo.cs";
-        var output = Path.Combine(workspace.Root, "output");
-        var generator = new SiteGenerator();
+        using var project = new TemporaryWorkspace();
+        var output = Path.Combine(project.Root, "dist");
         async Task<string> BuildAsync(ContentCollection<TypedEntry, string> collection)
         {
-            await generator.GenerateWithOptionsAsync(new LithoSharp.Configuration.SiteSettings(), [], output, false, null,
-                new SiteGenerationOptions
-                {
-                    ContentCollections = [new SiteContentCollection<TypedEntry, string>(collection, (entry, rendering) => rendering.RenderMarkdown(entry.Body))],
-                }, default);
+            var pages = collection.ToPages(entry => entry.Body, DateTimeOffset.UnixEpoch);
+            await new DocsSite { OutputDir = output, Pages = pages.ToArray() }.BuildAsync(project.Root);
             return await File.ReadAllTextAsync(Path.Combine(output, "entry.html"));
         }
         await WriteAsync(workspace.Root, "entry.md", """

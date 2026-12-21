@@ -4,7 +4,7 @@ using LithoSharp.Routing;
 
 namespace LithoSharp.Documentation;
 
-public sealed partial class DocumentSemanticRuleSet
+internal sealed partial class DocumentSemanticRuleSet
 {
     public string ToJson() => JsonSerializer.Serialize(new
     {
@@ -37,7 +37,7 @@ public sealed partial class DocumentSemanticRuleSet
     }
 }
 
-public sealed partial class DocumentSemanticSnapshot
+internal sealed partial class DocumentSemanticSnapshot
 {
     /// <summary>Captures evidence for explicit editor context. This operation does not execute a project.</summary>
     public string ToJson() => JsonSerializer.Serialize(new

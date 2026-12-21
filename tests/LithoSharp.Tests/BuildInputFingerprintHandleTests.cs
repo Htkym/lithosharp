@@ -1,4 +1,5 @@
 using LithoSharp.Build;
+using TUnit.Core.Enums;
 
 namespace LithoSharp.Tests;
 
@@ -11,6 +12,18 @@ public sealed class BuildInputFingerprintHandleTests
         var path = Path.Combine(workspace.Root, "new.txt");
         using var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
         BuildInputFingerprint.VerifyOpenedContainedFile(workspace.Root, path, stream.SafeFileHandle);
+    }
+
+    [Test, RunOn(OS.Windows)]
+    public async Task RemovedFileDuringPathVerificationIsReportedAsMissingOrOutsideTheRoot()
+    {
+        using var workspace = new TemporaryWorkspace();
+        var path = Path.Combine(workspace.Root, "deleted.md");
+        using var handle = File.OpenHandle(path, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.ReadWrite | FileShare.Delete);
+        File.Delete(path);
+        var error = await Assert.That(() => BuildInputFingerprint.VerifyOpenedContainedFile(workspace.Root, path, handle))
+            .Throws<Exception>();
+        await Assert.That(error is FileNotFoundException or DirectoryNotFoundException or InvalidOperationException).IsTrue();
     }
 
     [Test]

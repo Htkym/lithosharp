@@ -1,14 +1,14 @@
 namespace LithoSharp.Mdx;
 
 /// <summary>Explicit build-only MDX execution and dependency settings.</summary>
-public sealed record MdxOptions
+internal sealed record MdxOptions
 {
     /// <summary>Creates settings for a project and a restored worker installation.</summary>
     public MdxOptions(string projectDirectory, string? workerDirectory = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(projectDirectory);
         ProjectDirectory = Path.GetFullPath(projectDirectory);
-        WorkerDirectory = Path.GetFullPath(workerDirectory ?? Path.Combine(Path.GetDirectoryName(typeof(MdxOptions).Assembly.Location)!, "worker"));
+        WorkerDirectory = Path.GetFullPath(workerDirectory ?? Path.Combine(CompilerBridge.CompanionRoot, "worker"));
     }
     /// <summary>The root containing trusted source and its node_modules.</summary>
     public string ProjectDirectory { get; }
@@ -39,10 +39,10 @@ public sealed record MdxOptions
 }
 
 /// <summary>An explicitly trusted compiler plugin and its serializable configuration.</summary>
-public sealed record MdxPlugin(string Stage, string Module, System.Text.Json.JsonElement Options);
+internal sealed record MdxPlugin(string Stage, string Module, System.Text.Json.JsonElement Options);
 
 /// <summary>Measured worker work for the most recent successful preparation.</summary>
-public sealed record MdxBuildMetrics
+internal sealed record MdxBuildMetrics
 {
     /// <summary>The number of Node workers started for this preparation.</summary>
     public int WorkerStarts { get; init; }

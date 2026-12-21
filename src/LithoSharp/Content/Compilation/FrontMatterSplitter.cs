@@ -1,4 +1,4 @@
-using Syntamark.Compilation;
+using Syntamark;
 using LithoSharp.Diagnostics;
 
 namespace LithoSharp.Content.Compilation;
@@ -35,7 +35,7 @@ internal readonly record struct FrontMatterSplit(
     int BodyStartOffset,
     int FailureLine)
 {
-    internal MdDiagnostic? FailureDiagnostic { get; init; }
+    internal MarkdownDiagnostic? FailureDiagnostic { get; init; }
 }
 
 /// <summary>
@@ -45,19 +45,21 @@ internal readonly record struct FrontMatterSplit(
 /// </summary>
 internal static class FrontMatterSplitter
 {
-    private static readonly MdOptions HeaderOptions = new();
+    internal static readonly MarkdownParseOptions HeaderOptions = new(profileId: MarkdownProfile.Documentation, features: MarkdownFeatures.FrontMatter);
 
     /// <summary>Applies the legacy split result shape to shared delimiter facts.</summary>
     public static FrontMatterSplit TrySplit(string text, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(text);
-        var envelope = MdParser.ScanFrontMatter(text, HeaderOptions, cancellationToken);
-        if (envelope.State == MdFrontMatterScanState.Absent && envelope.Status == MdParseStatus.Complete)
-            return new FrontMatterSplit(FrontMatterSplitStatus.MissingFrontMatter, string.Empty, string.Empty, 0, 1);
-        if (envelope.State == MdFrontMatterScanState.Unterminated && envelope.Status == MdParseStatus.Partial
+        var envelope = MarkdownParser.ScanFrontMatter(text, HeaderOptions, cancellationToken);
+        if (envelope.State == MarkdownFrontMatterScanState.Absent && envelope.Status == MarkdownParseStatus.Complete
+            && envelope.BodySpan is { } content)
+            return new FrontMatterSplit(FrontMatterSplitStatus.MissingFrontMatter, string.Empty,
+                text.Substring(content.Start, content.Length), content.Start, 1);
+        if (envelope.State == MarkdownFrontMatterScanState.Unterminated && envelope.Status == MarkdownParseStatus.Partial
             && envelope.FailureSpan is not null && envelope.FailureLine is > 0)
             return new FrontMatterSplit(FrontMatterSplitStatus.UnterminatedFrontMatter, string.Empty, string.Empty, 0, envelope.FailureLine.Value);
-        if (envelope.State == MdFrontMatterScanState.Closed && envelope.Status == MdParseStatus.Complete
+        if (envelope.State == MarkdownFrontMatterScanState.Closed && envelope.Status == MarkdownParseStatus.Complete
             && envelope.OpeningSpan is not null && envelope.ClosingSpan is not null
             && envelope.YamlSpan is { } yamlSpan && envelope.BodySpan is { } bodySpan)
         {
@@ -78,6 +80,6 @@ internal static class FrontMatterSplitter
             "Markdown front matter scanning is incomplete; unavailable facts were not validated."
                 + (split.FailureDiagnostic is { } failure ? " " + failure.Message : string.Empty),
             split.FailureDiagnostic?.RawSpan is { } range
-                ? new SourceSpan(range.Start, range.Length).ToSourceLocation(sourcePath, new SourceText(text))
+                ? range.ToSourceLocation(sourcePath, new TextCoordinateIndex(text))
                 : new SiteSourceLocation(sourcePath));
 }

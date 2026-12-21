@@ -5,6 +5,8 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
+. (Join-Path $PSScriptRoot 'WatchImportedWindow.ps1')
+. (Join-Path $PSScriptRoot 'WatchInput.ps1')
 $source = [IO.Path]::GetFullPath($WatchScript)
 $EvidenceDirectory = [IO.Path]::GetFullPath($EvidenceDirectory)
 $sourceStart = $null; $negativeSourceText = $null
@@ -38,7 +40,7 @@ $nl=if ($sourceText.Contains("`r`n")) {"`r`n"}else{"`n"}
 $negativeSourceText=$sourceText
 $inverse=@(
     @{ new=('    for ($edit = 1; $edit -le $StressEdits; $edit++) {'+$nl+'        Receive-WatchMachineEvents'); old='    for ($edit = 1; $edit -le $StressEdits; $edit++) {' },
-    @{ new=('        [IO.File]::WriteAllText($pagePath, $baseSource + "`nRevision $edit.`n")'+$nl+'        Receive-WatchMachineEvents'); old='        [IO.File]::WriteAllText($pagePath, $baseSource + "`nRevision $edit.`n")' },
+    @{ new=('        $script:watchEvidence.inputEditRetries += Invoke-WatchInputEdit { [IO.File]::WriteAllText($pagePath, $baseSource + "`nRevision $edit.`n") }'+$nl+'        Receive-WatchMachineEvents'); old='        $script:watchEvidence.inputEditRetries += Invoke-WatchInputEdit { [IO.File]::WriteAllText($pagePath, $baseSource + "`nRevision $edit.`n") }' },
     @{ new='            while ($soak.Elapsed.TotalSeconds -lt $due) { Receive-WatchMachineEvents; Start-Sleep -Milliseconds 150; Receive-WatchMachineEvents }'; old='            while ($soak.Elapsed.TotalSeconds -lt $due) { Start-Sleep -Milliseconds 150 }' },
     @{ new=('        if ($edit % 5 -eq 0) { $resources.Add((Sample-ServeResources "edit-$edit")) }'+$nl+'        Receive-WatchMachineEvents'); old='        if ($edit % 5 -eq 0) { $resources.Add((Sample-ServeResources "edit-$edit")) }' }
 )
@@ -56,7 +58,7 @@ foreach ($change in $inverse) {
     $forward=$forward.Replace($change.old,$change.new)
 }
 Assert-True ($forward -ceq $sourceText) 'Drain inverse does not preserve all other source text.' 
-$selected=@('Known-Count','Known-Bool','Get-WatchMachineWork','Receive-WatchMachineEvents')
+$selected=@('Known-Count','Known-Bool','Receive-WatchMachineEvents')
 foreach ($name in $selected) {
     $f=@($ast.FindAll({param($n)$n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -ceq $name},$true))
     $of=@($oldAst.FindAll({param($n)$n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -ceq $name},$true))
@@ -137,14 +139,16 @@ function Test-LoopBlock($A,[bool]$Paced) {
 $newLoop=Test-LoopBlock $ast $false;$oldLoop=Test-LoopBlock $oldAst $false
 $newPaced=Test-LoopBlock $ast $true;$oldPaced=Test-LoopBlock $oldAst $true
 function Event-Line([string]$Name,[int]$Generation) {
-    $r=[ordered]@{schemaVersion='1.0';event=$Name}
-    if ($Name -cne 'rebuild-started') {$r.generation=$Generation}
-    if ($Name -ceq 'rebuild-succeeded') {$r.success=$true;$r.exitCode=0;$r.mdxWork=[ordered]@{workerStarts=0;renderedPages=1;compiledModules=0;cacheHit=$false}}
+    $r=[ordered]@{schemaVersion='1.0';event=$Name;generation=$Generation}
+    if ($Name -cne 'rebuild-started') {
+        $r.watch=[ordered]@{ownerId='a'*32;hostId='b'*32;previousHostId=if ($Name -ceq 'startup') {$null} else {'b'*32};inputRevision=$Generation-1;restartReasons=0}
+    }
+    if ($Name -ceq 'rebuild-succeeded') {$r.success=$true;$r.exitCode=0}
     return ($r|ConvertTo-Json -Depth 5 -Compress)+"`n"
 }
 function Feed-Build {
     $script:sentGeneration++
-    $s=(Event-Line 'rebuild-started' 0)+(Event-Line 'rebuild-succeeded' $script:sentGeneration)
+    $s=(Event-Line 'rebuild-started' $script:sentGeneration)+(Event-Line 'rebuild-succeeded' $script:sentGeneration)
     $script:raw.Append($s)|Out-Null
     $ticket=$script:controlled.Feed($s);$script:controlled.WaitConsumed($ticket)
 }
@@ -156,7 +160,7 @@ function Start-Sleep([int]$Milliseconds) {
 }
 $cases=[Collections.Generic.List[object]]::new();$primary=$null
 function Run-ControlledCase([string]$Name,[scriptblock]$Loop,[bool]$ExpectedOverflow,[bool]$Paced) {
-    $script:watchEvidence=[ordered]@{failureCategory=$null}
+    $script:watchEvidence=[ordered]@{failureCategory=$null;inputEditRetries=0}
     $script:liveTerminalEvents=[Collections.Generic.List[object]]::new()
     $script:liveLastGeneration=$null;$script:livePendingBuild=$false;$script:liveStartupSeen=$false;$script:liveShutdownSeen=$false;$script:liveDroppedTerminals=0
     $script:sentGeneration=1;$script:raw=[Text.StringBuilder]::new();$script:controlled=$null;$script:stdoutReader=$null
@@ -181,7 +185,7 @@ function Run-ControlledCase([string]$Name,[scriptblock]$Loop,[bool]$ExpectedOver
         } else {
             Receive-WatchMachineEvents
             Assert-True (!$script:stdoutReader.Invalid -and $script:liveLastGeneration -eq 130 -and $script:liveTerminalEvents.Count -eq 129 -and !$script:livePendingBuild -and $script:liveDroppedTerminals -eq 0) 'Drained loop lost or invalidated work.'
-            for ($i=0;$i -lt 129;$i++) {Assert-True ($script:liveTerminalEvents[$i].generation -eq $i+2 -and $script:liveTerminalEvents[$i].mdxWork.workerStarts -eq 0) 'Terminal sequence/work changed.'}
+            for ($i=0;$i -lt 129;$i++) {Assert-True ($script:liveTerminalEvents[$i].generation -eq $i+2 -and $script:liveTerminalEvents[$i].watch.inputRevision -eq $i+1) 'Terminal sequence or owner revision changed.'}
         }
         $script:controlled.Finish()
         Assert-True ($script:stdoutReader.Completion.Wait([TimeSpan]::FromSeconds(5))) 'Completion exceeded five seconds.'

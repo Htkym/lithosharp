@@ -12,7 +12,7 @@ public sealed class MdxWorkerReadinessTests
         ["type"] = "ready",
         ["node"] = "24.13.0",
         ["mdx"] = "3.1.1",
-        ["react"] = "19.2.4",
+        ["react"] = "19.3.1",
         ["esbuild"] = "0.28.2",
     };
 
@@ -50,7 +50,7 @@ public sealed class MdxWorkerReadinessTests
         var diagnostic = failure!.Diagnostics.Single();
         await Assert.That(diagnostic.Id).IsEqualTo("LSMDX003");
         await Assert.That(diagnostic.Message).Contains("The worker protocol or toolchain does not match the supported locked versions.");
-        await Assert.That(diagnostic.Message).Contains("expected(protocol=1,type=ready,node=24.13.0,mdx=3.1.1,react=19.2.4,esbuild=0.28.2)");
+        await Assert.That(diagnostic.Message).Contains("expected(protocol=1,type=ready,node=24.13.0,mdx=3.1.1,react=19.3.1,esbuild=0.28.2)");
         await Assert.That(diagnostic.Message).Contains(field + "=" + version);
         await Assert.That(diagnostic.Message.Length).IsLessThan(400);
     }

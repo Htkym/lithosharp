@@ -12,6 +12,8 @@ public sealed partial class AnalyzerPackageHostTests
         var proof = new List<object>();
         var rows = new (string Name, string Body, string Rule, string Hole)[]
         {
+            ("text-node-alias", "var node=HtmlNode.Text(x); var html=$\"<script>{node.ToHtml()}</script>\"; Html.UnsafeRaw(html);", "LSA1104", "node.ToHtml()"),
+            ("element-node-alias", "var node=HtmlNode.Element(\"b\"); var html=$\"<p title='{node.ToHtml()}'>\"; Html.UnsafeRaw(html);", "LSA1102", "node.ToHtml()"),
             ("local-alias", "var html=$\"<script>{Html.Encode(x)}</script>\"; var alias=html; Html.UnsafeRaw(alias);", "LSA1104", "Html.Encode(x)"),
             ("string-concat", "var part=$\"{Html.Encode(x)}\"; var html=\"<style>\"+part+\"</style>\"; Html.UnsafeRaw(html);", "LSA1104", "Html.Encode(x)"),
             ("encoded-alias", "var encoded=Html.Encode(x); var html=$\"<p onclick='{encoded}'>\"; Html.UnsafeRaw(html);", "LSA1104", "encoded"),

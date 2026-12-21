@@ -1,20 +1,17 @@
 # 言語サーバープロトコル
 
-同梱の言語サーバーは Content-Length フレーミングを使い、stdio 上で LSP 3.17 を扱います。
-位置の文字エンコーディングは UTF-16 です。
+[English](language-server.md)
 
-サーバーは別途インストールする NuGet ツールではありません。
-DLL、ランタイム設定、依存関係をまとめて保持してください。[配布](distribution.ja.md)を参照してください。
-Markdown の検査には、固定した Syntamark の runtime と Source の組み合わせ、および明示的に取得した Markdown プロファイルを使います。
-MDX 本文の検査は明示的に復元する Node worker による別の経路です。
+`lithosharp lsp` は標準入出力で LSP 3.17 のメッセージを送受信します。メッセージは Content-Length で区切り、位置は UTF-16 で表します。[CLI の配布物](distribution.ja.md)と同じサーバーを VS Code からも利用できます。
+
+サーバーはワークスペース内の Markdown のパス、見出し、参照元をメモリに保持します。編集中の内容を優先し、保存や変更に応じて参照元の診断も更新します。Markdown は Syntamark 4.0.1 で解析します。MDX の解析には別途 Node.js ワーカーの復元が必要です。
 
 ## 対応するプロトコルの範囲
-
-広告する機能と、実装する機能は一致します。
 
 - `initialize` / `initialized` / `shutdown` / `exit`。
 - `textDocument/didOpen|didChange|didSave|didClose`。UTF-16 の増分同期です。
 - `textDocument/publishDiagnostics`。push のみで、閉じる際はバージョンを付けません。
+- `lithosharp/proofread` は明示的な[日本語校正](proofreading.ja.md)の要求です。`textDocument/codeAction` は現在の文書で元の範囲が一意に定まる修正候補を返します。
 - `textDocument/documentSymbol`。Markdown の節の階層・範囲・見出し選択と、MDX の見出し範囲です。
 - `textDocument/completion`。取得した独自フロントマターのフィールド、列挙型・真偽値の候補、登録した Markdown コンポーネントのメタデータです。
 - `textDocument/hover`。取得した静的なフィールドとコンポーネントの説明です。
@@ -91,11 +88,8 @@ VS Code 拡張は、診断と同じ識別情報の検証を使い、編集、文
 
 プロジェクトの選択、C# やプロジェクトの変更、入力の変更、新しい明示的な取得は、古い文脈を無効にします。
 補完とホバーは、共通の解析を待つ間も、診断と同じバッファー・文脈の世代検証を使います。
-プログラムから呼び出す場合は、生成した `SchemaJson` から `FrontMatterSchemaSnapshot` を作り、
-`ProjectInspectionSnapshot.WithSchemas` で付加できます。取得ハッシュと正確な入力パスは、呼び出し側で渡す必要があります。
+クライアントは取得したスキーマと入力ファイルの対応を確かめ、文書やプロジェクトの世代が変わった場合は再取得します。Markdown の節の識別子はサーバー内部で使われます。
 
-Markdown の節の情報とキーは、内部の連携用データです。
-公開 `DocumentInfo` の追加プロパティや、MDX が Markdown の節を使う保証ではありません。
 同じスナップショットのシンボルと診断は、サーバーが所有する作業を共有します。
 シンボル、補完、ホバーの要求のキャンセルは、その待機側を取り消し、共有する診断解析は取り消しません。
 

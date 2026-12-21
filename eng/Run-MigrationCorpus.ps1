@@ -625,10 +625,12 @@ function Run-Corpus([string[]] $SiteIds) {
 
     $toolPublish = Join-Path $workspace 'tools/MigrationReplay'
     if (Test-Path -LiteralPath $toolPublish) { Remove-Item -LiteralPath $toolPublish -Recurse -Force }
-    $publish = Invoke-LoggedProcess 'dotnet' @('publish', 'eng/MigrationReplay/MigrationReplay.csproj', '-c', 'Release', '-o', $toolPublish) $repo `
+    $publish = Invoke-LoggedProcess 'dotnet' @('publish', 'eng/MigrationReplay/MigrationReplay.csproj', '-c', 'Release', '-o', $toolPublish, '-p:RestoreLockedMode=true') $repo `
         (Join-Path $evidenceRoot 'migration-replay-publish.stdout.txt') (Join-Path $evidenceRoot 'migration-replay-publish.stderr.txt') 3600
     if ($publish.exitCode -ne 0) { throw 'Publishing the first-party replay helper failed.' }
-    if (!(Test-Path -LiteralPath (Join-Path $toolPublish 'MigrationReplay.dll'))) { throw 'MigrationReplay publish output is incomplete.' }
+    foreach ($file in 'MigrationReplay.dll', 'worker/render.mjs', 'worker/package-lock.json') {
+        if (!(Test-Path -LiteralPath (Join-Path $toolPublish $file) -PathType Leaf)) { throw "Missing replay artifact: $file" }
+    }
     $containerRuntime = [ordered]@{ image = $imageRecord; migrationReplaySha256 = Get-TreeHash $toolPublish; buildExitCode = $publish.exitCode }
 
     $results = [Collections.Generic.List[object]]::new()

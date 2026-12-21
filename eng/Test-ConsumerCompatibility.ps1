@@ -1,35 +1,9 @@
-<#
-.SYNOPSIS
-Checks that a consumer compiled against the selected published baseline still runs
-against the candidate package, and that the consumer recompiles against the
-candidate.
-
-.DESCRIPTION
-Binary and source compatibility are separate claims, so they are measured
-separately:
-
-- binary: build the consumer against the published baseline package, run it,
-  replace only the LithoSharp.dll in its output directory with the candidate
-  assembly taken from the candidate .nupkg, then run the same binary again.
-  Both runs must print identical output.
-- source: copy the same consumer, explicitly select the candidate version, restore
-  and build with a separate cache, verify the candidate assembly, and require
-  the same output.
-
-The package directories and NuGet cache are passed in, so the check works with
-the published packages, an isolated feed or a local build.
-
-.EXAMPLE
-& ./eng/Test-ConsumerCompatibility.ps1 `
-    -BaselinePackageDirectory .local/verification/1.1.0/v110-00-20260923/B0/packages `
-    -CandidatePackageDirectory .local/verification/1.1.0/v110-02-20260923/packages
-#>
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)] [string] $BaselinePackageDirectory,
     [Parameter(Mandatory)] [string] $CandidatePackageDirectory,
-    [Alias('LithoSharpVersion')] [ValidateNotNullOrEmpty()] [string] $BaselineVersion = '1.0.0',
-    [ValidateNotNullOrEmpty()] [string] $CandidateVersion = '1.1.0'
+    [Alias('LithoSharpVersion')] [ValidateNotNullOrEmpty()] [string] $BaselineVersion = '5.0.0',
+    [ValidateNotNullOrEmpty()] [string] $CandidateVersion = '6.0.0'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -103,19 +77,23 @@ try {
     $firstRun = Invoke-DotNet @($consumerDll) $binaryDirectory
     if ($firstRun.exit -ne 0) { throw "The consumer did not run against the baseline package.`n$($firstRun.output)" }
 
-    $candidateAssembly = Join-Path $temporary 'LithoSharp.dll'
-    $archive = [System.IO.Compression.ZipFile]::OpenRead($candidatePackage)
-    try {
-        $entry = $archive.Entries | Where-Object { $_.FullName -eq 'lib/net10.0/LithoSharp.dll' } | Select-Object -First 1
-        if ($null -eq $entry) { throw "lib/net10.0/LithoSharp.dll was not found in $candidatePackage" }
-        [System.IO.Compression.ZipFileExtensions]::ExtractToFile($entry, $candidateAssembly, $true)
+    $component = Get-Content -LiteralPath (Join-Path $repo 'eng/markdown/component.json') -Raw | ConvertFrom-Json
+    $parser = Join-Path $repo "eng/markdown/feed/$($component.fileName)"
+    if ((Get-FileHash -LiteralPath $parser).Hash -ne $component.sha256) { throw 'Unexpected Syntamark package bytes.' }
+    $bin = Join-Path $binaryDirectory 'bin/Release/net10.0'
+    $installed = Join-Path $bin 'LithoSharp.dll'
+    $baselineHash = (Get-FileHash -LiteralPath $installed).Hash
+    foreach ($id in @('LithoSharp', 'Syntamark')) {
+        $package = if ($id -eq 'LithoSharp') { $candidatePackage } else { $parser }
+        $archive = [IO.Compression.ZipFile]::OpenRead($package)
+        try {
+            $entry = $archive.GetEntry("lib/net10.0/$id.dll")
+            if (!$entry) { throw "lib/net10.0/$id.dll was not found in $package" }
+            [IO.Compression.ZipFileExtensions]::ExtractToFile($entry, (Join-Path $bin "$id.dll"), $true)
+        }
+        finally { $archive.Dispose() }
     }
-    finally { $archive.Dispose() }
-
-    $installed = Join-Path $binaryDirectory 'bin/Release/net10.0/LithoSharp.dll'
-    $baselineHash = (Get-FileHash -LiteralPath $installed -Algorithm SHA256).Hash
-    $candidateHash = (Get-FileHash -LiteralPath $candidateAssembly -Algorithm SHA256).Hash
-    Copy-Item -LiteralPath $candidateAssembly -Destination $installed -Force
+    $candidateHash = (Get-FileHash -LiteralPath $installed).Hash
 
     $secondRun = Invoke-DotNet @($consumerDll) $binaryDirectory
     $identical = $secondRun.exit -eq 0 -and $secondRun.output -eq $firstRun.output

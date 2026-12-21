@@ -6,7 +6,7 @@
     <Nullable>enable</Nullable>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <PackageId>LithoSharp.Mdx</PackageId>
-    <Version>5.0.0</Version>
+    <Version>6.0.0</Version>
     <PackageVersion Condition="'$(PackageVersion)' == ''">$(Version)</PackageVersion>
     <Authors>Htkym</Authors>
     <Description>Optional MDX and React rendering for documentation managed with LithoSharp C# types and builds.</Description>
@@ -14,17 +14,11 @@
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageIcon>icon.png</PackageIcon>
     <WarningsAsErrors>$(WarningsAsErrors);RS0016;RS0017</WarningsAsErrors>
-    <PackageValidationBaselineVersion>1.0.0</PackageValidationBaselineVersion>
-    <PackageValidationBaselineVersion Condition="$([System.String]::Copy('$(PackageVersion)').StartsWith('5.'))">4.0.0</PackageValidationBaselineVersion>
-    <PackageValidationBaselineVersion Condition="$([System.String]::Copy('$(PackageVersion)').StartsWith('4.'))">3.1.0</PackageValidationBaselineVersion>
-    <PackageValidationBaselineVersion Condition="$([System.String]::Copy('$(PackageVersion)').StartsWith('3.'))">2.2.0</PackageValidationBaselineVersion>
-    <PackageValidationBaselineVersion Condition="$([System.String]::Copy('$(PackageVersion)').StartsWith('2.'))">1.1.0</PackageValidationBaselineVersion>
     <EnablePackageValidation>true</EnablePackageValidation>
     <EnableStrictModeForCompatibleFrameworksInPackage>true</EnableStrictModeForCompatibleFrameworksInPackage>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../Shared/WatchLifecycleSidecar.cs" Link="WatchLifecycleSidecar.cs" />
-    <EmbeddedResource Include="Browser/*" />
     <ProjectReference Include="../LithoSharp/LithoSharp.csproj" />
     <PackageReference Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" Version="5.6.0" PrivateAssets="all" />
     <None Include="README.md" Pack="true" PackagePath="/" />

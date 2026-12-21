@@ -1,6 +1,6 @@
 using LithoSharp.Build;
 using LithoSharp.Diagnostics;
-using Syntamark.Compilation;
+using Syntamark;
 
 namespace LithoSharp.Content.Compilation;
 
@@ -24,35 +24,35 @@ internal sealed record RenderedHtmlOrigins(string HtmlHash, int HtmlLength, IRea
 
     internal static RenderedHtmlOrigins Bind(string html, string body, IReadOnlyList<MarkdownRenderOrigin> emitted, DocumentSource? source)
     {
-        var hash = SiteGenerator.ComputeTextContentSha256(html);
+        var hash = SiteFiles.ComputeTextContentSha256(html);
         if (emitted.Count == 0)
             return new(hash, html.Length, [], CurrentVersion);
         var located = new List<RenderedHtmlOrigin>();
         var known = source.CanMapBody(body, source?.FilePath)
             && (source?.SourceMap is not null || !string.IsNullOrWhiteSpace(source?.FilePath))
-            && MdHash.InvalidUnicode(html, CancellationToken.None) < 0;
+            && MarkdownDocumentFingerprints.IsValidUnicode(html);
         var bodySnapshot = known ? source!.SourceMap?.Output
-            ?? new MdSourceSnapshot("lithosharp:body:" + source.FilePath, MdHash.Compute(body), body) : null;
-        var output = bodySnapshot is null ? null : new MdSourceSnapshot("lithosharp:html:" + hash, hash, html);
-        var sourceTexts = new Dictionary<MdSourceSnapshot, SourceText>(ReferenceEqualityComparer.Instance);
+            ?? new SourceSnapshot("lithosharp:body:" + source.FilePath, MarkdownDocumentFingerprints.ExactBodyCacheHash(body), body) : null;
+        var output = bodySnapshot is null ? null : new SourceSnapshot("lithosharp:html:" + hash, hash, html);
+        var sourceTexts = new Dictionary<SourceSnapshot, TextCoordinateIndex>(ReferenceEqualityComparer.Instance);
         foreach (var origin in emitted)
         {
             if (!Valid(origin, html.Length, body.Length))
                 continue;
-            MdSourceMap? map = null;
+            SourceMap? map = null;
             if (output is not null && !origin.GeneratedCause)
             {
                 var same = !origin.TokenOnly && origin.HtmlLength == origin.BodyLength
                     && html.AsSpan(origin.HtmlStart, origin.HtmlLength).SequenceEqual(body.AsSpan(origin.BodyStart, origin.BodyLength));
-                map = new(output, [new MdSourceMapSegment(new(origin.HtmlStart, origin.HtmlLength),
-                    new(bodySnapshot!, new(origin.BodyStart, origin.BodyLength)), same ? MdSegmentKind.Linear : MdSegmentKind.Atomic)]);
+                map = new(output, [new SourceMapSegment(new(origin.HtmlStart, origin.HtmlLength),
+                    new(bodySnapshot!, new(origin.BodyStart, origin.BodyLength)), same ? MarkdownSegmentKind.Linear : MarkdownSegmentKind.Atomic)]);
                 if (source!.SourceMap is { } previous)
                     map = map.Compose([previous]);
             }
             var result = map is not null ? map.Map(new(origin.HtmlStart, origin.HtmlLength))
                 : origin.GeneratedCause && bodySnapshot is not null
                     ? source!.SourceMap?.Map(new(origin.BodyStart, origin.BodyLength))
-                        ?? new MdSourceMapResult([new(bodySnapshot, new(origin.BodyStart, origin.BodyLength))], MdMappingPrecision.Exact)
+                        ?? new SourceMapResult([new(bodySnapshot, new(origin.BodyStart, origin.BodyLength))], MarkdownMappingPrecision.Exact)
                     : null;
             var locations = result?.Origins.Select(range => Location(source!, range, sourceTexts)).ToArray() ?? [];
             var related = new List<SiteSourceLocation>();
@@ -79,13 +79,13 @@ internal sealed record RenderedHtmlOrigins(string HtmlHash, int HtmlLength, IRea
 
     internal static RenderedHtmlOrigins Embed(string finalHtml, IEnumerable<RenderedHtmlFragment> fragments)
     {
-        var hash = SiteGenerator.ComputeTextContentSha256(finalHtml);
+        var hash = SiteFiles.ComputeTextContentSha256(finalHtml);
         var located = new List<RenderedHtmlOrigin>();
-        var output = MdHash.InvalidUnicode(finalHtml, CancellationToken.None) < 0
-            ? new MdSourceSnapshot("lithosharp:artifact:" + hash, hash, finalHtml) : null;
+        var output = MarkdownDocumentFingerprints.IsValidUnicode(finalHtml)
+            ? new SourceSnapshot("lithosharp:artifact:" + hash, hash, finalHtml) : null;
         foreach (var group in fragments.Where(fragment => fragment.Html.Length != 0 && fragment.Origins.IsValid()
                      && fragment.Origins.HtmlLength == fragment.Html.Length
-                     && fragment.Origins.HtmlHash == SiteGenerator.ComputeTextContentSha256(fragment.Html))
+                     && fragment.Origins.HtmlHash == SiteFiles.ComputeTextContentSha256(fragment.Html))
                      .GroupBy(static fragment => fragment.Origins.HtmlHash, StringComparer.Ordinal))
         {
             var entries = group.ToArray();
@@ -105,9 +105,9 @@ internal sealed record RenderedHtmlOrigins(string HtmlHash, int HtmlLength, IRea
             // The producer declares the complete fragment. The native linear-map constructor verifies exact insertion identity.
             if (output is not null)
             {
-                var input = new MdSourceSnapshot("lithosharp:fragment:" + fragment.Origins.HtmlHash, fragment.Origins.HtmlHash, fragment.Html);
-                _ = new MdSourceMap(output,
-                    [new MdSourceMapSegment(new(start, fragment.Html.Length), new(input, new(0, fragment.Html.Length)), MdSegmentKind.Linear)]);
+                var input = new SourceSnapshot("lithosharp:fragment:" + fragment.Origins.HtmlHash, fragment.Origins.HtmlHash, fragment.Html);
+                _ = new SourceMap(output,
+                    [new SourceMapSegment(new(start, fragment.Html.Length), new(input, new(0, fragment.Html.Length)), MarkdownSegmentKind.Linear)]);
             }
             located.AddRange(fragment.Origins.Origins.Select(origin => origin with { Start = start + origin.Start }));
         }
@@ -116,8 +116,8 @@ internal sealed record RenderedHtmlOrigins(string HtmlHash, int HtmlLength, IRea
 
     internal RenderedHtmlOrigins Rebase(string original, string transformed, IReadOnlyList<RenderedHtmlInsertion> insertions)
     {
-        if (!IsValid() || HtmlLength != original.Length || HtmlHash != SiteGenerator.ComputeTextContentSha256(original))
-            return new(SiteGenerator.ComputeTextContentSha256(transformed), transformed.Length, [], CurrentVersion);
+        if (!IsValid() || HtmlLength != original.Length || HtmlHash != SiteFiles.ComputeTextContentSha256(original))
+            return new(SiteFiles.ComputeTextContentSha256(transformed), transformed.Length, [], CurrentVersion);
         var mapped = new List<RenderedHtmlOrigin>();
         foreach (var origin in Origins)
         {
@@ -130,7 +130,7 @@ internal sealed record RenderedHtmlOrigins(string HtmlHash, int HtmlLength, IRea
                 && original.AsSpan(origin.Start, origin.Length).SequenceEqual(transformed.AsSpan(start, origin.Length)))
                 mapped.Add(origin with { Start = start });
         }
-        return new(SiteGenerator.ComputeTextContentSha256(transformed), transformed.Length, mapped, CurrentVersion);
+        return new(SiteFiles.ComputeTextContentSha256(transformed), transformed.Length, mapped, CurrentVersion);
     }
 
     private static RenderedHtmlOrigins BindArtifact(string original, string hash, IReadOnlyList<RenderedHtmlOrigin> origins)
@@ -206,13 +206,13 @@ internal sealed record RenderedHtmlOrigins(string HtmlHash, int HtmlLength, IRea
         && origin.BodyStart >= 0 && origin.BodyLength > 0 && origin.BodyStart <= bodyLength && origin.BodyLength <= bodyLength - origin.BodyStart;
     private static bool IsHash(string value) => value is { Length: 64 } && value.AsSpan().IndexOfAnyExcept("0123456789abcdef") < 0;
     private static string OriginPath(DocumentSource source, string path) => path == source.OriginalSourceId && source.FilePath is not null ? source.FilePath : path;
-    private static SiteSourceLocation Location(DocumentSource source, MdSourceRange range,
-        IDictionary<MdSourceSnapshot, SourceText> sourceTexts)
+    private static SiteSourceLocation Location(DocumentSource source, SourceRange range,
+        IDictionary<SourceSnapshot, TextCoordinateIndex> sourceTexts)
     {
         if (!sourceTexts.TryGetValue(range.Source, out var text))
-            sourceTexts.Add(range.Source, text = new SourceText(range.Source.Text));
-        var from = text.GetLineAndColumn(range.Span.Start);
-        var to = text.GetLineAndColumn(range.Span.End);
+            sourceTexts.Add(range.Source, text = new TextCoordinateIndex(range.Source.Text));
+        var from = text.GetLinePosition(range.Span.Start);
+        var to = text.GetLinePosition(range.Span.End);
         var direct = source.SourceMap is null;
         return new(OriginPath(source, direct && source.FilePath is not null ? source.FilePath : range.Source.SourceId),
             from.Line + (direct ? source.BodyStartLine - 1 : 0), from.Column + (direct && from.Line == 1 ? source.BodyFirstColumnOffset : 0),

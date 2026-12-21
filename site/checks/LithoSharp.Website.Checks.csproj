@@ -6,7 +6,7 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="LithoSharp" Version="$(LithoSharpVersion)" />
-    <PackageReference Include="TUnit" Version="1.81.16" />
+    <PackageReference Include="TUnit" Version="1.95.9" />
     <Using Include="TUnit.Core" />
     <Compile Include="../examples/source/WebsiteExamples.cs" Link="WebsiteExamples.cs" />
   </ItemGroup>

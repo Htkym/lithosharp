@@ -16,7 +16,7 @@ $actual = @(Get-ChildItem -LiteralPath $feed -File | Where-Object {
     $_.Extension -in @('.nupkg', '.snupkg')
 } | ForEach-Object Name)
 if (@(Compare-Object $expected $actual -CaseSensitive).Count -ne 0) {
-    throw 'Security gate requires exactly the nine candidate packages and matching Core symbols archive.'
+    throw 'Security gate requires exactly the four candidate packages and matching Core symbols archive.'
 }
 if (!$Output) { $Output = Join-Path $repo ('.tmp/package-security-' + [Guid]::NewGuid().ToString('N')) }
 $Output = [IO.Path]::GetFullPath($Output)
@@ -139,10 +139,10 @@ foreach ($field in @('id', 'version', 'repository-commit')) {
 
 $directory = Join-Path $Output 'other-package-private'
 $null = New-Item -ItemType Directory -Path $directory
-$images = "LithoSharp.Images.$ExpectedVersion.nupkg"
-Copy-Item -LiteralPath (Join-Path $feed $images) -Destination $directory
-Add-ZipEntry (Join-Path $directory $images) '.npmrc'
-Assert-Rejected 'other-package/private' $directory 'Package contains private' 'LithoSharp.Images'
+$mdx = "LithoSharp.Mdx.$ExpectedVersion.nupkg"
+Copy-Item -LiteralPath (Join-Path $feed $mdx) -Destination $directory
+Add-ZipEntry (Join-Path $directory $mdx) '.npmrc'
+Assert-Rejected 'other-package/private' $directory 'Package contains private' 'LithoSharp.Mdx'
 
 foreach ($name in $expected) {
     if ((Get-FileHash -LiteralPath (Join-Path $feed $name) -Algorithm SHA256).Hash -cne $before[$name]) {

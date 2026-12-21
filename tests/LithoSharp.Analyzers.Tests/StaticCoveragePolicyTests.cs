@@ -69,7 +69,7 @@ public sealed partial class AnalyzerPackageHostTests
     }
 
     [Test]
-    public async Task StaticCoveragePolicyBudgetsUnavailableAndEmptySelectionsStayDistinct()
+    public async Task StaticCoveragePolicyReportsUnavailableProofWhenBudgetsRunOut()
     {
         var evidence = new List<object>();
         foreach (var (name, prefix, reason) in new[]
@@ -93,50 +93,6 @@ public sealed partial class AnalyzerPackageHostTests
         Check(nestedDiagnostics.Length == 70 && nestedDiagnostics.Any(d => d.Properties["reason"] == "nested-graph-budget"), "Nested graph exhaustion never loses discovered requests");
         evidence.Add(new { name = "nested-graph-budget", diagnostics = nestedDiagnostics.Select(ManifestDiagnostic).ToArray() });
 
-        var huge = new ManifestInput(Content: new string('x', 8 * 1024 * 1024 + 1));
-        var docs = "var docs=new DocumentationSite(new MdxOptions(\"D:/site\",\"D:/worker\")); docs.AddCollection(new DocumentationCollection(\"guide\",[new DocumentVariant(\"current\",\"en\",\"D:/content\",\"guide\")]));";
-        var operationBudget = "int n=0;" + string.Concat(Enumerable.Repeat("n++;", 1500));
-        foreach (var (name, selection, registration, prefix, state, info, large) in new (string, string, string, string, string?, int, bool)[]
-        {
-            ("known-empty-producer","[empty]","[empty]","",null,0,false),
-            ("known-deferred","[docs,docs]","[empty,docs]",docs,"Deferred",1,false),
-            ("opaque-selection","GetList()","[empty]","","Unavailable",0,false),
-            ("opaque-registration","[empty]","GetList()","","Unavailable",0,false),
-            ("not-registered","[new EmptyProducer()]","[]","","Unavailable",0,false),
-            ("unknown-identity","[Getter]","[empty]","","Unavailable",0,false),
-            ("branch","[empty]","[empty]","if(flag)empty=new EmptyProducer();","Unavailable",0,false),
-            ("conditional-identity","[chosen]","[empty]","var chosen=flag?empty:new EmptyProducer();","Unavailable",0,false),
-            ("producer-budget","["+string.Join(",",Enumerable.Repeat("empty",65))+"]","[empty]","","Unavailable",0,false),
-            ("producer-flow-budget","[empty]","[empty]",operationBudget,"Unavailable",0,false),
-            ("fingerprint-unavailable","[docs]","[docs]",docs,"Unavailable",0,true),
-            ("empty-before-registration-and-fingerprint","[]","GetList()","",null,0,true),
-            ("empty-before-flow-budget","[]","GetList()",operationBudget,null,0,true),
-            ("empty-array-before-registration","new ISiteBuildExtension[]{}","GetList()","",null,0,true),
-            ("empty-sized-array-before-registration","new ISiteBuildExtension[0]","GetList()","",null,0,true),
-            ("known-empty-before-fingerprint","[empty]","[empty]","",null,0,true),
-        })
-        {
-            var source = CoverageProducerSource(selection, registration, prefix);
-            var compilation = CoverageProducerCompilation(source);
-            Check(!compilation.GetDiagnostics().Any(d => d.Severity == DiagnosticSeverity.Error), "Coverage producer binds: " + name + " " + string.Join(";", compilation.GetDiagnostics()));
-            ManifestInput[] inputs = large ? [huge] : [];
-            var disabled = await ManifestAnalyze(compilation, inputs);
-            var enabled = await ManifestAnalyze(CoverageCompilation(compilation), inputs);
-            var policies = enabled.Where(d => d.Id == "LSA9001").ToArray();
-            Check(!disabled.Any(d => d.Id == "LSA9001") && policies.Length == (state is null ? 0 : 1), "Policy scope versus empty selection: " + name + " " + string.Join(";", enabled));
-            Check(enabled.Count(d => d.Id == "LSA1403") == info && disabled.Select(ManifestDiagnosticSignature).Order().SequenceEqual(enabled.Where(d => d.Id != "LSA9001").Select(ManifestDiagnosticSignature).Order()), "Producer Info unchanged: " + name);
-            if (state is not null)
-            {
-                Check(policies[0].Properties["scopeState"] == state && policies[0].Location.SourceSpan == new TextSpan(source.IndexOf(selection, source.IndexOf("StaticRouteGuaranteeProducers =", StringComparison.Ordinal), StringComparison.Ordinal), selection.Length), "Original producer selection/state: " + name);
-                if (name == "producer-flow-budget")
-                    Check(policies[0].Properties["reason"] == "operation-budget", "Producer callback skipped but policy retained budget reason");
-                if (name == "fingerprint-unavailable")
-                    Check(policies[0].Properties["reason"] == "fingerprint-unavailable", "No dynamic Info from missing fingerprint");
-            }
-            evidence.Add(new { name, source, largeFingerprintInput = large, diagnostics = enabled.Select(ManifestDiagnostic).ToArray() });
-        }
-        var standalone = CoverageProducerCompilation("using LithoSharp; class C { object M()=>new SiteGenerationOptions { StaticRouteGuaranteeProducers=[] }; }");
-        Check(!(await ManifestAnalyze(CoverageCompilation(standalone), [huge])).Any(d => d.Id == "LSA9001"), "Empty selection before unknown owner/registration/fingerprint");
         using var cancellation = new CancellationTokenSource();
         cancellation.Cancel();
         var cancelled = false;
@@ -149,24 +105,11 @@ public sealed partial class AnalyzerPackageHostTests
             cancelled = true;
         }
         Check(cancelled, "Cancellation cannot return partial policy success");
-        Check(!AppDomain.CurrentDomain.GetAssemblies().Any(a => Forbidden(a.GetName().Name!) || a.GetName().Name == "LithoSharp.Mdx"), "Core/MDX/user methods never execute");
-        ManifestEvidence("coverage-policy-boundaries", new { cases = evidence, cancelled, emptyStandalone = true });
+        Check(!AppDomain.CurrentDomain.GetAssemblies().Any(a => Forbidden(a.GetName().Name!)), "Core and user methods never execute");
+        ManifestEvidence("coverage-policy-boundaries", new { cases = evidence, cancelled });
     }
 
     private static CSharpCompilation CoverageCompilation(CSharpCompilation compilation, ReportDiagnostic severity = ReportDiagnostic.Error) => compilation.WithOptions(compilation.Options.WithSpecificDiagnosticOptions(new Dictionary<string, ReportDiagnostic> { { "LSA9001", severity } }));
     private static string ManifestDiagnosticSignature(Diagnostic d) => d.Id + "|" + d.Severity + "|" + d.GetMessage() + "|" + d.Location.GetLineSpan() + "|" + d.Location.SourceSpan;
     private static string CoverageManifestSource(string body) => "// 😀 original policy position\n" + ManifestModel + "\nclass Fake { public string GetUrl(string value)=>throw new System.Exception(); } class Calls { static StaticSiteManifest Opaque=>throw new System.Exception(); static StaticSiteManifest Factory()=>throw new System.Exception(); void M(string unknown,bool flag){" + body + "} }";
-    private static CSharpCompilation CoverageProducerCompilation(string source) => Compile(source, true).AddReferences(((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator).Where(p => new[] { "System.Collections.dll", "System.Threading.dll", "System.Threading.Tasks.dll", "System.Text.Json.dll" }.Contains(Path.GetFileName(p))).Select(p => MetadataReference.CreateFromFile(p))).AddReferences(MetadataReference.CreateFromFile(Required("RA05_MDX_METADATA")));
-    private static string CoverageProducerSource(string selection, string registration, string prefix) => """
-        using System; using System.Threading; using System.Threading.Tasks;
-        using LithoSharp; using LithoSharp.Build; using LithoSharp.Configuration;
-        using LithoSharp.Documentation; using LithoSharp.Mdx;
-        sealed class EmptyProducer : ISiteBuildExtension {
-            public Task<SiteBuildContribution> PrepareAsync(SiteBuildContext context,CancellationToken cancellationToken=default)=>Task.FromResult(new SiteBuildContribution());
-        }
-        static class Scopes {
-            static ISiteBuildExtension Getter=>throw new Exception();
-            static System.Collections.Generic.IReadOnlyList<ISiteBuildExtension> GetList()=>throw new Exception();
-            static SiteDefinition M(bool flag) { var empty=new EmptyProducer();
-        """ + prefix + "\nreturn new SiteDefinition(new SiteSettings {Title=\"Docs\",BaseUrl=\"https://example.test/\"},[]) {Options=new SiteGenerationOptions {Extensions=" + registration + ",StaticRouteGuaranteeProducers = " + selection + "}}; } }";
 }

@@ -1,24 +1,19 @@
 namespace LithoSharp.Content;
 
-public sealed record PostFrontMatter
+internal sealed record PostFrontMatter
 {
-    /// <summary>Post title.</summary>
     [System.ComponentModel.Description("Post title.")]
     public string Title { get; init; } = string.Empty;
 
-    /// <summary>Publication date and time.</summary>
     [System.ComponentModel.Description("Publication date and time.")]
     public DateTimeOffset Date { get; init; }
 
-    /// <summary>Short description of the post.</summary>
     [System.ComponentModel.Description("Short description of the post.")]
     public string Summary { get; init; } = string.Empty;
 
-    /// <summary>Post tags.</summary>
     [System.ComponentModel.Description("Post tags.")]
     public List<string> Tags { get; init; } = [];
 
-    /// <summary>Sources the post references.</summary>
     [System.ComponentModel.Description("Sources the post references.")]
     public List<PostSourceReference> Sources { get; init; } = [];
 

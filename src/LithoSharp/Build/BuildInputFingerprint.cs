@@ -13,7 +13,7 @@ internal static class BuildInputFingerprint
 
     public static string FromFile(string path)
     {
-        using var stream = OpenRead(path);
+        using var stream = File.OpenRead(path);
         EnsureRegularFile(stream.SafeFileHandle, path);
         return Convert.ToHexStringLower(SHA256.HashData(stream));
     }
@@ -31,15 +31,18 @@ internal static class BuildInputFingerprint
     internal static FileStream OpenVerifiedContainedRead(
         string inputRoot,
         string path,
-        bool asynchronous = false)
+        bool asynchronous = false,
+        FileShare share = FileShare.Read)
     {
         var fullRoot = Path.TrimEndingDirectorySeparator(Path.GetFullPath(inputRoot));
         var fullPath = Path.GetFullPath(path);
-        SiteGenerator.EnsureContainedPathHasNoNameSurrogateReparsePoints(
+        SiteFiles.EnsureContainedPathHasNoNameSurrogateReparsePoints(
             fullRoot,
             fullPath);
 
-        var stream = OpenRead(fullPath, asynchronous);
+        var stream = new FileStream(fullPath, FileMode.Open, FileAccess.Read, share,
+            bufferSize: asynchronous ? 4096 : 81920,
+            FileOptions.SequentialScan | (asynchronous ? FileOptions.Asynchronous : FileOptions.None));
         var verified = false;
         try
         {
@@ -62,20 +65,10 @@ internal static class BuildInputFingerprint
         var fullPath = Path.GetFullPath(expectedPath);
         EnsureRegularFile(handle, fullPath);
         EnsureContainedFinalPath(
-            SiteGenerator.NormalizePathComparisonIdentity(fullRoot),
-            SiteGenerator.NormalizePathComparisonIdentity(fullPath),
+            SiteFiles.NormalizePathComparisonIdentity(fullRoot),
+            SiteFiles.NormalizePathComparisonIdentity(fullPath),
             GetFinalPath(handle));
     }
-
-    private static FileStream OpenRead(string path, bool asynchronous = false) =>
-        new(
-            path,
-            FileMode.Open,
-            FileAccess.Read,
-            FileShare.Read,
-            bufferSize: asynchronous ? 4096 : 81920,
-            FileOptions.SequentialScan
-                | (asynchronous ? FileOptions.Asynchronous : FileOptions.None));
 
     private static void EnsureRegularFile(SafeFileHandle handle, string path)
     {
@@ -171,7 +164,13 @@ internal static class BuildInputFingerprint
                 FileNameNormalized);
             if (length == 0)
             {
-                throw new Win32Exception(Marshal.GetLastPInvokeError());
+                var error = new Win32Exception(Marshal.GetLastPInvokeError());
+                throw error.NativeErrorCode switch
+                {
+                    2 => new FileNotFoundException(error.Message, error),
+                    3 => new DirectoryNotFoundException(error.Message, error),
+                    _ => error
+                };
             }
 
             if (length < buffer.Capacity)

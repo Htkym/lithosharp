@@ -1,37 +1,39 @@
-# MDX と React のサンプル
+# LithoSharp.MdxSample
 
-[English](README.md)
+[English](https://github.com/Htkym/lithosharp/blob/main/samples/LithoSharp.MdxSample/README.md) | 日本語
 
-このサンプルはリポジトリ内のプロジェクトを参照します。公開パッケージを使う場合は
-[MDX Quick Start](../../docs/quickstart.ja.md)から始めてください。
-.NET 10 SDK（10.0.300 以降の対応する feature band）と Node.js 24.13.0 を使います。
-
-リポジトリのルートで実行します。
+静的な MDX ページと操作できる MDX ページを 1 つの `DocsSite` で生成します。リポジトリ指定の SDK、.NET 10 ランタイム、Node.js 24.13.0 を用意してください。次の手順ではリポジトリ内のコードを実行します。
 
 ```sh
 npm ci --prefix src/LithoSharp.Mdx/worker --ignore-scripts --no-audit --no-fund
-dotnet run --project samples/LithoSharp.MdxSample -c Release
-dotnet run --project src/LithoSharp.Tool -- check-output --output samples/LithoSharp.MdxSample/.artifacts/site --base-url https://example.com/ --format json
+cd samples/LithoSharp.MdxSample
+dotnet run -c Release -f net10.0
 ```
 
-出力は `samples/LithoSharp.MdxSample/.artifacts/site` です。HTTP で配信してください。
-`file:` URL ではモジュールの読み込みとサービスワーカーを利用できません。
+[ファクトリ](SiteFactory.cs) はサンプル内の `content/` を読み、同じディレクトリの `dist/` に出力します。リポジトリ直下から `dotnet run --project samples/LithoSharp.MdxSample -c Release` を実行しても入出力先は同じです。`/guide/static/` から、ページ全体を操作できる例と、一部の部品だけを操作できる例に移動できます。LithoSharp 6.0.0 でプレビューする場合は、サンプルのディレクトリで次のコマンドを実行します。
 
-静的な MDX、ページ全体の hydration へのフォールバック、load・idle・visible・media・manual の
-明示的な island、隔離した環境内のライブコードを示します。
-ファクトリではローカル検索、プログレッシブナビゲーション、オフライン対応を有効にしています。
-`--page-hydration` は比較用のモードを選択し、`--offline-disabled` はオフライン対応を終了するリビジョン、
-`--next-revision` は更新用のフィクスチャーを生成します。
+```sh
+lithosharp build LithoSharp.MdxSample.csproj
+lithosharp serve LithoSharp.MdxSample.csproj
+```
 
-`check-output` は現在のローカル HTML/CSS と参照先・アンカーの関係を調べます。
-ブラウザーの hydration、オフライン動作、現在の原稿との一致を検証するものではありません。
-対話機能はブラウザーで確認してください。MDX とコンポーネントのコードはビルド実行者の権限で動きます。信頼できるコードだけをビルドしてください。
+## ブラウザー向けの追加サンプル
 
-共通のフロントマター処理は選定した Syntamark 2 の runtime と Source の組み合わせを使います。
-MDX 本文は引き続き worker が解析します。エディターの MDX シンボルは見出し単位であり、
-ネイティブ Markdown の節全体を使うアウトラインとは別です。
-独自の C# スキーマと生成した参照は[Docs サンプル](../LithoSharp.DocsSample/README.ja.md)を参照してください。
+`dotnet run -c Release -- --browser-demo` を実行すると、`/sub/` 配下で公開する次の例も生成します。既定のサイトでは Service Worker と閲覧数の計測を使いません。
 
-`SiteFactory.cs` はリポジトリのソースから worker を解決します。NuGet の利用側では
-`new MdxOptions(context.ProjectDirectory)` でライブラリの隣にある同梱 worker を解決できます。そのディレクトリを明示的に復元してください。
-[MDX](../../docs/mdx.ja.md)、[性能](../../docs/performance.ja.md)、[既知の制約](../../docs/known-limitations.ja.md)も参照してください。
+| 出力先 | 動作 |
+| --- | --- |
+| `.artifacts/plain` | サブパス配下で共通ナビゲーションと MDX の操作を使う |
+| `.artifacts/current` | オフラインで閲覧でき、ボタンで閲覧数の計測に同意できる |
+| `.artifacts/next` | 読者がボタンを押してオフライン版を更新できる |
+| `.artifacts/retired` | このサイトのキャッシュを削除し、Service Worker の登録を解除する |
+
+[追加サンプル](BrowserDemo.cs) は、仮出力したファイルからキャッシュ対象の一覧を作ります。更新を試すには、HTTPS または localhost の同じ URL で公開する内容を順に切り替えてください。計測に同意している間だけ、閲覧したページのパスを `/sub/metrics` に送ります。ブラウザーテストではこのリクエストを捕捉します。静的ファイルの配信だけでは集計できません。
+
+ブラウザーテストの依存パッケージと Playwright の Chromium、Firefox を用意し、リポジトリ直下の PowerShell で `./eng/Test-MdxBrowser.ps1` を実行します。テストは Release ビルドを使い、厳格なコンテンツセキュリティポリシーの下で静的ページと画面遷移を検証します。編集可能なコード例では、隔離したフレーム内で入力した JavaScript を実行するため、別の配信環境で検証します。
+
+モジュールの読み込み、対話型コンポーネント、静的な代替表示、ワーカーの設定については [MDX のガイド](https://github.com/Htkym/lithosharp/blob/main/docs/mdx.ja.md)をご覧ください。
+
+## 操作できるページを試す
+
+`/guide/interactive/` を開き、カウンターを 3 から 4 に進め、言語タブを切り替えます。切り替え後のクエリ文字列を残してページを再読み込みし、生成済みの本文とブラウザー側の処理を確認します。

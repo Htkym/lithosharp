@@ -1,6 +1,6 @@
 namespace LithoSharp;
 
-public sealed class ToolingCapabilityInfo
+internal sealed class ToolingCapabilityInfo
 {
     public ToolingCapabilityInfo(string name, string maturity, string schemaVersion, string description, IReadOnlyList<string> scope)
     {
@@ -22,7 +22,7 @@ public sealed class ToolingCapabilityInfo
     public IReadOnlyList<string> Scope { get; }
 }
 
-public sealed class ToolingContractInfo
+internal sealed class ToolingContractInfo
 {
     public ToolingContractInfo(string name, string maturity, string schemaVersion, string description)
     {
@@ -41,7 +41,7 @@ public sealed class ToolingContractInfo
     public string Description { get; }
 }
 
-public sealed class ToolingIdentityInfo
+internal sealed class ToolingIdentityInfo
 {
     public ToolingIdentityInfo(string name, string version)
     {
@@ -54,7 +54,7 @@ public sealed class ToolingIdentityInfo
     public string Version { get; }
 }
 
-public sealed class ToolingProjectInfo
+internal sealed class ToolingProjectInfo
 {
     public ToolingProjectInfo(bool resolved, string? coreVersion, string reason)
     {
@@ -70,7 +70,7 @@ public sealed class ToolingProjectInfo
     public string Reason { get; }
 }
 
-public sealed class ToolingCapabilitiesReport
+internal sealed class ToolingCapabilitiesReport
 {
     public ToolingCapabilitiesReport(
         string schemaVersion,
@@ -114,7 +114,7 @@ public sealed class ToolingCapabilitiesReport
 }
 
 /// <summary>Detect support through advertised capability names, not versions or logs. Unknown names are ignored; missing required capabilities disable the corresponding feature with an explanation.</summary>
-public static class ToolingCapabilities
+internal static class ToolingCapabilities
 {
     public const string DocumentInspection = "document-inspection";
 

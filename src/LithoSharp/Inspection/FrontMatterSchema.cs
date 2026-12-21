@@ -3,7 +3,7 @@ using LithoSharp.Documentation;
 
 namespace LithoSharp.Inspection;
 
-public sealed class FrontMatterFieldInfo
+internal sealed class FrontMatterFieldInfo
 {
     internal FrontMatterFieldInfo(
         string key,
@@ -55,7 +55,7 @@ public sealed class FrontMatterFieldInfo
     public bool RequiresBuildValidation { get; }
 }
 
-public sealed class FrontMatterSchema
+internal sealed class FrontMatterSchema
 {
     internal FrontMatterSchema(
         string name,
@@ -85,7 +85,7 @@ public sealed class FrontMatterSchema
     public bool RequiresBuildValidation => !IsBuiltIn || Fields.Any(member => member.RequiresBuildValidation);
 }
 
-public static class FrontMatterSchemas
+internal static class FrontMatterSchemas
 {
     public static FrontMatterSchema Document { get; } =
         new ReflectionContentFrontMatterBinder<DocumentFrontMatter>().DescribeSchema("document", isBuiltIn: true);

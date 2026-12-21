@@ -2,11 +2,10 @@
 
 [English](https://github.com/Htkym/lithosharp/blob/main/src/LithoSharp.Generators/README.md) | [日本語](https://github.com/Htkym/lithosharp/blob/main/src/LithoSharp.Generators/README.ja.md)
 
-Connect your .NET documentation schema to generated binders, catalogs and typed references during C# builds. These Roslyn incremental generators inspect explicitly declared static Markdown collections; missing required fields are compiler diagnostics rather than a late layout failure.
-Use matching LithoSharp packages. Reference `LithoSharp` normally, then add this package as a private analyzer:
+LithoSharp 6.0.0 includes a source generator that checks Markdown inputs and generates binders, catalogs and typed references during a C# build. Add this reference to your project.
 
 ```xml
-<PackageReference Include="LithoSharp.Generators" Version="3.1.0" PrivateAssets="all" />
+<PackageReference Include="LithoSharp" Version="6.0.0" />
 ```
 
 Declare a top-level, nongeneric `static partial` class with
@@ -107,20 +106,27 @@ The compiler fingerprint records original C# and AdditionalText buffers, relevan
 
 ## Markdown parsing
 
-The generator embeds the matched Syntamark 2 Source artifact for Markdown and
-native YAML parsing. It does not depend on YamlDotNet.
-It does not load the Core or Syntamark runtime DLL into the compiler host.
-See the [migration guide](https://github.com/Htkym/lithosharp/blob/main/docs/migration-3.0.md)
+The generator uses Syntamark 4.0.1 to read Markdown headers and parse YAML.
+The compiler loads the `netstandard2.0` build of `Syntamark.dll` from
+`analyzers/dotnet/cs` in the package. It loads neither Core nor YamlDotNet.
+See the [migration guide](https://github.com/Htkym/lithosharp/blob/main/docs/migration-6.0.md)
 for attributes, supported YAML and package versions.
 
-The header-only `frontmatter-scan/1` analysis stops at a closing delimiter. Its
-1,048,576 UTF-16-code-unit header limit excludes the following body. `Closed`
-establishes header delimiters and Unicode, not YAML/schema validity or body validity.
-YAML/schema errors are `LSG005/006`; unavailable header analysis is `LSG002` and
-keeps the generated lookup Open. Original BOM/CRLF-aware locations are retained.
-Invalid body Unicode can also leave the manifest fingerprint unavailable even
-when header/schema validation succeeds, so it does not establish a Closed lookup.
+`ScanFrontMatter` (`frontmatter-scan/1`) stops at the closing delimiter.
+The header limit of 1,048,576 UTF-16 code units excludes the body.
+`Closed` confirms that both delimiters exist and the header contains valid Unicode.
+The generator then validates the YAML and schema.
+
+YAML and schema errors produce `LSG005` or `LSG006`. An incomplete header scan
+produces `LSG002`. Diagnostics preserve original locations, including BOM and CRLF.
+Each error leaves the generated manifest lookup `Open`. Even after a successful
+header check, invalid Unicode in the body can prevent fingerprinting and leave
+the lookup `Open`.
 
 ## Fixed full HTML plans
 
 `FixedHtmlSiteAttribute` and `FixedHtmlPageAttribute` opt a static partial class into the limited fixed-file owner. The generated `FixedHtmlPlan` calls only the declared page methods, snapshots their HTML as strict UTF-8 generated assets, and publishes through `FixedHtmlSitePlan.GenerateAsync`. Invalid declaration shapes and duplicate output files are `LSG001` errors. Dynamic page methods are valid runtime content but are not Closed compiler evidence. No site-wide anchor manifest or closure for arbitrary factories, layouts, extensions or Markdown headings is emitted. See the [LSA1202 subset and example](https://github.com/Htkym/lithosharp/blob/main/src/LithoSharp.Analyzers/README.md#lsa1202).
+
+## Upgrade a collection from v5
+
+Keep the collection declaration and its `AdditionalFiles` metadata together when moving to the combined `LithoSharp` package. The compiler extension includes the netstandard2.0 assembly of Syntamark 4.0.1. Remove any previous `Syntamark.Source` import and check the generated catalog after restoring.

@@ -4,13 +4,13 @@ using Syntamark;
 
 namespace LithoSharp.OpenKnowledge;
 
-public enum OkfTrustTier { Unverified, NoRecords, Indeterminate, MachineConfirmed, HumanReviewed }
-public enum OkfFreshness { NoDeadline, Fresh, Stale, Invalid }
-public enum OkfDiagnosticCategory { Structure, Quality, Unsupported, ResourceLimit, Io, Canceled, PublicationPolicy }
-public enum OkfConformance { Conformant, NonConformant, NotAssessed }
+internal enum OkfTrustTier { Unverified, NoRecords, Indeterminate, MachineConfirmed, HumanReviewed }
+internal enum OkfFreshness { NoDeadline, Fresh, Stale, Invalid }
+internal enum OkfDiagnosticCategory { Structure, Quality, Unsupported, ResourceLimit, Io, Canceled, PublicationPolicy }
+internal enum OkfConformance { Conformant, NonConformant, NotAssessed }
 
 /// <summary>A recorded assertion; an actor name does not establish identity or truth.</summary>
-public sealed class OkfVerificationEvent
+internal sealed class OkfVerificationEvent
 {
     internal OkfVerificationEvent(YamlNode raw, string? actor, DateTimeOffset? at, bool timestampIsValid, bool isCurrent)
     {
@@ -25,7 +25,7 @@ public sealed class OkfVerificationEvent
     public bool IsCurrent { get; }
 }
 
-public sealed class OkfSource
+internal sealed class OkfSource
 {
     internal OkfSource(YamlNode raw, YamlNode? commonUsageWindow, bool isVersion03)
     {
@@ -44,10 +44,10 @@ public sealed class OkfSource
 }
 
 /// <summary>A usable declared parameter. Raw retains its full YAML mapping.</summary>
-public sealed record OkfParameter(YamlNode Raw, string Name, string Type, bool Required);
+internal sealed record OkfParameter(YamlNode Raw, string Name, string Type, bool Required);
 
 /// <summary>Noncoercing known views over the original ordered YAML tree.</summary>
-public sealed partial class OkfMetadata
+internal sealed partial class OkfMetadata
 {
     internal OkfMetadata(YamlNode raw, DateTimeOffset asOf, Action<string, string, YamlNode?> warn, bool isVersion03 = false)
     {

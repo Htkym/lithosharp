@@ -3,7 +3,7 @@ using LithoSharp.Configuration;
 using LithoSharp.Content;
 using LithoSharp.Content.Compilation;
 using LithoSharp.Inspection;
-using Syntamark.Compilation;
+using Syntamark;
 
 namespace LithoSharp.Tests;
 
@@ -13,9 +13,9 @@ public sealed class MarkdownProfileIntegrationTests
     public async Task DocumentAnalysisFootnoteLinksRetainFullOriginalOffsets()
     {
         const string raw = "\uFEFF---\r\ntitle: 😀\r\n---\r\n# Guide\r\n\r\nUse[^n].\r\n\r\n[^n]: Note.\r\n";
-        var analysis = MdParser.AnalyzeWithBlocks(raw, MdAnalysisParts.Headings | MdAnalysisParts.Links,
+        var analysis = MarkdownParser.Analyze(raw, MarkdownAnalysisParts.Headings | MarkdownAnalysisParts.Links | MarkdownAnalysisParts.Syntax,
             "inspection", "guide.md", null,
-            new MdOptions(profileId: MarkdownOptions.DocumentationProfile), CancellationToken.None);
+            new MarkdownParseOptions(profileId: MarkdownOptions.DocumentationProfile), CancellationToken.None);
         var links = MarkdownAnalysisAdapter.InspectionLinks(analysis, CancellationToken.None);
         var reference = links.Single(static link => link.RawText == "[^n]");
         await Assert.That(reference.Url).IsEqualTo("#fn-1");
@@ -24,16 +24,39 @@ public sealed class MarkdownProfileIntegrationTests
     }
 
     [Test]
-    public async Task OmittedFootnoteDefinitionsDoNotConsumeVisibleHeadingIds()
+    public async Task HeaderlessBomOffsetsAndHiddenFootnoteContentMatchPublishedHeadings()
+    {
+        var inspection = DocumentInspection.Inspect("guide.md", "\uFEFF# Main[^missing]\r\n\r\n[Go](#hidden)\r\n\r\n[^unused]: # Hidden\n\n    [private](secret.md)");
+        await Assert.That(inspection.Headings.Count).IsEqualTo(1);
+        await Assert.That(inspection.Headings[0].Location!.Column).IsEqualTo(2);
+        await Assert.That(inspection.Links.Select(l => l.Url)).IsEquivalentTo(["#hidden"]);
+        await Assert.That(inspection.Diagnostics.Single(d => d.Id == "LMD031").Location!.Column).IsEqualTo(10);
+        var rendered = new LithoMarkdownCompiler().Analyze("## !!!\n\n## section\n");
+        await Assert.That(rendered.Html).Contains("""id="section-1">!!!""");
+        await Assert.That(rendered.Html).Contains("""id="section">section""");
+    }
+
+    [Test]
+    public async Task FullDocumentDiagnosticsUseTheRawOffsetOnce()
+    {
+        const string raw = "\uFEFF---\r\ntitle: 😀\r\n---\r\n# Guide\r\n\r\n😀 $x$.\r\n";
+        var analysis = MarkdownAnalysisAdapter.InspectDocument(raw, "guide.md", default);
+        var diagnostic = LithoLimits.MapDiagnostics(analysis, "guide.md").Single();
+        await Assert.That(diagnostic.Id).IsEqualTo("LIT002");
+        await Assert.That((diagnostic.Location!.Line, diagnostic.Location.Column)).IsEqualTo(((int?)6, (int?)4));
+    }
+
+    [Test]
+    public async Task OmittedFootnoteDefinitionsPreserveSourceAssignedHeadingIds()
     {
         const string body = "[^unused]: # Repeat\n\n# Repeat\n\nUse[^n].\n\n"
             + "[^n]: # Repeat\n\n[^n]: # Hidden\n\n# Hidden\n";
         var result = Compiler(MarkdownOptions.DocumentationProfile).Analyze(body);
         await Assert.That(result.Semantics!.Headings.Select(static heading => (heading.Text, heading.Id)))
-            .IsEquivalentTo(new[] { ("Repeat", (string?)"repeat"), ("Repeat", "repeat-1"), ("Hidden", "hidden") });
+            .IsEquivalentTo(new[] { ("Repeat", (string?)"repeat-1"), ("Repeat", "repeat-2"), ("Hidden", "hidden-1") });
         var renderedIds = Regex.Matches(result.Html, "<h[1-6] id=\"([^\"]+)\"")
             .Select(static match => match.Groups[1].Value).ToArray();
-        await Assert.That(renderedIds).IsEquivalentTo(new[] { "repeat", "repeat-1", "hidden" });
+        await Assert.That(renderedIds).IsEquivalentTo(new[] { "repeat-1", "repeat-2", "hidden-1" });
         await Assert.That(result.Html).DoesNotContain("id=\"hidden-2\"");
     }
 
@@ -77,24 +100,24 @@ public sealed class MarkdownProfileIntegrationTests
     }
 
     [Test]
-    public async Task ExplicitProfilesKeepLegacyOutputAndUseNativeCommonMarkInterpretation()
+    public async Task DocumentationIsDefaultAndCommonMarkEscapesHtmlWithoutExtensions()
     {
         const string body = "---\n\n# Guide $x$\n\n~~strike~~ and [^n].\n\n[^n]: Note\n\n<div>\n# Inside HTML\n</div>\n";
-        var legacy = new LithoMarkdownCompiler().Analyze(body);
-        var explicitLegacy = Compiler(MarkdownOptions.LegacyProfile).Analyze(body);
+        var documentation = new LithoMarkdownCompiler().Analyze(body);
+        var explicitDocumentation = Compiler(MarkdownOptions.DocumentationProfile).Analyze(body);
         var commonMark = Compiler(MarkdownOptions.CommonMarkProfile).Analyze(body);
-        await Assert.That(explicitLegacy.Html).IsEqualTo(legacy.Html);
-        await Assert.That(legacy.Html).Contains("<del>strike</del>");
-        await Assert.That(legacy.Html).Contains("[^n]");
+        await Assert.That(explicitDocumentation.Html).IsEqualTo(documentation.Html);
+        await Assert.That(documentation.Html).Contains("<del>strike</del>");
+        await Assert.That(documentation.Html).Contains("role=\"doc-noteref\"");
         await Assert.That(commonMark.Html).Contains("~~strike~~");
         await Assert.That(commonMark.Html).Contains("&lt;div&gt;");
         await Assert.That(commonMark.Html).DoesNotContain("<div>");
         await Assert.That(commonMark.Html).DoesNotContain("id=\"inside-html\"");
         await Assert.That(commonMark.Html).Contains("<hr />");
-        var native = MdParser.AnalyzeWithBlocks(body, MdAnalysisParts.Headings, "test", "body", null,
-            new MdOptions(MdInputKind.Body, profileId: MarkdownOptions.CommonMarkProfile), CancellationToken.None);
+        var native = MarkdownParser.Analyze(body, MarkdownAnalysisParts.Headings, "test", "body", null,
+            new MarkdownParseOptions(MarkdownInputKind.Body, profileId: MarkdownOptions.CommonMarkProfile), CancellationToken.None);
         await Assert.That(commonMark.Semantics!.Headings.Select(static heading => (heading.Text, heading.Id)))
-            .IsEquivalentTo(native.Headings!.Select(static heading => (heading.Text.Text!, (string?)heading.Anchor)));
+            .IsEquivalentTo(native.Headings!.Select(static heading => (heading.Text.Text!, (string?)heading.Slug)));
         await Assert.That(Compiler(MarkdownOptions.DocumentationProfile).Fingerprint == Compiler(MarkdownOptions.CommonMarkProfile).Fingerprint).IsFalse();
         await Assert.That(() => Compiler("unknown/1")).Throws<ArgumentException>();
     }
@@ -106,50 +129,17 @@ public sealed class MarkdownProfileIntegrationTests
         const string header = "\uFEFF---\r\ntitle: Test\r\n---\r\n";
         var raw = header + body;
         await using var workspace = new DocumentWorkspace();
-        var legacy = await workspace.InspectVersionedAsync("guide.md", raw, 1, 1);
-        var docs = await workspace.InspectVersionedAsync("guide.md", raw, 1, 1,
-            new DocumentInspectionOptions { Markdown = new MarkdownOptions { ProfileId = MarkdownOptions.DocumentationProfile } });
-        var commonMark = DocumentInspection.Inspect("guide.md", raw,
+        var docs = await workspace.InspectVersionedAsync("guide.md", raw, 1, 1);
+        var commonMark = await workspace.InspectVersionedAsync("guide.md", raw, 1, 1,
             new DocumentInspectionOptions { Markdown = new MarkdownOptions { ProfileId = MarkdownOptions.CommonMarkProfile } });
-        await Assert.That(legacy.Diagnostics.Any(static item => item.Id == "LIT001")).IsTrue();
-        await Assert.That(docs.Diagnostics.Any(static item => item.Id == "LIT001")).IsFalse();
+        await Assert.That(commonMark.Links.Any(static item => item.Url == "#fn-1")).IsFalse();
+        await Assert.That(docs.Diagnostics.Any(static item => item.Id == "LMD031")).IsFalse();
         await Assert.That(docs.Links.Single(static item => item.RawText == "[^n]").Url).IsEqualTo("#fn-1");
         await Assert.That(commonMark.FrontMatter["title"]).IsEqualTo("Test");
         await Assert.That(commonMark.Headings.Single().Text).IsEqualTo("Guide");
         await Assert.That(commonMark.Headings.Single().Location!.Line).IsEqualTo(6);
         await Assert.That(commonMark.Diagnostics.Any(static item => item.Id is "LSM001" or "LSM002")).IsFalse();
-        await Assert.That(ReferenceEquals(legacy, docs)).IsFalse();
-    }
-
-    [Test]
-    public async Task ChangingSiteProfileRegeneratesCachedArticleWithFootnotes()
-    {
-        using var workspace = new TemporaryWorkspace();
-        var output = Path.Combine(workspace.Root, "output");
-        var timestamp = new DateTimeOffset(2026, 9, 6, 12, 0, 0, TimeSpan.Zero);
-        var post = new MarkdownPost("guide.md", "guide",
-            new PostFrontMatter { Title = "Guide", Date = timestamp, Summary = "Guide." },
-            "# Guide\n\nText[^n].\n\n[^n]: Note.\n", "posts/guide.html");
-        var settings = new SiteSettings { Title = "Profiles", BaseUrl = "https://example.test/docs/" };
-        var customization = new SiteCustomization { Template = new BlogSiteTemplate(), FaviconSourceDirectory = Path.Combine(workspace.Root, "no-favicons") };
-        var options = new SiteGenerationOptions { BuildTimestamp = timestamp };
-        var generator = new SiteGenerator();
-        var first = await generator.GenerateWithOptionsAsync(settings, [post], output, true,
-            customization, options, CancellationToken.None);
-        var path = Path.Combine(output, "posts", "guide.html");
-        await Assert.That(await File.ReadAllTextAsync(path)).Contains("Text[^n]");
-        var docs = options with
-        {
-            PreviousBuildPlan = first.BuildPlan,
-            Markdown = new MarkdownOptions { ProfileId = MarkdownOptions.DocumentationProfile },
-        };
-        var second = await generator.GenerateWithOptionsAsync(settings, [post], output, false,
-            customization, docs, CancellationToken.None);
-        await Assert.That(await File.ReadAllTextAsync(path)).Contains("role=\"doc-noteref\"");
-        await generator.GenerateWithOptionsAsync(settings, [post], output, false,
-            customization, options with { PreviousBuildPlan = second.BuildPlan }, CancellationToken.None);
-        await Assert.That(await File.ReadAllTextAsync(path)).Contains("Text[^n]");
-        await Assert.That(await File.ReadAllTextAsync(path)).DoesNotContain("role=\"doc-noteref\"");
+        await Assert.That(ReferenceEquals(commonMark, docs)).IsFalse();
     }
 
     private static LithoMarkdownCompiler Compiler(string profile) => new(

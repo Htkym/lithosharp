@@ -1,4 +1,4 @@
-using Syntamark.Compilation;
+using Syntamark;
 using System.Text.Json;
 using LithoSharp.Content.Compilation;
 using LithoSharp.Diagnostics;
@@ -32,7 +32,7 @@ public sealed class SiteDiagnosticContractTests
     [Test]
     public async Task SourceSpanMapsToStartAndEnd()
     {
-        var source = new SourceText("ab\ncd");
+        var source = new TextCoordinateIndex("ab\ncd");
         var location = new SourceSpan(0, 5).ToSourceLocation("doc.md", source);
 
         await Assert.That(location.Line).IsEqualTo(1);
@@ -73,25 +73,5 @@ public sealed class SiteDiagnosticContractTests
         await Assert.That(region.GetProperty("endLine").GetInt32()).IsEqualTo(5);
         await Assert.That(region.GetProperty("endColumn").GetInt32()).IsEqualTo(6);
         await Assert.That(result.GetProperty("properties").GetProperty("category").GetString()).IsEqualTo("content");
-    }
-
-    [Test]
-    public async Task BuildReportPreservesContract()
-    {
-        var report = new SiteBuildReport(
-            new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.Zero),
-            "Production",
-            "Template",
-            diagnostics:
-            [
-                new SiteDiagnostic("LS001", SiteDiagnosticSeverity.Error, "bad", new SiteSourceLocation("a.md", 3, 4, 3, 9), "content", [new SiteSourceLocation("b.md", 1, 1)]),
-                new SiteDiagnostic("LS002", SiteDiagnosticSeverity.Warning, "outside"),
-            ]);
-
-        await Assert.That(report.Diagnostics.Count).IsEqualTo(2);
-        await Assert.That(report.Diagnostics[0].Location?.EndColumn).IsEqualTo(9);
-        await Assert.That(report.Diagnostics[0].Category).IsEqualTo("content");
-        await Assert.That(report.Diagnostics[0].RelatedLocations.Count).IsEqualTo(1);
-        await Assert.That(report.Diagnostics[1].Location).IsNull();
     }
 }

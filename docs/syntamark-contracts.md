@@ -2,87 +2,32 @@
 
 [日本語](syntamark-contracts.ja.md)
 
-LithoSharp consumes a fixed Syntamark runtime/Source pair.
-The runtime provides public analysis APIs; Source embeds the portable parser in
-compiler hosts. Source is not a second copy of the runtime's public facade.
-Do not mix versions or substitute a Source package merely because its name matches.
-The [Syntamark repository](https://github.com/Htkym/syntamark) owns its complete
-standalone API reference and installation guide.
+LithoSharp 6.0 uses [Syntamark 4.0.1](https://www.nuget.org/packages/Syntamark/4.0.1) for site builds, editor diagnostics, proofreading and compiler extensions. A project upgrading from 5.0 can remove its old parser source import. Restore the v6 package and rebuild the project, including any generated manifests.
+
+## Packages and hosts
+
+The CLI and library load the parser for their target framework. The Roslyn generator and analyzer ship the same package’s `netstandard2.0` assembly beside the compiler extensions in `analyzers/dotnet/cs`. Keep these DLLs together when testing an unpacked package. The generator calls `ScanFrontMatter` on Roslyn’s `SourceText` to locate the YAML header without parsing the body.
+
+For a source build, [the component manifest](../eng/markdown/component.json) identifies the signed package, its upstream commit and the hashes of all three assemblies. [The intake guide](../eng/markdown/README.md) explains how to check them. Projects that call Syntamark directly can follow its [v4 migration guide](https://github.com/Htkym/syntamark/blob/v4.0.1/docs/migration-v4.md).
 
 ## Profiles and rendering
 
-`lithosharp-markdown/1` remains LithoSharp's default. `commonmark/0.31.2` and
-`syntamark-docs/2` are explicit choices. The docs profile enables native footnotes
-and directive syntax. LithoSharp owns HTML rendering, heading slugs, routes and
-registered typed component execution; a parser fact does not authorize executable
-expressions or arbitrary user components. MDX has its separate trusted worker.
-See [profiles](markdown-profiles.md), [MDX](mdx.md) and [typed components](typed-markdown-collections.md).
+The documentation profile is `syntamark/4`. It enables YAML front matter, tables, task lists, strikethrough, autolinks, alerts, footnotes, directives and math. `commonmark/0.31.2` selects the standard body syntax. LithoSharp reads a separate header for either body profile. Changes to the parser, profile or feature set invalidate the corresponding compilation cache.
 
-## Source positions and selected analysis
+The Docs renderer reads the public syntax tree from `ParseWithSyntax`. It escapes raw HTML and executes only registered [components](markdown-profiles.md). [MDX](mdx.md) requires a separately trusted worker. The table of contents uses the published heading IDs. Syntamark assigns slugs in source order and resolves fragments with `ResolveAnchor`. An explicit `{#setup}` overrides the automatic ID. Where an older ID is still available, a hidden anchor preserves incoming links. Check published URLs when several titles compete for the same ID.
 
-Scope, source identity, source version, text hash, options hash, profile and parser
-contract identify the input. Original-source positions count UTF-16 code units,
-including a BOM and original line endings. Consumers must not normalize the input
-and apply its positions to another string. The portable `Blocks` output used by
-the embedded compiler is body-relative; it is not a second public runtime AST.
-Public facts, unsupported candidates and edit ranges
-refer to the complete original input. Include/source mappings retain their own
-precision and related origin; missing precision is not an invented line number.
+## Source positions and incomplete results
 
-`MarkdownParser.Analyze` and `MarkdownParser.CreateAnalysisSession` request
-`MarkdownAnalysisParts`. `All` does not include `UnsupportedSyntax`; include that
-flag explicitly for candidate diagnostics. Inspect `Status` and `GetAvailability`
-for each individual part before reading a possibly null output; `GetAvailability`
-does not accept `None`, `AllFacts` or `All`. `NotRequested`, `Partial`
-and `Unavailable` are distinct from a complete empty result. Unsupported syntax,
-resource limits and cancellation do not establish whole-document validity.
-A front-matter scan reads the header boundary without promising full body analysis.
-See [diagnostics](diagnostics.md) and [language-server acquisition](language-server.md).
+A `SourceSpan` counts UTF-16 code units in the exact input, including a BOM and both characters of CRLF. For a complete document, the heading, link and `FrontMatter.YamlSyntax` ranges already refer to the original text. When compiling a body alone, LithoSharp adds the header offset once. Included code retains its own source path and range.
 
-## Incremental sessions
+`Analyze` returns the requested parts. Request `Syntax` when traversing nodes and request `UnsupportedSyntax` explicitly for compatibility advice. Check `Status`, `Coverage` and `GetAvailability` for each part. A missing tree or a resource limit cannot certify that a page is valid. The build reports [LSM013](diagnostics.md#lsm013) and preserves the last successful output if input limits prevent analysis. A duplicate footnote definition reports `LMD030`. An unresolved label reports `LMD031` and remains visible as text.
 
-Sessions are immutable and opt-in. `ApplyEdits` accepts sorted disjoint edits in
-the preceding input's UTF-16 coordinates and checks the expected text hash.
-It returns a new session; failure or cancellation leaves the previous one intact.
-`Mode` and `Fallback` describe the actual path. Reused/rebased block counts and
-`ParsedBlocks` describe block reuse; `ParsedBlocks` counts eligible plain
-paragraphs, not every block or fact projection. `ScanUnits` counts logical
-canonical-parser debits, including replay; it is not an executed-work or timing
-measurement. A canonical full parse is a supported fallback, not a delta success.
-Null options retain the prior session's options.
+## Editing and proofreading
 
-Document analysis and transformed Markdown bodies require separate sessions with
-their own text/options/identity. LithoSharp's retained body analysis also requires
-the exact requested parts, body input options and a null `SourceVersion`; an
-original document's versioned result is not interchangeable with that body result.
-An editor applies sequential protocol changes in
-order and suppresses results from older generations. A selective analysis is not
-itself an incremental session. See [incremental builds](incremental-builds.md) for
-render caches, diagnostics and dependencies, which are separate from parser reuse.
+The [language server](language-server.md) applies each change in order, then analyzes the resulting text once at its new version. It can keep known link locations across a header edit or a same-width change to a simple link fragment. Changes to syntax, options or project generation require fresh facts. Superseded work cannot publish over a newer revision.
 
-## YAML, footnotes and proofreading
+[Proofreading](proofreading.md) uses `ExtractProseSegments` on a document with syntax. `TextCoordinateIndex` converts code-point offsets and `ProseSegment.Map` locates the original fragments. An edit requires one exact range and the original source version. Review ambiguous findings and decoded entities such as `&amp;` manually. See [reference editing](reference-editing.md) and [known limits](known-limitations.md).
 
-The shared YAML syntax tree preserves raw text and unknown values. It supports
-block and flow mappings/sequences, plain/quoted scalars, and literal/folded block
-scalars within its documented limits. Tags, directives, anchors, aliases and
-complex keys are unsupported; malformed syntax and resource limits have separate
-diagnostic kinds. None is silently converted into a successful complete tree.
-The typed DTO binder supports its documented mapping subset; it does not turn
-the syntax tree into an unrestricted serializer. Use [typed YAML](typed-yaml-collections.md)
-and [migration](migration-3.0.md) for the supported DTO contract. OKF uses its own
-conformance policy and preserves unknown/raw input independently of DTO binding.
+## Upgrade an editor configuration
 
-The docs profile resolves footnote definitions and references from one snapshot;
-other profiles preserve their literal behavior. Duplicate definitions, unresolved
-uses and original labels remain available to the caller. LithoSharp renders the
-resolved numbers and backlinks without introducing another Markdown lexer.
-
-Proofreading consumes explicit text regions and source mapping. It does not run
-a remote model during parsing, and a suggested change is not applied merely
-because analysis completed. The CLI requires explicit proofreading execution and
-can return an edit preview; it does not write back to a file. An applicable edit
-requires an exact native range. Line-only findings are at most `CoveringTokens`
-and do not authorize automatic replacement. The API's explicit `Apply` checks source
-identity, version, text hash and expected raw text before returning a new string.
-It does not write a file either. See [proofreading](proofreading.md),
-[reference editing](reference-editing.md) and [known limits](known-limitations.md).
+Regenerate the project manifest with the v6 CLI. Check the selected profile before comparing diagnostics across tools. A file with duplicate headings, an explicit ID and a link below YAML front matter makes a useful fixture for both anchor resolution and source locations.

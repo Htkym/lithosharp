@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-Rejects removed HTML, YAML and image dependencies in explicitly selected shipping inputs.
+Checks external HTML parser isolation and rejects removed YAML and image dependencies.
 .EXAMPLE
 ./eng/Test-DependencyZero.ps1 -RepositoryGraph -Paths artifacts/packages, extensions/lithosharp-vscode/resources/language-server -Output .tmp/dependency-zero.json
 #>
@@ -21,9 +21,17 @@ $files = [Collections.Generic.List[object]]::new()
 $inspections = [Collections.Generic.List[object]]::new()
 $findings = [Collections.Generic.List[object]]::new()
 
-function Forbidden([string] $Name) { return $Name -match '^(AngleSharp|YamlDotNet|SkiaSharp)(?:\..+)?$' }
+function Test-CompilerPayload([string] $Path) {
+    return $Path -match '(?:^|[!\\/])(?:analyzers|LithoSharp\.(?:Analyzers|Generators|CodeFixes))(?:[!\\/]|\.dll$|\.csproj$|$)'
+}
+function Forbidden([string] $Name, [string] $Path) {
+    if ($Name -eq 'AngleSharp') { return Test-CompilerPayload $Path }
+    return $Name -match '^(AngleSharp\..+|(?:YamlDotNet|SkiaSharp)(?:\..+)?)$'
+}
 function ForbiddenFile([string] $Path) {
-    return [IO.Path]::GetFileName($Path) -match '^(?:(?:AngleSharp|YamlDotNet)(?:\..+)?\.(?:dll|LICENSE\.txt)|(?:lib)?SkiaSharp(?:\..+)?\.(?:dll|so(?:\.[0-9]+)*|dylib|txt))$'
+    $leaf = [IO.Path]::GetFileName($Path.Split('!')[-1])
+    if ($leaf -in 'AngleSharp.dll', 'AngleSharp.LICENSE.txt') { return Test-CompilerPayload $Path }
+    return $leaf -match '^(?:(?:AngleSharp|YamlDotNet)(?:\..+)?\.(?:dll|LICENSE\.txt)|(?:lib)?SkiaSharp(?:\..+)?\.(?:dll|so(?:\.[0-9]+)*|dylib|txt))$'
 }
 function FileFinding([string] $Path, [string] $Name) {
     $reason = if ($Name -match '^AngleSharp(?:\.|$)') { 'bundled-angle-sharp-file' } else { 'bundled-removed-dependency' }
@@ -61,15 +69,18 @@ function Select-Tree([string] $Root, [bool] $GraphOnly) {
 }
 function Inspect-Xml([string] $Text, [string] $Path, [bool] $Nuspec) {
     [xml] $xml = $Text
+    $core = if ($Nuspec) {
+        $xml.SelectSingleNode('/*[local-name()="package"]/*[local-name()="metadata"]/*[local-name()="id"]')?.InnerText -eq 'LithoSharp'
+    } else { !$Path.Contains('!') -and [IO.Path]::GetFileName($Path) -eq 'LithoSharp.csproj' }
     foreach ($element in $xml.SelectNodes('//*')) {
         if ($Nuspec -and $element.LocalName -eq 'dependency') {
             $identity = $element.GetAttribute('id')
-            if (Forbidden $identity) { Finding $Path 'nuspec-dependency' $identity }
+            if ((Forbidden $identity $Path) -or ($identity -eq 'AngleSharp' -and !$core)) { Finding $Path 'nuspec-dependency' $identity }
         } elseif (!$Nuspec -and $element.LocalName -in @('PackageReference', 'PackageVersion', 'Reference')) {
             foreach ($attribute in @('Include', 'Update')) {
                 foreach ($identity in $element.GetAttribute($attribute).Split(';')) {
                     $name = ($identity.Split(',')[0]).Trim()
-                    if (Forbidden $name) { Finding $Path 'project-reference' $name }
+                    if ((Forbidden $name $Path) -or ($name -eq 'AngleSharp' -and !$core)) { Finding $Path 'project-reference' $name }
                 }
             }
         }
@@ -79,7 +90,7 @@ function Inspect-JsonNode($Node, [string] $Path) {
     if ($Node -is [Collections.IDictionary]) {
         foreach ($key in $Node.Keys) {
             $identity = ([string]$key).Split('/')[0]
-            if (Forbidden $identity) { Finding $Path 'dependency-graph' ([string]$key) }
+            if (Forbidden $identity $Path) { Finding $Path 'dependency-graph' ([string]$key) }
             Inspect-JsonNode $Node[$key] $Path
         }
     } elseif ($Node -is [Collections.IEnumerable] -and $Node -isnot [string]) {
@@ -89,6 +100,14 @@ function Inspect-JsonNode($Node, [string] $Path) {
 function Inspect-Assembly([IO.Stream] $Stream, [string] $Path) {
     $reader = [Reflection.PortableExecutable.PEReader]::new($Stream, [Reflection.PortableExecutable.PEStreamOptions]::LeaveOpen)
     try {
+        if ($Path -match '!tools/[^/]+/any/(?:compiler/)?Microsoft\.CodeAnalysis(?:\.CSharp)?\.dll$') {
+            $headers = $reader.PEHeaders
+            if (!$reader.HasMetadata -or $headers.CoffHeader.Machine -ne 'I386' -or
+                !$headers.CorHeader.Flags.HasFlag([Reflection.PortableExecutable.CorFlags]::ILOnly) -or
+                $headers.CorHeader.Flags.HasFlag([Reflection.PortableExecutable.CorFlags]::Requires32Bit)) {
+                Finding $Path 'nonportable-roslyn' $headers.CoffHeader.Machine
+            }
+        }
         if (!$reader.HasMetadata) { return @{ kind = 'native'; assemblyDefinition = $null; assemblyReferences = @() } }
         $metadata = [Reflection.Metadata.PEReaderExtensions]::GetMetadataReader($reader)
         $definitionName = $null
@@ -97,24 +116,30 @@ function Inspect-Assembly([IO.Stream] $Stream, [string] $Path) {
             $definition = $metadata.GetAssemblyDefinition()
             $name = $metadata.GetString($definition.Name)
             $definitionName = $name
-            if (Forbidden $name) { Finding $Path 'assembly-definition' $name }
+            if ((Forbidden $name $Path) -or ($name -eq 'AngleSharp' -and [IO.Path]::GetFileName($Path.Split('!')[-1]) -ne 'AngleSharp.dll')) {
+                Finding $Path 'assembly-definition' $name
+            }
         }
         foreach ($handle in $metadata.AssemblyReferences) {
             $reference = $metadata.GetAssemblyReference($handle)
             $name = $metadata.GetString($reference.Name)
             $references.Add($name)
-            if (Forbidden $name) { Finding $Path 'assembly-reference' $name }
+            if ((Forbidden $name $Path) -or ($name -eq 'AngleSharp' -and $definitionName -ne 'LithoSharp')) {
+                Finding $Path 'assembly-reference' $name
+            }
         }
         return @{ kind = 'managed'; assemblyDefinition = $definitionName; assemblyReferences = @($references) }
     } finally { $reader.Dispose() }
 }
-function Inspect-Archive([string] $Path) {
+function Inspect-Archive([string] $Path, [string] $Sha256) {
     $archive = [IO.Compression.ZipFile]::OpenRead($Path)
     try {
         foreach ($entry in $archive.Entries) {
             $name = $entry.FullName
             $entryPath = "$Path!$name"
-            if (ForbiddenFile $name) {
+            if (ForbiddenFile $entryPath) {
+                if ($name -ceq 'licenses/YamlDotNet.LICENSE.txt' -and
+                    $Sha256 -ceq (Get-Content -LiteralPath (Join-Path $PSScriptRoot 'markdown/component.json') -Raw | ConvertFrom-Json).sha256) { continue }
                 FileFinding $entryPath ([IO.Path]::GetFileName($name))
             }
             $projectXml = $name -match '\.(csproj|props|targets)$'
@@ -165,16 +190,17 @@ try {
     if ($selected.Count -eq 0) { throw 'No shipping inputs selected.' }
     foreach ($path in @($selected | Sort-Object)) {
         $item = Get-Item -LiteralPath $path
-        $files.Add([ordered]@{ path = $path; bytes = $item.Length; sha256 = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant() })
+        $sha256 = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant()
+        $files.Add([ordered]@{ path = $path; bytes = $item.Length; sha256 = $sha256 })
         try {
             if (ForbiddenFile $path) {
                 FileFinding $path ([IO.Path]::GetFileName($path))
             }
             if ($path -match '\.txt$' -or $path -match '\.(so(?:\.[0-9]+)*|dylib)$') {
                 continue
-            } elseif ($path -match '\.(nupkg|snupkg|vsix)$') { Inspect-Archive $path }
+            } elseif ($path -match '\.(nupkg|snupkg|vsix)$') { Inspect-Archive $path $sha256 }
             elseif ($path -match '\.dll$') {
-                if (Forbidden ([IO.Path]::GetFileNameWithoutExtension($path))) { FileFinding $path ([IO.Path]::GetFileName($path)) }
+                if (Forbidden ([IO.Path]::GetFileNameWithoutExtension($path)) $path) { FileFinding $path ([IO.Path]::GetFileName($path)) }
                 $stream = [IO.File]::OpenRead($path)
                 try { $assembly = Inspect-Assembly $stream $path } finally { $stream.Dispose() }
                 $inspections.Add([ordered]@{ path = $path; kind = $assembly.kind; assemblyDefinition = $assembly.assemblyDefinition; assemblyReferences = $assembly.assemblyReferences })

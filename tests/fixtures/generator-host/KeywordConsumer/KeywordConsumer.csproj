@@ -8,7 +8,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Reference Include="LithoSharp" HintPath="$(LithoSharpPath)" />
-    <Analyzer Include="$(GeneratorPath);$(AnalyzerPath)" />
+    <Analyzer Include="$(GeneratorPath);$(AnalyzerPath);$([System.IO.Path]::GetDirectoryName('$(GeneratorPath)'))/Syntamark.dll" />
     <AdditionalFiles Include="intro.md" LithoSharpCollection="guides" LithoSharpId="intro"
                      LithoSharpRoute="intro/" LithoSharpSite="docs" LithoSharpVariant="ja" />
   </ItemGroup>

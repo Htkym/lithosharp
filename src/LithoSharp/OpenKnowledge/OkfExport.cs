@@ -3,7 +3,7 @@ using LithoSharp.Quality;
 
 namespace LithoSharp.OpenKnowledge;
 
-public sealed partial class OkfBundle
+internal sealed partial class OkfBundle
 {
     /// <summary>Copies the captured bundle without executing code or changing any file bytes.</summary>
     /// <remarks>Requires a complete file snapshot and a new destination outside the input tree. Syntax conformance is independent of preservation.</remarks>
@@ -36,21 +36,32 @@ internal static class OkfExport
         GeneratedSiteInspector.EnsureSafeAncestors(parent);
         var staging = Path.Combine(parent, ".okf-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(staging);
-        foreach (var file in files)
+        try
         {
+            foreach (var file in files)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var path = Path.GetFullPath(Path.Combine(staging, file.Path.Replace('/', Path.DirectorySeparatorChar)));
+                SiteFiles.EnsureContainedPathHasNoNameSurrogateReparsePoints(staging, path);
+                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                GeneratedSiteInspector.EnsureSafeAncestors(path);
+                await using var stream = new FileStream(path, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 4096, FileOptions.Asynchronous);
+                BuildInputFingerprint.VerifyOpenedContainedFile(staging, path, stream.SafeFileHandle);
+                await stream.WriteAsync(file.Bytes, cancellationToken).ConfigureAwait(false);
+                await stream.FlushAsync(cancellationToken).ConfigureAwait(false);
+                BuildInputFingerprint.VerifyOpenedContainedFile(staging, path, stream.SafeFileHandle);
+            }
             cancellationToken.ThrowIfCancellationRequested();
-            var path = Path.GetFullPath(Path.Combine(staging, file.Path.Replace('/', Path.DirectorySeparatorChar)));
-            SiteGenerator.EnsureContainedPathHasNoNameSurrogateReparsePoints(staging, path);
-            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            GeneratedSiteInspector.EnsureSafeAncestors(path);
-            await using var stream = new FileStream(path, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 4096, FileOptions.Asynchronous);
-            BuildInputFingerprint.VerifyOpenedContainedFile(staging, path, stream.SafeFileHandle);
-            await stream.WriteAsync(file.Bytes, cancellationToken).ConfigureAwait(false);
-            await stream.FlushAsync(cancellationToken).ConfigureAwait(false);
-            BuildInputFingerprint.VerifyOpenedContainedFile(staging, path, stream.SafeFileHandle);
+            GeneratedSiteInspector.EnsureSafeAncestors(parent);
+            Directory.Move(staging, output);
         }
-        cancellationToken.ThrowIfCancellationRequested();
-        GeneratedSiteInspector.EnsureSafeAncestors(parent);
-        Directory.Move(staging, output);
+        finally
+        {
+            if (Directory.Exists(staging))
+            {
+                GeneratedSiteInspector.EnsureSafeAncestors(staging);
+                Directory.Delete(staging, recursive: true);
+            }
+        }
     }
 }

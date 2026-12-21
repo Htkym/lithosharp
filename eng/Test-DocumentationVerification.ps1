@@ -1,32 +1,55 @@
 [CmdletBinding()]
-param()
+param([string] $ToolPath, [string] $EvidenceDirectory)
+
 $ErrorActionPreference = 'Stop'
+Set-StrictMode -Version Latest
+. (Join-Path $PSScriptRoot 'Invoke-ReleaseCli.ps1')
 $repo = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
-$root = Join-Path ([IO.Path]::GetTempPath()) ('dv16-' + [Guid]::NewGuid().ToString('N').Substring(0, 8))
-$example = Join-Path $root 'example'
-$runner = Join-Path $root 'runner'
-$null = New-Item -ItemType Directory -Path $example, $runner
-# Verified reads require the physical path, including macOS /var -> /private/var.
-$segments = [Collections.Generic.Stack[string]]::new()
-for ($directory = [IO.DirectoryInfo]::new($root); $null -ne $directory.Parent; $directory = $directory.Parent) {
-    $segments.Push($directory.Name)
+if (!$EvidenceDirectory) { $EvidenceDirectory = Join-Path ([IO.Path]::GetTempPath()) ('docs-' + [IO.Path]::GetRandomFileName()) }
+$root = [IO.Directory]::CreateDirectory($EvidenceDirectory).FullName
+if (@(Get-ChildItem -LiteralPath $root -Force).Count) { throw 'Documentation verification needs an empty directory.' }
+$parts = [Collections.Generic.Stack[string]]::new()
+for ($dir = [IO.DirectoryInfo]::new($root); $null -ne $dir.Parent; $dir = $dir.Parent) { $parts.Push($dir.Name) }
+$root = [IO.Path]::GetPathRoot($root)
+foreach ($part in $parts) {
+    $dir = [IO.DirectoryInfo]::new((Join-Path $root $part))
+    $root = ($dir.ResolveLinkTarget($true) ?? $dir).FullName
 }
-$physicalRoot = [IO.Path]::GetPathRoot($root)
-foreach ($segment in $segments) {
-    $directory = [IO.DirectoryInfo]::new((Join-Path $physicalRoot $segment))
-    $target = $directory.ResolveLinkTarget($true)
-    $physicalRoot = if ($target) { $target.FullName } else { $directory.FullName }
+
+if (!$ToolPath) {
+    $publish = Join-Path $root 'cli'
+    dotnet publish (Join-Path $repo 'src/LithoSharp.Tool/LithoSharp.Tool.csproj') -f net11.0 -c Release -p:RestoreLockedMode=true -o $publish
+    if ($LASTEXITCODE) { throw 'Could not publish the CLI and compiler companion.' }
+    $ToolPath = Join-Path $publish 'LithoSharp.Tool.dll'
 }
-$root = $physicalRoot
-$example = Join-Path $root 'example'
-$runner = Join-Path $root 'runner'
-$config = Join-Path $root 'NuGet.Config'
-$nuget = [xml](Get-Content -LiteralPath (Join-Path $repo 'NuGet.Config') -Raw)
-($nuget.configuration.packageSources.add | Where-Object key -eq 'markdown-fixed').value = Join-Path $repo 'eng/markdown/feed'
-$nuget.Save($config)
-Copy-Item -LiteralPath (Join-Path $repo 'global.json') -Destination (Join-Path $root 'global.json')
-[IO.File]::WriteAllText((Join-Path $example 'Example.csproj'), '<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup><ItemGroup><PackageReference Include="TUnit" Version="1.81.16"/></ItemGroup></Project>')
-[IO.File]::WriteAllText((Join-Path $example 'Example.cs'), @'
+$lib = Join-Path $root 'example'
+$content = Join-Path $root 'content'
+$dist = Join-Path $root 'dist'
+$null = New-Item -ItemType Directory -Path $lib, $content
+$source = Join-Path $lib 'Arithmetic.cs'
+$sample = Join-Path $root 'Sample.cs'
+$document = Join-Path $content 'guide.md'
+$marker = Join-Path $root 'snippet-ran.txt'
+$config = Join-Path $root 'lithosharp.json'
+Copy-Item -LiteralPath (Join-Path $repo 'global.json') -Destination $root
+[IO.File]::WriteAllText((Join-Path $root 'NuGet.Config'), '<configuration><packageSources><clear/></packageSources></configuration>')
+[IO.File]::WriteAllText((Join-Path $root 'Example.slnx'), '<Solution><Project Path="example/Example.csproj"/></Solution>')
+[IO.File]::WriteAllText((Join-Path $lib 'Example.csproj'), @'
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+  </PropertyGroup>
+</Project>
+'@)
+[IO.File]::WriteAllText($config, @'
+{
+  "site": { "title": "Example", "baseUrl": "https://example.test/docs/", "language": "en" },
+  "api": { "projects": ["Example.slnx"] }
+}
+'@)
+$library = @'
 namespace VerificationFixture;
 
 /// <summary>A checked documentation example.</summary>
@@ -34,75 +57,98 @@ public static class Arithmetic
 {
     /// <summary>Adds two integers.</summary>
     public static int Add(int left, int right) { return left + right; }
+    /// <summary>Adds two decimal values.</summary>
+    public static decimal Add(decimal left, decimal right) => left + right;
 }
-/// <summary>Checks the example imported by documentation.</summary>
-public class ExampleTests
-{
-    /// <summary>The published example must remain correct.</summary>
-    [TUnit.Core.Test]
-    public void AdditionWorks()
-    {
-        if (Arithmetic.Add(2, 3) != 5) throw new System.InvalidOperationException("Incorrect example");
-    }
+'@
+$guide = @'
+---
+sharpdeps:
+  symbols: ["VerificationFixture.Arithmetic.Add"]
+---
+# Addition
 
-    /// <summary>Provides a real discovered test whose outcome must remain skipped.</summary>
-    [TUnit.Core.Test]
-    [TUnit.Core.Skip("This acceptance fixture deliberately skips the selected test.")]
-    public void DisabledExample()
-    {
-        throw new System.InvalidOperationException("A skipped test must not run.");
+```csharp verify
+int sum = VerificationFixture.Arithmetic.Add(2, 3);
+System.IO.File.WriteAllText(MARKER, sum.ToString());
+```
+
+```csharp verify file="../Sample.cs" region="Addition"
+```
+
+```csharp
+NoSuchType.UncheckedExample();
+```
+'@
+$guide = $guide.Replace('MARKER', ($marker | ConvertTo-Json -Compress))
+$region = @'
+#error Outside the selected region
+#region Addition
+int result = VerificationFixture.Arithmetic.Add(40, 2);
+#endregion
+'@
+[IO.File]::WriteAllText($source, $library)
+[IO.File]::WriteAllText($sample, $region)
+[IO.File]::WriteAllText($document, $guide)
+
+function Get-DocumentationSnapshot {
+    return (Get-ChildItem -LiteralPath $dist -Recurse -File | Sort-Object FullName | ForEach-Object {
+        [IO.Path]::GetRelativePath($dist, $_.FullName) + '=' + (Get-FileHash -LiteralPath $_.FullName).Hash
+    }) -join "`n"
+}
+
+function Invoke-DocumentationBuild([string] $Case, [string] $ErrorPattern, [switch] $DryRun) {
+    $options = @('build', $config, '--format', 'json')
+    if ($DryRun) { $options += '--dry-run' }
+    $exitCode = if ($ErrorPattern) { 1 } else { 0 }
+    $result = Invoke-LithoSharpReleaseCli -ToolPath $ToolPath -Arguments $options -ExpectedExit $exitCode -Evidence (Join-Path $root $Case)
+    if ($result.success -ne ($exitCode -eq 0) -or $result.exitCode -ne $exitCode) { throw "Inconsistent CLI result for $Case." }
+    if ($ErrorPattern -and $result.error -notmatch $ErrorPattern) { throw "Unexpected diagnostic for $Case. $($result.error)" }
+    if (Test-Path -LiteralPath $marker) { throw "The CLI executed a verification fence in $Case." }
+    if (($DryRun -or $ErrorPattern) -and (Get-DocumentationSnapshot) -cne $original) {
+        throw "A non-publishing build modified the last good documentation in $Case."
     }
+    return $result
 }
-'@)
-[IO.File]::WriteAllText((Join-Path $root 'Example.slnx'), '<Solution><Project Path="example/Example.csproj"/></Solution>')
-$core = [Security.SecurityElement]::Escape((Join-Path $repo 'src/LithoSharp/LithoSharp.csproj'))
-[IO.File]::WriteAllText((Join-Path $runner 'Runner.csproj'), "<Project Sdk=`"Microsoft.NET.Sdk`"><PropertyGroup><TargetFramework>net10.0</TargetFramework><OutputType>Exe</OutputType><ImplicitUsings>enable</ImplicitUsings></PropertyGroup><ItemGroup><ProjectReference Include=`"$core`"/></ItemGroup></Project>")
-[IO.File]::WriteAllText((Join-Path $runner 'Program.cs'), @'
-using LithoSharp.Documentation;
-using LithoSharp.Content;
-var root = args[0];
-var project = Path.Combine(root, "example", "Example.csproj");
-var xml = (await DocumentationVerification.BuildApiAsync(Path.Combine(root, "Example.slnx"))).Single(file => Path.GetFileName(file) == "Example.xml");
-if (!(await File.ReadAllTextAsync(xml)).Contains("M:VerificationFixture.Arithmetic.Add")) throw new Exception("API XML was not generated.");
-await DocumentationVerification.VerifyExamplesAsync(project);
-var source = Path.Combine(root, "example", "Example.cs");
-var document = Path.Combine(root, "guide.md");
-await File.WriteAllTextAsync(document, "# Example\n\n```csharp snippet=\"addition\" source=\"example/Example.cs\"\n```\n");
-var declarations = new[] { new DocumentSnippet("addition", "guide.md", "example/Example.csproj", "/*/*/ExampleTests/AdditionWorks") };
-var inputs = new[] { ContentDependency.FromFile("example/Example.cs") };
-var passed = (await DocumentationVerification.VerifySnippetsAsync(root, declarations, inputs, "Release")).Single();
-if (passed.State != DocumentSnippetVerificationState.Success || passed.ExecutedAt is null || passed.Location?.Line != 3)
-    throw new Exception($"Explicit snippet execution was not attached to its source fence. State={passed.State}; line={passed.Location?.Line}; executedAt={passed.ExecutedAt:O}. {passed.Message}");
-await File.WriteAllTextAsync(source, (await File.ReadAllTextAsync(source)).Replace("return left + right;", "return left - right;"));
-var stale = (await DocumentationVerification.InspectSnippetsAsync(root, declarations, inputs, "Release", [passed])).Single();
-if (stale.State != DocumentSnippetVerificationState.NotRun || stale.Fingerprint == passed.Fingerprint)
-    throw new Exception("Changed code retained a previous successful verification.");
-var broken = (await DocumentationVerification.VerifySnippetsAsync(root, declarations, inputs, "Release")).Single();
-if (broken.State != DocumentSnippetVerificationState.Failure || broken.Diagnostic?.Location?.Line != 3)
-    throw new Exception("Incorrect example unexpectedly passed or lost its document position.");
-await File.WriteAllTextAsync(source, (await File.ReadAllTextAsync(source)).Replace("return left - right;", "return left + right;"));
-var fixedResult = (await DocumentationVerification.VerifySnippetsAsync(root, declarations, inputs, "Release")).Single();
-if (fixedResult.State != DocumentSnippetVerificationState.Success)
-    throw new Exception("Corrected example did not recover after explicit execution.");
-var onlySkipped = (await DocumentationVerification.VerifySnippetsAsync(root,
-    [new DocumentSnippet("addition", "guide.md", "example/Example.csproj", "/*/*/ExampleTests/DisabledExample")], inputs, "Release")).Single();
-if (onlySkipped.State != DocumentSnippetVerificationState.Skipped || onlySkipped.ExecutedAt is null)
-    throw new Exception("An all-skipped test selection was not recorded as skipped.");
-var empty = (await DocumentationVerification.VerifySnippetsAsync(root,
-    [new DocumentSnippet("addition", "guide.md", "example/Example.csproj", "/*/*/ExampleTests/DoesNotExist")], inputs, "Release")).Single();
-if (empty.State is not (DocumentSnippetVerificationState.NotRun or DocumentSnippetVerificationState.Failure))
-    throw new Exception("An empty test selection was incorrectly recorded as executed success or skip.");
-Console.WriteLine("API XML and explicit snippets passed; stale/broken examples failed and recovered; skipped/empty selections stayed distinct from success.");
-'@)
-$plannedPaths = @(
-    (Join-Path $example 'obj/Release/net10.0/.NETCoreApp,Version=v10.0.AssemblyAttributes.cs'),
-    (Join-Path $runner 'obj/Release/net10.0/.NETCoreApp,Version=v10.0.AssemblyAttributes.cs')
-)
-$longestPath = $plannedPaths | Sort-Object Length -Descending | Select-Object -First 1
-Write-Host "Documentation fixture: $root; longest planned fixture path: $($longestPath.Length) characters."
-foreach ($project in @((Join-Path $example 'Example.csproj'), (Join-Path $runner 'Runner.csproj'))) {
-    dotnet restore $project --configfile $config
-    if ($LASTEXITCODE -ne 0) { throw 'Documentation verification fixture restore failed.' }
+
+$first = Invoke-DocumentationBuild 'original'
+$original = Get-DocumentationSnapshot
+$xml = [IO.File]::ReadAllText((Join-Path $lib 'bin/Release/net10.0/Example.xml'))
+if (!$xml.Contains('M:VerificationFixture.Arithmetic.Add(System.Int32,System.Int32)')) { throw 'API XML was not generated.' }
+$api = @($first.generatedFiles | Where-Object { $_ -like 'api/*-arithmetic-add-*.html' })
+if ($api.Count -ne 1) { throw 'The compiler did not group the Add overloads into one page.' }
+$page = [IO.File]::ReadAllText((Join-Path $dist $api[0]))
+$html = [IO.File]::ReadAllText((Join-Path $dist 'guide.html'))
+if (!$page.Contains('Adds two integers.') -or !$page.Contains('Adds two decimal values.') -or
+    !$page.Contains('Conceptual Guides') -or !$page.Contains('href="/docs/guide.html"') -or
+    !$html.Contains('Related APIs') -or !$html.Contains('href="/docs/' + $api[0] + '"')) {
+    throw 'API documentation or the guide and API cross-links are incomplete.'
 }
-dotnet run --project (Join-Path $runner 'Runner.csproj') --configuration Release --no-restore -- $root
-if ($LASTEXITCODE -ne 0) { throw "Documentation verification failed. Fixture: $root" }
+if (!$html.Contains('Arithmetic.Add(40, 2)') -or $html.Contains('Outside the selected region') -or
+    !$html.Contains('NoSuchType.UncheckedExample')) { throw 'Region selection or ordinary code display failed.' }
+
+[IO.File]::WriteAllText($source, $library.Replace(' Add(', ' Sum('))
+$broken = Invoke-DocumentationBuild 'api-change' 'guide\.md\(8,42\): CS0117'
+$diagnostic = @($broken.diagnostics | Where-Object { $_.id -eq 'CS0117' -and $_.location.filePath.EndsWith('guide.md') })
+if (!$diagnostic.Count -or $diagnostic[0].location.line -ne 8 -or $diagnostic[0].location.column -ne 42) {
+    throw 'JSON did not point at the member access in the verification fence.'
+}
+$sarif = Invoke-LithoSharpReleaseCli -ToolPath $ToolPath -Arguments @('build', $config, '--dry-run', '--format', 'sarif') -ExpectedExit 1 -Evidence (Join-Path $root 'api-sarif')
+$results = @($sarif.runs[0].results | Where-Object { $_.ruleId -ceq 'CS0117' -and $_.locations[0].physicalLocation.artifactLocation.uri.EndsWith('guide.md') })
+if (!$results.Count -or $results[0].locations[0].physicalLocation.region.startLine -ne 8 -or
+    $results[0].locations[0].physicalLocation.region.startColumn -ne 42 -or (Get-DocumentationSnapshot) -cne $original) {
+    throw 'SARIF did not preserve the same source position and last successful output.'
+}
+[IO.File]::WriteAllText($source, $library)
+[IO.File]::WriteAllText($sample, $region.Replace('.Add(', '.Missing('))
+$null = Invoke-DocumentationBuild 'snippet-change' 'Sample\.cs\(3,45\): CS0117'
+[IO.File]::WriteAllText($sample, $region + "`n" + $region)
+$null = Invoke-DocumentationBuild 'ambiguous' 'LSDOC301.*Addition'
+[IO.File]::WriteAllText($sample, $region)
+[IO.File]::WriteAllText($document, $guide.Replace('file="../Sample.cs" region="Addition"', ''))
+$null = Invoke-DocumentationBuild 'empty' 'guide\.md\(13,1\): LSDOC301'
+[IO.File]::WriteAllText($document, $guide)
+$null = Invoke-DocumentationBuild 'dry-run' -DryRun
+$restored = Invoke-DocumentationBuild 'restored'
+if ((Get-DocumentationSnapshot) -cne $original -or $restored.cached) { throw 'Corrected verification did not rebuild the original output.' }
+Write-Host "Documentation verification passed. Evidence: $root"

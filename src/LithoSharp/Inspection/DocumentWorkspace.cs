@@ -4,7 +4,7 @@ namespace LithoSharp.Inspection;
 
 /// <summary>Owns only its snapshot cache; returned immutable snapshots survive replacement or disposal.</summary>
 /// <remarks>Versioned publication checks both document version and project generation so older requests cannot overwrite newer results.</remarks>
-public sealed partial class DocumentWorkspace : IAsyncDisposable
+internal sealed class DocumentWorkspace : IAsyncDisposable
 {
     private readonly ConcurrentDictionary<string, DocumentInfo> _snapshots = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, DocumentEntry> _entries = new(StringComparer.Ordinal);
@@ -63,8 +63,7 @@ public sealed partial class DocumentWorkspace : IAsyncDisposable
         long? documentVersion,
         long? projectGeneration,
         DocumentInspectionOptions? options,
-        CancellationToken cancellationToken,
-        DocumentChangeSet? changes = null)
+        CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sourcePath);
         ArgumentNullException.ThrowIfNull(text);
@@ -72,8 +71,8 @@ public sealed partial class DocumentWorkspace : IAsyncDisposable
         var key = KeyOf(options?.DocumentId ?? sourcePath, options);
 
         DocumentEntry entry;
+        DocumentInfo? previous = null;
         CancellationTokenSource supersede;
-        InspectionParseState? previous;
         long epoch;
         lock (_lifetimeLock)
         {
@@ -93,22 +92,21 @@ public sealed partial class DocumentWorkspace : IAsyncDisposable
 
             if (documentVersion is not null)
             {
+                if (entry.Generation == projectGeneration && entry.LastSourcePath == sourcePath
+                    && SameOptions(entry.LastOptions, options))
+                    _snapshots.TryGetValue(key, out previous);
                 entry.ReservedVersion = documentVersion;
                 entry.ReservedGeneration = projectGeneration ?? long.MaxValue;
             }
 
             entry.Pending?.Cancel();
-            previous = PreviousInspectionSession(key);
-            if (previous is not null && (previous.Generation != (projectGeneration ?? long.MaxValue)
-                || !SameOptions(entry.LastOptions, options) || entry.LastSourcePath != sourcePath))
-                previous = null;
             supersede = new CancellationTokenSource();
             entry.Pending = supersede;
             epoch = entry.Epoch;
         }
 
         var acquiredSlot = false;
-        Task<(DocumentInfo Info, InspectionParseState? State)>? analysis = null;
+        Task<DocumentInfo> analysis;
         try
         {
             using (var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, supersede.Token))
@@ -124,16 +122,15 @@ public sealed partial class DocumentWorkspace : IAsyncDisposable
                         throw new OperationCanceledException(linked.Token);
                     }
 
-                    analysis = Task.Run(() => InspectIncrementally(key, sourcePath, text, documentVersion,
-                        projectGeneration, options, previous, changes, linked.Token), linked.Token);
+                    analysis = Task.Run(() => DocumentInspection.Inspect(sourcePath, text, options, linked.Token,
+                        Id, key, documentVersion?.ToString(System.Globalization.CultureInfo.InvariantCulture), previous), linked.Token);
                     _activeAnalyses.Add(analysis);
                 }
 
                 DocumentInfo info;
-                InspectionParseState? next;
                 try
                 {
-                    (info, next) = await analysis.ConfigureAwait(false);
+                    info = await analysis.ConfigureAwait(false);
                 }
                 finally
                 {
@@ -165,7 +162,6 @@ public sealed partial class DocumentWorkspace : IAsyncDisposable
                     }
 
                     _snapshots[key] = info;
-                    PublishInspectionSession(key, next, info);
                     entry.Version = documentVersion ?? long.MaxValue;
                     entry.Generation = projectGeneration ?? long.MaxValue;
                     entry.LastText = text;
@@ -308,8 +304,6 @@ public sealed partial class DocumentWorkspace : IAsyncDisposable
     {
         lock (_lifetimeLock)
         {
-            RemoveMarkdownFacts(key);
-            RemoveInspectionSession(key);
             if (_entries.TryGetValue(key, out var entry))
             {
                 entry.Epoch++;
@@ -339,8 +333,6 @@ public sealed partial class DocumentWorkspace : IAsyncDisposable
         lock (_lifetimeLock)
         {
             _disposed = true;
-            ClearMarkdownFacts();
-            ClearInspectionSessions();
             active = _activeAnalyses.ToList();
             pending = _entries.Values.Select(entry => entry.Pending).OfType<CancellationTokenSource>().ToList();
             foreach (var source in pending)

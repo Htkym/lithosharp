@@ -1,128 +1,175 @@
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
-using System.Xml;
+using System.Text.RegularExpressions;
 using System.Xml.Linq;
-using LithoSharp.Documentation;
+using LithoSharp;
 using Microsoft.CodeAnalysis;
 
 internal static class PublicApiDocumentation
 {
-    private sealed record Entry(string Collection, ISymbol Symbol, XElement? Documentation, bool Dependency);
-
-    internal static ApiReferenceSite Create(string siteRoot, string inputDirectory, WebsiteApiLayout? layout, bool exportMaterialOnly = false)
+    private const string ExampleAssembly = "LithoSharp.Website";
+    private sealed record Declaration(string Assembly, string Id, ISymbol Symbol, XElement? Xml)
     {
-        Directory.CreateDirectory(inputDirectory);
-        var snapshot = ApiMetadata.Read(AppContext.BaseDirectory);
-        var entries = new Dictionary<string, Entry>(StringComparer.Ordinal);
-        foreach (var (package, symbols) in snapshot.Assemblies)
+        internal string Family => Symbol is IMethodSymbol ? Id.Split('(')[0] : Id;
+        internal string? Owner => Symbol.ContainingType?.GetDocumentationCommentId();
+        internal string Label => Symbol is INamedTypeSymbol type
+            ? type.ToDisplayString(SymbolDisplayFormat.CSharpErrorMessageFormat)
+            : Symbol is IMethodSymbol { MethodKind: MethodKind.Constructor } ? Symbol.ContainingType!.Name + "()"
+            : Symbol.ContainingType!.Name + "." + Symbol.Name;
+    }
+
+    internal static Dictionary<string, string> Register(string root, string output, string? material, List<GuideSource> pages,
+        CancellationToken cancellationToken)
+    {
+        var snapshot = ApiMetadata.Read(output);
+        var declarations = new List<Declaration>();
+        foreach (var (assembly, symbols) in snapshot.Assemblies)
         {
-            using var reader = XmlReader.Create(Path.Combine(AppContext.BaseDirectory, "api-inputs", package + ".xml"),
-                new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null });
-            var document = XDocument.Load(reader);
-            if (document.Root?.Element("assembly")?.Element("name")?.Value != package)
-                throw new InvalidDataException("API XML assembly identity differs from the selected package: " + package);
-            var comments = document.Descendants("member").ToDictionary(member => member.Attribute("name")!.Value, StringComparer.Ordinal);
+            var comments = ReadXml(Path.Combine(output, assembly + ".xml"), assembly);
             foreach (var symbol in symbols)
             {
                 var id = symbol.GetDocumentationCommentId()!;
-                if (!entries.TryAdd(id, new(package, symbol, comments.GetValueOrDefault(id), false)))
-                    throw new InvalidDataException("Duplicate exported API ID: " + id);
+                declarations.Add(new(assembly, id, symbol, comments.GetValueOrDefault(id)));
             }
         }
-        var referenced = entries.Values.SelectMany(entry => entry.Documentation?.Descendants().Attributes("cref").Select(attribute => attribute.Value) ?? [])
-            .Concat(entries.Values.SelectMany(entry => entry.Symbol is INamedTypeSymbol type
-                ? type.Interfaces.Cast<INamedTypeSymbol>().Concat(type.BaseType is { } parent ? [parent] : [])
-                    .Select(value => value.OriginalDefinition.GetDocumentationCommentId()).Where(id => id is not null).Select(id => id!)
-                : [])).Distinct(StringComparer.Ordinal).ToArray();
-        foreach (var id in referenced)
+        var examples = ReadXml(Path.Combine(root, "api", "ja", "WebsiteExamples.xml"), ExampleAssembly);
+        var exampleSymbols = declarations.Where(d => d.Assembly == ExampleAssembly).ToArray();
+        if (!examples.Keys.ToHashSet().SetEquals(exampleSymbols.Select(d => d.Id)))
+            throw new InvalidDataException("Example XML IDs must match the compiled example.");
+        foreach (var item in exampleSymbols)
         {
-            if (entries.ContainsKey(id))
-                continue;
-            var symbol = DocumentationCommentId.GetFirstSymbolForDeclarationId(id, snapshot.Compilation);
-            if (symbol is not null && ApiMetadata.Exported(symbol))
-                entries.TryAdd(id, new("dependency-api-" + symbol.ContainingAssembly.Name, symbol, null, true));
+            static IEnumerable<string?> Parts(XElement xml) => xml.Elements().Select(e => e.Name + "/" + (string?)e.Attribute("name"));
+            if (item.Xml is null || !Parts(item.Xml).SequenceEqual(Parts(examples[item.Id])) ||
+                examples[item.Id].Elements().Any(e => string.IsNullOrWhiteSpace(e.Value)))
+                throw new InvalidDataException("Incomplete example translation for " + item.Id);
         }
-        File.WriteAllText(Path.Combine(inputDirectory, "english-units.json"), JsonSerializer.Serialize(
-            ApiXmlLocalization.ExportUnits(entries.Values.Where(entry => entry.Documentation is not null).Select(entry => entry.Documentation!)),
-            new JsonSerializerOptions { WriteIndented = true }));
-        File.WriteAllText(Path.Combine(inputDirectory, "public-symbols.json"), JsonSerializer.Serialize(new
-        {
-            schemaVersion = 1, assemblies = snapshot.Assemblies.Select(pair => new
-            {
-                assembly = pair.Key, ids = pair.Value.Select(symbol => symbol.GetDocumentationCommentId()).Order(StringComparer.Ordinal).ToArray(),
-                types = pair.Value.OfType<INamedTypeSymbol>().Select(type => type.GetDocumentationCommentId()).Order(StringComparer.Ordinal).ToArray()
-            }),
-            plannedOutputs = new[] { "en", "ja" }.SelectMany(locale => entries.Select(pair =>
-                ApiReferenceSite.RouteFor("api/" + locale + "/" + pair.Value.Collection.ToLowerInvariant(), pair.Key).RelativeOutputPath)).ToArray()
-        }, new JsonSerializerOptions { WriteIndented = true }));
-        if (exportMaterialOnly)
-            return new ApiReferenceSite();
-        var localization = new ApiXmlLocalization(Path.Combine(siteRoot, "api", "ja"));
-        var extension = new ApiReferenceSite { Layout = layout ?? throw new ArgumentNullException(nameof(layout)), LayoutFingerprint = WebsiteApiLayout.Fingerprint };
-        var included = entries.Keys.ToHashSet(StringComparer.Ordinal);
+
+        var groups = declarations.GroupBy(item => item.Family).Select(g => g.ToArray()).ToArray();
+        var parents = new Dictionary<string, string>(StringComparer.Ordinal);
         var coverage = new List<object>();
+        Export("english-units.json", ApiXmlLocalization.ExportUnits(declarations
+            .Where(item => item.Assembly != ExampleAssembly && item.Xml is not null).Select(item => item.Xml!)));
+        var localization = new ApiXmlLocalization(Path.Combine(root, "api", "ja"));
         foreach (var locale in new[] { "en", "ja" })
         {
-            foreach (var group in entries.Values.GroupBy(entry => (entry.Collection, Assembly: entry.Symbol.ContainingAssembly.Name)))
+            var ja = locale == "ja";
+            var rootRoute = $"api/{locale}/";
+            var oldImages = rootRoute + "lithosharp.images/";
+            var replacement = ja ? "画像処理は [コアの API](/api/ja/lithosharp/) に移りました。[画像のガイド](/ja/images/)をご覧ください。"
+                : "Image processing moved to the [Core API](/api/en/lithosharp/). See the [image guide](/en/images/).";
+            Page(oldImages, ja ? "画像処理の移行先" : "Image API migration", new(replacement));
+            parents.Add(oldImages, rootRoute);
+            string Catalog(string assembly) => assembly == ExampleAssembly ? rootRoute : rootRoute + assembly.ToLowerInvariant() + "/";
+            var routes = groups.SelectMany(group => group.Select(item =>
+                (item.Id, Url: Catalog(item.Assembly) + Slug(group[0].Id) + "/")))
+                .ToDictionary(pair => pair.Id, pair => pair.Url, StringComparer.Ordinal);
+            var children = groups.ToLookup(group => group[0].Owner);
+            foreach (var (assembly, symbols) in snapshot.Assemblies)
             {
-                var references = entries.ToDictionary(pair => pair.Key, pair => new DocumentKey(pair.Value.Collection, WebsiteVersion.Document, locale, pair.Key), StringComparer.Ordinal);
-                var projected = group.Select(entry => ApiMetadata.Project(entry.Symbol, included)).ToArray();
-                var members = group.Select(entry => Prepare(entry, locale, localization, entries, projected.First(symbol => symbol.Id == entry.Symbol.GetDocumentationCommentId()))).ToArray();
-                var xml = new XDocument(new XElement("doc", new XElement("assembly", new XElement("name", group.Key.Assembly)), new XElement("members", members)));
-                var file = Path.Combine(inputDirectory, group.Key.Collection + "." + group.Key.Assembly + "." + locale + ".xml");
-                xml.Save(file);
-                extension.AddXml(new(group.Key.Collection, new(WebsiteVersion.Document, locale, inputDirectory, "api/" + locale + "/" + group.Key.Collection.ToLowerInvariant()), file),
-                    new ApiAssemblySource(group.Key.Assembly, projected, references));
-                coverage.Add(new { collection = group.Key.Collection, assembly = group.Key.Assembly, locale,
-                    ids = projected.Select(symbol => symbol.Id).Order(StringComparer.Ordinal).ToArray(),
-                    pages = projected.Select(symbol => new { id = symbol.Id,
-                        output = ApiReferenceSite.RouteFor("api/" + locale + "/" + group.Key.Collection.ToLowerInvariant(), symbol.Id).RelativeOutputPath }).ToArray(),
-                    originalXmlEntries = group.Count(entry => entry.Documentation is not null), dependencyCards = group.Count(entry => entry.Dependency) });
+                var catalog = Catalog(assembly);
+                if (catalog != rootRoute)
+                    parents.Add(catalog, rootRoute);
+                var label = catalog == rootRoute ? ja ? "API 一覧" : "API index" : assembly;
+                var index = new StringBuilder();
+                if (catalog == rootRoute)
+                {
+                    index.AppendLine(ja ? "## ライブラリ" : "## Libraries").AppendLine();
+                    foreach (var name in snapshot.Assemblies.Keys.Where(name => name != ExampleAssembly))
+                        index.AppendLine($"- [{name}](/{Catalog(name)})");
+                }
+                index.AppendLine().AppendLine(catalog == rootRoute ? ja ? "## 実行例" : "## Working example" : ja ? "## 公開型" : "## Public types");
+                ListMembers(index, children[null].Where(group => group[0].Assembly == assembly));
+                Page(catalog, label, index);
+                coverage.Add(new { assembly, locale, symbols = symbols.Select(s =>
+                {
+                    var id = s.GetDocumentationCommentId()!;
+                    return new { id, route = routes[id], anchor = Anchor(id) };
+                }).ToArray() });
             }
-        }
-        File.WriteAllText(Path.Combine(inputDirectory, "api-coverage.json"), JsonSerializer.Serialize(new
-        { schemaVersion = 1, source = "selected-package-assembly-metadata-and-compiler-xml", variants = coverage }, new JsonSerializerOptions { WriteIndented = true }));
-        return extension;
-    }
+            foreach (var group in groups)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var item = group[0];
+                var route = routes[item.Id];
+                var parent = item.Owner is { } owner ? routes[owner] : Catalog(item.Assembly);
+                parents.Add(route, parent);
+                var markdown = new StringBuilder($"[{(item.Owner is null ? item.Assembly : item.Symbol.ContainingType.Name)}](/{parent})\n\n");
+                foreach (var member in group)
+                {
+                    var label = group.Length > 1 ? $"`{member.Symbol.Name}({Parameters(member.Symbol)})`" : ja ? "宣言" : "Declaration";
+                    markdown.AppendLine($"## {label} {{#{Anchor(member.Id)}}}").AppendLine();
+                    markdown.AppendLine("```csharp").AppendLine(ApiMetadata.Display(member.Symbol)).AppendLine("```").AppendLine();
+                    if (member.Xml is null)
+                    {
+                        markdown.AppendLine(ja ? "この宣言には XML の説明がありません。" : "The package has no XML comment for this declaration.");
+                        continue;
+                    }
+                    var xml = ja && member.Assembly == ExampleAssembly ? examples[member.Id] : member.Xml;
+                    foreach (var section in xml.Elements().Where(e => e.Name.LocalName != "inheritdoc"))
+                    {
+                        var localized = ja && member.Assembly != ExampleAssembly ? localization.Translate(section, item.Id) : section;
+                        if (section.Attribute("name") is { } name)
+                            markdown.Append("`").Append(name.Value).Append("` — ");
+                        else if (section.Name.LocalName == "returns")
+                            markdown.Append(ja ? "**戻り値** " : "**Returns** ");
+                        markdown.AppendLine(Inline(localized, routes)).AppendLine();
+                    }
+                }
+                if (children.Contains(item.Id))
+                {
+                    markdown.AppendLine(ja ? "## メンバー" : "## Members");
+                    ListMembers(markdown, children[item.Id]);
+                }
+                Page(route, item.Label, markdown);
+            }
 
-    private static XElement Prepare(Entry entry, string locale, ApiXmlLocalization localization, IReadOnlyDictionary<string, Entry> entries, ApiSymbol symbol)
-    {
-        var id = entry.Symbol.GetDocumentationCommentId()!;
-        var member = entry.Documentation is null ? new XElement("member", new XAttribute("name", id)) : new XElement(entry.Documentation);
-        if (locale == "ja")
-            member = new XElement(member.Name, member.Attributes(), member.Elements().Select(element => localization.Translate(element, id)));
-        foreach (var reference in member.Descendants().Where(element => element.Name.LocalName is "see" or "seealso").ToArray())
-            if (reference.Attribute("cref") is { } target && !entries.ContainsKey(target.Value))
-                reference.ReplaceWith(new XElement("c", target.Value));
-        foreach (var inherited in member.Descendants("inheritdoc").ToArray())
-            if (!entries.TryGetValue(inherited.Attribute("cref")?.Value ?? symbol.InheritDocId ?? "", out var target) || target.Documentation is null)
-                inherited.ReplaceWith(new XElement(inherited.Parent == member ? "remarks" : "para", locale == "ja"
-                    ? "選択した入力ではこの継承元の説明を解決できません。宣言の構造は表示したメタデータで確認してください。"
-                    : "The selected input cannot resolve this inherited explanation. Use the displayed metadata for the declaration's structure."));
-        if (member.Element("summary") is null && !member.Elements("inheritdoc").Any())
+            void ListMembers(StringBuilder markdown, IEnumerable<Declaration[]> members)
+            {
+                markdown.AppendLine();
+                foreach (var child in members.Select(group => group[0]).OrderBy(m => m.Label, StringComparer.Ordinal))
+                    markdown.AppendLine($"- [`{child.Label}`](/{routes[child.Id]})");
+            }
+            void Page(string route, string title, StringBuilder markdown) => pages.Add(new(
+                route + "index.md", markdown.ToString().ReplaceLineEndings("\n")) { Language = locale, Title = title, Route = route });
+        }
+        Export("public-symbols.json", new { schemaVersion = 2, source = "selected-package-metadata-and-xml", coverage });
+        return parents;
+
+        void Export(string name, object data)
         {
-            var kind = Kind(entry.Symbol, locale);
-            member.AddFirst(new XElement("summary", locale == "ja"
-                ? new object[] { "これは ", new XElement("c", entry.Symbol.ContainingType?.ToDisplayString() ?? entry.Symbol.ContainingNamespace.ToDisplayString()), " で宣言された", kind, "です。シグネチャと可視性は、選択したパッケージのメタデータから取得します。" }
-                : ["This ", kind, " is declared by ", new XElement("c", entry.Symbol.ContainingType?.ToDisplayString() ?? entry.Symbol.ContainingNamespace.ToDisplayString()), ". Its signature and visibility come from the selected package metadata."]));
+            if (material is null)
+                return;
+            Directory.CreateDirectory(material);
+            File.WriteAllText(Path.Combine(material, name), JsonSerializer.Serialize(data));
         }
-        if (entry.Documentation is null)
-            member.Add(new XElement("remarks", locale == "ja"
-                ? "選択した入力には、この宣言固有の XML コメントがありません。型と引数の構造は表示しますが、固有の動作条件をメタデータだけから推測しません。"
-                : "The selected input has no declaration-specific XML comments. The type and parameter structure is shown without inferring member-specific behavior from metadata alone."));
-        if (entry.Dependency)
-            member.Add(new XElement("remarks", locale == "ja"
-                ? "これは公開 API が参照する外部宣言の参照カードです。依存ライブラリ全体の API リファレンスではありません。"
-                : "This is a reference card for an external declaration used by the public API, not a full API reference for that dependency."));
-        return member;
     }
 
-    private static string Kind(ISymbol symbol, string locale) => (symbol.Kind, symbol is IMethodSymbol { MethodKind: MethodKind.Constructor }) switch
+    private static string Inline(XElement section, Dictionary<string, string> routes) => Regex.Replace(
+        string.Concat(section.Nodes().Select(node => node switch
+        {
+            XText text => text.Value,
+            XElement child when child.Attribute("cref") is { } reference =>
+                routes.TryGetValue(reference.Value, out var target)
+                    ? $"[`{reference.Value[2..]}`](/{target}#{Anchor(reference.Value)})"
+                    : $"`{reference.Value}`",
+            XElement child when child.Attribute("name") is { } name => $"`{name.Value}`",
+            XElement child when child.Name.LocalName is "c" or "code" => $"`{child.Value}`",
+            XElement child => Inline(child, routes),
+            _ => ""
+        })), @"\s+", " ").Trim();
+
+    private static Dictionary<string, XElement> ReadXml(string path, string assembly)
     {
-        (SymbolKind.NamedType, _) => locale == "ja" ? "型" : "type",
-        (SymbolKind.Property, _) => locale == "ja" ? "プロパティ" : "property",
-        (SymbolKind.Field, _) => locale == "ja" ? "フィールド" : "field",
-        (SymbolKind.Event, _) => locale == "ja" ? "イベント" : "event",
-        (_, true) => locale == "ja" ? "コンストラクター" : "constructor",
-        _ => locale == "ja" ? "メソッド" : "method"
-    };
+        var document = XDocument.Load(path);
+        if (document.Root?.Element("assembly")?.Element("name")?.Value != assembly)
+            throw new InvalidDataException("Compiler documentation assembly mismatch for " + assembly);
+        return document.Descendants("member").ToDictionary(member => member.Attribute("name")!.Value, StringComparer.Ordinal);
+    }
+
+    private static string Parameters(ISymbol symbol) => symbol is IMethodSymbol method
+        ? string.Join(", ", method.Parameters.Select(p => p.Type.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat))) : "";
+    private static string Anchor(string id) => "signature-" + Digest(id);
+    private static string Slug(string id) => Regex.Replace(id.Split('(')[0], @"[^\p{L}\p{N}_.-]", "-") + "-" + Digest(id);
+    private static string Digest(string id) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(id)))[..12];
 }

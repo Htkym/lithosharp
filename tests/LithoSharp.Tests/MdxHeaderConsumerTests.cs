@@ -61,7 +61,7 @@ public sealed class MdxHeaderConsumerTests
         using var workspace = new TemporaryWorkspace();
         await File.WriteAllTextAsync(Path.Combine(workspace.Root, "worker.mjs"), """
             import {createInterface} from 'node:readline';
-            console.log(JSON.stringify({protocol:1,type:'ready',node:'24.13.0',mdx:'3.1.1',react:'19.2.4',esbuild:'0.28.2'}));
+            console.log(JSON.stringify({protocol:1,type:'ready',node:'24.13.0',mdx:'3.1.1',react:'19.3.1',esbuild:'0.28.2'}));
             const expected='\n\n\n# Large body\n\n'+'x'.repeat(1024*1024)+'\n';
             for await(const line of createInterface({input:process.stdin,crlfDelay:Infinity})){
               const request=JSON.parse(line);

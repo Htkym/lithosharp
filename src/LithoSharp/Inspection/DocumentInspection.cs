@@ -1,70 +1,69 @@
-using Syntamark.Compilation;
 using LithoSharp.Content;
 using LithoSharp.Content.Compilation;
 using LithoSharp.Diagnostics;
 using LithoSharp.Documentation;
 using LithoSharp.OpenKnowledge;
+using Syntamark;
 
 namespace LithoSharp.Inspection;
 
-public static class DocumentInspection
+[StaticContentCollection(typeof(DocumentFrontMatter), typeof(string), "inspection-docs")]
+internal static partial class InspectionDocs;
+
+[StaticContentCollection(typeof(PostFrontMatter), typeof(string), "inspection-posts")]
+internal static partial class InspectionPosts;
+
+internal static class DocumentInspection
 {
     /// <summary>Inspects unsaved text without publishing. Without explicit project context, syntax inspection does not establish build-equivalent binding or route resolution.</summary>
     /// <remarks>Does not run MSBuild or a factory on startup or keystrokes.</remarks>
-    public static DocumentInfo Inspect(string sourcePath, string text, DocumentInspectionOptions? options = null, CancellationToken cancellationToken = default)
-        => InspectCore(sourcePath, text, options, null, cancellationToken);
-
-    internal static DocumentInfo InspectWithAnalysis(string sourcePath, string text, DocumentInspectionOptions? options,
-        Func<string, int, MarkdownOptions, CancellationToken, IncrementalInspectionAnalysis> analyzeBody,
-        CancellationToken cancellationToken)
-        => InspectCore(sourcePath, text, options, analyzeBody, cancellationToken);
-
-    private static DocumentInfo InspectCore(string sourcePath, string text, DocumentInspectionOptions? options,
-        Func<string, int, MarkdownOptions, CancellationToken, IncrementalInspectionAnalysis>? analyzeBody,
-        CancellationToken cancellationToken)
+    public static DocumentInfo Inspect(string sourcePath, string text, DocumentInspectionOptions? options = null,
+        CancellationToken cancellationToken = default, string scopeId = "lithosharp", string? sourceId = null,
+        string? sourceVersion = null, DocumentInfo? previous = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sourcePath);
         ArgumentNullException.ThrowIfNull(text);
+        cancellationToken.ThrowIfCancellationRequested();
 
-        var locator = new SourceText(text);
+        var locator = new Utf16LineIndex(text);
         var project = options?.Project;
         var input = project?.InputFor(sourcePath);
         var isOkf = input?.InputProfile == ContentInputProfile.OpenKnowledgeFormat;
         var diagnostics = new List<SiteDiagnostic>();
         IReadOnlyDictionary<string, object?> frontMatter = System.Collections.ObjectModel.ReadOnlyDictionary<string, object?>.Empty;
         LocatedYamlMapping? parsedMapping = null;
-        Syntamark.YamlDocument? yamlSyntax = null;
+        YamlDocument? yamlSyntax = null;
         var yamlOffset = 0;
         var bodyOffset = 0;
-        var body = text;
-        var header = MdParser.ScanFrontMatter(text, new MdOptions(), cancellationToken);
-        if (header.State == MdFrontMatterScanState.Closed && header.Status == MdParseStatus.Complete
+        var body = text.AsMemory();
+        var header = MarkdownParser.ScanFrontMatter(text, FrontMatterSplitter.HeaderOptions, cancellationToken);
+        if (header.State == MarkdownFrontMatterScanState.Closed && header.Status == MarkdownParseStatus.Complete
             && header.YamlSpan is { } yaml && header.BodySpan is { } bodySpan && header.ClosingSpan is not null)
         {
             yamlOffset = yaml.Start;
             bodyOffset = bodySpan.Start;
-            body = text.Substring(bodySpan.Start, bodySpan.Length);
+            body = text.AsMemory(bodySpan.Start, bodySpan.Length);
             var yamlText = text.Substring(yaml.Start, yaml.Length);
-            yamlSyntax = Syntamark.YamlParser.Parse(yamlText,
+            yamlSyntax = YamlParser.Parse(yamlText,
                 isOkf ? null : MarkdownContentCollectionLoader<DocumentFrontMatter>.TypedYamlOptions, cancellationToken);
             if (isOkf)
             {
                 foreach (var diagnostic in yamlSyntax.Diagnostics)
                     diagnostics.Add(new SiteDiagnostic("OKF002", SiteDiagnosticSeverity.Error,
                         diagnostic.Reason + ": " + diagnostic.Message,
-                        Locate(locator, sourcePath, new SourceSpan(yamlOffset + diagnostic.RawSpan.Start, diagnostic.RawSpan.Length)),
+                        Locate(locator, sourcePath, diagnostic.RawSpan.Shift(yamlOffset)),
                         diagnostic.Kind switch
                         {
-                            Syntamark.YamlDiagnosticKind.Unsupported => OkfDiagnosticCategory.Unsupported.ToString(),
-                            Syntamark.YamlDiagnosticKind.ResourceLimit => OkfDiagnosticCategory.ResourceLimit.ToString(),
-                            Syntamark.YamlDiagnosticKind.Canceled => OkfDiagnosticCategory.Canceled.ToString(),
+                            YamlDiagnosticKind.Unsupported => OkfDiagnosticCategory.Unsupported.ToString(),
+                            YamlDiagnosticKind.ResourceLimit => OkfDiagnosticCategory.ResourceLimit.ToString(),
+                            YamlDiagnosticKind.Canceled => OkfDiagnosticCategory.Canceled.ToString(),
                             _ => OkfDiagnosticCategory.Structure.ToString(),
                         }, null));
-                if (yamlSyntax is { Status: Syntamark.MarkdownParseStatus.Complete, Root.Kind: Syntamark.MarkdownYamlKind.Mapping })
+                if (yamlSyntax is { Status: MarkdownParseStatus.Complete, Root.Kind: MarkdownYamlKind.Mapping })
                 {
                     var fields = new Dictionary<string, object?>(StringComparer.Ordinal);
                     foreach (var field in yamlSyntax.Root.Entries)
-                        if (field.Key is { Kind: Syntamark.MarkdownYamlKind.Scalar, ScalarKind: Syntamark.YamlScalarKind.String, Value: { } key })
+                        if (field.Key is { Kind: MarkdownYamlKind.Scalar, ScalarKind: YamlScalarKind.String, Value: { } key })
                             fields.TryAdd(key, field.Value);
                     frontMatter = new System.Collections.ObjectModel.ReadOnlyDictionary<string, object?>(fields);
                 }
@@ -75,7 +74,7 @@ public static class DocumentInspection
             else
             {
                 var parsed = MarkdownContentCollectionLoader<DocumentFrontMatter>.ParseYaml(yamlSyntax,
-                    sourcePath, locator.GetLineAndColumn(yaml.Start).Line, cancellationToken);
+                    sourcePath, locator.GetLinePosition(yaml.Start).Line, cancellationToken);
                 if (parsed.IsSuccess)
                 {
                     parsedMapping = parsed.Value;
@@ -85,62 +84,71 @@ public static class DocumentInspection
                     diagnostics.AddRange(parsed.Diagnostics);
             }
         }
-        else if (header.State == MdFrontMatterScanState.Absent && header.Status == MdParseStatus.Complete)
+        else if (header.State == MarkdownFrontMatterScanState.Absent && header.Status == MarkdownParseStatus.Complete
+            && header.BodySpan is { } content)
         {
+            bodyOffset = content.Start;
+            body = text.AsMemory(content.Start, content.Length);
             if (!isOkf)
                 diagnostics.Add(new SiteDiagnostic(MarkdownContentDiagnosticIds.MissingFrontMatter, SiteDiagnosticSeverity.Error,
                     "Markdown document must start with YAML front matter.", new SiteSourceLocation(sourcePath, 1, 1)));
         }
-        else if (header.State == MdFrontMatterScanState.Unterminated && header.FailureSpan is { } failure && header.FailureLine is > 0)
+        else if (header.State == MarkdownFrontMatterScanState.Unterminated && header.FailureSpan is { } failure && header.FailureLine is > 0)
             diagnostics.Add(new SiteDiagnostic(MarkdownContentDiagnosticIds.UnterminatedFrontMatter, SiteDiagnosticSeverity.Error,
-                "Markdown document has no closing front matter marker.", Locate(locator, sourcePath, new SourceSpan(failure.Start, failure.Length))));
+                "Markdown document has no closing front matter marker.", Locate(locator, sourcePath, failure)));
         else
         {
             cancellationToken.ThrowIfCancellationRequested();
-            body = string.Empty;
+            body = ReadOnlyMemory<char>.Empty;
             diagnostics.Add(new SiteDiagnostic(MarkdownAnalysisAdapter.IncompleteAnalysisDiagnosticId, SiteDiagnosticSeverity.Error,
                 "Markdown front matter scanning is incomplete; unavailable facts were not validated.",
                 header.Diagnostics.FirstOrDefault()?.RawSpan is { } span
-                    ? Locate(locator, sourcePath, new SourceSpan(span.Start, span.Length)) : new SiteSourceLocation(sourcePath)));
+                    ? Locate(locator, sourcePath, span) : new SiteSourceLocation(sourcePath)));
         }
         var markdownOptions = options?.EffectiveMarkdown ?? new MarkdownOptions();
-        var prepared = analyzeBody?.Invoke(body, bodyOffset, markdownOptions, cancellationToken);
-        var analysis = prepared?.Analysis ?? MarkdownAnalysisAdapter.InspectBody(body, sourcePath, markdownOptions, cancellationToken);
-        if (!string.Equals(analysis.RawText, body, StringComparison.Ordinal))
-            throw new InvalidOperationException("Inspection analysis does not describe the exact Markdown body.");
-        var bodyLine = locator.GetLineAndColumn(bodyOffset).Line;
+        var (bodyLine, bodyColumn) = locator.GetLinePosition(bodyOffset);
+        var source = new DocumentSource(sourcePath, bodyOffset) { BodyStartLine = bodyLine, BodyFirstColumnOffset = bodyColumn - 1 };
+        var compatibilityAdvisories = options?.EnableCompatibilityAdvisory == true;
+        var retained = compatibilityAdvisories ? null : RetainBody(previous, body.Span, bodyOffset, bodyLine, cancellationToken);
+        var analysis = retained is null
+            ? MarkdownAnalysisAdapter.InspectBody(body.ToString(), sourceId ?? sourcePath, markdownOptions, cancellationToken,
+                sourceVersion, scopeId, compatibilityAdvisories)
+            : MarkdownParser.Analyze(body, MarkdownAnalysisParts.Headings | MarkdownAnalysisParts.Sections | MarkdownAnalysisParts.Fences,
+                scopeId, sourceId ?? sourcePath, sourceVersion, MarkdownAnalysisAdapter.EditorBodyOptionsFor(markdownOptions), cancellationToken);
         if (MarkdownAnalysisAdapter.IncompleteDiagnostic(analysis, sourcePath, bodyLine) is { } incomplete)
-            diagnostics.Add(incomplete);
-        var headings = MarkdownAnalysisAdapter.InspectionHeadings(analysis, cancellationToken, bodyOffset);
-        var links = MarkdownAnalysisAdapter.InspectionLinks(analysis, cancellationToken, bodyOffset);
-        diagnostics.AddRange(LithoLimits.MapDiagnostics(analysis, sourcePath, bodyLine,
-            includeCompatibilityAdvisories: options?.EnableCompatibilityAdvisory == true, cancellationToken: cancellationToken));
-        if (isOkf && header.Status == MdParseStatus.Complete && header.State is MdFrontMatterScanState.Absent or MdFrontMatterScanState.Closed)
+        {
+            retained = null;
+            diagnostics.Add(source.MapDiagnostic(incomplete));
+        }
+        var facts = retained ?? InspectBody(analysis, locator, sourcePath, bodyOffset, bodyLine,
+            compatibilityAdvisories, cancellationToken);
+        foreach (var item in facts.Diagnostics)
+            diagnostics.Add(source.MapDiagnostic(item));
+        if (isOkf && header.Status == MarkdownParseStatus.Complete && header.State is MarkdownFrontMatterScanState.Absent or MarkdownFrontMatterScanState.Closed)
         {
             _ = OkfDocumentValidation.FrontMatter(input!.InputKind, input.InputPath ?? sourcePath,
-                header.State == MdFrontMatterScanState.Absent ? Syntamark.MarkdownFrontMatterState.Absent
-                    : yamlSyntax?.Root is null && yamlSyntax?.Status == Syntamark.MarkdownParseStatus.Complete
-                        ? Syntamark.MarkdownFrontMatterState.Empty : Syntamark.MarkdownFrontMatterState.Parsed,
-                yamlSyntax, yamlOffset,
-                header.OpeningSpan is { } opening ? new Syntamark.RawSpan(opening.Start, opening.Length) : null,
-                header.YamlSpan is { } payload ? new Syntamark.RawSpan(payload.Start, payload.Length) : null, project!.AcquiredAt,
+                header.State == MarkdownFrontMatterScanState.Absent ? MarkdownFrontMatterState.Absent
+                    : yamlSyntax?.Root is null && yamlSyntax?.Status == MarkdownParseStatus.Complete
+                        ? MarkdownFrontMatterState.Empty : MarkdownFrontMatterState.Parsed,
+                yamlSyntax, yamlOffset, header.OpeningSpan, header.YamlSpan, project!.AcquiredAt,
                 (id, severity, category, message, span) => diagnostics.Add(new SiteDiagnostic(id, severity, message,
-                    span is { } value ? Locate(locator, sourcePath, new SourceSpan(value.Start, value.Length)) : new SiteSourceLocation(sourcePath),
+                    span is { } value ? Locate(locator, sourcePath, value) : new SiteSourceLocation(sourcePath),
                     category.ToString(), null)));
             if (input.InputKind == ContentInputKind.Log)
-                foreach (var heading in headings.Where(static heading => heading.RawLevel == 2))
+                foreach (var heading in facts.Headings.Where(static heading => heading.RawLevel == 2))
                     if (!OkfDocumentValidation.IsLogDate(heading.Text))
                         diagnostics.Add(new SiteDiagnostic("OKF008", SiteDiagnosticSeverity.Error,
-                            "Log date headings must use a valid YYYY-MM-DD date.", Locate(locator, sourcePath, heading.Span), OkfDiagnosticCategory.Structure.ToString(), null));
+                            "Log date headings must use a valid YYYY-MM-DD date.", heading.Location, OkfDiagnosticCategory.Structure.ToString(), null));
         }
         var semanticDocument = isOkf ? null : CurrentSemanticDocument(project, sourcePath, parsedMapping);
         var componentSchemas = markdownOptions.Components?.Schemas ?? options?.Project?.MarkdownComponents ?? [];
-        var components = markdownOptions.ProfileId == MarkdownOptions.DocumentationProfile
-            ? MarkdownComponentRendering.Inspect(analysis, new DocumentSource(sourcePath, bodyOffset) { BodyStartLine = bodyLine },
+        var components = markdownOptions.ProfileId == MarkdownOptions.DocumentationProfile && body.Span.Contains(":::", StringComparison.Ordinal)
+            ? MarkdownComponentRendering.Inspect(analysis, source,
                 componentSchemas, cancellationToken, semanticDocument, project?.Semantics)
             : null;
         if (components is not null)
-            diagnostics.AddRange(components.Diagnostics);
+            foreach (var item in components.Diagnostics)
+                diagnostics.Add(source.MapDiagnostic(item));
         var staticSchema = isOkf ? null : project?.SchemaFor(sourcePath);
         IReadOnlyList<DocumentSemanticAssessment> semanticAssessments = [];
         if (semanticDocument is not null && project?.Semantics is { } semanticSnapshot
@@ -164,16 +172,16 @@ public static class DocumentInspection
                 if (staticSchema is not null)
                 {
                     diagnostics.AddRange(staticSchema.Schema.Validate(parsedMapping,
-                        new SiteSourceLocation(sourcePath, locator.GetLineAndColumn(yamlOffset).Line, 1), cancellationToken));
+                        new SiteSourceLocation(sourcePath, locator.GetLinePosition(yamlOffset).Line, 1), cancellationToken));
                 }
                 else if (string.Equals(project.SchemaName, "document", StringComparison.Ordinal))
                 {
-                    diagnostics.AddRange(new ReflectionContentFrontMatterBinder<DocumentFrontMatter>()
+                    diagnostics.AddRange(InspectionDocs.Binder
                         .Bind(parsedMapping, new SiteSourceLocation(sourcePath, 2, 1)).Diagnostics);
                 }
                 else if (string.Equals(project.SchemaName, "post", StringComparison.Ordinal))
                 {
-                    diagnostics.AddRange(new ReflectionContentFrontMatterBinder<PostFrontMatter>()
+                    diagnostics.AddRange(InspectionPosts.Binder
                         .Bind(parsedMapping, new SiteSourceLocation(sourcePath, 2, 1)).Diagnostics);
                 }
             }
@@ -203,12 +211,7 @@ public static class DocumentInspection
         return new DocumentInfo(
             options?.DocumentId ?? sourcePath,
             sourcePath,
-            DocumentSemantics.TitleOf(headings),
-            headings.Select(heading => new DocumentHeadingInfo(heading.Text, heading.Id, heading.RawLevel, heading.OutputLevel,
-                Locate(locator, sourcePath, heading.Span))
-            { LocalKey = heading.LocalKey }).ToArray(),
-            links.Select(link => new DocumentLinkInfo(link.RawText, link.Url, link.Title, link.IsImage, Locate(locator, sourcePath, link.Span))).ToArray(),
-            links.Where(link => link.IsImage).Select(link => new DocumentAssetInfo(link.Url, Locate(locator, sourcePath, link.Span))).ToArray(),
+            facts,
             route,
             components?.Components.Select(component => new DocumentComponentInfo(component.Name, Locate(locator, sourcePath, component.Span))).ToArray() ?? [],
             frontMatter,
@@ -225,14 +228,98 @@ public static class DocumentInspection
             FrontMatterStartOffset = yamlOffset,
             StaticSchema = staticSchema,
             MarkdownSyntax = analysis,
-            IncrementalAnalysis = prepared?.Metrics,
+            BodyText = body,
             BodyStartOffset = bodyOffset,
+            BodyStartLine = bodyLine,
             MarkdownComponents = componentSchemas,
             SemanticAssessments = semanticAssessments,
-            Sections = (analysis.Sections ?? []).Select(section => new DocumentSectionInfo(section.LocalKey,
-                section.ParentLocalKey, section.HeadingLocalKey, section.SubtreeSpan is { } span
-                    ? Locate(locator, sourcePath, new SourceSpan(span.Start + bodyOffset, span.Length)) : null)).ToArray(),
         };
+    }
+
+    private static DocumentBodyInfo? RetainBody(DocumentInfo? previous, ReadOnlySpan<char> body, int bodyOffset, int bodyLine,
+        CancellationToken cancellationToken)
+    {
+        if (previous?.MarkdownSyntax is not { Status: MarkdownParseStatus.Complete, Coverage.RawPositions: MarkdownCoverageState.Complete }
+            || previous.BodyStartLine != bodyLine || previous.BodyStartOffset != bodyOffset || previous.BodyText.Length != body.Length
+            || previous.Diagnostics.Any(item => item.Id == MarkdownAnalysisAdapter.IncompleteAnalysisDiagnosticId)
+            || body.Contains(":::", StringComparison.Ordinal) || body.Contains("[^", StringComparison.Ordinal))
+            return null;
+        var before = previous.BodyText.Span;
+        var start = before.CommonPrefixLength(body);
+        if (start == body.Length)
+            return previous.Body;
+        for (var index = 0; index < previous.Links.Count; index++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var link = previous.Links[index];
+            if (link.InlineTarget is not { } spans || start < spans.Target.Start || start >= spans.Target.End)
+                continue;
+            var fragment = link.Url.IndexOf('#');
+            if (fragment < 0 || start <= spans.Target.Start + fragment
+                || !body[spans.Target.End..].SequenceEqual(before[spans.Target.End..]))
+                return null;
+            var url = body.Slice(spans.Target.Start, spans.Target.Length).ToString();
+            if (!PlainFragment(url.AsSpan(fragment + 1)) || !PlainFragment(link.Url.AsSpan(fragment + 1)))
+                return null;
+            var links = previous.Links.ToArray();
+            links[index] = new DocumentLinkInfo(body.Slice(spans.Link.Start, spans.Link.Length).ToString(), url, link.Title, false,
+                link.Location)
+            {
+                InlineTarget = spans
+            };
+            return previous.Body with { Links = Array.AsReadOnly(links) };
+        }
+        return null;
+
+        static bool PlainFragment(ReadOnlySpan<char> fragment)
+        {
+            foreach (var ch in fragment)
+                if (!char.IsAsciiLetterOrDigit(ch) && ch is not ('-' or '_'))
+                    return false;
+            return true;
+        }
+    }
+
+    private static DocumentBodyInfo InspectBody(MarkdownAnalysisResult analysis, Utf16LineIndex locator, string sourcePath,
+        int bodyOffset, int bodyLine, bool compatibilityAdvisories, CancellationToken cancellationToken)
+    {
+        var headings = MarkdownAnalysisAdapter.InspectionHeadings(analysis, cancellationToken, bodyOffset);
+        var links = MarkdownAnalysisAdapter.InspectionLinks(analysis, cancellationToken, bodyOffset);
+        var locatedLinks = new List<DocumentLinkInfo>(links.Count);
+        var assets = new List<DocumentAssetInfo>();
+        var targets = new Dictionary<SourceSpan, SourceSpan>();
+        foreach (var paragraph in (analysis.Blocks ?? []).OfType<MarkdownParagraphNode>())
+            foreach (var node in paragraph.Inlines.OfType<MarkdownLinkNode>())
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (!node.Image && node.ReferenceLabel is null && node.Url.Contains('#') && node.TargetRawSpan is { } target
+                    && target.Start >= node.Span.Start && target.End <= node.Span.End
+                    && analysis.RawText.AsSpan(target.Start, target.Length).SequenceEqual(node.Url))
+                    targets[node.Span] = target;
+            }
+        foreach (var link in links)
+        {
+            var raw = link.Span.Shift(-bodyOffset);
+            var location = Locate(locator, sourcePath, link.Span);
+            locatedLinks.Add(new(link.RawText, link.Url, link.Title, link.IsImage, location)
+            {
+                InlineTarget = targets.TryGetValue(raw, out var target) ? (raw, target) : null,
+            });
+            if (link.IsImage)
+                assets.Add(new(link.Url, location));
+        }
+        return new DocumentBodyInfo(
+            DocumentSemantics.TitleOf(headings),
+            headings.Select(heading => new DocumentHeadingInfo(heading.Text, heading.Id, heading.RawLevel, heading.OutputLevel,
+                Locate(locator, sourcePath, heading.Span))
+            { LocalKey = heading.LocalKey }).ToList().AsReadOnly(),
+            locatedLinks.AsReadOnly(),
+            assets.AsReadOnly(),
+            (analysis.Sections ?? []).Select(section => new DocumentSectionInfo(section.LocalKey,
+                section.ParentLocalKey, section.HeadingLocalKey, section.SubtreeSpan is { } span
+                    ? Locate(locator, sourcePath, span.Shift(bodyOffset)) : null)).ToList().AsReadOnly(),
+            LithoLimits.MapDiagnostics(analysis, sourcePath, bodyLine, compatibilityAdvisories, cancellationToken),
+            ContentLoader.HasLeadingH1(analysis));
     }
 
     private static DocumentSemanticDocument? CurrentSemanticDocument(ProjectInspectionSnapshot? project,
@@ -250,12 +337,9 @@ public static class DocumentInspection
     private static IReadOnlyList<ProjectRouteCandidate> MatchCandidates(
         ProjectInspectionSnapshot project, string sourcePath, string? version, string? locale)
     {
-        var normalized = sourcePath.Replace('\\', '/');
-        return project.Routes.Where(candidate =>
+        return project.RoutesForSource(sourcePath).Where(candidate =>
             (version is null || string.Equals(candidate.Version, version, StringComparison.Ordinal)) &&
-            (locale is null || string.Equals(candidate.Locale, locale, StringComparison.Ordinal)) &&
-            (string.Equals(candidate.SourcePath, normalized, StringComparison.Ordinal) ||
-                normalized.EndsWith('/' + candidate.SourcePath, StringComparison.Ordinal))).ToArray();
+            (locale is null || string.Equals(candidate.Locale, locale, StringComparison.Ordinal))).ToArray();
     }
 
     private static bool IsDraft(IReadOnlyDictionary<string, object?> frontMatter) =>
@@ -280,12 +364,12 @@ public static class DocumentInspection
         _ => LocatedYamlValue.Unwrap(value),
     };
 
-    private static SiteSourceLocation Locate(SourceText locator, string sourcePath, SourceSpan span)
+    private static SiteSourceLocation Locate(Utf16LineIndex locator, string sourcePath, SourceSpan span)
     {
-        if (span.End <= locator.Text.Length)
+        if (span.End <= locator.Length)
         {
-            var (line, column) = locator.GetLineAndColumn(span.Start);
-            var (endLine, endColumn) = locator.GetLineAndColumn(span.End);
+            var (line, column) = locator.GetLinePosition(span.Start);
+            var (endLine, endColumn) = locator.GetLinePosition(span.End);
             return new SiteSourceLocation(sourcePath, line, column, endLine, endColumn);
         }
 

@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.7.0
+
+Use this version with LithoSharp.Tool 6.0.0. See [workspace migration](README.md#upgrade-an-existing-workspace-to-v6) for the CLI path and a link diagnostic check.
+
+- Start `lithosharp lsp` from the selected CLI and discover `lithosharp.json` sites.
+- Send incremental changes immediately and refresh diagnostics for links to changed headings.
+- Use the Syntamark 4 documentation profile and report unresolved footnotes at the original label.
+- Apply F2 renames through the same version-checked confirmation as the dedicated command.
+- Offer Quick Fix for uniquely mapped Yomiyasu findings on request.
+
 ## 0.6.0
 
 - Bundle the LithoSharp 5.0.0 language server for .NET 10. It also starts on .NET 11 when .NET 10 is absent.

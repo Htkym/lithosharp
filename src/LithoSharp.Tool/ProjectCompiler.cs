@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Reflection;
 using LithoSharp.Diagnostics;
 using LithoSharp.Internal;
 
@@ -28,10 +27,12 @@ internal static class ProjectCompiler
     }
 
     internal static async Task<string> BuildAsync(
-        string project, string configuration, CancellationToken cancellationToken, bool logToStandardError = false, string? compilerErrorLog = null)
+        string project, string configuration, CancellationToken cancellationToken, bool logToStandardError = false, string? compilerErrorLog = null, bool noRestore = false)
     {
         var workingDirectory = Directory.GetCurrentDirectory();
-        var arguments = new List<string> { "build", project, "--nologo", "-c", configuration };
+        var arguments = new List<string> { "build", project, "--nologo", "-c", configuration, "-t:Build", "-getProperty:TargetPath" };
+        if (noRestore)
+            arguments.Add("--no-restore");
         using var capture = compilerErrorLog is null ? null : await CompilerDiagnosticCapture.CreateAsync(
             project, configuration, compilerErrorLog, workingDirectory, cancellationToken);
         if (capture is not null)
@@ -44,16 +45,15 @@ internal static class ProjectCompiler
             throw new ProjectCompilationException(
                 $"LSC7002: Project build failed with exit code {build.ExitCode}."
                 + (compilerErrorLog is null ? Environment.NewLine + build.StandardOutput + build.StandardError : ""),
-                capture is null ? CompilerDiagnosticReader.Read(null, build.ExitCode, workingDirectory)
+                capture is null
+                    ? [.. CompilerDiagnosticReader.Read(null, build.ExitCode, workingDirectory),
+                        .. BuildDiagnostics.Read(build.StandardOutput + Environment.NewLine + build.StandardError)
+                            .Where(diagnostic => diagnostic.Location is not null)]
                     : CompilerDiagnosticReader.ReadMany(capture.Reports(), build.ExitCode));
         }
-        WriteProcessOutput(build, logToStandardError);
-        var query = await RunDotNetAsync([
-            "msbuild", project, "-nologo", $"-p:Configuration={configuration}", "-getProperty:TargetPath"
-        ], cancellationToken, workingDirectory);
-        if (query.ExitCode != 0)
-            throw new InvalidOperationException(query.StandardError.Trim());
-        var target = query.StandardOutput.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries)
+        if (!string.IsNullOrWhiteSpace(build.StandardError))
+            Console.Error.Write(build.StandardError);
+        var target = build.StandardOutput.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries)
             .Select(static line => line.Trim()).LastOrDefault(static line => line.EndsWith(".dll", StringComparison.OrdinalIgnoreCase));
         if (target is null)
             throw new InvalidOperationException("MSBuild did not report the project's TargetPath.");
@@ -95,19 +95,6 @@ internal static class ProjectCompiler
         return new ProcessResult(process.ExitCode, await output, await error);
     }
 
-    internal static ProcessStartInfo SelfStartInfo()
-    {
-        var entry = Assembly.GetEntryAssembly()?.Location;
-        if (!string.IsNullOrEmpty(entry))
-        {
-            var start = new ProcessStartInfo("dotnet");
-            start.ArgumentList.Add(entry);
-            return start;
-        }
-        return new ProcessStartInfo(Environment.ProcessPath
-            ?? throw new InvalidOperationException("The tool executable path is unavailable."));
-    }
-
     internal static void WriteProcessOutput(ProcessResult result, bool allToStandardError = false)
     {
         if (!string.IsNullOrWhiteSpace(result.StandardOutput))
@@ -118,8 +105,3 @@ internal static class ProjectCompiler
 }
 
 internal sealed record ProcessResult(int ExitCode, string StandardOutput, string StandardError);
-
-internal sealed class ProjectCompilationException(string message, IReadOnlyList<SiteDiagnostic>? diagnostics = null) : Exception(message)
-{
-    internal IReadOnlyList<SiteDiagnostic> Diagnostics { get; } = diagnostics ?? [];
-}

@@ -1,5 +1,7 @@
 # Official GitHub Pages deployment
 
+The v6 website consumes the four packages listed in [the release manifest](release-packages.json). Before dispatching Pages, compare the tag with the [version matrix](version-matrix.json) and the published packages. Check the English and Japanese guide URLs, `llms.txt` and `llms-index.json` in the staged artifact.
+
 Target: https://htkym.github.io/lithosharp/ (BasePath `/lithosharp/`).
 The repository's Pages source must already be **GitHub Actions**. The workflow
 never enables hosting, changes visibility or grants repository access.
@@ -13,7 +15,7 @@ candidate packages using the same official BaseUrl and never deploys them.
 ## Publication order
 
 1. Complete the stable Syntamark intake described in `eng/markdown/README.md`.
-   The selected `2.0.0` pair has verified official publication provenance.
+   Use the release identified by `eng/markdown/component.json`.
    Its publication does not establish LithoSharp downstream acceptance or release.
 2. Complete review and normal push CI on current default `main`, tag that exact
    SHA with the stable LithoSharp release version, and finish its existing NuGet
@@ -24,7 +26,7 @@ candidate packages using the same official BaseUrl and never deploys them.
 3. Dispatch **publish-pages** from **main**, set `release_tag` to that existing
    stable tag, and leave `publish` false for validation first. It requires the
    latest successful normal push CI and NuGet publication for the exact source,
-   and reuses the live stable-pair provenance/archive checks. A moving main or
+   and checks the Syntamark release and its archived payload. A moving main or
    unavailable/inconsistent package fails closed. The site restores only from
    NuGet.org, with no candidate or local source feed. In the disposable Actions
    checkout, it backs up only the two provisional site locks, refreshes those

@@ -1,5 +1,5 @@
 using LithoSharp.Content;
-using Syntamark.Compilation;
+using Syntamark;
 
 namespace LithoSharp.Inspection;
 
@@ -78,7 +78,7 @@ internal static class MarkdownComponentEditing
         return field is null || attribute is null ? null : new MarkdownComponentHover(Describe(field), Shift(document, attribute.RawSpan));
     }
 
-    private static MdDirectiveSyntax? Find(DocumentInfo document, int offset, CancellationToken cancellationToken)
+    private static MarkdownDirectiveSyntax? Find(DocumentInfo document, int offset, CancellationToken cancellationToken)
     {
         if (document.MarkdownSyntax is not { ProfileId: MarkdownOptions.DocumentationProfile, Root: { } root })
             return null;
@@ -107,6 +107,6 @@ internal static class MarkdownComponentEditing
         + (field.Description is { Length: > 0 } description ? "\n\n" + description : string.Empty)
         + (field.RequiresBuildValidation ? "\n\nDefaults and member code require build validation." : string.Empty);
 
-    private static bool Contains(MdRawRange span, int offset) => offset >= span.Start && offset <= span.End;
-    private static SourceSpan Shift(DocumentInfo document, MdRawRange span) => new(document.BodyStartOffset + span.Start, span.Length);
+    private static bool Contains(SourceSpan span, int offset) => offset >= span.Start && offset <= span.End;
+    private static SourceSpan Shift(DocumentInfo document, SourceSpan span) => span.Shift(document.BodyStartOffset);
 }

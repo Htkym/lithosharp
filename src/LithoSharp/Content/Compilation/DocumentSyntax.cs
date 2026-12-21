@@ -1,4 +1,4 @@
-using Syntamark.Compilation;
+using Syntamark;
 namespace LithoSharp.Content.Compilation;
 
 /// <summary>Block kinds in the Markdown syntax tree ("as written").</summary>

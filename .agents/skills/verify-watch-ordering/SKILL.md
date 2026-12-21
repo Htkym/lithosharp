@@ -8,12 +8,12 @@ description: Check LithoSharp watch queue loss, barrier ordering, and queue shut
 ## Coverage
 
 - In `src/LithoSharp.Tool/WatchEventQueue.cs` the model covers `Enqueue`, `FlushAsync`, `ConsumeAsync`, `ReportLoss`, `Dispatch`, `Stop`, and `CompleteAsync`.
-- In `src/LithoSharp.Tool/DevServer.cs` it covers `RunAsync` (watch callback, capacity-one rebuild channel, initial generation, and `/_lithosharp/watch-barrier`), `CreateWatcher`, and `RebuildLoopAsync`.
+- In `src/LithoSharp.Tool/DevServer.cs` it covers `CreateWatcher`. In `src/LithoSharp.Tool/DevServer.Preview.cs` it covers `RunPreviewAsync` (watch callback, capacity-one rebuild channel, initial generation, `/_lithosharp/watch-barrier` and the immediate rebuild loop).
 - In `src/LithoSharp.Tool/WatchBuildProgress.cs` it covers `Invalidate`, `BeginBuild`, `Complete`, and `BarrierAsync`.
 
-The source sync commit is `b2a4fb3741db87a01d8afa0e31d68a71ef98dc0a`. Compare changes to these functions against the locked actions and callback order in the [source map](../../../eng/verification/source-map.md).
+The source sync commit is `d3dc123db80f1584a055913bd6c95199a6a0a1b4`. Compare changes to these functions against the locked actions and callback order in the [source map](../../../eng/verification/source-map.md).
 
-After a squash merge, if the recorded sync commit is absent from `main` history, find a `main` commit with identical Git blobs for all covered source and verification files. Match `WatchLossFence.tla`, `WatchLossFence.cfg`, `Test-Formal.ps1`, `source-map.md`, and this skill alongside the three source files. For the initial sync, take the verification blobs from the LS-14 delivery commit in its coordination receipt because the source sync commit precedes those files. Use the recorded delivery blobs for later updates as well when the sync commit precedes them. If the matching commit or the reference blobs are unavailable, record `blocked` and keep the recorded sync. Advance it only after confirming the model describes the candidate source and the check passes.
+After a squash merge, if the recorded sync commit is absent from `main` history, find a `main` commit with identical Git blobs for all covered source and verification files. Match `WatchLossFence.tla`, `WatchLossFence.cfg`, `Test-Formal.ps1`, `source-map.md`, and this skill alongside the four source files. For the initial sync, take the verification blobs from the LS-14 delivery commit in its coordination receipt because the source sync commit precedes those files. Use the recorded delivery blobs for later updates as well when the sync commit precedes them. If the matching commit or the reference blobs are unavailable, record `blocked` and keep the recorded sync. Advance it only after confirming the model describes the candidate source and the check passes.
 
 ## Run and interpret
 

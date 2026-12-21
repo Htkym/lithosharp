@@ -45,7 +45,7 @@ Reject { Check-Workflow ($workflow.Replace('enablement: false', 'enablement: tru
 
 # Run the real fail-closed configuration gate against owned offline fixtures.
 $packages = Get-Content -LiteralPath (Join-Path $repo 'eng/release-packages.json') -Raw | ConvertFrom-Json
-foreach ($relative in @('eng/Test-PagesPublish.ps1', 'eng/release-packages.json', 'eng/markdown/component-pair.json') + @($packages.project)) {
+foreach ($relative in @('eng/Test-PagesPublish.ps1', 'eng/release-packages.json', 'eng/markdown/component.json') + @($packages.project)) {
     $target = Join-Path $fixture $relative
     $null = New-Item -ItemType Directory -Path (Split-Path $target) -Force
     Copy-Item -LiteralPath (Join-Path $repo $relative) -Destination $target
@@ -53,10 +53,9 @@ foreach ($relative in @('eng/Test-PagesPublish.ps1', 'eng/release-packages.json'
 $guard = Join-Path $fixture 'eng/Test-PagesPublish.ps1'
 [xml] $project = Get-Content -LiteralPath (Join-Path $repo $packages[0].project) -Raw
 $tag = 'v' + @($project.SelectNodes('/Project/PropertyGroup/Version') | ForEach-Object { $_.InnerText })[0]
-$pairPath = Join-Path $fixture 'eng/markdown/component-pair.json'
-$pair = Get-Content -LiteralPath $pairPath -Raw | ConvertFrom-Json
-$pair.componentVersion = '2.0.0'
-$pair | ConvertTo-Json -Depth 20 | Set-Content -LiteralPath $pairPath
+$componentPath = Join-Path $fixture 'eng/markdown/component.json'
+$component = Get-Content -LiteralPath $componentPath -Raw | ConvertFrom-Json
+$stable = $component.componentVersion
 $names = @('GITHUB_REPOSITORY', 'DEFAULT_BRANCH', 'GITHUB_EVENT_NAME', 'GITHUB_REF')
 $saved = @{}
 foreach ($name in $names) { $saved[$name] = [Environment]::GetEnvironmentVariable($name) }
@@ -82,13 +81,13 @@ try {
     $env:GITHUB_REPOSITORY = 'someone/lithosharp'
     Reject { & $guard -ReleaseTag $tag } 'official repository default main'
     $env:GITHUB_REPOSITORY = 'Htkym/lithosharp'
-    $pair.componentVersion = '2.0.0-preview.2026111303'
-    $pair | ConvertTo-Json -Depth 20 | Set-Content -LiteralPath $pairPath
-    Reject { & $guard -ReleaseTag $tag } 'accepted published stable Syntamark pair'
+    $component.componentVersion = "$stable-preview.1"
+    $component | ConvertTo-Json -Depth 20 | Set-Content -LiteralPath $componentPath
+    Reject { & $guard -ReleaseTag $tag } 'accepted published stable Syntamark package'
     # Exercise the live-provenance code with fake command boundaries, never the
     # real network. Only fixture copies of the existing release scripts are stubbed.
-    $pair.componentVersion = '2.0.0'
-    $pair | ConvertTo-Json -Depth 20 | Set-Content -LiteralPath $pairPath
+    $component.componentVersion = $stable
+    $component | ConvertTo-Json -Depth 20 | Set-Content -LiteralPath $componentPath
     'param($CiWorkflow, $ReleaseTag)' | Set-Content (Join-Path $fixture 'eng/Test-MainRelease.ps1')
     'param($Check, $Tag)' | Set-Content (Join-Path $fixture 'eng/Test-ReleasePipeline.ps1')
     $savedSha = $env:GITHUB_SHA

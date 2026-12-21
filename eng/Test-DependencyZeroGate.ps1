@@ -121,10 +121,18 @@ try {
     $zip.Dispose()
     Add-Entry $clean 'DependencyGate.nuspec' '<package><metadata><id>DependencyGate</id><version>2.0.0</version><dependencies><group targetFramework="net10.0" /></dependencies></metadata></package>'
     $cleanProject = Join-Path $Output 'clean.csproj'
-    [IO.File]::WriteAllText($cleanProject, '<Project><ItemGroup><PackageReference Include="Syntamark" Version="2.0.0" /></ItemGroup></Project>')
-    $positive = Invoke-Scanner 'positive-fixture' @($clean, $cleanProject)
+    $component = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'markdown/component.json') -Raw | ConvertFrom-Json
+    $pinned = Join-Path $PSScriptRoot "markdown/feed/$($component.fileName)"
+    [IO.File]::WriteAllText($cleanProject, ('<Project><ItemGroup><PackageReference Include="Syntamark" Version="[{0}]" /></ItemGroup></Project>' -f $component.componentVersion))
+    $positive = Invoke-Scanner 'positive-fixture' @($clean, $cleanProject, $pinned)
     if ($positive.exitCode -ne 0) { throw 'Clean dependency fixture failed.' }
     $results.Add([ordered]@{ name = 'positive-fixture'; passed = $true; exitCode = 0 })
+    $external = Copy-Candidate 'external-inspection' $clean
+    Add-Entry $external 'tools/net11.0/any/AngleSharp.dll' '' $AngleSharpAssembly
+    Add-Entry $external 'tools/net11.0/any/licenses/AngleSharp.LICENSE.txt' 'Runtime parser notice'
+    $runtime = Invoke-Scanner 'positive-runtime' @($external)
+    if ($runtime.exitCode -ne 0) { throw 'External HTML parser fixture failed.' }
+    $results.Add([ordered]@{ name = 'positive-runtime'; passed = $true; exitCode = 0 })
     $candidate = $clean
     if ($ShippingPaths.Count -gt 0) {
         $shipping = Invoke-Scanner 'positive-shipping' $ShippingPaths
@@ -163,7 +171,8 @@ try {
     } finally { $archive.Dispose() }
     Assert-Rejected 'negative-nuspec' @($contaminated) 'nuspec-dependency'
 
-    $graph = Join-Path $Output 'project.assets.json'
+    $compiler = New-Item -Path (Join-Path $Output 'LithoSharp.Analyzers') -ItemType Directory
+    $graph = Join-Path $compiler.FullName 'project.assets.json'
     [IO.File]::WriteAllText($graph, '{"libraries":{"AngleSharp/1.8.3":{"type":"package"}}}')
     Assert-Rejected 'negative-graph' @($graph) 'dependency-graph'
     if ($ShippingPaths.Count -gt 0) {
@@ -172,10 +181,10 @@ try {
             $copy = Copy-Candidate $name $file.path
             $json = Get-Content -LiteralPath $copy -Raw | ConvertFrom-Json -AsHashtable
             if ($name -eq 'negative-actual-assets') {
-                $json.libraries['AngleSharp/1.8.3'] = @{ type = 'package'; path = 'anglesharp/1.8.3' }
+                $json.libraries['AngleSharp.Css/1.0.0'] = @{ type = 'package'; path = 'anglesharp.css/1.0.0' }
             } else {
                 $framework = @($json.dependencies.Keys)[0]
-                $json.dependencies[$framework]['AngleSharp'] = @{ type = 'Transitive'; resolved = '1.8.3' }
+                $json.dependencies[$framework]['AngleSharp.Css'] = @{ type = 'Transitive'; resolved = '1.0.0' }
             }
             [IO.File]::WriteAllText($copy, ($json | ConvertTo-Json -Depth 100))
             Assert-Rejected $name @($copy) 'dependency-graph'
@@ -192,12 +201,15 @@ try {
     Add-Entry $definition 'lib/net10.0/innocent.dll' '' $AngleSharpAssembly
     Assert-Rejected 'negative-renamed-definition' @($definition) 'assembly-definition'
     $reference = Copy-Candidate 'reference-carrier' $candidate
-    Add-Entry $reference 'lib/net10.0/innocent.dll' '' $ReferenceCarrierAssembly
+    Add-Entry $reference 'analyzers/dotnet/cs/innocent.dll' '' $ReferenceCarrierAssembly
     Assert-Rejected 'negative-reference-carrier' @($reference) 'assembly-reference'
+    $compilerDependency = Copy-Candidate 'compiler-dependency' $candidate
+    Add-Entry $compilerDependency 'analyzers/dotnet/cs/AngleSharp.dll' '' $AngleSharpAssembly
+    Assert-Rejected 'negative-compiler-dependency' @($compilerDependency) 'assembly-definition'
     $license = Copy-Candidate 'bundled-license' $candidate
-    Add-Entry $license 'licenses/AngleSharp.LICENSE.txt' 'Dependency gate fixture notice'
+    Add-Entry $license 'analyzers/licenses/AngleSharp.LICENSE.txt' 'Dependency gate fixture notice'
     Assert-Rejected 'negative-license' @($license) 'bundled-angle-sharp-file'
-    $licenseDirectory = Join-Path $Output 'shipping-license-root'
+    $licenseDirectory = Join-Path $compiler.FullName 'shipping-license-root'
     $null = New-Item -ItemType Directory -Path $licenseDirectory
     [IO.File]::WriteAllText((Join-Path $licenseDirectory 'AngleSharp.LICENSE.txt'), 'Dependency gate fixture notice')
     Assert-Rejected 'negative-directory-license' @($licenseDirectory) 'bundled-angle-sharp-file'
@@ -226,6 +238,9 @@ try {
     $yamlNotice = Copy-Candidate 'yaml-license' $candidate
     Add-Entry $yamlNotice 'licenses/YamlDotNet.LICENSE.txt' 'Removed YAML dependency fixture'
     Assert-Rejected 'negative-yaml-license' @($yamlNotice) 'bundled-removed-dependency'
+    $repacked = Copy-Candidate 'repacked-syntamark' $pinned
+    Add-Entry $repacked 'extra.txt' 'Repacked fixture'
+    Assert-Rejected 'negative-repacked-syntamark' @($repacked) 'bundled-removed-dependency'
 } catch {
     $results.Add([ordered]@{ name = 'gate-error'; passed = $false; detail = $_.Exception.Message })
     Write-Host $_.Exception.Message

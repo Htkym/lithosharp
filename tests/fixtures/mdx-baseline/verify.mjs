@@ -14,7 +14,7 @@ const lock = JSON.parse(await readFile(new URL('package-lock.json', import.meta.
 for (const name of ['react', 'react-dom']) {
   const copies = Object.keys(lock.packages).filter(path => path.endsWith(`node_modules/${name}`));
   assert.deepEqual(copies, [`node_modules/${name}`], `Multiple ${name} copies`);
-  assert.equal(lock.packages[copies[0]].version, '19.2.4');
+  assert.equal(lock.packages[copies[0]].version, '19.3.1');
 }
 const reference = await readFile(new URL('build/guide/counter/index.html', import.meta.url), 'utf8');
 assert.ok(reference.includes('この本文はJavaScript無効時にも読めます。'));

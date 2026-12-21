@@ -13,7 +13,7 @@ permissions:
 
 env:
   # Keep the release line aligned with build.yml; the RC suffix isolates this run's feed.
-  LITHOSHARP_RC_VERSION: ${{ format('5.0.0-rc.{0}', github.run_id) }}
+  LITHOSHARP_RC_VERSION: ${{ format('6.0.0-rc.{0}', github.run_id) }}
 
 jobs:
   package:
@@ -32,8 +32,8 @@ jobs:
       - uses: actions/setup-node@v7.1.0
         with:
           node-version: 24.13.0
-      - name: Verify immutable Markdown component pair
-        run: node eng/markdown/Verify-FixedPair.mjs verify-fixed eng/markdown/feed
+      - name: Verify pinned Syntamark package
+        run: node eng/markdown/Verify-FixedPackage.mjs verify-fixed eng/markdown/feed
       - name: Restore and build exact candidate
         shell: pwsh
         run: |
@@ -62,25 +62,18 @@ jobs:
           # Restore the exact packager without npm exec's temporary-install lock.
           npm ci --prefix eng/vsix-packager --ignore-scripts --no-audit --no-fund
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          node -e "if(require('./eng/vsix-packager/node_modules/@vscode/vsce/package.json').version !== '4.0.0') throw Error('Expected VSCE 4.0.0');"
+          node -e "if(require('./eng/vsix-packager/node_modules/@vscode/vsce/package.json').version !== '4.1.1') throw Error('Expected VSCE 4.1.1');"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           ./eng/Test-VsixContents.ps1 -Output artifacts/vsix-validation -VsceCli eng/vsix-packager/node_modules/@vscode/vsce/vsce
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Create isolated nine-package RC feed
+      - name: Create isolated four-package RC feed
         shell: pwsh
         run: |
           ./eng/Test-PackageDistribution.ps1 -Output artifacts/candidate-distribution -CandidatePackageVersion $env:LITHOSHARP_RC_VERSION
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Pack 5.0.0 for the SDK 10 consumer
-        shell: pwsh
-        run: |
-          $packages = Get-Content eng/release-packages.json -Raw | ConvertFrom-Json
-          foreach ($id in @('LithoSharp', 'LithoSharp.Generators', 'LithoSharp.Analyzers', 'LithoSharp.ProjectTemplates')) {
-            $project = ($packages | Where-Object id -eq $id).project
-            dotnet pack $project --configuration Release --no-build --output artifacts/sdk10-feed -p:Version=5.0.0 -p:RestoreLockedMode=true
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          }
-      - name: Transfer 5.0.0 candidate packages
+      - name: Pack the SDK 10 consumer dependency
+        run: dotnet pack src/LithoSharp/LithoSharp.csproj --configuration Release --no-build --no-restore --output artifacts/sdk10-feed
+      - name: Transfer the SDK 10 consumer dependency
         uses: actions/upload-artifact@v7.0.2
         with:
           name: sdk10-candidate-${{ github.sha }}
@@ -129,7 +122,7 @@ jobs:
             artifacts/installed-extension-manifest.json
 
   sdk10-consumer:
-    name: Packed 5.0.0 template with only SDK 10
+    name: Packed Core and compiler extensions with only SDK 10
     needs: package
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -259,7 +252,8 @@ jobs:
               }
             }
             $env:DOTNET_ROOT = $runtimeRoot
-            $env:PATH = $runtimeRoot + [IO.Path]::PathSeparator + $env:PATH
+            $toolRoot = Join-Path $env:RUNNER_TEMP 'runtime-smokes/runtime-11-only/tool/tool'
+            $env:PATH = $toolRoot + [IO.Path]::PathSeparator + $runtimeRoot + [IO.Path]::PathSeparator + $env:PATH
             $arguments += @('--runtime-smoke') + $vsixArguments
           } else {
             $arguments += $vsixArguments + @('--rc-feed', (Join-Path $bundle 'candidate-distribution/feed'),

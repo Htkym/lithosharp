@@ -1,85 +1,101 @@
-using System.Text;
-using System.Text.Json;
-using System.Text.RegularExpressions;
 using LithoSharp;
-using LithoSharp.Documentation;
+using static LithoSharp.HtmlNode;
 
-internal sealed class WebsiteMenu
+internal sealed class WebsiteMenu(string root, IReadOnlyDictionary<string, string> parents, IReadOnlyDictionary<string, string> archive)
 {
-    private sealed record Item(string Label, string? Path, IReadOnlyList<Item> Children);
-    private readonly Dictionary<string, IReadOnlyList<Item>> pages = [];
-    internal ApiReferenceSite? Api { get; set; }
-    internal WebsiteMenu(string root)
+    private static readonly (string English, string Japanese, string[] Documents)[] Guides =
+    [
+        ("Start here", "まずはここから", ["introduction", "quickstart", "features"]),
+        ("Write content", "コンテンツ作成", ["typed-content", "profiles", "documentation"]),
+        ("Reference and extensions", "リファレンスと拡張", ["api", "images", "knowledge", "extended"]),
+        ("Develop and operate", "開発と運用", ["tooling", "operations", "migration"])
+    ];
+
+    private static readonly (string Path, string English, string Japanese)[] Collections =
+    [
+        ("overview", "Overview", "概要"),
+        ("examples", "Examples", "実例"),
+        ("knowledge", "Knowledge", "ナレッジ"),
+        ("reference", "Reference", "リファレンス"),
+        ("samples", "Samples", "サンプル"),
+        ("packages", "Packages", "パッケージ"),
+        ("history", "Archive", "過去の資料")
+    ];
+
+    private sealed class Index(string root, IReadOnlyList<NavigationEntry> entries, IReadOnlyDictionary<string, string> parents,
+        IReadOnlyDictionary<string, string> archive)
     {
-        using var inventory = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(root, "documentation-inventory.json")));
-        foreach (var locale in new[] { "en", "ja" })
-        {
-            var ja = locale == "ja";
-            string Title(string path) => Regex.Match(File.ReadAllText(path), @"(?m)^title:\s*(.+)$").Groups[1].Value.Trim().Trim('"');
-            Item Folder(string en, string jp, IEnumerable<Item> children) => new(ja ? jp : en, null, children.ToArray());
-            var guidePages = Directory.EnumerateFiles(Path.Combine(root, "content", locale), "*.md")
-                .OrderBy(path => Path.GetFileNameWithoutExtension(path) == "introduction" ? 0 : 1)
-                .ThenBy(path => path, StringComparer.Ordinal)
-                .Select(path => new Item(Title(path), locale + "/" + Path.GetFileNameWithoutExtension(path) + "/", []));
-            var guide = WebsiteNavigation.Groups.Select(group => Folder(group.English, group.Japanese, group.Documents.Select(id => guidePages.Single(item => item.Path == locale + "/" + id + "/"))));
-            var groups = inventory.RootElement.GetProperty("entries").EnumerateArray().GroupBy(entry => entry.GetProperty("collection").GetString()!);
-            var reference = groups.Select(group => Folder(group.Key switch { "history" => "Archive", "samples" => "Samples", "packages" => "Packages", "overview" => "Overview", _ => "Reference" },
-                group.Key switch { "history" => "過去の資料", "samples" => "サンプル", "packages" => "パッケージ", "overview" => "概要", _ => "リファレンス" },
-                group.Select(entry => new Item(entry.GetProperty("source").GetProperty(locale).GetProperty("title").GetString()!,
-                    group.Key + "/" + locale + "/" + entry.GetProperty("id").GetString() + "/", []))));
-            var examples = Directory.EnumerateFiles(Path.Combine(root, "examples", locale), "*.md", SearchOption.AllDirectories)
-                .Select(path => new Item(Title(path), "examples/" + locale + "/" + Path.ChangeExtension(Path.GetRelativePath(Path.Combine(root, "examples", locale), path), null).Replace('\\', '/') + "/", []));
-            var knowledge = Directory.EnumerateFiles(Path.Combine(root, "knowledge", locale), "*.md", SearchOption.AllDirectories)
-                .Select(path => new Item(Title(path), "knowledge/" + locale + "/" + Path.ChangeExtension(Path.GetRelativePath(Path.Combine(root, "knowledge", locale), path), ".html").Replace('\\', '/'), []));
-            pages[locale] = [new(ja ? "ホーム" : "Home", "", []), Folder("Guide", "ガイド", guide), .. reference,
-                Folder("Examples", "実例", examples), Folder("Knowledge", "ナレッジ", [new(ja ? "ナレッジ一覧" : "Knowledge index", "knowledge/index.html", []), .. knowledge])];
-        }
+        internal Dictionary<string, string> Titles { get; } = entries.ToDictionary(e => e.Url[root.Length..], e => e.Title);
+        internal ILookup<string, string> Collections { get; } = entries.Where(e => e.Group is not ("content" or "api"))
+            .Select(e => e.Url[root.Length..])
+            .ToLookup(path => archive.GetValueOrDefault(path) ?? string.Join('/', path.Split('/').Take(2)));
+        internal ILookup<string, string> Children { get; } = parents.ToLookup(p => p.Value, p => p.Key);
     }
 
-    internal IHtmlContent Render(string baseUrl, string? currentUrl, string? locale, string? apiSidebar = null)
+    private Index? index;
+
+    internal HtmlNode Render(NavigationContext context)
     {
-        locale = locale?.StartsWith("ja", StringComparison.OrdinalIgnoreCase) == true ? "ja" : "en";
+        var pages = LazyInitializer.EnsureInitialized(ref index, () => new Index(root, context.Entries, parents, archive));
+        var current = context.Url[root.Length..];
+        var locale = context.Language;
         var ja = locale == "ja";
-        var result = new StringBuilder("<aside id=\"docs-sidebar\" class=\"docs-sidebar\" data-docs-sidebar><nav aria-label=\"")
-            .Append(ja ? "ドキュメントナビゲーション" : "Documentation navigation").Append("\"><ul class=\"docs-nav-list\">");
-        string Url(string path) => (path.EndsWith(".html", StringComparison.Ordinal) ? SiteUrl.ForFile(path, baseUrl) : SiteUrl.ForDirectory(path, baseUrl)).Value;
-        bool Active(Item item) => (item.Path is not null && Url(item.Path) == currentUrl) || item.Children.Any(Active);
-        void Append(Item item)
+        var other = ja ? "en" : "ja";
+        var peer = string.Join('/', current.Split('/').Select(part => part == locale ? other : part));
+        if (current == peer || !pages.Titles.ContainsKey(peer))
+            peer = $"{other}/introduction/";
+        var nav = new List<HtmlNode>
         {
-            var active = Active(item);
-            result.Append("<li").Append(item.Children.Count > 0 ? " class=\"docs-nav-folder" + (active ? " is-ancestor" : "") + "\"" : "").Append('>');
-            if (item.Children.Count > 0) result.Append("<details class=\"docs-nav-topic\"").Append(active ? " open" : "").Append("><summary>").Append(Html.Encode(item.Label)).Append("</summary>");
-            if (item.Path is not null) result.Append("<a class=\"docs-nav-link").Append(Url(item.Path) == currentUrl ? " is-current\" aria-current=\"page" : "").Append("\" href=\"").Append(Html.Encode(Url(item.Path))).Append("\">").Append(Html.Encode(item.Label)).Append("</a>");
-            if (item.Children.Count > 0) { result.Append("<ul>"); foreach (var child in item.Children) Append(child); result.Append("</ul></details>"); }
-            result.Append("</li>");
-        }
-        foreach (var item in pages[locale]) Append(item);
-        var apiActive = currentUrl?.Contains("/api/" + locale + "/", StringComparison.Ordinal) == true;
-        result.Append("<li class=\"docs-nav-folder\"><details class=\"docs-nav-topic\"").Append(apiActive ? " open" : "").Append("><summary>API</summary><ul>");
-        var catalogs = (Api?.Members.Keys.Where(key => key.Locale == locale).GroupBy(key => key.Collection)
-            .OrderBy(group => group.Key, StringComparer.Ordinal).Select(group =>
-            {
-                // Derive the catalog prefix from a resolved member route, never from its display name.
-                var memberPath = Api!.Resolve(group.First()).Route.RelativeOutputPath;
-                var memberDirectory = memberPath[..memberPath.LastIndexOf('/')];
-                return (Collection: group.Key, Path: memberDirectory[..(memberDirectory.LastIndexOf('/') + 1)]);
-            }).ToArray()) ?? [];
-        // A root catalog may contain other catalog prefixes. The most specific route owns the sidebar.
-        var activePath = catalogs.Where(catalog => currentUrl?.StartsWith(Url(catalog.Path), StringComparison.Ordinal) == true)
-            .OrderByDescending(catalog => catalog.Path.Length).Select(catalog => catalog.Path).FirstOrDefault();
-        foreach (var (collection, path) in catalogs)
+            Element("div",
+                new HtmlNode("span", "v" + WebsiteVersion.Display).With(("class", "website-version")),
+                new HtmlNode("a", ja ? "English" : "日本語").With(("class", "website-language"),
+                    ("href", root + peer), ("lang", other), ("hreflang", other))).With(("class", "edition")),
+            Link("index.html", ja ? "ホーム" : "Home")
+        };
+        var guides = Guides.SelectMany(g => g.Documents).Select(id => $"{locale}/{id}/").ToArray();
+        foreach (var group in Guides)
         {
-            var activeCatalog = apiSidebar is not null && path == activePath;            if (!activeCatalog)
-                Append(new(collection, path, []));
-            else
-                result.Append("<li><span>").Append(Html.Encode(collection)).Append("</span></li>");
-            if (activeCatalog)
-            {
-                var start = apiSidebar!.IndexOf("<ul class=\"docs-nav-list\">", StringComparison.Ordinal);
-                var end = apiSidebar!.LastIndexOf("</ul>", StringComparison.Ordinal);
-                if (start >= 0 && end > start) result.Append("<li><ul>").Append(apiSidebar!.AsSpan(start + "<ul class=\"docs-nav-list\">".Length, end - start - "<ul class=\"docs-nav-list\">".Length)).Append("</ul></li>");
-            }
+            var paths = group.Documents.Select(id => $"{locale}/{id}/").ToArray();
+            nav.Add(Folder(ja ? group.Japanese : group.English, paths, paths.Contains(current)
+                || current == "index.html" && paths[0] == guides[0]));
         }
-        return Html.UnsafeRaw(result.Append("</ul></details></li></ul></nav></aside>").ToString());
+        foreach (var (collection, english, japanese) in Collections)
+        {
+            var paths = pages.Collections[collection + "/" + locale].OrderBy(path => pages.Titles[path], StringComparer.Ordinal).ToList();
+            if (collection == "knowledge")
+                paths.Insert(0, "knowledge/index.html");
+            if (paths.Count > 0)
+                nav.Add(Folder(ja ? japanese : english, paths, paths.Contains(current)));
+        }
+        var api = $"api/{locale}/";
+        var pathToRoot = new Stack<string>();
+        for (var path = current; parents.TryGetValue(path, out var parent); path = parent)
+            pathToRoot.Push(parent);
+        var active = current.StartsWith(api, StringComparison.Ordinal);
+        var apiPaths = new List<string> { api };
+        if (active)
+            foreach (var path in pathToRoot.Append(current))
+                apiPaths.AddRange(pages.Children[path].OrderBy(child => pages.Titles[child], StringComparer.Ordinal));
+        nav.Add(Folder("API", apiPaths, active));
+        var position = Array.IndexOf(guides, current);
+        if (position >= 0)
+        {
+            if (position > 0)
+                nav.Add(Adjacent("prev", "← " + pages.Titles[guides[position - 1]], guides[position - 1]));
+            if (position + 1 < guides.Length)
+                nav.Add(Adjacent("next", pages.Titles[guides[position + 1]] + " →", guides[position + 1]));
+        }
+        nav.Add(new HtmlNode("a", "GitHub ↗").With(("href", "https://github.com/Htkym/lithosharp")));
+        return Element("nav", nav.ToArray()).With(("id", "docs-sidebar"), ("class", "docs-nav"),
+            ("aria-label", ja ? "ドキュメントナビゲーション" : "Documentation navigation"));
+
+        HtmlNode Link(string path, string? label = null) =>
+            new HtmlNode("a", label ?? pages.Titles[path]).With(("href", root + path),
+                ("aria-current", current == path ? "page" : null));
+        HtmlNode Adjacent(string rel, string label, string path) =>
+            new HtmlNode("a", label).With(("href", root + path), ("rel", rel));
+        HtmlNode Folder(string label, IEnumerable<string> children, bool open) =>
+            Element("details", [new("summary", label), .. children.Select(path => Link(path))])
+                .With(("open", open ? "" : null));
     }
 }

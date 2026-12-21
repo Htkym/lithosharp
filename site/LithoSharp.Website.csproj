@@ -1,31 +1,29 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <OutputType>Exe</OutputType>
     <TargetFramework>net11.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
-    <LithoSharpVersion Condition="'$(LithoSharpVersion)' == ''">5.0.0</LithoSharpVersion>
+    <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
+    <LithoSharpVersion Condition="'$(LithoSharpVersion)' == ''">6.0.0</LithoSharpVersion>
     <DefaultItemExcludes>$(DefaultItemExcludes);checks/**;dist/**</DefaultItemExcludes>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="LithoSharp" Version="$(LithoSharpVersion)" GeneratePathProperty="true" />
-    <PackageReference Include="LithoSharp.Mdx" Version="$(LithoSharpVersion)" GeneratePathProperty="true" />
-    <PackageReference Include="LithoSharp.Images" Version="$(LithoSharpVersion)" GeneratePathProperty="true" />
+    <PackageReference Include="LithoSharp.Mdx" Version="$(LithoSharpVersion)" GeneratePathProperty="true" ExcludeAssets="contentFiles" />
     <PackageReference Include="LithoSharp.Testing" Version="$(LithoSharpVersion)" GeneratePathProperty="true" />
-    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.14.0" PrivateAssets="all" />
-    <PackageReference Include="LithoSharp.Generators" Version="$(LithoSharpVersion)" PrivateAssets="all" />
-    <PackageReference Include="LithoSharp.Analyzers" Version="$(LithoSharpVersion)" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.13.0" PrivateAssets="all" />
     <AdditionalFiles Include="examples/**/*.md">
       <LithoSharpCollection>website-examples</LithoSharpCollection>
       <LithoSharpId>$([System.String]::Copy('%(RecursiveDir)%(Filename)%(Extension)').Replace('\', '/'))</LithoSharpId>
       <LithoSharpRoute>$([System.String]::Copy('examples/%(RecursiveDir)%(Filename)/').Replace('\', '/'))</LithoSharpRoute>
     </AdditionalFiles>
+    <AssemblyMetadata Include="WebsiteOutput" Value="$(Configuration)/$(TargetFramework)" />
   </ItemGroup>
   <Target Name="CopyPublicApiDocumentation" AfterTargets="Build">
     <ItemGroup>
-      <PublicApiXml Include="$(PkgLithoSharp)/lib/$(TargetFramework)/LithoSharp.xml;$(PkgLithoSharp_Mdx)/lib/$(TargetFramework)/LithoSharp.Mdx.xml;$(PkgLithoSharp_Images)/lib/$(TargetFramework)/LithoSharp.Images.xml;$(PkgLithoSharp_Testing)/lib/$(TargetFramework)/LithoSharp.Testing.xml" />
+      <PublicApiXml Include="$(PkgLithoSharp)/lib/$(TargetFramework)/LithoSharp.xml;$(PkgLithoSharp_Mdx)/lib/$(TargetFramework)/LithoSharp.Mdx.xml;$(PkgLithoSharp_Testing)/lib/$(TargetFramework)/LithoSharp.Testing.xml" />
     </ItemGroup>
-    <Copy SourceFiles="@(PublicApiXml)" DestinationFolder="$(OutDir)api-inputs" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(PublicApiXml)" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" />
   </Target>
 </Project>

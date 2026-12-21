@@ -2,7 +2,6 @@
 title: "Templates"
 date: "2026-01-05T09:00:00Z"
 summary: "Choose the built-in layout or implement a custom template."
-sidebar_position: 1
 tags:
   - guide
   - templates
@@ -10,10 +9,13 @@ tags:
 
 ## Built-in templates
 
-`DocsSiteTemplate` is the default. Set `Template = new BlogSiteTemplate()` in
-`SiteCustomization` when a blog layout is needed.
+`DocsSiteTemplate` is the default. Set `Template = new BlogSiteTemplate()`
+on the same `DocsSite` to use a blog listing.
 
-## Custom templates
+## Customize a page
 
-Implement `ISiteTemplate` to generate custom HTML pages and text assets. The template
-receives a `SiteTemplateContext` with site metadata, content, UI text, and helpers.
+The `Component` callback returns an `HtmlNode` for a named directive and its attributes.
+See the example in `MarkdownComponents.cs`. To add a stylesheet, include its relative
+path in `Theme.CssFiles` and place it under `public/`.
+
+To see attribute binding in action, open the typed article “Typed collections in practice” and compare the rendered version badge with the directive in `typed-content/first.md`.

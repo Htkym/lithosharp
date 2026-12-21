@@ -10,7 +10,7 @@ param(
     [ValidateRange(1,100)][int] $Iterations = 5,
     [ValidateRange(0,100)][int] $Warmup = 1,
     [ValidateRange(0,2147483647)][int] $CancelAfterMilliseconds = 5,
-    [string] $GeneratorAssembly,
+    [string] $PortableAssembly,
     [string] $FactoryAssembly,
     [string] $FactoryDirectory,
     [string[]] $DistributionPath = @()
@@ -24,9 +24,12 @@ if (!(Test-Path -LiteralPath $dll -PathType Leaf)) { throw 'Build the candidate 
 if (Test-Path -LiteralPath $evidence) { throw 'Use a new evidenceRoot; no result or failed attempt is overwritten.' }
 if (@($Family | Sort-Object -Unique).Count -ne $Family.Count) { throw 'Duplicate families are not separate repetitions.' }
 if ($Family -contains 'yaml') {
-    if (!$GeneratorAssembly) { throw 'YAML acceptance needs the actual built Generator assembly.' }
-    $GeneratorAssembly = [IO.Path]::GetFullPath($GeneratorAssembly, $root)
-    if (!(Test-Path -LiteralPath $GeneratorAssembly -PathType Leaf)) { throw 'Generator assembly does not exist.' }
+    if (!$PortableAssembly) { throw 'YAML acceptance requires the generator''s netstandard2.0 Syntamark.dll.' }
+    $PortableAssembly = [IO.Path]::GetFullPath($PortableAssembly, $root)
+    $component = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'markdown/component.json') -Raw | ConvertFrom-Json
+    if ((Get-FileHash -LiteralPath $PortableAssembly).Hash -ne $component.assemblySha256.'netstandard2.0') {
+        throw 'YAML acceptance requires the pinned netstandard2.0 Syntamark.dll.'
+    }
 }
 if ($Family -contains 'factory') {
     if (!$FactoryAssembly -or !$FactoryDirectory) { throw 'Factory measurements need an explicitly built official-site assembly and its source directory.' }
@@ -77,7 +80,7 @@ foreach ($name in $Family) {
     $resultPath = Join-Path $run 'result.json'
     $arguments = @($dll, '--mode', 'acceptance', '--acceptance-family', $name, '--size', $Size.ToString(), '--output', $resultPath,
         '--iterations', $Iterations.ToString(), '--warmup', $Warmup.ToString(), '--cancel-after-ms', $CancelAfterMilliseconds.ToString())
-    if ($GeneratorAssembly) { $arguments += @('--generator-assembly', $GeneratorAssembly) }
+    if ($PortableAssembly) { $arguments += @('--portable-assembly', $PortableAssembly) }
     if ($FactoryAssembly) { $arguments += @('--factory-assembly', $FactoryAssembly, '--factory-directory', $FactoryDirectory) }
     $start = [Diagnostics.ProcessStartInfo]::new('dotnet')
     $start.UseShellExecute = $false; $start.CreateNoWindow = $true; $start.WorkingDirectory = $root
@@ -93,7 +96,7 @@ foreach ($name in $Family) {
         $result = Get-Content -LiteralPath $resultPath -Raw | ConvertFrom-Json
         $expectedNames = switch ($name) {
             editor { @('editor-first','editor-no-change','editor-warm','editor-body','editor-heading','editor-reference-definition','editor-large-paste','editor-after-close','cancel-unclosed','cancel-deep') }
-            yaml { @('yaml-small-many','yaml-long-scalar','yaml-deep','yaml-unknown-metadata','yaml-typed-bind-many','yaml-source-small-many') }
+            yaml { @('yaml-small-many','yaml-long-scalar','yaml-deep','yaml-unknown-metadata','yaml-typed-bind-many','yaml-portable-small-many') }
             images { @('png-decode','png-encode','image-resize','image-composite','image-site-none','image-site-copy','image-site-png-miss','image-site-png-hit') }
             site { @('site-first','site-warm-cache','site-no-change','site-body','site-layout','site-shared-schema','site-shared-component') }
             factory { @('factory-create','factory-site-first','factory-site-warm-cache','factory-site-no-change','factory-after-dispose') }

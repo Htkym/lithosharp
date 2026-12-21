@@ -107,7 +107,7 @@ internal sealed class CSharpRenamePreview
                     }
                     var replacement = name.Identifier.Text.StartsWith('@') && !newName.StartsWith('@') ? "@" + newName : newName;
                     var document = documents.Single(document => document.SourcePath == source.File);
-                    changes.Add(new(document, new RawSpan(name.Identifier.SpanStart + source.Offset, name.Identifier.Span.Length), replacement));
+                    changes.Add(new(document, new SourceSpan(name.Identifier.SpanStart + source.Offset, name.Identifier.Span.Length), replacement));
                 }
             }
         }

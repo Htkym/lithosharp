@@ -1,0 +1,73 @@
+{
+  "version": 1,
+  "dependencies": {
+    "net11.0": {
+      "ImgSmush": {
+        "type": "Direct",
+        "requested": "[0.2.0, )",
+        "resolved": "0.2.0",
+        "contentHash": "iL6OQlj2By0nDm5dI0KmB4AecOmRFLZxYh76UiLwzRx07p7MIBzCpIZuLYKS1W/z2/lgMmqirxD/toLBmbQVbw=="
+      },
+      "SharpAstro.Fonts": {
+        "type": "Direct",
+        "requested": "[3.2.1951, )",
+        "resolved": "3.2.1951",
+        "contentHash": "YnXfNe8KAwuLhbh6uMqXSMZgS6d5CYYSWfXwp5tPtAV9c/q3fZp2Io5vNXc03Q5Ze5e0XAAHfjIRLX06aWMU9Q==",
+        "dependencies": {
+          "SharpAstro.Png": "4.0.2641",
+          "SharpAstro.Raster": "4.7.2921",
+          "SharpAstro.Svg": "4.0.2641",
+          "SharpAstro.Vector": "4.0.2641"
+        }
+      },
+      "SharpAstro.Png": {
+        "type": "Direct",
+        "requested": "[4.8.2991, )",
+        "resolved": "4.8.2991",
+        "contentHash": "Fygn3eAZU1t+7Y+75VoWcKgdg2aX1mHxInVJVRE6EaanJKQUgjx1H2cc0oGl358L7pCgTYui1N77n6sfBVHv8Q==",
+        "dependencies": {
+          "SharpAstro.Codecs.Abstractions": "4.8.2991",
+          "SharpAstro.Color.Icc": "4.8.2991"
+        }
+      },
+      "SharpAstro.Raster": {
+        "type": "Direct",
+        "requested": "[4.8.2991, )",
+        "resolved": "4.8.2991",
+        "contentHash": "eHFgQnycP9KxRhqe6jCDTR1RyM7Asyq3rv1Ij05D0o/FgtQRCCXP+KR9VqLjwhVitcid6wvr/G7pN68qukTUdQ==",
+        "dependencies": {
+          "SharpAstro.Codecs.Abstractions": "4.8.2991"
+        }
+      },
+      "SharpAstro.Codecs.Abstractions": {
+        "type": "Transitive",
+        "resolved": "4.8.2991",
+        "contentHash": "I54uK6iapIRSTUrGsX/PFEtropys1Fn2wZKrgPtGCVMBp4xLBwXaNd92nd+sUby8qqboE7TvtQ3b+1VeVzzP8g=="
+      },
+      "SharpAstro.Color.Icc": {
+        "type": "Transitive",
+        "resolved": "4.8.2991",
+        "contentHash": "gdApfcSJbvS1EV/w8j9C2lOB6Kyrmz0MDwSUCZ5h6zRATiOTYDlgAlbTjtYnYkVOauWi20xeG1ExSi+KN/fZeg==",
+        "dependencies": {
+          "SharpAstro.Codecs.Abstractions": "4.8.2991"
+        }
+      },
+      "SharpAstro.Svg": {
+        "type": "Transitive",
+        "resolved": "4.0.2641",
+        "contentHash": "ZHctJAnfLe1e2QEZzxl8OiAkhLu89b0NlPcM8xWzL8BcX24kmQAQS/u4iP8msJbI+fQNT/6ZyiwOn26Aqn8rIw==",
+        "dependencies": {
+          "SharpAstro.Vector": "4.0.2641"
+        }
+      },
+      "SharpAstro.Vector": {
+        "type": "Transitive",
+        "resolved": "4.0.2641",
+        "contentHash": "KAYk+jMcq8rQRA4W1DyhT/3+A4GtYL8C80Y5APk9RqRc5rg7nw3nPQZldqnwgGzpyLbC7oTfWauYQTGqspzx7g==",
+        "dependencies": {
+          "SharpAstro.Codecs.Abstractions": "4.0.2641"
+        }
+      }
+    }
+  }
+}

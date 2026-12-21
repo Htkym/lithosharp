@@ -51,10 +51,10 @@ public sealed class CompilerDiagnosticPreflightTests
             },
             invocations = new[] { new { workingDirectory = new { uri = DirectoryAddress(invoked) } } },
             artifacts = new[] { new { location = new { uri = "decl%20日本.cs", uriBaseId = "NESTED" } } },
-            tool = new { driver = new { rules = new[] { new { id = "LSA1203", properties = new { category = "LithoSharp" } } } } },
+            tool = new { driver = new { rules = new[] { new { id = "LSA1103", properties = new { category = "LithoSharp" } } } } },
             results = new object[]
             {
-                new{ruleId="LSA1203",ruleIndex=0,level="error",message=new{text="Missing declared asset"},
+                new{ruleId="LSA1103",ruleIndex=0,level="error",message=new{text="Interpolation in a forbidden HTML position"},
                     locations=new[]{Location(new{uri="call%20😀.cs"},new{startLine=3,startColumn=17,endLine=3,endColumn=24})},
                     relatedLocations=new[]{
                         Location(new{index=0},new{startLine=8,startColumn=9,endLine=8,endColumn=17}),
@@ -74,7 +74,7 @@ public sealed class CompilerDiagnosticPreflightTests
         File.WriteAllText(input, JsonSerializer.Serialize(new { version = "2.1.0", runs = new[] { run } }, Web));
         var diagnostics = Read(input, cwd);
         Check(diagnostics.Count == 2, "Usable error and unaccepted warning remain");
-        var error = diagnostics.Single(d => d.Id == "LSA1203");
+        var error = diagnostics.Single(d => d.Id == "LSA1103");
         Check(error.Category == "LithoSharp" && error.Location?.FilePath == Path.Combine(invoked, "call 😀.cs") && error.Location.Column == 17, "Invocation directory and UTF16 primary");
         Check(error.RelatedLocations.Count == 3, "Exclude each bad related independently");
         Check(error.RelatedLocations[0].FilePath == Path.Combine(sourceRoot, "nested", "decl 日本.cs") && error.RelatedLocations[0].Column == 9, "Indexed/nested SARIF base");
@@ -86,7 +86,7 @@ public sealed class CompilerDiagnosticPreflightTests
         File.WriteAllText(Path.Combine(root, "preflight.sarif"), sarif);
         using (var parsed = JsonDocument.Parse(sarif))
         {
-            var result = parsed.RootElement.GetProperty("runs")[0].GetProperty("results").EnumerateArray().Single(r => r.GetProperty("ruleId").GetString() == "LSA1203");
+            var result = parsed.RootElement.GetProperty("runs")[0].GetProperty("results").EnumerateArray().Single(r => r.GetProperty("ruleId").GetString() == "LSA1103");
             Check(result.GetProperty("properties").GetProperty("category").GetString() == "LithoSharp" && result.GetProperty("relatedLocations").GetArrayLength() == 3, "Preflight SARIF branch keeps category/related");
             Check(!result.GetProperty("relatedLocations")[2].GetProperty("physicalLocation").TryGetProperty("region", out _), "File-only related has no fabricated region");
         }
@@ -118,37 +118,38 @@ public sealed class CompilerDiagnosticPreflightTests
         var created = Path.Combine(root, "factory-created.txt");
         string Literal(string value) => JsonSerializer.Serialize(value);
         var source = """
-            // 😀 original compiler diagnostic fixture
-            using System; using System.Threading; using System.Threading.Tasks; using LithoSharp; using LithoSharp.Configuration;
+            using System.Threading; using System.Threading.Tasks; using LithoSharp;
             public sealed class Factory : ISiteFactory {
             """ + "\npublic Factory(){System.IO.File.WriteAllText(" + Literal(created) + ",\"created\");}\n" + """
-              public Task<SiteDefinition> CreateAsync(SiteFactoryContext context,CancellationToken cancellationToken=default){
+              public Task<DocsSite> CreateAsync(SiteFactoryContext context,CancellationToken cancellationToken=default){
             """ + "\nSystem.IO.File.WriteAllText(" + Literal(marker) + ",\"executed\");\n" + """
-                var source=new SiteAsset("source","D:/site","a.txt","a.txt");
-                var missingInput=new SiteAsset("missing","D:/site","b.txt","b.txt");
-                var output=new SiteAssetOutput("result","result.txt");
-                var missingOutput=new SiteAssetOutput("missing","missing.txt");
-                var transform=new SiteAssetTransform("t","v1",
-                  inputs:[source],
-                  outputs:[output],
-                  handler:(transformContext,token)=>{
-            #pragma warning disable LSA1203
-                    transformContext.WriteAsync(missingOutput,default,token);
-            #pragma warning restore LSA1203
-                    /*😀*/ transformContext.GetUrl(missingInput);
-                    /*😀*/ transformContext.WriteAsync(missingOutput,default,token);
-                    return Task.CompletedTask;
-                  });
-                return Task.FromResult(new SiteDefinition(new SiteSettings{Title="Fixture",BaseUrl="https://example.test/"},[]));
+                var attribute = context.ToString();
+            #pragma warning disable LSA1103
+                Html.UnsafeRaw($"<p {attribute}>suppressed</p>");
+            #pragma warning restore LSA1103
+                var heading = $"😀<h2 {attribute}>Title</h2>";
+                Html.UnsafeRaw(heading);
+                var paragraph = $"😀<p title={attribute}>Body</p>";
+                Html.UnsafeRaw(paragraph);
+                return Task.FromResult(new DocsSite());
               }
             }
             """;
         source = source.ReplaceLineEndings("\r\n");
         var sourcePath = Path.Combine(root, "site", "Site.cs");
         File.WriteAllText(sourcePath, source, new UTF8Encoding(true));
-        File.WriteAllText(once, JsonSerializer.Serialize(new { project, cwd, consumerCompileLimit = 1, tool = Required("COMPILER_DIAGNOSTIC_TOOL") }, Web));
-        var start = new ProcessStartInfo(Required("COMPILER_DIAGNOSTIC_DOTNET")) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, WorkingDirectory = cwd };
-        foreach (var argument in new[] { Required("COMPILER_DIAGNOSTIC_TOOL"), "preflight", project, "--mode", "trusted", "--format", "json" })
+        var command = Environment.GetEnvironmentVariable("COMPILER_DIAGNOSTIC_CLI") is { Length: > 0 } shim ? shim : null;
+        File.WriteAllText(once, JsonSerializer.Serialize(new { project, cwd, consumerCompileLimit = 1, tool = command ?? Required("COMPILER_DIAGNOSTIC_TOOL") }, Web));
+        var start = new ProcessStartInfo(command ?? Required("COMPILER_DIAGNOSTIC_DOTNET"))
+        {
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            WorkingDirectory = cwd
+        };
+        if (command is null)
+            start.ArgumentList.Add(Required("COMPILER_DIAGNOSTIC_TOOL"));
+        foreach (var argument in new[] { "preflight", project, "--mode", "trusted", "--format", "json" })
             start.ArgumentList.Add(argument);
         var temp = Path.Combine(root, "tmp");
         Directory.CreateDirectory(temp);
@@ -180,18 +181,21 @@ public sealed class CompilerDiagnosticPreflightTests
         using var document = JsonDocument.Parse(text);
         var response = document.RootElement;
         Check(response.GetProperty("preflight").GetProperty("stage").GetString() == "compiler", "Stop before factory/render");
-        var diagnostics = response.GetProperty("diagnostics").EnumerateArray().Where(d => d.GetProperty("id").GetString() == "LSA1203").ToArray();
-        Check(diagnostics.Length == 2 && !response.GetProperty("diagnostics").EnumerateArray().Any(d => d.GetProperty("id").GetString() == "LSC7002"), "Actual unsuppressed input/output errors, no false fallback");
-        foreach (var (call, argument, declaration) in new[] { ("transformContext.GetUrl(", "missingInput", "[source]"), ("/*😀*/ transformContext.WriteAsync(", "missingOutput", "[output]") })
+        var diagnostics = response.GetProperty("diagnostics").EnumerateArray().Where(d => d.GetProperty("id").GetString() == "LSA1103").ToArray();
+        Check(diagnostics.Length == 2 && !response.GetProperty("diagnostics").EnumerateArray().Any(d =>
+            d.GetProperty("id").GetString() == "LSC7002" || d.GetProperty("id").GetString()!.StartsWith("CS", StringComparison.Ordinal)
+                && d.GetProperty("severity").GetString() == "Error"), "Only unsuppressed HTML errors should fail candidate compilation");
+        foreach (var (prefix, sink) in new[] { ("😀<h2 {", "heading"), ("😀<p title={", "paragraph") })
         {
-            var at = source.IndexOf(call, StringComparison.Ordinal) + call.Length;
+            const string argument = "attribute";
+            var at = source.IndexOf(prefix, StringComparison.Ordinal) + prefix.Length;
             var expected = Position(source, at);
             var diagnostic = diagnostics.Single(d => d.GetProperty("line").GetInt32() == expected.Line && d.GetProperty("column").GetInt32() == expected.Column);
             Check(diagnostic.GetProperty("file").GetString() == sourcePath && diagnostic.GetProperty("category").GetString() == "LithoSharp", "Actual source and rule category");
             Check(diagnostic.GetProperty("endColumn").GetInt32() == expected.Column + argument.Length, "Original UTF16 primary extent");
             var related = diagnostic.GetProperty("relatedLocations");
-            var declared = Position(source, source.IndexOf(declaration, StringComparison.Ordinal));
-            Check(related.GetArrayLength() == 1 && related[0].GetProperty("file").GetString() == sourcePath && related[0].GetProperty("line").GetInt32() == declared.Line && related[0].GetProperty("column").GetInt32() == declared.Column, "Original declaration reaches preflight JSON");
+            var declared = Position(source, source.IndexOf($"Html.UnsafeRaw({sink})", StringComparison.Ordinal) + "Html.UnsafeRaw(".Length);
+            Check(related.GetArrayLength() == 1 && related[0].GetProperty("file").GetString() == sourcePath && related[0].GetProperty("line").GetInt32() == declared.Line && related[0].GetProperty("column").GetInt32() == declared.Column, "Related raw HTML argument reaches preflight JSON");
         }
         var snapshot = JsonSerializer.Deserialize(text, Tool.Value.GetType("LithoSharp.Tool.HostResponse")!, Web)!;
         var json = Format(snapshot, "json");
@@ -200,7 +204,7 @@ public sealed class CompilerDiagnosticPreflightTests
         File.WriteAllText(Path.Combine(evidence, "same-snapshot-preflight.sarif"), sarif);
         using (var formatted = JsonDocument.Parse(sarif))
         {
-            var results = formatted.RootElement.GetProperty("runs")[0].GetProperty("results").EnumerateArray().Where(d => d.GetProperty("ruleId").GetString() == "LSA1203").ToArray();
+            var results = formatted.RootElement.GetProperty("runs")[0].GetProperty("results").EnumerateArray().Where(d => d.GetProperty("ruleId").GetString() == "LSA1103").ToArray();
             Check(results.Length == 2 && results.All(d => d.GetProperty("properties").GetProperty("category").GetString() == "LithoSharp" && d.GetProperty("relatedLocations").GetArrayLength() == 1), "Actual preflight SARIF conversion retains category/related");
         }
         Check(!File.Exists(marker) && !File.Exists(created) && File.ReadAllText(retained) == "retained output" && Directory.GetFiles(output, "*", SearchOption.AllDirectories).Length == 1, "No factory/SSR and old output retained");
@@ -232,7 +236,7 @@ public sealed class CompilerDiagnosticPreflightTests
             """);
         var build = (Task<string>)Tool.Value.GetType("LithoSharp.Tool.ProjectCompiler")!
             .GetMethod("BuildAsync", BindingFlags.NonPublic | BindingFlags.Static)!
-            .Invoke(null, [project, "Release", CancellationToken.None, true, Path.Combine(root, "compiler.sarif")])!;
+            .Invoke(null, [project, "Release", CancellationToken.None, true, Path.Combine(root, "compiler.sarif"), false])!;
         Exception? failure = null;
         try
         {

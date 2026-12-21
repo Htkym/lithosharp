@@ -21,7 +21,8 @@ export interface MarkdownComponentEvidence {
   semanticRulesJson?: string;
 }
 
-const profiles = new Set(['lithosharp-markdown/1', 'commonmark/0.31.2', 'syntamark-docs/2']);
+const documentationProfile = 'syntamark/4';
+const profiles = new Set([documentationProfile, 'commonmark/0.31.2']);
 const hash = (text: string): string => 'sha256:' + createHash('sha256').update(text, 'utf8').digest('hex');
 const object = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 const textInput = (inputs: Record<string, unknown>[], key: string): string | undefined => {
@@ -206,9 +207,9 @@ export function acquireProjectEvidence(buildPlan: unknown[], projectRoot: string
     schemas.set(key, entry);
   }
   if (selectedProfiles.size > 1 || componentSets.size > 1) return undefined;
-  const markdownProfileId = [...selectedProfiles][0] ?? 'lithosharp-markdown/1';
+  const markdownProfileId = [...selectedProfiles][0] ?? documentationProfile;
   const markdownComponents = [...componentSets.values()][0] ?? [];
-  if (markdownComponents.length && markdownProfileId !== 'syntamark-docs/2') return undefined;
+  if (markdownComponents.length && markdownProfileId !== documentationProfile) return undefined;
   const snapshots = [...schemas.values()].map(entry => {
     const inputPaths = [...entry.inputs].sort();
     return { schemaVersion: '1.0', projectId, projectGeneration: generation, projectHash,

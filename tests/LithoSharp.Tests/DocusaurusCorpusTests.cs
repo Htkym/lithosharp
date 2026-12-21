@@ -123,29 +123,12 @@ public sealed class DocusaurusCorpusTests
                 await Assert.That(await File.ReadAllBytesAsync(Path.Combine(destination, relative)))
                     .IsEquivalentTo(await File.ReadAllBytesAsync(Path.Combine(site, relative)));
 
-        await using var docs = new DocumentationSite(new(workspace.Root, WorkerDirectory()) { Cacheable = true });
-        if (converted.Manifest.Variants.Count > 0)
-            docs.AddCollection(new("guide", converted.Manifest.Variants
-                .Select(variant => new DocumentVariant(variant.Version, variant.Locale,
-                    Path.Combine(destination, variant.InputDirectory), variant.SuggestedRoutePrefix)).ToArray())
-            { UseMdx = build.RootElement.GetProperty("mdx").GetBoolean() });
-        if (build.RootElement.GetProperty("blog").GetBoolean())
-            docs.AddBlog(new MdxBlogCollection("news", Path.Combine(destination, "blog"), "blog")
-            {
-                Authors = converted.Manifest.BlogAuthors.ToDictionary(author => author.Id, author => new BlogAuthor(author.Name)),
-            });
         var output = Path.Combine(workspace.Root, "out");
-        var generation = await new SiteGenerator().GenerateWithOptionsAsync(
-            new SiteSettings { BaseUrl = "https://example.test/mig/" }, [], output, clean: true,
-            new() { Template = new DocsSiteTemplate() },
-            new() { Extensions = [docs], BuildTimestamp = BuildTimestamp }, CancellationToken.None);
-        await Assert.That(generation.BuildReport.Diagnostics).IsEmpty();
-
+        var files = await PublishAsync(converted, destination, output, WorkerDirectory());
+        var publicPaths = files.Where(f => f.EndsWith("/index.html", StringComparison.Ordinal))
+            .Select(f => "/mig/" + f[..^10]).ToHashSet(StringComparer.Ordinal);
         foreach (var artifact in expected.RootElement.GetProperty("artifacts").EnumerateArray().Select(element => element.GetString()!))
             await Assert.That(File.Exists(Path.Combine(output, artifact))).IsTrue();
-        // Generated routes (not just migration-predicted routes) must cover
-        // every expected route: the site actually publishes them.
-        var publicPaths = generation.Routes.Select(route => route.PublicPath).ToHashSet(StringComparer.Ordinal);
         foreach (var expectedRoute in expectedRoutes)
             await Assert.That(publicPaths.Contains(expectedRoute)).IsTrue();
         foreach (var page in expected.RootElement.GetProperty("dom").EnumerateObject())
@@ -165,6 +148,58 @@ public sealed class DocusaurusCorpusTests
             await Assert.That(Directory.EnumerateFiles(output, "*", SearchOption.AllDirectories)
                 .Any(path => path.Replace('\\', '/').Contains(prefix) && path.EndsWith(suffix, StringComparison.Ordinal))).IsTrue();
         }
+    }
+
+    internal static async Task<IReadOnlyList<string>> PublishAsync(
+        DocusaurusMigrationResult conversion, string directory, string output, string worker)
+    {
+        var pages = new List<GuideSource>();
+        var assets = new Dictionary<string, byte[]>();
+        foreach (var route in conversion.ConvertedRoutes)
+        {
+            var path = route.SourceFile;
+            var relative = route.Route["/mig/".Length..];
+            var text = await File.ReadAllTextAsync(Path.Combine(directory, path));
+            var folder = Path.GetDirectoryName(path)!;
+            if (route.Kind == "blog")
+            {
+                var split = Content.Compilation.FrontMatterSplitter.TrySplit(text, default);
+                var authors = ContentLoader.Metadata(split.Yaml, path, default).GetValueOrDefault("authors");
+                var ids = authors as IReadOnlyList<object?> ?? [authors];
+                foreach (var author in conversion.Manifest.BlogAuthors.Where(a => ids.Contains(a.Id)))
+                    text += "\n\n" + author.Name;
+            }
+            foreach (var image in Directory.EnumerateFiles(Path.Combine(directory, folder), "*.png"))
+                assets[relative + Path.GetFileName(image)] = await File.ReadAllBytesAsync(image);
+            pages.Add(new GuideSource(path, text) { Route = relative });
+        }
+
+        foreach (var variant in conversion.Manifest.Variants)
+        {
+            var root = Path.Combine(directory, variant.InputDirectory);
+            foreach (var metadata in Directory.EnumerateFiles(root, "_category_.json", SearchOption.AllDirectories))
+            {
+                using var category = JsonDocument.Parse(await File.ReadAllBytesAsync(metadata));
+                if (!category.RootElement.TryGetProperty("link", out var link)
+                    || link.GetProperty("type").GetString() != "generated-index")
+                    continue;
+                var topic = Path.GetRelativePath(root, Path.GetDirectoryName(metadata)!).Replace('\\', '/');
+                var route = variant.SuggestedRoutePrefix + "/" + topic + "/";
+                if (pages.Any(page => page.Route == route))
+                    continue;
+                var title = link.TryGetProperty("title", out var heading) ? heading : category.RootElement.GetProperty("label");
+                pages.Add(new GuideSource(variant.InputDirectory + "/" + topic + "/_category.md", "# " + title.GetString()) { Route = route });
+            }
+        }
+        return await new DocsSite
+        {
+            Site = new() { BaseUrl = "https://example.test/mig/" },
+            ContentDir = Path.GetFileName(directory),
+            OutputDir = output,
+            Pages = pages,
+            Assets = assets,
+            Renderer = new MdxRenderer(worker)
+        }.BuildAsync(Path.GetDirectoryName(directory)!);
     }
 
     private static void CopyDirectory(string source, string destination)

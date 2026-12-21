@@ -73,11 +73,10 @@ if (!$SkipPack) {
     }
 }
 
-# Exactly nine candidate artifacts: no missing package, other version, or fixture extension.
 $expected = @($packages | ForEach-Object { "$($_.id).$version.nupkg" })
 $actual = @(Get-ChildItem -LiteralPath $feed -Filter '*.nupkg' | ForEach-Object Name)
 if ($actual.Count -ne $expected.Count -or @(Compare-Object $expected $actual).Count -ne 0) {
-    Fail "feed must contain exactly the nine candidate packages at $version; found: $($actual -join ', ')."
+    Fail "feed must contain exactly the four candidate packages at $version; found: $($actual -join ', ')."
 }
 foreach ($package in $packages) {
     # Validate both newly packed and -SkipPack inputs before installation.
@@ -113,22 +112,24 @@ $nugetConfig = Join-Path $work 'NuGet.Config'
 "@)
 
 $toolPath = Join-Path $work 'tools'
-$hive = Join-Path $work 'template-hive'
 $install = Invoke-Dotnet @('tool', 'install', 'LithoSharp.Tool', '--version', $version, '--tool-path', $toolPath, '--configfile', $nugetConfig) $repo $isolatedEnv
 if ($install.exitCode -ne 0) { Fail "tool install from feed failed:`n$($install.stdout)`n$($install.stderr)" }
 
-$templates = Invoke-Dotnet @('new', 'install', (Join-Path $feed "LithoSharp.ProjectTemplates.$version.nupkg"), '--debug:custom-hive', $hive) $repo $isolatedEnv
-if ($templates.exitCode -ne 0) { Fail "template install from feed failed:`n$($templates.stdout)`n$($templates.stderr)" }
+$tool = Join-Path $toolPath $(if ($IsWindows) { 'lithosharp.exe' } else { 'lithosharp' })
+$actualVersion = & $tool --version
+if ($LASTEXITCODE -ne 0 -or $actualVersion -cne ($version -split '-', 2)[0]) { Fail "Installed CLI version mismatch: $actualVersion" }
 
-# New site from packages only: no ProjectReference escape hatch.
 function Test-FeedSite([string] $Framework, [string] $SitePath, [string] $DependencyReport) {
-    $fromFeed = Invoke-Dotnet @('new', 'lithosharp-docs', '-n', 'FeedSite', '-o', $SitePath, '--debug:custom-hive', $hive) $repo $isolatedEnv
-    if ($fromFeed.exitCode -ne 0) { Fail "$Framework template instantiation failed:`n$($fromFeed.stdout)`n$($fromFeed.stderr)" }
+    & (Join-Path $PSScriptRoot 'New-PackageConsumer.ps1') -Directory $SitePath -Framework $Framework -Version $version
     $target = "-p:TargetFramework=$Framework"
     $restore = Invoke-Dotnet @('restore', '--configfile', $nugetConfig, $target) $SitePath $isolatedEnv
     if ($restore.exitCode -ne 0) { Fail "$Framework feed-only restore failed:`n$($restore.stdout)`n$($restore.stderr)" }
     $build = Invoke-Dotnet @('build', '-c', 'Release', '--no-restore', $target) $SitePath $isolatedEnv
     if ($build.exitCode -ne 0) { Fail "$Framework feed-only build failed (exit $($build.exitCode)):`nSTDOUT:`n$($build.stdout)`nSTDERR:`n$($build.stderr)" }
+    $run = Invoke-Dotnet @((Join-Path $SitePath "bin/Release/$Framework/Consumer.dll")) $SitePath $isolatedEnv
+    if ($run.exitCode -ne 0 -or !(Test-Path -LiteralPath (Join-Path $SitePath 'dist/welcome.html'))) {
+        Fail "$Framework packaged consumer failed: $($run.stdout) $($run.stderr)"
+    }
     $assetsPath = Join-Path $SitePath 'obj/project.assets.json'
     $assets = Get-Content -LiteralPath $assetsPath -Raw | ConvertFrom-Json -AsHashtable
     $resolved = @($assets.libraries.Keys | Where-Object { $_ -match '^LithoSharp/' })
@@ -167,12 +168,12 @@ $report = [ordered]@{
     })
     feed = $feed
     markdownComponentFeed = $componentFeed
-    markdownComponent = (Get-Content -LiteralPath (Join-Path $repo 'eng/markdown/component-pair.json') -Raw | ConvertFrom-Json).artifacts.runtime
+    markdownComponent = Get-Content -LiteralPath (Join-Path $repo 'eng/markdown/component.json') -Raw | ConvertFrom-Json
     tool = Join-Path $toolPath $(if ($IsWindows) { 'lithosharp.exe' } else { 'lithosharp' })
     site = $site
     siteNet11 = $siteNet11
     isolatedCaches = $work
-    validationScope = 'nine package contents; isolated tool/template install and docs builds for net10.0 and net11.0'
+    validationScope = 'four package contents; isolated CLI install and compiled consumers for net10.0 and net11.0'
 }
 [IO.File]::WriteAllText((Join-Path $Output 'package-distribution.json'), (($report | ConvertTo-Json -Depth 6)))
-Write-Host "Package distribution passed: 9 packages at $version validated; tool/template installed and docs built for net10.0 and net11.0 from the isolated feed."
+Write-Host "Package distribution passed: 4 packages at $version validated; tool installed and consumers run for net10.0 and net11.0 from the isolated feed."

@@ -4,19 +4,17 @@ namespace LithoSharp.Pages;
 
 public sealed class PageMetadata
 {
-    /// <summary>Markdown provision and index listing, independent from this page's HTML publication policy.</summary>
-    public AgentReady.AgentReadyPageOptions AgentReady { get; init; } = new();
     /// <summary>The stable document variant used by contextual search and navigation.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    public Documentation.DocumentKey? Document { get; init; }
+    internal Documentation.DocumentKey? Document { get; init; }
     /// <summary>The page language; null uses the site language.</summary>
     public string? Language { get; init; }
     /// <summary>Whether the page uses right-to-left writing.</summary>
-    public bool RightToLeft { get; init; }
+    internal bool RightToLeft { get; init; }
     /// <summary>Whether search engines should omit this directly accessible page.</summary>
-    public bool NoIndex { get; init; }
+    internal bool NoIndex { get; init; }
     /// <summary>Existing translated pages, keyed by language tag.</summary>
-    public IReadOnlyDictionary<string, SiteUrl> Alternates { get; init; } = new Dictionary<string, SiteUrl>();
+    internal IReadOnlyDictionary<string, SiteUrl> Alternates { get; init; } = new Dictionary<string, SiteUrl>();
     public PageMetadata(
         string? title = null,
         string? description = null,
@@ -46,16 +44,16 @@ public sealed class PageMetadata
 
     public string? Description { get; }
 
-    public bool Draft { get; }
+    internal bool Draft { get; }
 
     /// <summary>UTC-normalized inclusive start time.</summary>
-    public DateTimeOffset? PublishFrom { get; }
+    internal DateTimeOffset? PublishFrom { get; }
 
     /// <summary>UTC-normalized exclusive end time.</summary>
-    public DateTimeOffset? PublishUntil { get; }
+    internal DateTimeOffset? PublishUntil { get; }
 
     /// <summary>An empty list permits every environment.</summary>
-    public IReadOnlyList<string> Environments { get; }
+    internal IReadOnlyList<string> Environments { get; }
 
     private static ReadOnlyCollection<string> CopyEnvironments(IEnumerable<string>? environments)
     {

@@ -1,21 +1,21 @@
 [CmdletBinding()]
 param(
-    [ValidateSet('Discover', 'Adapter', 'Consumer')][string] $Mode = 'Adapter',
+    [ValidateSet('Discover', 'Adapter', 'Consumer', 'Graph')][string] $Mode = 'Adapter',
     [Parameter(Mandatory)][string] $ToolDirectory,
     [Parameter(Mandatory)][string] $WorkDirectory,
     [string] $Configuration = 'Release',
     [string] $DotNet = 'dotnet',
     [string] $VerificationScript,
+    [ValidateSet('net10.0', 'net11.0')][string] $Framework = 'net10.0',
+    [string] $CliPath,
     [string] $CorePackage,
-    [string] $AnalyzerPackage,
-    [string] $CoreSha256,
-    [string] $AnalyzerSha256
+    [string] $CoreSha256
 )
 $ErrorActionPreference = 'Stop'
 $dotNetPath = (Get-Command $DotNet -ErrorAction Stop).Source
 $toolRoot = (Resolve-Path -LiteralPath $ToolDirectory).Path
 $tool = Join-Path $toolRoot 'LithoSharp.Tool.dll'
-$hostCore = Join-Path $PSScriptRoot "bin/$Configuration/net10.0/LithoSharp.dll"
+$hostCore = Join-Path $PSScriptRoot "bin/$Configuration/$Framework/LithoSharp.dll"
 foreach ($file in @($tool, $hostCore, (Join-Path $toolRoot 'LithoSharp.dll'))) {
     if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { throw "Required built input is missing: $file" }
 }
@@ -26,44 +26,44 @@ $work = [IO.Path]::GetFullPath($WorkDirectory)
 $consumer = Join-Path $work 'consumer'
 if ($Mode -eq 'Consumer') {
     if (Test-Path -LiteralPath $consumer) { throw 'Consumer mode requires a fresh work directory; it never repeats an existing consumer compile.' }
-    $inputs = @(
-        @{ Path = $CorePackage; Hash = $CoreSha256; Id = 'LithoSharp' },
-        @{ Path = $AnalyzerPackage; Hash = $AnalyzerSha256; Id = 'LithoSharp.Analyzers' }
-    )
-    foreach ($inputPackage in $inputs) {
-        if (-not $inputPackage.Path -or $inputPackage.Hash -notmatch '^[0-9a-fA-F]{64}$') { throw 'Consumer mode requires both package paths and reviewed SHA256 values.' }
-        $inputPackage.Path = (Resolve-Path -LiteralPath $inputPackage.Path).Path
-        if ((Get-FileHash -LiteralPath $inputPackage.Path).Hash -ne $inputPackage.Hash) { throw "Package hash differs: $($inputPackage.Id)" }
-        $zip = [IO.Compression.ZipFile]::OpenRead($inputPackage.Path)
-        try {
-            $specs = @($zip.Entries | Where-Object { $_.FullName -like '*.nuspec' })
-            if ($specs.Count -ne 1) { throw 'Expected one package manifest.' }
-            $reader = [IO.StreamReader]::new($specs[0].Open())
-            try { [xml] $spec = $reader.ReadToEnd() } finally { $reader.Dispose() }
-            if ($spec.package.metadata.id -ne $inputPackage.Id) { throw 'Package identity differs.' }
-            $inputPackage.Version = [string] $spec.package.metadata.version
-        } finally { $zip.Dispose() }
+    if (!$CorePackage -or $CoreSha256 -notmatch '^[0-9a-fA-F]{64}$') {
+        throw 'Consumer mode requires the combined Core package and its reviewed SHA256.'
     }
+    $CorePackage = (Resolve-Path -LiteralPath $CorePackage).Path
+    if ((Get-FileHash -LiteralPath $CorePackage).Hash -ne $CoreSha256) { throw 'Core package hash differs.' }
+    $zip = [IO.Compression.ZipFile]::OpenRead($CorePackage)
+    try {
+        $specs = @($zip.Entries | Where-Object { $_.FullName -like '*.nuspec' })
+        if ($specs.Count -ne 1) { throw 'Expected one package manifest.' }
+        $reader = [IO.StreamReader]::new($specs[0].Open())
+        try { [xml] $spec = $reader.ReadToEnd() } finally { $reader.Dispose() }
+        if ($spec.package.metadata.id -cne 'LithoSharp') { throw 'Package identity differs.' }
+        $version = [string] $spec.package.metadata.version
+        foreach ($part in "lib/$Framework/LithoSharp.dll", 'analyzers/dotnet/cs/LithoSharp.Analyzers.dll') {
+            if (!$zip.GetEntry($part)) { throw "Missing Core package entry $part." }
+        }
+    }
+    finally { $zip.Dispose() }
     $site = Join-Path $consumer 'site'
     $feed = Join-Path $consumer 'feed'
     New-Item -ItemType Directory -Path $site, $feed -Force | Out-Null
-    foreach ($inputPackage in $inputs) { Copy-Item -LiteralPath $inputPackage.Path -Destination $feed }
-    $project = [xml] '<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net10.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable><EnableNETAnalyzers>false</EnableNETAnalyzers><NuGetAudit>false</NuGetAudit><UseSharedCompilation>false</UseSharedCompilation></PropertyGroup><ItemGroup/></Project>'
-    foreach ($inputPackage in $inputs) {
-        $reference = $project.CreateElement('PackageReference')
-        $reference.SetAttribute('Include', $inputPackage.Id)
-        $reference.SetAttribute('Version', "[$($inputPackage.Version)]")
-        if ($inputPackage.Id -eq 'LithoSharp.Analyzers') { $reference.SetAttribute('PrivateAssets', 'all') }
-        $project.SelectSingleNode('/Project/ItemGroup').AppendChild($reference) | Out-Null
-    }
+    Copy-Item -LiteralPath $CorePackage -Destination (Join-Path $feed "LithoSharp.$version.nupkg")
+    $project = [xml] '<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework/><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable><EnableNETAnalyzers>false</EnableNETAnalyzers><NuGetAudit>false</NuGetAudit><UseSharedCompilation>false</UseSharedCompilation><RestorePackagesPath>../packages</RestorePackagesPath></PropertyGroup><ItemGroup><PackageReference Include="LithoSharp" Version=""/></ItemGroup></Project>'
+    $project.Project.PropertyGroup.TargetFramework = $Framework
+    $project.Project.ItemGroup.PackageReference.Version = "[$version]"
     $project.Save((Join-Path $site 'Consumer.csproj'))
     $repo = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
     Copy-Item -LiteralPath (Join-Path $repo 'global.json') -Destination $consumer
-    $config = [xml] '<configuration><packageSources><clear/></packageSources><packageSourceMapping><clear/></packageSourceMapping></configuration>'
-    foreach ($source in @(@('accepted-packages', $feed), @('markdown-fixed', (Join-Path $repo 'eng/markdown/feed')), @('nuget.org', 'https://api.nuget.org/v3/index.json'))) {
-        $add = $config.CreateElement('add'); $add.SetAttribute('key', $source[0]); $add.SetAttribute('value', $source[1])
-        $config.configuration.packageSources.AppendChild($add) | Out-Null
-    }
+    $config = [xml](Get-Content -LiteralPath (Join-Path $repo 'NuGet.Config') -Raw)
+    ($config.configuration.packageSources.add | Where-Object key -eq 'markdown-fixed').value = Join-Path $repo 'eng/markdown/feed'
+    $candidate = $config.CreateElement('add')
+    $candidate.SetAttribute('key', 'accepted-package')
+    $candidate.SetAttribute('value', $feed)
+    $null = $config.configuration.packageSources.AppendChild($candidate)
+    $mapping = $config.CreateElement('packageSource')
+    $mapping.SetAttribute('key', 'accepted-package')
+    $mapping.InnerXml = '<package pattern="LithoSharp"/>'
+    $null = $config.configuration.packageSourceMapping.AppendChild($mapping)
     $config.Save((Join-Path $consumer 'NuGet.Config'))
 }
 $evidence = Join-Path $work 'evidence'
@@ -71,6 +71,7 @@ $temp = Join-Path $work 'tmp'
 New-Item -ItemType Directory -Path $evidence, $temp -Force | Out-Null
 $environment = @{
     COMPILER_DIAGNOSTIC_TOOL = $tool
+    COMPILER_DIAGNOSTIC_CLI = if ($CliPath) { (Resolve-Path -LiteralPath $CliPath).Path } else { $null }
     COMPILER_DIAGNOSTIC_DOTNET = $dotNetPath
     COMPILER_DIAGNOSTIC_EVIDENCE = $evidence
     COMPILER_DIAGNOSTIC_CONSUMER = $consumer
@@ -88,9 +89,14 @@ try {
     }
     $adapter = 'CompilerSarifAdapterPreservesUsableLocationsAndSuppression'
     $actual = 'ActualCompileFailureKeepsRelatedPositionsThroughPreflightFormats'
-    $selection = switch ($Mode) { 'Adapter' { $adapter } 'Consumer' { $actual } 'Discover' { "($adapter)|($actual)" } }
+    $selection = switch ($Mode) {
+        'Adapter' { $adapter }
+        'Consumer' { $actual }
+        'Graph' { 'ReferencedMultiTargetCompilersKeepSeparateSnapshotsAndUserHooks' }
+        'Discover' { '*' }
+    }
     $arguments = @('--project', (Join-Path $PSScriptRoot 'LithoSharp.Tool.Tests.csproj'), '--no-build', '--no-restore', '-c', $Configuration,
-        '--treenode-filter', "/*/LithoSharp.Tests/CompilerDiagnosticPreflightTests/$selection")
+        '--framework', $Framework, '--treenode-filter', "/*/LithoSharp.Tests/CompilerDiagnosticPreflightTests/$selection")
     if ($Mode -eq 'Discover') {
         & $dotNetPath test @arguments --list-tests
     } else {
@@ -99,6 +105,12 @@ try {
         else { & $dotNetPath test @arguments }
     }
     $result = $LASTEXITCODE
+    if (!$result -and $Mode -eq 'Consumer') {
+        $restored = Get-ChildItem -LiteralPath (Join-Path $consumer 'packages/lithosharp') -Filter '*.nupkg' -File -Recurse
+        if (@($restored).Count -ne 1 -or (Get-FileHash -LiteralPath $restored.FullName).Hash -ne $CoreSha256) {
+            throw 'The diagnostic fixture did not restore the reviewed Core package.'
+        }
+    }
 } finally {
     foreach ($name in $saved.Keys) { [Environment]::SetEnvironmentVariable($name, $saved[$name], 'Process') }
 }

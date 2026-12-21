@@ -1,0 +1,127 @@
+using System.Text.Json.Serialization;
+using LithoSharp.Configuration;
+
+namespace LithoSharp;
+
+public sealed class DocsSite
+{
+    [JsonInclude, JsonPropertyName("$schema")] internal string? Schema { get; set; }
+    public SiteSettings Site { get; set; } = new();
+    public DocsSiteTemplate Template { get; set; } = new();
+    public string Footer { get; set; } = "";
+    public SiteStyles Theme { get; set; } = new();
+    public string ContentDir { get; set; } = "content";
+    public string PublicDir { get; set; } = "public";
+    public string OutputDir { get; set; } = "dist";
+    public string RoutePrefix { get; set; } = "";
+    public string UrlStyle { get; set; } = "html";
+    public bool StripLeadingH1 { get; set; } = true;
+    public bool RewriteRelativeMarkdownLinks { get; set; } = true;
+    public ApiProjects Api { get; set; } = new();
+    public bool AgentReady { get; set; } = true;
+    public SocialCards? Cards { get; set; }
+    public bool Blog { get; set; }
+    public bool Okf { get; set; }
+    [JsonIgnore] public IReadOnlyList<GuideSource> Pages { get; init; } = [];
+    [JsonIgnore] public IReadOnlyDictionary<string, byte[]> Assets { get; init; } = new Dictionary<string, byte[]>();
+    [JsonIgnore] public Func<string, IReadOnlyDictionary<string, object?>, HtmlNode>? Component { get; init; }
+    [JsonIgnore] public Func<NavigationContext, HtmlNode>? Navigation { get; init; }
+    [JsonIgnore] internal Uri BaseUri => new(Site.BaseUrl.TrimEnd('/') + "/");
+
+    public static async Task<DocsSite> FromOpenKnowledgeAsync(string inputDirectory, SiteSettings site,
+        DateTimeOffset? asOf = null, bool includeDrafts = true, CancellationToken cancellationToken = default)
+    {
+        var bundle = await OpenKnowledge.OkfBundle.ReadAsync(inputDirectory,
+            new() { AsOf = asOf, BaseUrl = site.BaseUrl }, cancellationToken);
+        return bundle.CreateSite(site, includeDrafts);
+    }
+
+    public async Task<IReadOnlyList<string>> BuildAsync(string projectDirectory, CancellationToken cancellationToken = default)
+    {
+        var path = Path.GetFullPath("lithosharp.json", projectDirectory);
+        var output = await new SiteBuild(mdx: Renderer).RunAsync(new(path, Definition: this), cancellationToken);
+        return output.Files;
+    }
+
+    [JsonIgnore] public IMarkdownRenderer? Renderer { get; init; }
+
+    internal void Validate()
+    {
+        if (Site is null || Site.Description is null || string.IsNullOrWhiteSpace(Site.TimeZone)
+            || string.IsNullOrWhiteSpace(Site.Title) || string.IsNullOrWhiteSpace(Site.Language)
+            || !Uri.TryCreate(Site.BaseUrl, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https")
+            || uri.Query != "" || uri.Fragment != "" || uri.UserInfo != "")
+            throw new InvalidDataException("Provide site.title, site.language, site.timeZone and an absolute HTTP(S) site.baseUrl.");
+        if (Template is null || Theme?.CssFiles is null || Api?.Projects is null || Footer is null || RoutePrefix is null
+            || string.IsNullOrWhiteSpace(ContentDir) || string.IsNullOrWhiteSpace(PublicDir) || string.IsNullOrWhiteSpace(OutputDir))
+            throw new InvalidDataException("Invalid or null site configuration.");
+        if (Theme.CssFiles.Any(string.IsNullOrWhiteSpace) || Theme.CssFiles.Distinct(StringComparer.Ordinal).Count() != Theme.CssFiles.Length)
+            throw new InvalidDataException("theme.cssFiles must contain unique stylesheet paths.");
+        if (Api.Projects.Any(p => string.IsNullOrWhiteSpace(p) || Path.GetExtension(p).ToLowerInvariant() is not (".csproj" or ".slnx"))
+            || Api.Projects.Distinct(StringComparer.Ordinal).Count() != Api.Projects.Length)
+            throw new InvalidDataException("api.projects must contain unique .csproj or .slnx paths.");
+        if (Cards is not null && (Cards.Format is not ("png" or "webp") || string.IsNullOrWhiteSpace(Cards.Font)))
+            throw new InvalidDataException("Raster cards require a font and a png or webp format.");
+        if (UrlStyle is not ("html" or "clean"))
+            throw new InvalidDataException("urlStyle must be html or clean.");
+        if (RoutePrefix.Length != 0)
+            RouteGraph.ValidatePath(RoutePrefix.Trim('/'));
+    }
+}
+
+public sealed class SiteStyles
+{
+    public string[] CssFiles { get; set; } = [];
+}
+
+public sealed class ApiProjects
+{
+    public string[] Projects { get; set; } = [];
+}
+
+public sealed class SocialCards(string Font, string Format)
+{
+    public string Font { get; } = Font;
+    public string Format { get; } = Format;
+}
+public sealed class GuideSource(string Path, string Markdown)
+{
+    public string Path { get; } = Path;
+    public string Markdown { get; } = Markdown;
+    internal IReadOnlyDictionary<string, string?>? LinkTargets { get; init; }
+    internal HtmlNode? Appendix { get; init; }
+    public string? Route { get; init; }
+    public string? Title { get; init; }
+    public string? Language { get; init; }
+    public IReadOnlyDictionary<string, string> AnchorAliases { get; init; } = new Dictionary<string, string>();
+}
+
+public interface IMarkdownRenderer
+{
+    void Configure(string basePath, IReadOnlyDictionary<string, NavigationEntry> routes);
+    Task<HtmlNode> RenderAsync(string root, string path, string body, CancellationToken token);
+    IReadOnlyDictionary<string, byte[]> Assets { get; }
+}
+
+public sealed class NavigationEntry(string Url, string Title, string Group)
+{
+    public string Url { get; } = Url;
+    public string Title { get; } = Title;
+    public string Group { get; } = Group;
+    public string Description { get; init; } = "";
+}
+public sealed class NavigationContext(string Url, string Language, IReadOnlyList<NavigationEntry> Entries)
+{
+    public string Url { get; } = Url;
+    public string Language { get; } = Language;
+    public IReadOnlyList<NavigationEntry> Entries { get; } = Entries;
+}
+
+[JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
+    AllowDuplicateProperties = false, UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow)]
+[JsonSerializable(typeof(DocsSite))]
+[JsonSerializable(typeof(BuildState))]
+[JsonSerializable(typeof(DeployFile[]))]
+[JsonSerializable(typeof(CompilerRequest))]
+[JsonSerializable(typeof(CompilerResponse))]
+internal partial class SiteJson : JsonSerializerContext;

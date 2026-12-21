@@ -1,13 +1,12 @@
 using LithoSharp.Content;
 using LithoSharp.Content.Compilation;
-using Syntamark.Compilation;
+using Syntamark;
 
 namespace LithoSharp.Tests;
 
 public sealed class AgentReadyAnalysisTests
 {
     [Test]
-    [Arguments(MarkdownOptions.LegacyProfile)]
     [Arguments(MarkdownOptions.CommonMarkProfile)]
     [Arguments(MarkdownOptions.DocumentationProfile)]
     public async Task OneBodyRequestRetainsAuthoritativeFactsAndOriginalProfile(string profile)
@@ -23,8 +22,8 @@ public sealed class AgentReadyAnalysisTests
         await Assert.That(snapshot.Analysis.ProfileId).IsEqualTo(profile);
         await Assert.That(snapshot.Analysis.SourceVersion).IsEqualTo(MarkdownAnalysisAdapter.AgentReadySourceVersion(body));
         await Assert.That(snapshot.Analysis.BodySpan!.Value.Start).IsEqualTo(0);
-        await Assert.That(snapshot.Analysis.RequestedParts.HasFlag(MdAnalysisParts.Links | MdAnalysisParts.Syntax | MdAnalysisParts.UnsupportedSyntax)).IsTrue();
-        await Assert.That(snapshot.Analysis.Links!.Any(link => link.Kind == MdLinkKind.ReferenceDefinition)).IsTrue();
+        await Assert.That(snapshot.Analysis.RequestedParts.HasFlag(MarkdownAnalysisParts.Links | MarkdownAnalysisParts.Syntax | MarkdownAnalysisParts.UnsupportedSyntax)).IsTrue();
+        await Assert.That(snapshot.Analysis.Links!.Any(link => link.Kind == MarkdownLinkKind.ReferenceDefinition)).IsTrue();
         var repeated = compiler.Analyze(body, source, CancellationToken.None, snapshot);
         await Assert.That(compiler.ParseCount).IsEqualTo(1);
         await Assert.That(ReferenceEquals(repeated.BodyAnalysis!.Analysis, snapshot.Analysis)).IsTrue();
@@ -45,7 +44,7 @@ public sealed class AgentReadyAnalysisTests
         var compiler = new LithoMarkdownCompiler(MarkdownCompilerOptions.Default with { RetainAgentReadyFacts = true });
         var actual = compiler.Analyze(body, new DocumentSource("body.md", 0), CancellationToken.None, foreign).BodyAnalysis!.Analysis;
         await Assert.That(compiler.ParseCount).IsEqualTo(1);
-        var source = new MdSourceSnapshot(actual.SourceId, actual.SourceVersion!, actual.RawText);
+        var source = new SourceSnapshot(actual.SourceId, actual.SourceVersion!, actual.RawText);
         await Assert.That(source.Version).IsEqualTo(actual.SourceVersion);
         await Assert.That(source.TextHash).IsEqualTo(actual.TextHash);
         await Assert.That(MarkdownAnalysisAdapter.RetainForBody(new(actual), body, "body.md", parserOptions, parts)).IsNull();
@@ -57,7 +56,8 @@ public sealed class AgentReadyAnalysisTests
         const string body = "# Body\n\n[guide](guide.md)\n";
         var normal = new LithoMarkdownCompiler();
         await Assert.That(normal.Analyze(body).BodyAnalysis).IsNull();
-        await Assert.That(MarkdownAnalysisAdapter.BodyPartsFor(new())).IsEqualTo(MdAnalysisParts.UnsupportedSyntax);
+        await Assert.That(MarkdownAnalysisAdapter.BodyPartsFor(new())).IsEqualTo(MarkdownAnalysisParts.Syntax
+            | MarkdownAnalysisParts.Headings | MarkdownAnalysisParts.UnsupportedSyntax | MarkdownAnalysisParts.Directives);
         var snapshot = MarkdownAnalysisAdapter.AnalyzeOriginalBody(body, "body.md", CancellationToken.None);
         var markdown = new MarkdownOptions();
         await Assert.That(MarkdownAnalysisAdapter.RetainForBody(snapshot, body, "body.md",

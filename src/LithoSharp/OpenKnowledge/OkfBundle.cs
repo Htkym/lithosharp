@@ -9,95 +9,7 @@ using Syntamark;
 
 namespace LithoSharp.OpenKnowledge;
 
-public sealed class OkfReadOptions
-{
-    public DateTimeOffset? AsOf { get; init; }
-    public bool StrictLint { get; init; }
-    public int MaxFiles { get; init; } = 10000;
-    /// <summary>The maximum number of files and directories inspected during discovery.</summary>
-    public int MaxDiscoveryEntries { get; init; } = 100000;
-    public long MaxFileBytes { get; init; } = 4194304;
-    public long MaxBundleBytes { get; init; } = 268435456;
-    public string? BaseUrl { get; init; }
-}
-
-/// <summary>One verified file snapshot; export never transforms these bytes.</summary>
-public sealed class OkfFile
-{
-    private readonly byte[] bytes;
-    internal OkfFile(string path, ContentInputKind kind, byte[] bytes)
-    {
-        Path = path;
-        Kind = kind;
-        this.bytes = bytes;
-        Sha256 = Convert.ToHexStringLower(SHA256.HashData(bytes));
-    }
-    public string Path { get; }
-    public ContentInputKind Kind { get; }
-    public string Sha256 { get; }
-    public long Length => bytes.LongLength;
-    public byte[] GetOriginalBytes() => (byte[])bytes.Clone();
-    internal ReadOnlyMemory<byte> Bytes => bytes;
-}
-
-public sealed class OkfDocument
-{
-    internal OkfDocument(OkfFile file, string? rawText, MarkdownFootnoteDocument? syntax, OkfMetadata? metadata, bool isVersion03 = false)
-    {
-        (File, RawText, Syntax, Metadata) = (file, rawText, syntax, metadata);
-        IsSkipped = isVersion03 && file.Kind == ContentInputKind.Concept && string.IsNullOrWhiteSpace(metadata?.Type);
-        Citations = CreateCitations();
-    }
-    public OkfFile File { get; }
-    public string Path => File.Path;
-    public ContentInputKind Kind => File.Kind;
-    public bool IsSkipped { get; }
-    public bool IsConcept => Kind == ContentInputKind.Concept && !IsSkipped;
-    public string? ConceptId => IsConcept ? Path[..^3] : null;
-    public string? RawText { get; }
-    public MarkdownFootnoteDocument? Syntax { get; }
-    public YamlDocument? Yaml => Syntax?.Analysis.FrontMatter?.GetYamlSyntax();
-    public OkfMetadata? Metadata { get; }
-    public IReadOnlyList<OkfCitation> Citations { get; }
-    private IReadOnlyList<OkfCitation> CreateCitations()
-    {
-        var sources = (Metadata?.Sources ?? []).Where(static source => source.Id is not null)
-            .GroupBy(static source => source.Id!, StringComparer.Ordinal)
-            .ToDictionary(static group => group.Key, static group => group.Skip(1).Any() ? null : group.First(), StringComparer.Ordinal);
-        var definitions = (Syntax?.Definitions ?? []).Where(static definition => !definition.IsDuplicate)
-            .GroupBy(static definition => definition.NormalizedLabel, StringComparer.Ordinal)
-            .ToDictionary(static group => group.Key, static group => group.Skip(1).Any() ? null : group.First().Label, StringComparer.Ordinal);
-        return Array.AsReadOnly((Syntax?.References ?? []).Select(reference =>
-        {
-            if (!sources.TryGetValue(reference.Label, out var source)
-                && definitions.TryGetValue(reference.NormalizedLabel, out var label) && label is not null)
-                sources.TryGetValue(label, out source);
-            return new OkfCitation(reference, source);
-        }).ToArray());
-    }
-    public string? LegacyCitationText
-    {
-        get
-        {
-            if (Metadata?.GetField("sources") is not null || RawText is null || Syntax?.Analysis is not { } analysis)
-                return null;
-            var heading = analysis.Headings?.FirstOrDefault(static heading => heading.Text.Text == "Citations");
-            if (heading is null)
-                return null;
-            var section = analysis.Sections?.FirstOrDefault(section => section.HeadingLocalKey == heading?.LocalKey);
-            return section?.SubtreeSpan is { } span ? RawText.Substring(span.Start, span.Length) : null;
-        }
-    }
-    public bool IsAvailable => !IsSkipped && Syntax is { Analysis.BodySpan: not null } && Syntax.Analysis.Status != MarkdownParseStatus.Failed
-        && !Syntax.Analysis.Diagnostics.Any(static diagnostic => diagnostic.Origin == "resource" || diagnostic.Id is "LMD002" or "LMD003")
-        && (Yaml is null || Yaml.Status == MarkdownParseStatus.Complete)
-        && (Kind != ContentInputKind.Concept || !string.IsNullOrWhiteSpace(Metadata?.Type));
-    public string? Body => RawText is not null && Syntax?.Analysis.BodySpan is { } body
-        ? RawText.Substring(body.Start, body.Length) : null;
-}
-
-/// <summary>A nonexecuting, version-selected OKF reader over immutable file snapshots.</summary>
-public sealed partial class OkfBundle
+internal sealed partial class OkfBundle
 {
     private static readonly UTF8Encoding StrictUtf8 = new(false, true);
     private readonly IReadOnlyDictionary<string, OkfFile> filesByPath;
@@ -167,7 +79,7 @@ public sealed partial class OkfBundle
                 throw new IOException("The bundle input path must be a directory.");
             if ((rootAttributes & (FileAttributes.ReparsePoint | FileAttributes.Device)) != 0)
                 throw new IOException("The bundle input root must not be a symbolic link, junction, or device.");
-            SiteGenerator.EnsureContainedPathHasNoNameSurrogateReparsePoints(root, root);
+            SiteFiles.EnsureContainedPathHasNoNameSurrogateReparsePoints(root, root);
             var rootIndexPath = Path.Combine(root, "index.md");
             var hasExactRootIndex = false;
             foreach (var entry in Directory.EnumerateFileSystemEntries(root).Take(options.MaxDiscoveryEntries))
@@ -198,7 +110,6 @@ public sealed partial class OkfBundle
                 catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidOperationException
                     or System.ComponentModel.Win32Exception or System.Security.SecurityException)
                 {
-                    // Discovery records the unsafe or unreadable path without an unguarded fallback read.
                 }
             }
             var useVersion03 = CapturedVersion(capturedIndex) == "0.3";
@@ -349,7 +260,7 @@ public sealed partial class OkfBundle
         if (index?.Yaml is not { Status: MarkdownParseStatus.Complete, Root.Kind: MarkdownYamlKind.Mapping } yaml)
             return null;
         var node = OkfMetadata.Field(yaml.Root, "okf_version");
-        return node is not null && node.GetRawText().TrimStart() is ['\'' or '"', ..]
+        return node?.ScalarStyle is YamlScalarStyle.SingleQuoted or YamlScalarStyle.DoubleQuoted
             && OkfMetadata.String(node) is { Length: > 0 } value
             && VersionNumberRegex().IsMatch(value)
             ? value : null;
@@ -375,8 +286,7 @@ public sealed partial class OkfBundle
         var syntax = MarkdownParser.AnalyzeFootnotes(raw, "okf", file.Path, file.Sha256, cancellationToken: token);
         var analysis = syntax.Analysis;
         var frontMatter = analysis.FrontMatter;
-        var yaml = frontMatter?.GetYamlSyntax(token);
-        var yamlOffset = frontMatter?.YamlSpan?.Start ?? 0;
+        var yaml = frontMatter?.YamlSyntax;
         if (yaml is not null)
             foreach (var diagnostic in yaml.Diagnostics)
                 Add(diagnostics, "OKF002", SiteDiagnosticSeverity.Error, diagnostic.Kind switch
@@ -386,7 +296,7 @@ public sealed partial class OkfBundle
                     YamlDiagnosticKind.Canceled => OkfDiagnosticCategory.Canceled,
                     _ => OkfDiagnosticCategory.Structure,
                 }, diagnostic.Reason + ": " + diagnostic.Message, file.Path, analysis,
-                    new RawSpan(yamlOffset + diagnostic.RawSpan.Start, diagnostic.RawSpan.Length));
+                    diagnostic.RawSpan);
         foreach (var diagnostic in analysis.Diagnostics.Where(diagnostic => diagnostic.Id != "LMD005" || yaml is null || yaml.Diagnostics.Count == 0))
         {
             var category = diagnostic.Origin == "resource" || diagnostic.Id is "LMD002" or "LMD003" ? OkfDiagnosticCategory.ResourceLimit
@@ -395,7 +305,7 @@ public sealed partial class OkfBundle
                 category, diagnostic.Reason + ": " + diagnostic.Message, file.Path, analysis, diagnostic.RawSpan);
         }
         var metadata = validateProfile ? OkfDocumentValidation.FrontMatter(file.Kind, file.Path,
-            frontMatter?.State, yaml, yamlOffset,
+            frontMatter?.State, yaml, 0,
             frontMatter?.OpeningSpan, frontMatter?.YamlSpan, asOf,
             (id, severity, category, message, span) => Add(diagnostics, id, severity, category, message, file.Path, analysis, span), isVersion03) : null;
         if (validateProfile && file.Kind == ContentInputKind.Log && analysis.Headings is { } headings)
@@ -427,7 +337,7 @@ public sealed partial class OkfBundle
     }
 
     internal static void Add(List<SiteDiagnostic> diagnostics, string id, SiteDiagnosticSeverity severity,
-        OkfDiagnosticCategory category, string message, string path, MarkdownAnalysisResult? analysis = null, RawSpan? span = null)
+        OkfDiagnosticCategory category, string message, string path, MarkdownAnalysisResult? analysis = null, SourceSpan? span = null)
     {
         SiteSourceLocation location;
         if (analysis is not null && span is { } range && range.End <= (analysis.BodySpan?.End ?? int.MaxValue))

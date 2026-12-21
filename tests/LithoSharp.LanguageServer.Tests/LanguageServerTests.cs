@@ -78,11 +78,11 @@ public sealed class LanguageServerTests
 
         var first = await WaitDiagnosticsAsync(client, uri, 1);
         var diagnostics = first.GetProperty("params").GetProperty("diagnostics").EnumerateArray().ToArray();
-        var footnote = diagnostics.Single(item => item.GetProperty("code").GetString() == "LIT001");
+        var footnote = diagnostics.Single(item => item.GetProperty("code").GetString() == "LMD031");
         await Assert.That(footnote.GetProperty("severity").GetInt32()).IsEqualTo(2);
         await Assert.That(footnote.GetProperty("source").GetString()).IsEqualTo("lithosharp");
         await Assert.That(footnote.GetProperty("range").GetProperty("start").GetProperty("line").GetInt32()).IsEqualTo(3);
-        await Assert.That(footnote.GetProperty("range").GetProperty("start").GetProperty("character").GetInt32()).IsEqualTo(4);
+        await Assert.That(footnote.GetProperty("range").GetProperty("start").GetProperty("character").GetInt32()).IsEqualTo(6);
 
         // Incremental edit removes the footnote syntax.
         client.SendNotification("textDocument/didChange", new
@@ -98,7 +98,7 @@ public sealed class LanguageServerTests
             },
         });
         var second = await WaitDiagnosticsAsync(client, uri, 2);
-        await Assert.That(second.GetProperty("params").GetProperty("diagnostics").EnumerateArray().Count(item => item.GetProperty("code").GetString() == "LIT001")).IsEqualTo(0);
+        await Assert.That(second.GetProperty("params").GetProperty("diagnostics").EnumerateArray().Count(item => item.GetProperty("code").GetString() == "LMD031")).IsEqualTo(0);
 
         client.SendNotification("textDocument/didSave", new { textDocument = new { uri } });
         await WaitDiagnosticsAsync(client, uri, 2);
@@ -290,10 +290,10 @@ public sealed class LanguageServerTests
         var published = await WaitDiagnosticsAsync(client, uri, 1);
 
         var footnote = published.GetProperty("params").GetProperty("diagnostics").EnumerateArray()
-            .Single(item => item.GetProperty("code").GetString() == "LIT001");
+            .Single(item => item.GetProperty("code").GetString() == "LMD031");
         // "---/title/---/# head/blank/See" — [^a] is on 0-based line 5.
         await Assert.That(footnote.GetProperty("range").GetProperty("start").GetProperty("line").GetInt32()).IsEqualTo(5);
-        await Assert.That(footnote.GetProperty("range").GetProperty("start").GetProperty("character").GetInt32()).IsEqualTo(4);
+        await Assert.That(footnote.GetProperty("range").GetProperty("start").GetProperty("character").GetInt32()).IsEqualTo(6);
 
         var symbolId = client.NextId();
         client.SendRequest(symbolId, "textDocument/documentSymbol", new { textDocument = new { uri } });
@@ -314,9 +314,9 @@ public sealed class LanguageServerTests
         var published = await WaitDiagnosticsAsync(client, uri, 1);
 
         var footnote = published.GetProperty("params").GetProperty("diagnostics").EnumerateArray()
-            .Single(item => item.GetProperty("code").GetString() == "LIT001");
+            .Single(item => item.GetProperty("code").GetString() == "LMD031");
         await Assert.That(footnote.GetProperty("range").GetProperty("start").GetProperty("line").GetInt32()).IsEqualTo(3);
-        await Assert.That(footnote.GetProperty("range").GetProperty("start").GetProperty("character").GetInt32()).IsEqualTo(4);
+        await Assert.That(footnote.GetProperty("range").GetProperty("start").GetProperty("character").GetInt32()).IsEqualTo(6);
     }
 
     [Test]
@@ -376,18 +376,16 @@ public sealed class LanguageServerTests
     [Test]
     public async Task MdxDocumentSymbols_PreserveHeadingHierarchyAndRanges()
     {
-        var headings = new (string Text, int Level, LithoSharp.Diagnostics.SiteSourceLocation? Location)[]
-        {
-            ("Parent", 1, new("/proj/outline.mdx", 1, 1, 1, 9)),
-            ("Child", 3, new("/proj/outline.mdx", 3, 1, 3, 10)),
-            ("Sibling", 2, new("/proj/outline.mdx", 5, 1, 5, 11)),
-            ("Next", 1, new("/proj/outline.mdx", 7, 1, 7, 7)),
-        };
-        // Exercise MDX serialization without starting Node or a worker. Sections
-        // are a Markdown-only change; MDX retains its existing heading ranges.
-        var buildSymbols = typeof(LithoSharp.LanguageServer.LspServer).GetMethod(
-            "BuildMdxSymbols", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!;
-        var symbols = (JsonElement)buildSymbols.Invoke(null, [headings])!;
+        await using var client = LspTestClient.Start();
+        await InitializeAsync(client, new { workerDirectory = WorkerDirectory() });
+        const string uri = "file:///proj/outline.mdx";
+        Open(client, uri, "mdx", 1, "# Parent\n\n### Child\n\n## Sibling\n\n# Next\n");
+        await WaitDiagnosticsAsync(client, uri, 1, TimeSpan.FromSeconds(60));
+        var id = client.NextId();
+        client.SendRequest(id, "textDocument/documentSymbol", new { textDocument = new { uri } });
+        var response = await client.WaitForAsync(message =>
+            message.TryGetProperty("id", out var responseId) && responseId.GetString() == id);
+        var symbols = response.GetProperty("result");
         var roots = symbols.EnumerateArray().ToArray();
         await Assert.That(roots.Length).IsEqualTo(2);
         await Assert.That(roots[0].GetProperty("name").GetString()).IsEqualTo("Parent");
@@ -496,7 +494,7 @@ public sealed class LanguageServerTests
         await client.WaitForAsync(message => message.TryGetProperty("id", out var id) && id.GetString() == symbolId);
         var diagnostics = await WaitDiagnosticsAsync(client, uri, 1);
         await Assert.That(diagnostics.GetProperty("params").GetProperty("diagnostics").EnumerateArray()
-            .Any(item => item.GetProperty("code").GetString() == "LIT001")).IsTrue();
+            .Any(item => item.GetProperty("code").GetString() == "LMD031")).IsTrue();
 
         var nextId = client.NextId();
         client.SendRequest(nextId, "textDocument/documentSymbol", new { textDocument = new { uri } });
@@ -1054,7 +1052,7 @@ public sealed class LanguageServerTests
             const root = path.dirname(fileURLToPath(import.meta.url));
             fs.appendFileSync(path.join(root, 'starts.jsonl'), JSON.stringify({pid:process.pid})+'\n');
             const emit = value => process.stdout.write(JSON.stringify(value)+'\n');
-            emit({protocol:1,type:'ready',node:process.versions.node,mdx:'3.1.1',react:'19.2.4',esbuild:'0.28.2'});
+            emit({protocol:1,type:'ready',node:process.versions.node,mdx:'3.1.1',react:'19.3.1',esbuild:'0.28.2'});
             for await (const line of readline.createInterface({input:process.stdin,crlfDelay:Infinity})) {
               const request = JSON.parse(line);
               if (request.type !== 'analyze') throw new Error('Unexpected control request');
@@ -1217,7 +1215,7 @@ public sealed class LanguageServerTests
         OpenGeneration(12);
         var reopened = await GenerationDiagnostics(1, 12, 1);
         await Assert.That(reopened.GetProperty("params").GetProperty("diagnostics").EnumerateArray()
-            .Any(item => item.GetProperty("code").GetString() == "LIT001")).IsTrue();
+            .Any(item => item.GetProperty("code").GetString() == "LMD031")).IsTrue();
     }
     [Test]
     [Arguments("non-object")]
@@ -1278,7 +1276,7 @@ public sealed class LanguageServerTests
         });
         var edited = await WaitContextEpochDiagnosticsAsync(client, uri, 2, 17, 2);
         await Assert.That(HasCode(edited, "LSC101")).IsTrue(); // Last valid snapshot survives rejection.
-        await Assert.That(HasCode(edited, "LIT001")).IsTrue(); // Genuine current edit remains observable.
+        await Assert.That(HasCode(edited, "LMD031")).IsTrue();
         client.SendNotification("lithosharp/projectContext", new
         {
             projectId = "docs",
@@ -1295,7 +1293,7 @@ public sealed class LanguageServerTests
         });
         var latest = await WaitContextEpochDiagnosticsAsync(client, uri, 3, 17, 3);
         await Assert.That(HasCode(latest, "LSC101")).IsFalse();
-        await Assert.That(HasCode(latest, "LIT001")).IsTrue();
+        await Assert.That(HasCode(latest, "LMD031")).IsTrue();
     }
 
     [Test]
@@ -1336,7 +1334,7 @@ public sealed class LanguageServerTests
             contentChanges = new[] { new { text = OwnershipText + "See [^missing].\n" } },
         });
         var latest = await WaitContextEpochDiagnosticsAsync(client, uri, 2, 19, 0);
-        await Assert.That(HasCode(latest, "LIT001")).IsTrue();
+        await Assert.That(HasCode(latest, "LMD031")).IsTrue();
         await Assert.That(HasCode(latest, "LSC101")).IsFalse();
     }
 

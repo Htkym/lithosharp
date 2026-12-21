@@ -10,7 +10,7 @@ public sealed class MdxInspectionLifetimeTests
     private const string Worker = """
         import {createInterface} from 'node:readline';
         import {writeFileSync,renameSync} from 'node:fs';
-        console.log(JSON.stringify({protocol:1,type:'ready',node:'24.13.0',mdx:'3.1.1',react:'19.2.4',esbuild:'0.28.2'}));
+        console.log(JSON.stringify({protocol:1,type:'ready',node:'24.13.0',mdx:'3.1.1',react:'19.3.1',esbuild:'0.28.2'}));
         let announced=false;
         createInterface({input:process.stdin,crlfDelay:Infinity}).on('line',line=>{
           const request=JSON.parse(line);

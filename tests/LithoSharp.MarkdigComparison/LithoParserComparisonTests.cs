@@ -17,7 +17,13 @@ public sealed class LithoParserComparisonTests
         var expected = Reference.Analyze(body);
         var actual = Subject.Analyze(body);
 
-        await Assert.That(Normalize(actual.Html)).IsEqualTo(Normalize(expected.Html));
+        var headings = expected.Semantics!.Headings;
+        var ids = Syntamark.MarkdownSlug.Assign(headings.Select(h => h.Text).ToArray());
+        var html = expected.Html;
+        for (var i = 0; i < headings.Count; i++)
+            html = html.Replace($"id=\"{headings[i].Id}\"", $"id=\"{ids[i]}\"", StringComparison.Ordinal);
+        await Assert.That(Normalize(actual.Html)).IsEqualTo(Normalize(html));
+        await Assert.That(actual.Semantics!.Headings.Select(h => h.Id).SequenceEqual(ids)).IsTrue();
         await Assert.That(actual.Semantics!.PlainText).IsEqualTo(expected.Semantics!.PlainText);
         await Assert.That(Heads(actual)).IsEqualTo(Heads(expected));
         await Assert.That(Links(actual)).IsEqualTo(Links(expected));
@@ -25,7 +31,7 @@ public sealed class LithoParserComparisonTests
     }
 
     private static string Heads(MarkdownCompilationResult result) => string.Join("|",
-        result.Semantics!.Headings.Select(h => $"{h.RawLevel}/{h.OutputLevel}/{h.Id}/{h.Text}"));
+        result.Semantics!.Headings.Select(h => $"{h.RawLevel}/{h.OutputLevel}/{h.Text}"));
 
     private static string Links(MarkdownCompilationResult result) => string.Join("|",
         result.Semantics!.Links.Select(l => $"{l.Url}/{l.Title}/{l.IsImage}"));
@@ -53,18 +59,24 @@ public sealed class LithoParserComparisonTests
     [Test]
     public async Task DocusaurusPlainMarkdown_Agrees()
     {
-        // Only notes.md is excluded: C07-extension containers and alerts diverge
-        // by design (aside vs container rendering) and are pinned in the C11 corpus.
-        var excluded = new HashSet<string>(StringComparer.Ordinal) { Path.Combine("admonitions", "source", "docs", "notes.md") };
+        var admonitions = Path.Combine("admonitions", "source", "docs", "notes.md");
         var root = Path.Combine(RepoRoot(), "tests", "fixtures", "docusaurus");
         var count = 0;
         foreach (var file in Directory.EnumerateFiles(root, "*.md", SearchOption.AllDirectories).OrderBy(p => p))
         {
-            if (excluded.Contains(Path.GetRelativePath(root, file)))
-                continue;
             var text = await File.ReadAllTextAsync(file);
             var split = FrontMatterSplitter.TrySplit(text);
-            await AssertAgreementAsync(split.Status == FrontMatterSplitStatus.Ok ? split.Body : text);
+            var body = split.Status == FrontMatterSplitStatus.Ok ? split.Body : text;
+            if (Path.GetRelativePath(root, file) == admonitions)
+            {
+                var actual = Subject.Analyze(body);
+                var expected = Reference.Analyze(body);
+                await Assert.That(Links(actual)).IsEqualTo(Links(expected));
+                foreach (var name in new[] { "Note", "Tip", "Warning", "Danger", "Caution", "Important", "Alert" })
+                    await Assert.That(actual.Html).Contains(name + " body.");
+            }
+            else
+                await AssertAgreementAsync(body);
             count++;
         }
 
@@ -130,10 +142,31 @@ public sealed class LithoParserComparisonTests
         emphasisRun.Append('\n');
 
         foreach (var body in new[] { linkHeavy.ToString(), nested.ToString(), codeHeavy.ToString(), pathological,
-            hugeLink.ToString(), hugeCode.ToString(), emphasisRun.ToString() })
+            hugeLink.ToString(), hugeCode.ToString(), emphasisRun.ToString(0, 300) })
         {
             await AssertAgreementAsync(body);
         }
+        await AssertRejected(emphasisRun.ToString(), "resource limit");
+    }
+
+    [Test]
+    [Arguments("a!b\n")]
+    [Arguments("|!|\n|---|\n|1|\n")]
+    [Arguments("```\n!\n```\n")]
+    [Arguments("- !\n")]
+    public async Task UnpairedSurrogatesAreRejectedBeforeRendering(string example)
+    {
+        await AssertRejected(example.Replace('!', '\ud800'), "unpaired surrogate");
+    }
+
+    private static async Task AssertRejected(string body, string reason)
+    {
+        var result = Subject.Analyze(body);
+        var diagnostic = result.Semantics!.Diagnostics.Single();
+        await Assert.That(diagnostic.Id).IsEqualTo("LSM013");
+        await Assert.That(diagnostic.Message).Contains(reason);
+        await Assert.That(result.Html).IsEmpty();
+        await Assert.That(result.Syntax!.Blocks).IsEmpty();
     }
 
     [Test]
@@ -172,10 +205,6 @@ public sealed class LithoParserComparisonTests
     [Arguments(":::\ntext\n:::\n")]
     [Arguments("## Caf\u00e9 \u00e9\n\nBody.\n")]
     [Arguments("## \U0001F600 smile\n\nBody.\n")]
-    [Arguments("a\ud800b\n")]
-    [Arguments("|\ud800|\n|---|\n|1|\n")]
-    [Arguments("```\n\ud800\n```\n")]
-    [Arguments("- \ud800\n")]
     [Arguments("a\r\nb\n")]
     [Arguments("a  \r\nb\n")]
     [Arguments("Para line\n    indented continuation\n")]

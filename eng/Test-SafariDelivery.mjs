@@ -7,19 +7,20 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {createFixtureServer} from '../tests/fixtures/mdx-browser/serve.mjs';
 
-const help = 'node eng/Test-SafariDelivery.mjs --fixture <candidate-fixture> --output <new-evidence-directory> [--firefox | --firefox-only]';
+const help = 'node eng/Test-SafariDelivery.mjs --fixture <candidate-fixture> --output <new-evidence-directory> [--firefox | --firefox-only | --chromium-only]';
 const args = process.argv.slice(2);
 if (args.includes('--help')) { console.log(help); process.exit(0); }
 const options = {};
 for (let index = 0; index < args.length; index++) {
   const key = args[index];
   if (key === '--firefox') options.firefox = true;
-  else if (key === '--firefox-only') options.firefoxOnly = true;
+  else if (key === '--firefox-only' && !options.browser) options.browser = 'firefox';
+  else if (key === '--chromium-only' && !options.browser) options.browser = 'chromium';
   else if (['--fixture', '--output'].includes(key) && args[index + 1]) options[key.slice(2)] = args[++index];
   else throw new Error(help);
 }
-if (!options.fixture || !options.output || (options.firefox && options.firefoxOnly)) throw new Error(help);
-if (!options.firefoxOnly && process.platform !== 'darwin') throw new Error('Actual Safari requires macOS and /usr/bin/safaridriver. WebKit is not Safari.');
+if (!options.fixture || !options.output || (options.firefox && options.browser)) throw new Error(help);
+if (!options.browser && process.platform !== 'darwin') throw new Error('Actual Safari requires macOS and /usr/bin/safaridriver. WebKit is not Safari.');
 const fixtureDirectory = path.resolve(options.fixture);
 const output = path.resolve(options.output);
 await mkdir(output, {recursive: false});
@@ -32,10 +33,11 @@ const elementKey = 'element-6066-11e4-a52e-4f735466cecf';
 const sleep = milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds));
 const evidence = {schemaVersion: 1, status: 'running', actualSafari: false, node: process.version,
   platform: process.platform, arch: process.arch, packages: receipt.packages, packageHashes: receipt.packageHashes,
-  workerCompilerHash: receipt.workerCompilerHash, workerLockHash: receipt.workerLockHash, policy,
+  workerCompilerHash: receipt.workerCompilerHash, workerRendererHash: receipt.workerRendererHash,
+  workerLockHash: receipt.workerLockHash, policy,
   diagnostics: 'External same-origin fixture probe inserted before generated head scripts; response status checked with Node HTTP fetch.',
-  placements: [], firefox: []};
-let driver, session, address, driverLog = '', activeServer, firefox, firefoxPage;
+  placements: [], firefox: [], chromium: []};
+let driver, session, address, driverLog = '', activeServer, playwrightBrowser, playwrightPage;
 
 async function command(executable, commandArgs, env = process.env) {
   const child = spawn(executable, commandArgs, {stdio: ['ignore', 'pipe', 'pipe'], env});
@@ -66,8 +68,8 @@ async function createSafariSession() {
   }
 }
 const request = (method, endpoint, body) => webdriver(method, `/session/${session}${endpoint}`, body);
-const execute = (fn, ...values) => firefoxPage
-  ? firefoxPage.evaluate(`(${fn})(...${JSON.stringify(values)})`)
+const execute = (fn, ...values) => playwrightPage
+  ? playwrightPage.evaluate(`(${fn})(...${JSON.stringify(values)})`)
   : request('POST', '/execute/sync', {script: `return (${fn}).apply(null, arguments);`, args: values});
 async function wait(fn, label, ...values) {
   const started = performance.now();
@@ -108,21 +110,21 @@ async function waitForPointerTarget(selector, label) {
   }
   return execute(pointerTargetState, selector, true);
 }
-const click = async selector => firefoxPage
-  ? firefoxPage.locator(selector).first().click()
+const click = async selector => playwrightPage
+  ? playwrightPage.locator(selector).first().click()
   : request('POST', `/element/${await element(selector)}/click`, {});
 const keyNames = {'\uE00C': 'Escape', '\uE012': 'ArrowLeft', '\uE015': 'ArrowDown'};
 async function keys(selector, text) {
-  if (firefoxPage) {
-    const target = firefoxPage.locator(selector).first();
+  if (playwrightPage) {
+    const target = playwrightPage.locator(selector).first();
     await (keyNames[text] ? target.press(keyNames[text]) : target.pressSequentially(text));
   } else {
     await request('POST', `/element/${await element(selector)}/value`, {text});
   }
 }
 async function clickText(text) {
-  if (firefoxPage) {
-    await firefoxPage.locator('button').filter({hasText: new RegExp(`^\\s*${RegExp.escape(text)}\\s*$`)}).first().click();
+  if (playwrightPage) {
+    await playwrightPage.locator('button').filter({hasText: new RegExp(`^\\s*${RegExp.escape(text)}\\s*$`)}).first().click();
     return;
   }
   const value = await execute(text => [...document.querySelectorAll('button')].find(button => button.textContent.trim() === text), text);
@@ -130,27 +132,27 @@ async function clickText(text) {
   await request('POST', `/element/${value[elementKey]}/click`, {});
 }
 async function navigate(url) {
-  if (firefoxPage) await firefoxPage.goto(url.href);
+  if (playwrightPage) await playwrightPage.goto(url.href);
   else await request('POST', '/url', {url: url.href});
   await wait(() => document.readyState === 'complete', 'complete document');
 }
-const refresh = () => firefoxPage ? firefoxPage.reload() : request('POST', '/refresh', {});
-const resize = (width, height) => firefoxPage ? firefoxPage.setViewportSize({width, height}) : request('POST', '/window/rect', {width, height});
-const goBack = () => firefoxPage ? firefoxPage.goBack() : request('POST', '/back', {});
+const refresh = () => playwrightPage ? playwrightPage.reload() : request('POST', '/refresh', {});
+const resize = (width, height) => playwrightPage ? playwrightPage.setViewportSize({width, height}) : request('POST', '/window/rect', {width, height});
+const goBack = () => playwrightPage ? playwrightPage.goBack() : request('POST', '/back', {});
 async function checkHttp(url, status) {
   const response = await fetch(url, {signal: AbortSignal.timeout(15000)});
   assert.equal(response.status, status, url.href);
   assert.equal(response.headers.get('content-security-policy'), policy);
   await response.arrayBuffer();
 }
-async function checkFirefox(base, events) {
+async function checkDelivery(name, base, events) {
   const script = fileURLToPath(new URL('../tests/fixtures/mdx-browser/delivery.mjs', import.meta.url));
-  const run = await command(process.execPath, [script, base.href], {...process.env, LS_BROWSER: 'firefox'});
+  const run = await command(process.execPath, [script, base.href], {...process.env, LS_BROWSER: name});
   const browser = JSON.parse(run.stdout.split('\n').at(-1));
-  assert.equal(browser.browser, 'firefox');
+  assert.equal(browser.browser, name);
   assert.ok(browser.browserVersion);
-  evidence.firefox.push({basePath: base.pathname, ...browser, stderr: run.stderr});
-  assert.deepEqual(events, [], 'Firefox CSP/runtime/resource failures');
+  evidence[name].push({basePath: base.pathname, ...browser, stderr: run.stderr});
+  assert.deepEqual(events, [], name + ' CSP/runtime/resource failures');
 }
 
 async function checkPlacement(placement) {
@@ -168,9 +170,13 @@ async function checkPlacement(placement) {
   await checkHttp(home, 200);
   await checkHttp(pageA, 200);
   await navigate(home);
-  await execute(() => { localStorage.clear(); localStorage.setItem('lithosharp-theme', 'light'); });
+  await execute(prefix => {
+    localStorage.setItem('lithosharp:' + prefix + ':theme', 'light');
+    localStorage.setItem('lithosharp:' + (prefix === '/' ? '/sub/' : '/') + ':theme', 'dark');
+  }, base.pathname);
   await refresh();
-  await wait(() => document.documentElement.dataset.siteTheme === 'light', 'light theme restored');
+  await wait(() => document.documentElement.dataset.siteTheme === 'light'
+    && document.documentElement.dataset.themeMode === 'light', 'scoped light theme restored');
   const scripts = await execute(() => [...document.querySelectorAll('script[src]')].map(script => script.getAttribute('src')));
   assert.ok(scripts.length > 1 && scripts.every(src => src.startsWith(base.pathname)), JSON.stringify(scripts));
   assert.equal(await execute(() => document.querySelectorAll('script:not([src]):not([type="application/json"]):not([type="application/ld+json"])').length), 0);
@@ -191,7 +197,7 @@ async function checkPlacement(placement) {
   result.checks.push('strict-csp-external-theme', 'theme-persistence', 'three-state-theme');
 
   await resize(640, 900);
-  const menu = '[data-docs-menu-toggle], [data-site-menu-toggle]';
+  const menu = '[data-docs-menu-toggle]';
   result.layoutReadiness.push({phase: 'narrow-menu', state: await waitForPointerTarget(menu, 'narrow menu pointer readiness')});
   await click(menu);
   assert.equal(await execute(selector => document.querySelector(selector).getAttribute('aria-expanded'), menu), 'true');
@@ -201,7 +207,7 @@ async function checkPlacement(placement) {
   result.checks.push('menu-escape-focus');
 
   await navigate(pageA);
-  await wait(() => globalThis[Symbol.for('lithosharp.react-roots')]?.size === 1, 'page hydration');
+  await wait(() => globalThis.__deliveryHydrated.has(document.querySelector('.mdx > [id]')?.id), 'page hydration');
   const assets = await execute(() => [...document.querySelectorAll('script[src],link[rel=stylesheet][href]')].map(element => element.getAttribute('src') ?? element.getAttribute('href')));
   assert.ok(assets.every(value => value.startsWith(base.pathname)), JSON.stringify(assets));
   assert.ok(assets.some(value => value.includes('/_mdx/') && /-[\w-]+\.js$/.test(value)), 'Missing versioned MDX entry.');
@@ -209,33 +215,44 @@ async function checkPlacement(placement) {
   await clickText('Count 3');
   await wait(() => [...document.querySelectorAll('button')].some(button => button.textContent.trim() === 'Count 4'), 'counter click');
   await clickText('Japanese');
-  await wait(() => [...document.querySelectorAll('[role=tab][aria-selected=true]')].every(tab => tab.textContent.trim() === 'Japanese'), 'Japanese tab');
+  await wait(() => document.querySelector('[role=tab][aria-selected=true]')?.textContent.trim() === 'Japanese', 'Japanese tab');
   await keys('[role=tab][aria-selected=true]', '\uE012');
   await wait(() => [...document.querySelectorAll('[role=tab][aria-selected=true]')].some(tab => tab.textContent.trim() === 'English'), 'tab arrow keyboard');
   result.checks.push('mdx-hydration-counter', 'tabs-keyboard');
 
-  await keys('[data-ls-search] input', 'HydraulicConstellation');
-  await wait(() => [...document.querySelectorAll('[data-ls-search] [data-results] a')].some(link => link.pathname.endsWith('/guide/a/')), 'local search result');
-  await keys('[data-ls-search] input', '\uE015');
-  assert.equal(await execute(() => document.activeElement.matches('[data-ls-search] [data-results] a')), true);
-  await keys('[data-ls-search] [data-results] a', '\uE00C');
-  assert.equal(await execute(() => document.activeElement.matches('[data-ls-search] input')), true);
+  const search = '[data-site-autocomplete] input[type=search]';
+  await keys(search, 'HydraulicConstellation');
+  await wait((a, b) => {
+    const links = [...document.querySelectorAll('[data-site-autocomplete] [role=option]')];
+    return links.length === 2 && [a, b].every(path => links.some(link => link.pathname === path && link.hash));
+  }, 'section search results in this deployment', pageA.pathname, pageB.pathname);
+  const previous = await execute(selector => document.querySelector(selector).getAttribute('aria-activedescendant'), search);
+  assert.ok(previous);
+  await keys(search, '\uE015');
+  await wait((selector, prior) => {
+    const input = document.querySelector(selector), selected = input.getAttribute('aria-activedescendant');
+    return document.activeElement === input && selected !== prior
+      && document.getElementById(selected)?.getAttribute('aria-selected') === 'true';
+  }, 'combobox keyboard selection', search, previous);
+  await keys(search, '\uE00C');
+  assert.equal(await execute(selector => document.activeElement.matches(selector) &&
+    document.activeElement.getAttribute('aria-expanded') === 'false' &&
+    !document.activeElement.hasAttribute('aria-activedescendant'), search), true);
   result.checks.push('local-search-keyboard');
 
   await execute(() => { globalThis.deliveryNavigationCanary = 'preserved'; });
-  // Select the real sidebar link in the wide layout.
   await resize(1200, 900);
   const nextLink = `#docs-sidebar a[href="${pageB.pathname}"]`;
   result.layoutReadiness.push({phase: 'wide-sidebar', state: await waitForPointerTarget(nextLink, 'wide sidebar pointer readiness')});
   await click(nextLink);
   await wait(pathname => location.pathname === pathname && document.querySelector('main h1')?.textContent.trim() === 'Page B', 'progressive next page', pageB.pathname);
   assert.equal(await execute(() => globalThis.deliveryNavigationCanary), 'preserved');
-  await wait(() => globalThis[Symbol.for('lithosharp.islands')]?.get(document.querySelector('[data-island=load]'))?.root &&
+  await wait(() => globalThis.__deliveryHydrated.has(document.querySelector('[data-island=load]')?.id) &&
     (globalThis[Symbol.for('lithosharp.react-roots')]?.size ?? 0) === 0, 'load island hydration without page root');
   await clickText('Count 10');
   await wait(() => [...document.querySelectorAll('button')].some(button => button.textContent.trim() === 'Count 11'), 'load island interaction');
   await goBack();
-  await wait(pathname => location.pathname === pathname && globalThis[Symbol.for('lithosharp.react-roots')]?.size === 1 &&
+  await wait(pathname => location.pathname === pathname && globalThis.__deliveryHydrated.has(document.querySelector('.mdx > [id]')?.id) &&
     [...document.querySelectorAll('button')].some(button => button.textContent.trim() === 'Count 3'), 'back navigation remount', pageA.pathname);
   assert.equal(await execute(() => globalThis.deliveryNavigationCanary), 'preserved');
   assert.equal(await execute(() => {
@@ -247,10 +264,11 @@ async function checkPlacement(placement) {
   const missing = new URL('missing/deep/page/', base);
   await checkHttp(missing, 404);
   await navigate(missing);
-  assert.equal(await execute(() => document.querySelector('meta[name=robots]')?.content), 'noindex');
-  assert.equal(await execute(() => document.querySelector('main a[href]')?.pathname), home.pathname);
+  assert.equal(await execute(() => document.querySelector('meta[name=robots]')?.content), 'noindex,follow');
+  assert.equal(await execute(() => document.querySelector('#docs-main h1')?.textContent), 'Page not found');
+  assert.equal(await execute(() => document.querySelector('#docs-main a[href]')?.pathname), home.pathname);
   assert.equal(await execute(() => document.documentElement.dataset.siteTheme), 'dark');
-  await click('main a[href]');
+  await click('#docs-main a[href]');
   await wait(pathname => location.pathname === pathname && document.readyState === 'complete', '404 home document loaded', home.pathname);
   if (placement.basePath !== '/') await checkHttp(new URL('/outside-base/', base), 404);
   result.checks.push('404-http-noindex-basepath-home');
@@ -267,7 +285,7 @@ async function checkPlacement(placement) {
   result.checks.push('blocked-storage');
   await sleep(250);
   assert.deepEqual(events, [], 'Browser CSP/runtime/resource failures');
-  if (options.firefox || options.firefoxOnly) await checkFirefox(base, events);
+  if (options.firefox || options.browser) await checkDelivery(options.browser ?? 'firefox', base, events);
   result.status = 'passed';
 }
 
@@ -303,14 +321,14 @@ async function startSafari() {
 }
 
 try {
-  if (options.firefoxOnly) {
-    process.env.LS_BROWSER = 'firefox';
+  if (options.browser) {
+    process.env.LS_BROWSER = options.browser;
     const {browserType} = await import('../tests/fixtures/mdx-browser/browser.mjs');
-    firefox = await browserType.launch();
-    evidence.capabilities = {browserName: 'firefox', browserVersion: firefox.version()};
+    playwrightBrowser = await browserType.launch();
+    evidence.capabilities = {browserName: options.browser, browserVersion: playwrightBrowser.version()};
     assert.ok(evidence.capabilities.browserVersion);
-    firefoxPage = await firefox.newPage({colorScheme: 'light'});
-    firefoxPage.setDefaultTimeout(20000);
+    playwrightPage = await playwrightBrowser.newPage({colorScheme: 'light'});
+    playwrightPage.setDefaultTimeout(20000);
   } else {
     await startSafari();
   }
@@ -325,16 +343,16 @@ try {
   evidence.error = error.stack ?? String(error);
   if (session) {
     try { await writeFile(path.join(output, 'failure.png'), Buffer.from(await request('GET', '/screenshot'), 'base64')); } catch { }
-  } else if (firefoxPage) {
-    try { await firefoxPage.screenshot({path: path.join(output, 'failure.png'), timeout: 5000}); } catch { }
+  } else if (playwrightPage) {
+    try { await playwrightPage.screenshot({path: path.join(output, 'failure.png'), timeout: 5000}); } catch { }
   }
   process.exitCode = 1;
 } finally {
   if (session) try { await request('DELETE', ''); } catch (error) { evidence.status = 'failed'; evidence.cleanupError = error.message; process.exitCode = 1; }
   if (driver?.pid && driver.exitCode === null) { driver.kill(); await once(driver, 'exit'); }
-  if (firefox) await firefox.close();
+  if (playwrightBrowser) await playwrightBrowser.close();
   if (activeServer) { activeServer.closeAllConnections(); await new Promise(resolve => activeServer.close(resolve)); }
-  if (!options.firefoxOnly) await writeFile(path.join(output, 'safaridriver.log'), driverLog);
+  if (!options.browser) await writeFile(path.join(output, 'safaridriver.log'), driverLog);
   await writeFile(path.join(output, 'result.json'), JSON.stringify(evidence, null, 2) + '\n');
 }
 console.log(JSON.stringify({status: evidence.status, actualSafari: evidence.actualSafari,

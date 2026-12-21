@@ -8,7 +8,7 @@ using LithoSharp.Routing;
 namespace LithoSharp.Quality;
 
 /// <summary>A versioned inventory of published URLs, decoded HTML anchors and exact artifact content hashes.</summary>
-public sealed class SitePublicationManifest
+internal sealed class SitePublicationManifest
 {
     private const string CurrentScope = "all-output-files-and-directory-index-aliases/1";
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)

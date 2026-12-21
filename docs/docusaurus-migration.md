@@ -65,14 +65,13 @@ page set; it does not claim that the original site as a whole is equivalent.
 
 ## Build and verify the converted content
 
-Conversion writes content and assets, not a compiled or checked distribution.
-Configure a trusted LithoSharp project and its `DocumentationSite` collections
+Conversion writes content and assets. Configure a trusted project with `DocsSite`
 using the [MDX guide](mdx.md), map the converted variant directories to routes,
 and review every manual-action and unsupported entry in the report. Restore
 the MDX worker explicitly before building. No Docusaurus plugin or C# site
 factory is inferred and executed by migration.
 
-After building that project, run [`check-output`](generated-output-checks.md)
+After building that project, run [`verify-dist`](generated-output-checks.md)
 with its actual output directory and published base URL. This checks the local
 HTML/CSS, links and anchors. It does not prove route equivalence with the source
 site, recreate missing interactions, or replace browser testing of components.
@@ -135,3 +134,7 @@ JavaScript configuration execution, `react-live` imports from code editors
 and `useBaseUrl`/`useDocusaurusContext` exports have no LithoSharp
 equivalent. The report flags them (`LSMIG001`/`LSMIG002`/`LSMIG003`) and the
 build fails explicitly instead of rendering silently wrong output.
+
+## Validate the converted site in v6
+
+Keep the source tree and conversion report until you have checked old slugs, heading links and sidebar entries. For any item requiring manual work, compare the old URL with the published target. Use [v6 route settings](migration-6.0.md) and [deployment checks](generated-output-checks.md) before changing traffic.

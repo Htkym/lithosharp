@@ -101,6 +101,7 @@ $fixture = Join-Path $EvidenceDirectory 'fixture'; $null = [IO.Directory]::Creat
 $repo = Join-Path $EvidenceDirectory 'owned-repo'
 $TimeoutSeconds = 180
 $watchEvidence = [ordered]@{ outcome='PASS';failureCategory=$null;warmupBaselineGeneration=1;warmupCompletedGeneration=2
+    importedEditBarrier=$null;importedEditClassification=$null;importedEditRecoveries=[Collections.Generic.List[object]]::new();recoveryWarmup=$null;inputEditRetries=0
     importedEditBaselineGeneration=2;importedEditWitness=$null;errorRecovery=[Collections.Generic.List[object]]::new();droppedPolls=0;polls=[Collections.Generic.List[object]]::new()
     stdoutCaptured=$true;stderrCaptured=$true;cleanupCompleted=$true;cleanupFailures=[Collections.Generic.List[string]]::new() }
 $liveTerminalEvents = [Collections.Generic.List[object]]::new()
@@ -108,7 +109,7 @@ $liveDroppedTerminals=0; $livePendingBuild=$false; $liveShutdownSeen=$true; $liv
 [IO.File]::WriteAllBytes($lifecyclePath, $utf8.GetBytes($valid + "`n") + [byte[]]@(0xc3))
 Save-WatchDiagnostics '' ''
 $saved = Get-Content -LiteralPath (Join-Path $fixture 'watch-diagnostics.json') -Raw | ConvertFrom-Json
-Check ($saved.outcome -ceq 'PASS' -and $saved.cleanupCompleted -and $saved.strictImportedReuse -ceq 'Count2_AND_workerStarts0') 'Collector must not replace strict watch result with a cleanup failure.'
+Check ($saved.outcome -ceq 'PASS' -and $saved.cleanupCompleted -and $saved.strictImportedReuse -ceq 'Count2_AND_sameRenderer_sameHost_ownerBarrier') 'Collector must not replace strict watch result with a cleanup failure.'
 Check ($saved.lifecycle.discardedLines -eq 1 -and $saved.lifecycle.incomplete -and $saved.lifecycle.events.Count -eq 1) 'Saved diagnostics must record bounded discarded/incomplete scalars.'
 $cases.Add('actual-save-after-partial-utf8-preserves-success')
 $proof = [ordered]@{outcome='PASS';cases=@($cases.ToArray());sourceSha256=(Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash.ToLowerInvariant();strictReuseUnchanged=$true;partialSave=$saved.lifecycle}

@@ -6,7 +6,7 @@ using System.Runtime.Loader;
 using System.Runtime.Versioning;
 using System.Security.Cryptography;
 using System.Text.Json;
-using System.Xml.Linq;
+using LithoSharp.HtmlPortability;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Diagnostics;
@@ -38,7 +38,7 @@ public sealed partial class AnalyzerPackageHostTests
         return diagnostics;
     }
 
-    private static bool Forbidden(string name) => name is "LithoSharp" or "Syntamark" or "AngleSharp" or "SkiaSharp" or "YamlDotNet" or "Node"
+    private static bool Forbidden(string name) => name is "LithoSharp" or "AngleSharp" or "SkiaSharp" or "YamlDotNet" or "Node"
         || name.StartsWith("Microsoft.Build", StringComparison.Ordinal) || name.Contains("Workspaces", StringComparison.Ordinal);
     private static string Required(string key) => Environment.GetEnvironmentVariable(key) is { Length: > 0 } value
         ? value : throw new InvalidOperationException("Explicit canary input missing: " + key);
@@ -49,32 +49,30 @@ public sealed partial class AnalyzerPackageHostTests
             throw new InvalidOperationException(message);
     }
 
-    private sealed record PackageArtifact(string Path, string Version, string Sha256, Assembly Assembly, ImmutableArray<DiagnosticAnalyzer> Analyzers)
+    private sealed record PackageArtifact(string Path, string Version, string Sha256, Assembly Assembly,
+        ImmutableArray<DiagnosticAnalyzer> Analyzers, string Generator, string CodeFix)
     {
         internal static PackageArtifact Open()
         {
             var path = Required("RA01_NUPKG");
             var bytes = File.ReadAllBytes(path);
             using var zip = new ZipArchive(new MemoryStream(bytes), ZipArchiveMode.Read);
-            var dlls = zip.Entries.Where(e => e.FullName.EndsWith(".dll", StringComparison.OrdinalIgnoreCase)).ToArray();
-            Check(dlls.Select(e => e.FullName).Order().SequenceEqual(new[] {
-                "analyzers/dotnet/cs/LithoSharp.Analyzers.dll" }.Order()),
-                "Pack owns only its analyzer, no runtime/Roslyn/YAML dependency payload");
-            Check(zip.GetEntry("analyzers/dotnet/cs/LithoSharp.Analyzers.xml") is not null, "XML payload");
-            Check(!zip.Entries.Any(e => e.FullName.StartsWith("lib/", StringComparison.OrdinalIgnoreCase)), "No consumer runtime DLL");
-            using var nuspecStream = zip.Entries.Single(e => e.FullName.EndsWith(".nuspec", StringComparison.Ordinal)).Open();
-            var nuspec = XDocument.Load(nuspecStream);
-            Check(!nuspec.Descendants().Any(e => e.Name.LocalName == "dependency"), "No transitive runtime dependency groups");
-            var id = nuspec.Descendants().Single(e => e.Name.LocalName == "id").Value;
-            var version = nuspec.Descendants().Single(e => e.Name.LocalName == "version").Value;
-            Check(id == "LithoSharp.Analyzers" && version == Required("RA01_EXPECTED_PACKAGE_VERSION"), "Actual package ID/version");
-            var payload = System.IO.Path.Combine(Required("RA01_PAYLOAD_DIR"), "LithoSharp.Analyzers.dll");
-            Directory.CreateDirectory(System.IO.Path.GetDirectoryName(payload)!);
-            foreach (var dll in dlls)
-                using (var source = dll.Open())
-                using (var target = File.Create(System.IO.Path.Combine(Required("RA01_PAYLOAD_DIR"), System.IO.Path.GetFileName(dll.FullName))))
-                    source.CopyTo(target);
-            var reference = new AnalyzerFileReference(payload, new Loader());
+            var version = Required("RA01_EXPECTED_PACKAGE_VERSION");
+            var folder = Directory.CreateDirectory(Required("RA01_PAYLOAD_DIR")).FullName;
+            var analyzer = CompilerPackage.ExtractAnalyzer(zip, version, folder);
+            string Extract(ZipArchiveEntry entry)
+            {
+                var destination = System.IO.Path.Combine(folder, entry.Name);
+                entry.ExtractToFile(destination, overwrite: true);
+                return destination;
+            }
+            var framework = $"net{Environment.Version.Major}.0";
+            using var metadata = zip.GetEntry($"lib/{framework}/LithoSharp.dll")!.Open();
+            Check(Convert.ToHexString(SHA256.HashData(metadata)).ToLowerInvariant() == Sha(File.ReadAllBytes(Required("RA01_CORE_METADATA"))),
+                "Core metadata must come from the same candidate and target framework as the compiler extensions.");
+            Check(!zip.Entries.Any(entry => entry.FullName.Contains("YamlDotNet", StringComparison.OrdinalIgnoreCase)),
+                "Compiler extensions have no YAML dependency payload");
+            var reference = new AnalyzerFileReference(analyzer, new Loader());
             var failed = false;
             reference.AnalyzerLoadFailed += (_, _) => failed = true;
             var analyzers = reference.GetAnalyzers(LanguageNames.CSharp);
@@ -101,7 +99,9 @@ public sealed partial class AnalyzerPackageHostTests
                 Check(contract.RootElement.GetProperty("literalHtml").GetProperty("budgets").GetProperty(key).GetInt32()
                     == (int)literal.GetField(field, BindingFlags.NonPublic | BindingFlags.Static)!.GetRawConstantValue()!,
                     "Packed literal HTML budget manifest matches executable analyzer: " + key);
-            return new(path, version, Sha(bytes), analyzers[0].GetType().Assembly, analyzers);
+            return new(path, version, Sha(bytes), analyzers[0].GetType().Assembly, analyzers,
+                Extract(zip.GetEntry("analyzers/dotnet/cs/LithoSharp.Generators.dll")!),
+                Extract(zip.GetEntry("analyzers/dotnet/cs/LithoSharp.CodeFixes.dll")!));
         }
     }
 

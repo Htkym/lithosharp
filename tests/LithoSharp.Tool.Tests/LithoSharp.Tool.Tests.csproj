@@ -12,7 +12,7 @@
     <CompilerDiagnosticToolDirectory Condition="'$(CompilerDiagnosticToolDirectory)' == ''">$(MSBuildThisFileDirectory)../../src/LithoSharp.Tool/bin/$(Configuration)/$(TargetFramework)</CompilerDiagnosticToolDirectory>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="TUnit" Version="1.72.16" />
+    <PackageReference Include="TUnit" Version="1.95.9" />
     <Using Include="TUnit.Core" />
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <Reference Include="LithoSharp">

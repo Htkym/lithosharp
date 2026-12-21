@@ -1,19 +1,17 @@
+using Syntamark;
+
 namespace LithoSharp.Content;
 
 /// <summary>Selects Markdown interpretation independently of front matter binding and publication policy.</summary>
-public sealed record MarkdownOptions
+internal sealed record MarkdownOptions
 {
-    /// <summary>The compatibility profile retained by existing sites.</summary>
-    public const string LegacyProfile = "lithosharp-markdown/1";
-
     /// <summary>The CommonMark 0.31.2 profile without documentation extensions.</summary>
-    public const string CommonMarkProfile = "commonmark/0.31.2";
+    public const string CommonMarkProfile = MarkdownProfile.CommonMark;
 
     /// <summary>The documentation profile with footnotes and structured directives.</summary>
-    public const string DocumentationProfile = "syntamark-docs/2";
+    public const string DocumentationProfile = MarkdownProfile.Documentation;
 
-    /// <summary>The exact supported parser profile identifier. The default preserves existing output.</summary>
-    public string ProfileId { get; init; } = LegacyProfile;
+    public string ProfileId { get; init; } = DocumentationProfile;
 
     /// <summary>Explicitly registered typed components. Only the documentation profile enables their syntax.</summary>
     public MarkdownComponentRegistry? Components { get; init; }
@@ -22,7 +20,7 @@ public sealed record MarkdownOptions
 
     internal void Validate()
     {
-        if (ProfileId is not (LegacyProfile or CommonMarkProfile or DocumentationProfile))
+        if (ProfileId is not (CommonMarkProfile or DocumentationProfile))
             throw new ArgumentException("Select a supported Markdown profile identifier.", nameof(ProfileId));
         if (Components is not null && ProfileId != DocumentationProfile)
             throw new ArgumentException("Registered Markdown components require the documentation profile.", nameof(Components));

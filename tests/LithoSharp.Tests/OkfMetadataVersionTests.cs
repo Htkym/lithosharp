@@ -87,7 +87,7 @@ public sealed class OkfMetadataVersionTests
 
     private static OkfMetadata Read(string yaml, bool version03 = true)
     {
-        var parsed = MarkdownParser.Parse($"---\n{yaml.TrimEnd()}\n---\n", "test", "concept.md").FrontMatter!.GetYamlSyntax();
+        var parsed = MarkdownParser.Parse($"---\n{yaml.TrimEnd()}\n---\n", "test", "concept.md", options: new MarkdownParseOptions(profileId: MarkdownProfile.Documentation)).FrontMatter.YamlSyntax;
         return new OkfMetadata(parsed!.Root!, AsOf, static (_, _, _) => { }, version03);
     }
 }

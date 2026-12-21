@@ -1,91 +1,35 @@
-# Golden Path
+# ページを編集し、診断を確認して公開する
 
 [English](golden-path.md)
 
-各手順で、依存関係を復元する時点とプロジェクトのコードを実行する時点を説明します。
-既存サイトでは[5.0移行ガイド](migration-5.0.ja.md)に従ってください。
+新しいサイトで CLI とエディターの動作を確認します。最初に[クイックスタート](quickstart.ja.md)を実行してください。
 
 ## Markdownだけのサイト
 
-既定のサイトには.NET 10 SDKを使用してください。5.0.0の提供状況は[配布ガイド](distribution.ja.md)で確認できます。
+クイックスタートで作成した 2 ファイルを使います。`MyDocs/content/welcome.md` の `setup.md#インストール` を `setup.md#missing` に変えて保存し、親ディレクトリから次のコマンドを実行します。
 
 ```sh
-dotnet new install LithoSharp.ProjectTemplates::5.0.0
-dotnet tool install LithoSharp.Tool --version 5.0.0 --tool-path .tools
-.tools/lithosharp new docs MyDocs -o MyDocs
-.tools/lithosharp build MyDocs -c Release
-.tools/lithosharp serve MyDocs -c Release --port 4317
+.tools/lithosharp build MyDocs --dry-run --format json
 ```
 
-.NET 11を使う場合は.NET 11 SDKをインストールし、作成コマンドに`--framework net11.0`を追加してください。
-
-新規のDocsはC#スキーマ、生成されたバインダーとカタログ、型付き参照、`RenderDocs`を使います。
-QualityはErrorを閾値として明示的に有効化し、外部HTTP検査は行いません。
-編集方法、検査コマンドの対象範囲の表、Docs用の1つのCI手順は[Quick Start](quickstart.ja.md)を参照してください。
-プロジェクトのビルドでNuGetの依存関係を復元する場合があります。Node.jsは不要です。
-`serve`は子プロセスでビルドし、プロジェクトディレクトリを監視してループバックで配信します。
-詳しくは[Quick Start](quickstart.ja.md)を参照してください。
+リンクの位置に `LMD005` が表示され、`MyDocs/dist/welcome.html` のリンク先は元の見出しのままです。原稿のリンクを `setup.md#インストール` に戻し、`.tools/lithosharp build MyDocs` を実行して、プレビューでリンク先を開きます。
 
 ## MDXサイト
 
-```sh
-.tools/lithosharp new mdx MyMdx -o MyMdx
-dotnet build MyMdx -c Release
-.tools/lithosharp restore-mdx MyMdx/bin/Release/net10.0/worker
-.tools/lithosharp build MyMdx -c Release
-.tools/lithosharp serve MyMdx -c Release --port 4317
-```
-
-.NET 11のMDXサイトでは作成コマンドに`--framework net11.0`を追加し、`MyMdx/bin/Release/net11.0/worker`から復元してください。
-
-npmの依存関係をインストールする手順は`restore-mdx`だけです。
-パッケージに含めたlockfileから`npm ci --ignore-scripts --no-audit --no-fund`を実行します。
-ビルドがnpmパッケージをインストールすることはありません。信頼して実行できるMDXだけをビルドしてください。
-MDXやコンポーネントのコードは、信頼して実行するビルドコードとして動作します。
-TypeScriptはトランスパイルしますが、型検査は行いません。
+信頼できる [MDX の例](../samples/LithoSharp.MdxSample/README.ja.md)を使います。ワーカーは専用のディレクトリで復元します。実際の公開先と同じ URL の接頭辞で配信し、操作できる部品の動作を確かめます。
 
 ## 既存プロジェクトの更新
 
-```sh
-dotnet restore MySite
-.tools/lithosharp build MySite -c Release
-.tools/lithosharp check-output --output MySite/dist --base-url https://example.com/guide/ --format json
-```
-
-`build`は最初にプロジェクトをコンパイルし、設定した出力先に増分生成します。
-`check-output`はその既存の配布物を検査します。実際の出力パスと公開時のベースURLを指定してください。
-ソースの最新性を証明するものではありません。`check`は一時出力へ生成して検証し、公開はしません。
-詳しくは[既存出力の検査](generated-output-checks.ja.md)を参照してください。
-`clean`は所有している未変更の成果物だけを削除し、キャッシュは削除しません。
-`cache clean -o <directory>`で、1つの出力パーティションを明示的に回収します。
+公開済みの基準を保存し、新しいディレクトリにビルドします。パッケージと URL の設定は[移行手順](migration-6.0.ja.md)で確認してください。[候補の検査](generated-output-checks.ja.md)で以前の公開先と比較します。
 
 ## VS Code拡張機能
 
-このバージョンをインストールする前に、Marketplaceで0.6.0の公開状況を確認してください。
-[LithoSharp for VS Code](https://marketplace.visualstudio.com/items?itemName=htkym.lithosharp)
-
-```sh
-code --install-extension htkym.lithosharp@0.6.0
-```
-
-拡張機能に同梱されている言語サーバーは.NET 10または.NET 11で動作します。ビルドとプレビューのコマンドには、LithoSharp.Tool 5.0.0とサイトのターゲットに対応するSDKをインストールしてください。
-`LithoSharp: Select Project`、`LithoSharp: Build`、`LithoSharp: Open Preview`を実行します。
-MDXの診断にはNode.js 24.13.0と`LithoSharp: Restore MDX Worker`も必要です。
-未信頼のワークスペースで利用できるのは検出だけです。
-設定と問題への対処は[拡張機能のガイド](../extensions/lithosharp-vscode/README.ja.md)を参照してください。
+プロジェクトのディレクトリを開き、リンクをたどって参照先の見出しを確認します。名前の変更を適用する前に、変更候補をすべて確認してください。保存してビルドを実行します。
 
 ## マルチルートのワークスペース
 
-各フォルダーを一度ずつ追加してください。
-`LithoSharp: Select Project`はワークスペースフォルダーとプロジェクトパスの組ごとに1つのプロジェクトを保存し、同名のプロジェクトも区別します。
-各プロジェクトは配信の状態管理とプレビューパネルを自身で持ち、1つを停止しても別のプロジェクトのプロセスには触れません。
-言語セッションはフォルダーごとにMarkdown/MDX文書を接続し、診断がプロジェクトをまたぐことはありません。
+複数のプロジェクトを開いている場合は、選択されたプロジェクトのルートと、変更対象のファイルのパスを確認します。ルートを判断できない場合は、プロジェクトを個別に開きます。
 
 ## 実行の境界
 
-- .NETの復元とビルド: `build`、`serve`、`check`は選択したプロジェクトを`dotnet build`でコンパイルします。この処理で設定したフィードからNuGetパッケージを復元する場合があります。プロジェクトのコードとMSBuildタスクは、信頼して実行する入力です。
-- npmのインストール: MDX workerの`restore-mdx`と、サードパーティーのサイトの復元だけです。
-- `build`、`serve`、`check`、エディターのキー入力でnpmを自動復元することはありません。エディターはキー入力のたびにMSBuildやサイトファクトリを実行しません。移行でJavaScript設定を実行することはなく、拡張機能はテレメトリーを収集しません。
-
-型付きC#スキーマ、生成された参照、エディター、出力検証の流れは[Docsサンプルの手順](../samples/LithoSharp.DocsSample/README.ja.md#cの型定義から生成物の検査まで)に従ってください。
-コンパイル時の証明、実行時の検査、利用できないコンテキストを区別し、意図的に不正にした例は通常のサイト入力の外に置いています。
+Markdown 原稿を開く操作とは別に、実行するコードの信頼性を確認してください。C# のコンパイル、MDX、依存関係の復元、外部の校正ツールには、信頼できる入力を使います。

@@ -4,49 +4,44 @@ using System.Globalization;
 using System.Linq;
 using System.Text;
 using System.Threading;
-using Syntamark.Compilation;
-using SourceText = Microsoft.CodeAnalysis.Text.SourceText;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Text;
+using Syntamark;
 
 namespace LithoSharp.Generators;
 
 internal static class StaticYamlValidation
 {
-    private static readonly MdYamlOptions TypedYamlOptions = new(maxNestingDepth: 64);
+    private static readonly YamlParseOptions TypedYamlOptions = new(maxNestingDepth: 64);
     private static readonly System.Reflection.MethodInfo? DateOnlyParser = DateTimeParser("System.DateOnly");
     private static readonly System.Reflection.MethodInfo? TimeOnlyParser = DateTimeParser("System.TimeOnly");
     private static readonly DiagnosticDescriptor StrictYaml = new("LSG005", "Invalid static content YAML", "{0}", "LithoSharp", DiagnosticSeverity.Error, true);
     private static readonly DiagnosticDescriptor Conversion = new("LSG006", "Invalid static content value", "{0}", "LithoSharp", DiagnosticSeverity.Error, true);
 
-    // false means the frontmatter evidence is unavailable, not successful validation.
-    // Known schema errors still report their original LSG005/006 diagnostics.
-    internal static bool Validate(string path, string markdown, MdFrontMatterScanResult document, INamedTypeSymbol frontMatter, Action<Diagnostic> report,
+    internal static bool Validate(string path, SourceText markdown, MarkdownFrontMatterScanResult document, INamedTypeSymbol frontMatter, Action<Diagnostic> report,
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        if (document.State == MdFrontMatterScanState.Absent && document.Status == MdParseStatus.Complete)
+        if (document.State == MarkdownFrontMatterScanState.Absent && document.Status == MarkdownParseStatus.Complete)
         {
             report(Diagnostic.Create(StrictYaml, Location(path, markdown, 0, Math.Min(3, markdown.Length)), "Markdown front matter is required."));
             return true;
         }
-        if (document.State == MdFrontMatterScanState.Unterminated && document.Status == MdParseStatus.Partial
-            && document.OpeningSpan is not null && document.YamlSpan is not null && document.FailureSpan is not null)
+        if (document.State == MarkdownFrontMatterScanState.Unterminated && document.Status == MarkdownParseStatus.Partial
+            && document.OpeningSpan is { } opening && document.YamlSpan is { } unclosed && document.FailureSpan is not null)
         {
-            var start = document.OpeningSpan?.End == markdown.Length ? 0 : document.YamlSpan?.Start ?? 0;
+            var start = opening.End == markdown.Length ? opening.Start : unclosed.Start;
             report(Diagnostic.Create(StrictYaml, Location(path, markdown, start, 3), "Front matter is not closed."));
             return true;
         }
-        if (document.State != MdFrontMatterScanState.Closed || document.Status != MdParseStatus.Complete
+        if (document.State != MarkdownFrontMatterScanState.Closed || document.Status != MarkdownParseStatus.Complete
             || document.YamlSpan is not { } yamlSpan || document.OpeningSpan is null || document.ClosingSpan is null)
             return false;
-        // YamlSpan excludes both delimiter lines and is already in the full original UTF-16 buffer.
-        // Closed describes only delimiters and header Unicode; YAML/schema acceptance stays here.
-        var yaml = markdown.Substring(yamlSpan.Start, yamlSpan.Length);
+        var yaml = markdown.ToString(new TextSpan(yamlSpan.Start, yamlSpan.Length));
         var offset = yamlSpan.Start;
         try
         {
-            var parsed = MdYamlParser.Parse(yaml, TypedYamlOptions, cancellationToken);
+            var parsed = YamlParser.Parse(yaml, TypedYamlOptions, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
             foreach (var diagnostic in parsed.Diagnostics)
             {
@@ -55,7 +50,7 @@ internal static class StaticYamlValidation
             }
             if (parsed.Diagnostics.Count != 0)
                 return true;
-            if (parsed.Status != MdParseStatus.Complete)
+            if (parsed.Status != MarkdownParseStatus.Complete)
                 return false;
             if (parsed.Root is null)
             {
@@ -77,14 +72,14 @@ internal static class StaticYamlValidation
         return true;
     }
 
-    private static void ValidateNode(string path, string source, int offset, MdYamlSyntaxNode node, ITypeSymbol type, Action<Diagnostic> report, string field)
+    private static void ValidateNode(string path, SourceText source, int offset, YamlNode node, ITypeSymbol type, Action<Diagnostic> report, string field)
     {
         if (field.Count(static character => character == '.') > 64)
         {
             report(Diagnostic.Create(StrictYaml, NodeLocation(path, source, offset, node), "YAML nesting is too deep."));
             return;
         }
-        if (node.Kind == MdYamlKind.Mapping)
+        if (node.Kind == MarkdownYamlKind.Mapping)
         {
             var members = GeneratorModel.GetMembers((INamedTypeSymbol)type);
             var byName = members.ToDictionary(member => member.YamlName, StringComparer.Ordinal);
@@ -92,7 +87,7 @@ internal static class StaticYamlValidation
             foreach (var pair in node.Entries)
             {
                 var key = pair.Key;
-                if (key.Kind != MdYamlKind.Scalar || IsNull(key))
+                if (key.Kind != MarkdownYamlKind.Scalar || IsNull(key))
                 {
                     report(Diagnostic.Create(StrictYaml, NodeLocation(path, source, offset, pair.Key), "YAML mapping keys must be strings."));
                     continue;
@@ -113,15 +108,15 @@ internal static class StaticYamlValidation
                     report(Diagnostic.Create(Conversion, NodeLocation(path, source, offset, node), $"Required YAML field '{member.YamlName}' is missing."));
                 foreach (var rule in member.RequiredWhen)
                 {
-                    var conditions = node.Entries.Where(entry => entry.Key.Kind == MdYamlKind.Scalar
+                    var conditions = node.Entries.Where(entry => entry.Key.Kind == MarkdownYamlKind.Scalar
                         && string.Equals(entry.Key.Value?.Normalize(NormalizationForm.FormC), rule.Field, StringComparison.Ordinal)).ToArray();
-                    if (conditions.Length != 1 || conditions[0].Value.Kind != MdYamlKind.Scalar || IsNull(conditions[0].Value)
+                    if (conditions.Length != 1 || conditions[0].Value.Kind != MarkdownYamlKind.Scalar || IsNull(conditions[0].Value)
                         || !string.Equals(conditions[0].Value.Value, rule.EqualsValue, StringComparison.Ordinal))
                         continue;
-                    var target = node.Entries.FirstOrDefault(entry => entry.Key.Kind == MdYamlKind.Scalar
+                    var target = node.Entries.FirstOrDefault(entry => entry.Key.Kind == MarkdownYamlKind.Scalar
                         && string.Equals(entry.Key.Value?.Normalize(NormalizationForm.FormC), member.YamlName, StringComparison.Ordinal))?.Value;
-                    if (target is null || IsNull(target) || target.Kind == MdYamlKind.Scalar && string.IsNullOrWhiteSpace(target.Value)
-                        || target.Kind == MdYamlKind.Sequence && target.Children.Count == 0 || target.Kind == MdYamlKind.Mapping && target.Entries.Count == 0)
+                    if (target is null || IsNull(target) || target.Kind == MarkdownYamlKind.Scalar && string.IsNullOrWhiteSpace(target.Value)
+                        || target.Kind == MarkdownYamlKind.Sequence && target.Children.Count == 0 || target.Kind == MarkdownYamlKind.Mapping && target.Entries.Count == 0)
                         report(Diagnostic.Create(Conversion, NodeLocation(path, source, offset, target ?? node),
                             $"Field '{member.YamlName}' is required when '{rule.Field}' equals '{rule.EqualsValue}'."));
                 }
@@ -131,7 +126,7 @@ internal static class StaticYamlValidation
         report(Diagnostic.Create(Conversion, NodeLocation(path, source, offset, node), $"Expected a mapping for '{field}'."));
     }
 
-    private static void ValidateValue(string path, string source, int offset, MdYamlSyntaxNode node, ITypeSymbol type, bool allowsNull, Action<Diagnostic> report, string field)
+    private static void ValidateValue(string path, SourceText source, int offset, YamlNode node, ITypeSymbol type, bool allowsNull, Action<Diagnostic> report, string field)
     {
         if (type is INamedTypeSymbol nullable && nullable.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T)
             type = nullable.TypeArguments[0];
@@ -160,7 +155,7 @@ internal static class StaticYamlValidation
             }
             if (GeneratorModel.IsDictionary(named))
             {
-                if (node.Kind != MdYamlKind.Mapping)
+                if (node.Kind != MarkdownYamlKind.Mapping)
                 {
                     Invalid(path, source, offset, node, report, field, "Expected a mapping.");
                     return;
@@ -169,7 +164,7 @@ internal static class StaticYamlValidation
                 foreach (var pair in node.Entries)
                 {
                     var key = pair.Key;
-                    if (key.Kind != MdYamlKind.Scalar || IsNull(key) || !keys.Add((key.Value ?? string.Empty).Normalize(NormalizationForm.FormC)))
+                    if (key.Kind != MarkdownYamlKind.Scalar || IsNull(key) || !keys.Add((key.Value ?? string.Empty).Normalize(NormalizationForm.FormC)))
                         report(Diagnostic.Create(StrictYaml, NodeLocation(path, source, offset, pair.Key), "Dictionary keys must be unique non-null strings."));
                     ValidateValue(path, source, offset, pair.Value, named.TypeArguments[1], GeneratorModel.AllowsNull(named.TypeArguments[1]), report, field);
                 }
@@ -179,7 +174,7 @@ internal static class StaticYamlValidation
         if (type.TypeKind == TypeKind.Enum)
         {
             var names = type.GetMembers().OfType<IFieldSymbol>().Where(static field => field.HasConstantValue).Select(static field => field.Name).ToArray();
-            if (node.Kind != MdYamlKind.Scalar || !(ScalarValid(node.Value, ((INamedTypeSymbol)type).EnumUnderlyingType!)
+            if (node.Kind != MarkdownYamlKind.Scalar || !(ScalarValid(node.Value, ((INamedTypeSymbol)type).EnumUnderlyingType!)
                 || node.Value is not null && node.Value.Split(',').All(part => names.Contains(part.Trim(), StringComparer.Ordinal))))
                 Invalid(path, source, offset, node, report, field, "Invalid enum value.");
             return;
@@ -189,13 +184,13 @@ internal static class StaticYamlValidation
             ValidateNode(path, source, offset, node, type, report, field);
             return;
         }
-        if (node.Kind != MdYamlKind.Scalar || !ScalarValid(node.Value, type))
+        if (node.Kind != MarkdownYamlKind.Scalar || !ScalarValid(node.Value, type))
             Invalid(path, source, offset, node, report, field, "Value cannot be converted to the declared type.");
     }
 
-    private static void ValidateSequence(string path, string source, int offset, MdYamlSyntaxNode node, ITypeSymbol element, Action<Diagnostic> report, string field)
+    private static void ValidateSequence(string path, SourceText source, int offset, YamlNode node, ITypeSymbol element, Action<Diagnostic> report, string field)
     {
-        if (node.Kind != MdYamlKind.Sequence)
+        if (node.Kind != MarkdownYamlKind.Sequence)
         {
             Invalid(path, source, offset, node, report, field, "Expected a sequence.");
             return;
@@ -204,20 +199,20 @@ internal static class StaticYamlValidation
             ValidateValue(path, source, offset, item, element, GeneratorModel.AllowsNull(element), report, field);
     }
 
-    private static void ValidateUntypedNode(string path, string source, int offset, MdYamlSyntaxNode node, Action<Diagnostic> report)
+    private static void ValidateUntypedNode(string path, SourceText source, int offset, YamlNode node, Action<Diagnostic> report)
     {
-        if (node.Kind == MdYamlKind.Mapping)
+        if (node.Kind == MarkdownYamlKind.Mapping)
         {
             var keys = new HashSet<string>(StringComparer.Ordinal);
             foreach (var pair in node.Entries)
             {
                 var key = pair.Key;
-                if (key.Kind != MdYamlKind.Scalar || IsNull(key) || !keys.Add((key.Value ?? string.Empty).Normalize(NormalizationForm.FormC)))
+                if (key.Kind != MarkdownYamlKind.Scalar || IsNull(key) || !keys.Add((key.Value ?? string.Empty).Normalize(NormalizationForm.FormC)))
                     report(Diagnostic.Create(StrictYaml, NodeLocation(path, source, offset, pair.Key), "Mapping keys must be unique non-null strings."));
                 ValidateUntypedNode(path, source, offset, pair.Value, report);
             }
         }
-        else if (node.Kind == MdYamlKind.Sequence)
+        else if (node.Kind == MarkdownYamlKind.Sequence)
             foreach (var item in node.Children)
                 ValidateUntypedNode(path, source, offset, item, report);
     }
@@ -275,13 +270,13 @@ internal static class StaticYamlValidation
         return true;
     }
 
-    private static bool IsNull(MdYamlSyntaxNode node) =>
-        node.Kind == MdYamlKind.Scalar && node.ScalarKind == MdYamlScalarKind.Null;
+    private static bool IsNull(YamlNode node) =>
+        node.Kind == MarkdownYamlKind.Scalar && node.ScalarKind == YamlScalarKind.Null;
 
-    private static void Invalid(string path, string source, int offset, MdYamlSyntaxNode node, Action<Diagnostic> report, string field, string message) =>
+    private static void Invalid(string path, SourceText source, int offset, YamlNode node, Action<Diagnostic> report, string field, string message) =>
         report(Diagnostic.Create(Conversion, NodeLocation(path, source, offset, node), $"{field}: {message}"));
 
-    private static Location NodeLocation(string path, string source, int offset, MdYamlSyntaxNode node) =>
+    private static Location NodeLocation(string path, SourceText source, int offset, YamlNode node) =>
         Location(path, source, offset + node.RawSpan.Start, node.RawSpan.Length);
 
     private static System.Reflection.MethodInfo? DateTimeParser(string name)
@@ -290,10 +285,10 @@ internal static class StaticYamlValidation
         return type?.GetMethod("TryParse", new[] { typeof(string), typeof(IFormatProvider), typeof(DateTimeStyles), type.MakeByRefType() });
     }
 
-    private static Location Location(string path, string source, int offset, int length)
+    private static Location Location(string path, SourceText source, int offset, int length)
     {
-        var text = SourceText.From(source);
-        var safe = Math.Min(Math.Max(offset, 0), text.Length);
-        return Microsoft.CodeAnalysis.Location.Create(path, new TextSpan(safe, Math.Min(length, text.Length - safe)), new LinePositionSpan(text.Lines.GetLinePosition(safe), text.Lines.GetLinePosition(Math.Min(text.Length, safe + length))));
+        var safe = Math.Min(Math.Max(offset, 0), source.Length);
+        var span = new TextSpan(safe, Math.Min(length, source.Length - safe));
+        return Microsoft.CodeAnalysis.Location.Create(path, span, source.Lines.GetLinePositionSpan(span));
     }
 }

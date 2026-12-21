@@ -33,17 +33,17 @@ internal sealed class HtmlTemplateAnalysis
     internal const int MaxHoles = 256;
     private readonly IMethodSymbol raw;
     private readonly IMethodSymbol encode;
-    private readonly INamedTypeSymbol text;
+    private readonly INamedTypeSymbol? node;
     private readonly INamedTypeSymbol attribute;
     private readonly Dictionary<SyntaxTree, int> treeOrder;
     private readonly ConcurrentDictionary<ContextKey, ConcurrentDictionary<(SyntaxTree Tree, TextSpan Span), Location>> proven = new();
     private sealed record ContextKey(SyntaxTree Tree, TextSpan Span, string Id, string Context);
 
-    private HtmlTemplateAnalysis(Compilation compilation, IMethodSymbol raw, IMethodSymbol encode, INamedTypeSymbol text, INamedTypeSymbol attribute)
+    private HtmlTemplateAnalysis(Compilation compilation, IMethodSymbol raw, IMethodSymbol encode, INamedTypeSymbol? node, INamedTypeSymbol attribute)
     {
         this.raw = raw;
         this.encode = encode;
-        this.text = text;
+        this.node = node;
         this.attribute = attribute;
         treeOrder = compilation.SyntaxTrees.Select((tree, index) => (tree, index)).ToDictionary(p => p.tree, p => p.index);
     }
@@ -53,13 +53,13 @@ internal sealed class HtmlTemplateAnalysis
         INamedTypeSymbol? Core(string name)
         {
             var type = compilation.GetTypeByMetadataName("LithoSharp." + name);
-            return type?.ContainingAssembly.Identity.Name == "LithoSharp" && !type.Locations.Any(l => l.IsInSource) ? type : null;
+            return type?.ContainingAssembly.Identity.Name == "LithoSharp" && type.DeclaredAccessibility == Accessibility.Public
+                && !type.Locations.Any(l => l.IsInSource) ? type : null;
         }
         var html = Core("Html");
         var content = Core("IHtmlContent");
-        var text = Core("HtmlText");
         var attribute = Core("HtmlAttributeValue");
-        if (html is null || content is null || text is null || attribute is null)
+        if (html is null || content is null || attribute is null)
             return null;
         IMethodSymbol? Method(string name) => html.GetMembers(name).OfType<IMethodSymbol>().SingleOrDefault(m =>
             m.IsStatic && m.Arity == 0 && m.DeclaredAccessibility == Accessibility.Public && m.Parameters.Length == 1
@@ -68,7 +68,7 @@ internal sealed class HtmlTemplateAnalysis
         var encode = Method("Encode");
         return raw is not null && encode?.ReturnType.SpecialType == SpecialType.System_String
             && SymbolEqualityComparer.Default.Equals(raw.ReturnType, content)
-            ? new HtmlTemplateAnalysis(compilation, raw, encode, text, attribute) : null;
+            ? new HtmlTemplateAnalysis(compilation, raw, encode, Core("HtmlNode"), attribute) : null;
     }
 
     internal void Analyze(OperationBlockAnalysisContext context, IOperation operation, Func<IOperation, StaticValue> evaluate, HtmlFlowUrlAnalysis urls)
@@ -174,7 +174,7 @@ internal sealed class HtmlTemplateAnalysis
     {
         if (StaticValueFlow.HasBindingError(operation))
             return HtmlHoleKind.Unknown;
-        if (SymbolEqualityComparer.Default.Equals(operation.Type, text) || SymbolEqualityComparer.Default.Equals(operation.Type, attribute))
+        if (SymbolEqualityComparer.Default.Equals(operation.Type, attribute))
             return HtmlHoleKind.Encoded;
         if (operation is ILocalReferenceOperation reference)
             return local(reference.Local).OutputKind;
@@ -195,6 +195,9 @@ internal sealed class HtmlTemplateAnalysis
         if (operation is IConversionOperation conversion && conversion.OperatorMethod is null
             && (conversion.Conversion.IsIdentity || conversion.Conversion.IsReference))
             return snapshot(conversion.Operand).OutputKind;
+        if (node is not null && operation is IObjectCreationOperation creation
+            && SymbolEqualityComparer.Default.Equals(creation.Type, node) && KnownTag(creation.Arguments))
+            return HtmlHoleKind.ElementNode;
         if (operation is IInvocationOperation call)
         {
             if (Same(call.TargetMethod, encode))
@@ -206,213 +209,31 @@ internal sealed class HtmlTemplateAnalysis
                 && call.TargetMethod.ContainingAssembly.Identity.Name == "LithoSharp"
                 && call.Instance is not null && snapshot(call.Instance).OutputKind == HtmlHoleKind.RawObject)
                 return HtmlHoleKind.Fragment;
-            // Interface dispatch is safe only for the two sealed, metadata-defined wrappers.
             if (call.Arguments.Length == 0 && call.TargetMethod.Name is "ToHtmlString" or "ToString"
-                && (SymbolEqualityComparer.Default.Equals(call.TargetMethod.ContainingType, text)
-                    || SymbolEqualityComparer.Default.Equals(call.TargetMethod.ContainingType, attribute)))
+                && SymbolEqualityComparer.Default.Equals(call.TargetMethod.ContainingType, attribute))
                 return HtmlHoleKind.Encoded;
-        }
-        return SymbolEqualityComparer.Default.Equals(operation.Type, text) || SymbolEqualityComparer.Default.Equals(operation.Type, attribute)
-            ? HtmlHoleKind.Encoded : HtmlHoleKind.Unknown;
-    }
-}
-
-// A bounded lexical context cursor, not a replacement HTML parser. Ambiguous/malformed/foreign
-// declarations are deliberately Unknown. Raw-text closing tags and comment tails span literals.
-internal sealed class HtmlContextCursor
-{
-    internal const int MaxNameLength = 128;
-    private enum State { Text, Open, Tag, BeforeAttribute, Attribute, AfterAttribute, BeforeValue, Quoted, Unquoted, Slash, Comment, Raw, Unknown }
-    private State state;
-    private string tag = "", attribute = "", pending = "";
-    private bool closing;
-    private char quote;
-    internal bool Known => state != State.Unknown;
-    internal bool Quoted => state == State.Quoted;
-    internal string? ForbiddenPosition => state switch
-    {
-        State.Open when pending.Length == 0 => "tag name",
-        State.Tag => "tag name",
-        State.BeforeAttribute or State.Attribute or State.AfterAttribute => "attribute name",
-        State.BeforeValue or State.Unquoted => "unquoted attribute value",
-        _ => null
-    };
-    internal string? SpecialContext => state == State.Raw ? tag : Quoted &&
-        (attribute.StartsWith("on", StringComparison.Ordinal) && attribute.Length > 2 || attribute == "style") ? attribute : null;
-    // Encoding excludes '<', but can complete or break a closing tag already begun
-    // by literal text. Skipping such a hole would fabricate the following context.
-    internal bool AcceptsEncoded => state is State.Text or State.Quoted || state == State.Raw && pending.Length == 0;
-    internal void Invalidate() => state = State.Unknown;
-    internal void Feed(string literal)
-    {
-        foreach (var character in literal)
-        {
-            if (!Known)
-                return;
-            var c = character >= 'A' && character <= 'Z' ? (char)(character + 32) : character;
-            var space = c is ' ' or '\t' or '\r' or '\n' or '\f';
-            switch (state)
+            if (node is not null && SymbolEqualityComparer.Default.Equals(call.TargetMethod.ContainingType, node))
             {
-                case State.Text:
-                    if (c == '<')
+                if (call.TargetMethod is { IsStatic: true, Name: "Text", Arity: 0, Parameters.Length: 1 }
+                    && call.TargetMethod.Parameters[0].Type.SpecialType == SpecialType.System_String
+                    && SymbolEqualityComparer.Default.Equals(call.Type, node)
+                    && call.Arguments[0].Value.ConstantValue is not { HasValue: true, Value: null })
+                    return HtmlHoleKind.TextNode;
+                if (call.TargetMethod is { IsStatic: true, Name: "Element" } && KnownTag(call.Arguments))
+                    return HtmlHoleKind.ElementNode;
+                if (call.TargetMethod.Name == "ToHtml" && call.Instance is not null && call.Arguments.Length == 0)
+                    return snapshot(call.Instance).OutputKind switch
                     {
-                        state = State.Open;
-                        pending = "";
-                        tag = "";
-                        closing = false;
-                    }
-                    break;
-                case State.Open:
-                    if (pending.Length == 0 && c == '/' && !closing)
-                    {
-                        closing = true;
-                        break;
-                    }
-                    if (pending.Length == 0 && c >= 'a' && c <= 'z')
-                    {
-                        tag = c.ToString();
-                        state = State.Tag;
-                        break;
-                    }
-                    pending += c;
-                    if (pending == "!--")
-                    {
-                        state = State.Comment;
-                        pending = "";
-                    }
-                    else if (!"!--".StartsWith(pending, StringComparison.Ordinal))
-                        Invalidate();
-                    break;
-                case State.Tag:
-                    if (space)
-                        state = State.BeforeAttribute;
-                    else if (c == '>')
-                        EndTag();
-                    else if (c == '/')
-                        state = State.Slash;
-                    else if (Name(c))
-                        tag += c;
-                    else
-                        Invalidate();
-                    // Foreign namespaces and alternate HTML tokenizer modes are not certified.
-                    if (tag == "svg" || tag == "math")
-                        Invalidate();
-                    break;
-                case State.BeforeAttribute:
-                    if (space)
-                        break;
-                    if (c == '>')
-                        EndTag();
-                    else if (c == '/')
-                        state = State.Slash;
-                    else if (!closing && Name(c))
-                    {
-                        attribute = c.ToString();
-                        state = State.Attribute;
-                    }
-                    else
-                        Invalidate();
-                    break;
-                case State.Attribute:
-                    if (space)
-                        state = State.AfterAttribute;
-                    else if (c == '=')
-                        state = State.BeforeValue;
-                    else if (c == '>')
-                        EndTag();
-                    else if (c == '/')
-                        state = State.Slash;
-                    else if (Name(c))
-                        attribute += c;
-                    else
-                        Invalidate();
-                    break;
-                case State.AfterAttribute:
-                    if (space)
-                        break;
-                    if (c == '=')
-                        state = State.BeforeValue;
-                    else if (c == '>')
-                        EndTag();
-                    else if (c == '/')
-                        state = State.Slash;
-                    else if (Name(c))
-                    {
-                        attribute = c.ToString();
-                        state = State.Attribute;
-                    }
-                    else
-                        Invalidate();
-                    break;
-                case State.BeforeValue:
-                    if (space)
-                        break;
-                    if (c is '\'' or '"')
-                    {
-                        quote = c;
-                        state = State.Quoted;
-                    }
-                    else if (c is '<' or '>' or '=' or '`')
-                        Invalidate();
-                    else
-                        state = State.Unquoted;
-                    break;
-                case State.Quoted:
-                    if (c == quote)
-                        state = State.BeforeAttribute;
-                    break;
-                case State.Unquoted:
-                    if (space)
-                        state = State.BeforeAttribute;
-                    else if (c == '>')
-                        EndTag();
-                    else if (c is '<' or '=' or '`' or '\'' or '"')
-                        Invalidate();
-                    break;
-                case State.Slash:
-                    if (c == '>')
-                        EndTag();
-                    else
-                        Invalidate();
-                    break;
-                case State.Comment:
-                    pending = (pending + c);
-                    if (pending.EndsWith("-->", StringComparison.Ordinal))
-                    {
-                        state = State.Text;
-                        pending = "";
-                    }
-                    else if (pending.Length > 3)
-                        pending = pending.Substring(pending.Length - 3);
-                    break;
-                case State.Raw:
-                    if (tag == "script" && pending == "<" && c == '!')
-                    {
-                        Invalidate();
-                        break;
-                    }
-                    var end = "</" + tag;
-                    if (pending == end && (space || c is '>' or '/'))
-                    {
-                        closing = true;
-                        state = c == '>' ? State.Text : c == '/' ? State.Slash : State.BeforeAttribute;
-                        pending = "";
-                        break;
-                    }
-                    pending += c;
-                    if (!end.StartsWith(pending, StringComparison.Ordinal))
-                        pending = c == '<' ? "<" : "";
-                    break;
+                        HtmlHoleKind.TextNode => HtmlHoleKind.Encoded,
+                        HtmlHoleKind.ElementNode => HtmlHoleKind.Fragment,
+                        _ => HtmlHoleKind.Unknown
+                    };
             }
-            if (tag.Length > MaxNameLength || attribute.Length > MaxNameLength)
-                Invalidate();
         }
+        return HtmlHoleKind.Unknown;
     }
-    private void EndTag()
-    {
-        state = !closing && (tag == "script" || tag == "style") ? State.Raw :
-            !closing && (tag == "textarea" || tag == "title" || tag == "plaintext" || tag == "xmp" || tag == "iframe" || tag == "noembed" || tag == "noscript") ? State.Unknown : State.Text;
-        pending = "";
-    }
-    private static bool Name(char c) => c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c is '-' or '_' or ':';
+
+    private static bool KnownTag(ImmutableArray<IArgumentOperation> arguments) =>
+        arguments.Any(argument => argument.Parameter is { Ordinal: 0, Name: "tag" }
+            && argument.Value.ConstantValue is { HasValue: true, Value: string { Length: > 0 } });
 }

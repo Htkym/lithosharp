@@ -10,9 +10,8 @@ public sealed partial class GeneratorTests
     public async Task NativeYamlFailuresKeepTheirOriginalSpansAndManifestOpen()
     {
         var validation = typeof(LithoSharp.Generators.StaticContentGenerator).Assembly.GetType("LithoSharp.Generators.StaticYamlValidation")!;
-        var options = validation.GetField("TypedYamlOptions", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!.GetValue(null)!;
-        await Assert.That((string)FrontMatterProperty(options, "Hash")!)
-            .IsEqualTo(new Syntamark.YamlParseOptions(maxNestingDepth: 64).OptionsHash);
+        var options = (Syntamark.YamlParseOptions)validation.GetField("TypedYamlOptions", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!.GetValue(null)!;
+        await Assert.That(options.Hash).IsEqualTo(new Syntamark.YamlParseOptions(maxNestingDepth: 64).Hash);
         foreach (var (yaml, token, id, message) in new[]
         {
             ("title: 😀\r\ncount: !str 3\r\n", "!str 3", "LSG005", "This YAML construct is not supported by native-yaml/1."),

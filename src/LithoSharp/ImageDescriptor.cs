@@ -4,7 +4,7 @@ using System.Text;
 namespace LithoSharp;
 
 /// <summary>How image dimensions and media type were obtained.</summary>
-public enum ImageMetadataProvenance
+internal enum ImageMetadataProvenance
 {
     /// <summary>Supplied by the caller without decoding.</summary>
     Declared,
@@ -15,7 +15,7 @@ public enum ImageMetadataProvenance
 }
 
 /// <summary>Known intrinsic image dimensions, media type and their origin. Core never decodes images.</summary>
-public sealed class ImageMetadata
+internal sealed class ImageMetadata
 {
     /// <summary>Creates validated metadata with positive pixel dimensions and an image media type.</summary>
     public ImageMetadata(int width, int height, string mediaType, ImageMetadataProvenance provenance)
@@ -31,13 +31,9 @@ public sealed class ImageMetadata
         Provenance = provenance;
     }
 
-    /// <summary>Intrinsic width in pixels.</summary>
     public int Width { get; }
-    /// <summary>Intrinsic height in pixels.</summary>
     public int Height { get; }
-    /// <summary>Image media type.</summary>
     public string MediaType { get; }
-    /// <summary>Origin of these facts.</summary>
     public ImageMetadataProvenance Provenance { get; }
 
     internal static void ValidateMediaType(string mediaType)
@@ -50,11 +46,10 @@ public sealed class ImageMetadata
 }
 
 /// <summary>An existing image URL or a registered asset reference, independent of image processing.</summary>
-public sealed class ImageSource
+internal sealed class ImageSource
 {
     private readonly string? url;
     private readonly SiteAsset? asset;
-    private readonly SiteAssetOutput? output;
     private readonly ImageMetadata? metadata;
 
     /// <summary>References an existing image. Optional caller supplied dimensions must have Declared provenance.</summary>
@@ -89,24 +84,22 @@ public sealed class ImageSource
 
     /// <summary>References an existing registered source asset.</summary>
     public ImageSource(SiteAsset asset) => this.asset = asset ?? throw new ArgumentNullException(nameof(asset));
-    /// <summary>References an existing registered transformed output.</summary>
-    public ImageSource(SiteAssetOutput output) => this.output = output ?? throw new ArgumentNullException(nameof(output));
     /// <summary>Resolves the registered URL, or returns the explicit URL.</summary>
     public string GetUrl(AssetRegistry registry)
     {
         ArgumentNullException.ThrowIfNull(registry);
-        return url ?? (asset is not null ? registry.GetUrl(asset).Value : registry.GetUrl(output!).Value);
+        return url ?? registry.GetUrl(asset!).Value;
     }
     /// <summary>Returns associated image metadata, or null when dimensions are unknown.</summary>
     public ImageMetadata? GetMetadata(AssetRegistry registry)
     {
         ArgumentNullException.ThrowIfNull(registry);
-        return url is not null ? metadata : asset is not null ? registry.GetImageMetadata(asset) : registry.GetImageMetadata(output!);
+        return asset is null ? metadata : registry.GetImageMetadata(asset);
     }
 }
 
 /// <summary>Existing variants and an explicitly selected fallback from those variants.</summary>
-public sealed class ImageDescriptor
+internal sealed class ImageDescriptor
 {
     /// <summary>Declares existing variants. The exact fallback reference must appear in the variant list.</summary>
     public ImageDescriptor(IReadOnlyList<ImageSource> variants, ImageSource fallback)
@@ -119,14 +112,12 @@ public sealed class ImageDescriptor
         Variants = Array.AsReadOnly(variants.ToArray());
         Fallback = fallback;
     }
-    /// <summary>Existing image variants.</summary>
     public IReadOnlyList<ImageSource> Variants { get; }
-    /// <summary>Explicitly selected fallback.</summary>
     public ImageSource Fallback { get; }
 }
 
 /// <summary>Renders responsive image markup using metadata without invoking a decoder.</summary>
-public static class ResponsiveImage
+internal static class ResponsiveImage
 {
     /// <summary>Renders picture, format sources and known intrinsic dimensions. Unknown dimensions are omitted.</summary>
     public static IHtmlContent Render(AssetRegistry registry, ImageDescriptor image, string alt, bool lazy = true, string sizes = "100vw")

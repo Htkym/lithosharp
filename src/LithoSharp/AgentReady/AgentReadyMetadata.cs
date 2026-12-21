@@ -6,7 +6,7 @@ using LithoSharp.HtmlParsing;
 namespace LithoSharp.AgentReady;
 
 /// <summary>Head additions for custom layouts, using the same explicit public facts as built-in layouts.</summary>
-public static class AgentReadyMetadata
+internal static class AgentReadyMetadata
 {
     public static IHtmlContent RenderHead(AgentReadyHeadData data, AgentReadyStructuredDataOptions options)
     {

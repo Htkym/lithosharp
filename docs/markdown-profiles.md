@@ -1,57 +1,28 @@
-# Markdown profiles
+# Markdown and components
 
-Choose an exact Markdown profile in the generation options. Front matter binding,
-publication rules and OKF conformance are separate settings.
+[日本語](markdown-profiles.ja.md)
 
-```csharp
-var options = new SiteGenerationOptions
-{
-    Markdown = new MarkdownOptions
-    {
-        ProfileId = MarkdownOptions.DocumentationProfile,
-    },
-};
+The Docs renderer uses Syntamark 4.0.1. It supports structured headings, links, fenced code, lists, tables, footnotes, directives and admonitions. Choosing a front matter schema is separate from selecting a body renderer.
+
+## Headings and links
+
+A leading H1 can supply the page title. To choose a stable ID, use `## Install {#setup}`. A link such as `[Setup](setup.md#setup)` resolves from the source file. The builder rewrites the relative path and validates the destination and anchor.
+
+For example, the headings `日本語`, `日本語-1` and `日本語` produce the IDs `日本語`, `日本語-1` and `日本語-2` in that order. The table of contents uses those same IDs. See [Syntamark contracts](syntamark-contracts.md) for profile selection and aliases.
+
+## Components
+
+A C# project can bind a named component to literal attributes. This is the directive used by the website.
+
+```markdown
+:::component name="version-badge" version="6.0"
+:::
 ```
 
-`MarkdownOptions` is in `LithoSharp.Content`. The supported profile identifiers are:
+The website registers `DocsSite.Component`, checks the name and passes the attributes to a generated binder. It returns an `HtmlNode` containing the version. See [the model and renderer](../site/WebsiteModels.cs). Reject unknown components and invalid values.
 
-| Profile | Behavior |
-|---|---|
-| `lithosharp-markdown/1` | Existing LithoSharp syntax and heading presentation. This remains the default. Footnote notation stays literal and produces the existing `LIT001` advisory. |
-| `commonmark/0.31.2` | CommonMark interpretation, including HTML token boundaries. Documentation extensions such as GFM tables, math and structured directives are not enabled. Recognized HTML is encoded for display; it is never executed as raw HTML. |
-| `syntamark-docs/2` | Documentation syntax with native footnotes and structured directives. Typed components additionally require explicit registrations. |
+For interactive React content use [MDX](mdx.md). For source ranges and analysis limitations see [Syntamark](syntamark-contracts.md).
 
-All three profiles receive the Markdown body after the content loader separates
-the YAML header. A body beginning with `---` is body syntax, not another header.
-The CommonMark parser's treatment of a standalone document does not change the
-typed content loader's front matter requirements.
+## Translate a heading without changing its URL
 
-The documentation profile renders numbered footnotes in first-reference order.
-Repeated references have individual backlinks. Generated IDs avoid collisions
-with heading IDs. The first definition of a label is used; duplicates produce
-`LMD030`. An unresolved reference remains literal and produces `LMD031`.
-Unreferenced definitions and duplicate definition bodies are not displayed.
-Code fences and inline code keep their literal notation.
-When a footnote marker occurs inside a link label, its navigable marker appears
-immediately after that link to keep the HTML free of nested anchors.
-
-Definition lists, generic attributes and grid tables remain unsupported. Candidate
-detection and optional compatibility advisories do not enable their rendering.
-
-For direct editor inspection, pass the same options:
-
-```csharp
-var inspection = DocumentInspection.Inspect(path, unsavedText,
-    new DocumentInspectionOptions { Markdown = options.Markdown });
-```
-
-An acquired project snapshot carries its selected profile to the language server.
-Changing the profile invalidates the workspace's retained result and the site's
-persistent Markdown cache. Registered component implementations execute only in
-trusted generation; editor inspection uses static metadata.
-
-To migrate an existing site, retain the default profile while changing unrelated
-configuration. Then select the new profile and inspect the generated heading
-text, anchors, tables, HTML literals and footnotes. Use the publication baseline
-comparison to review lost URLs or anchors before publishing. A successful build
-does not update that baseline.
+For `## Install {#setup}`, change the visible text to `## インストール {#setup}`. Keep the fragment `#setup` in links. Check both the table of contents and the `id` in [the generated index](agent-ready-metadata.md).

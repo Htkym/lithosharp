@@ -1,6 +1,6 @@
 using LithoSharp.Content;
 
-[StaticContentCollection(typeof(ArticleFrontMatter), typeof(ContentEntry<ArticleFrontMatter, string>), "articles", EmitStaticSiteManifest = true)]
+[StaticContentCollection(typeof(ArticleFrontMatter), typeof(ContentEntry<ArticleFrontMatter, string>), "articles", InputRoot = "typed-content", EmitStaticSiteManifest = true)]
 public static partial class GeneratedArticles
 {
 }
@@ -15,10 +15,6 @@ public sealed class ArticleFrontMatter
     public List<string> Tags { get; init; } = [];
     public List<string> Environments { get; init; } = [];
 }
-
-public sealed record TopicIndex(
-    string Topic,
-    IReadOnlyList<ContentEntry<ArticleFrontMatter, string>> Entries);
 
 [StaticContentCollection(typeof(VersionBadgeProps), typeof(string), "version-badges")]
 public static partial class GeneratedVersionBadges

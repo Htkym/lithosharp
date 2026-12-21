@@ -1,6 +1,6 @@
 using LithoSharp.Content.Compilation;
 using LithoSharp.Inspection;
-using Syntamark.Compilation;
+using Syntamark;
 
 namespace LithoSharp.Tests;
 
@@ -17,20 +17,20 @@ public sealed class MarkdownAnalysisInspectionTests
         var raw = prefix + body;
         var analysis = MarkdownAnalysisAdapter.InspectDocument(raw, "docs/a.md", CancellationToken.None);
         var info = DocumentInspection.Inspect("docs/a.md", raw);
-        var legacy = new LithoMarkdownCompiler().Analyze(body).Semantics!;
-        await Assert.That(analysis.Root).IsNull();
+        var compiled = new LithoMarkdownCompiler().Analyze(body).Semantics!;
+        await Assert.That(analysis.Root).IsNotNull();
         await Assert.That(analysis.TextRegions).IsNull();
         await Assert.That(analysis.Blocks).IsNotNull();
         await Assert.That(info.Headings.Select(heading => (heading.Text, heading.Id)))
-            .IsEquivalentTo(legacy.Headings.Select(heading => (heading.Text, heading.Id)));
+            .IsEquivalentTo(compiled.Headings.Select(heading => (heading.Text, heading.Id)));
         await Assert.That(info.Headings.All(heading => heading.LocalKey is not null)).IsTrue();
         await Assert.That(info.Sections.Count(section => section.HeadingLocalKey is not null)).IsEqualTo(2);
-        var source = new SourceText(raw);
+        var source = new TextCoordinateIndex(raw);
         foreach (var label in new[] { "one", "two" })
         {
             var start = raw.IndexOf("[" + label + "]", StringComparison.Ordinal);
             var link = info.Links.Single(link => link.RawText.StartsWith("[" + label + "]", StringComparison.Ordinal));
-            var (line, column) = source.GetLineAndColumn(start);
+            var (line, column) = source.GetLinePosition(start);
             await Assert.That((link.Location!.Line, link.Location.Column)).IsEqualTo(((int?)line, (int?)column));
             await Assert.That(link.Url).IsEqualTo("a&b.md");
         }
@@ -43,8 +43,8 @@ public sealed class MarkdownAnalysisInspectionTests
         var analysis = MarkdownAnalysisAdapter.InspectDocument(raw, "a.md", CancellationToken.None);
         var info = DocumentInspection.Inspect("a.md", raw);
         var failure = info.Diagnostics.Single(diagnostic => diagnostic.Id == "LSM002");
-        var (line, column) = new SourceText(raw).GetLineAndColumn(raw.Length);
-        await Assert.That(analysis.Status).IsEqualTo(MdParseStatus.Partial);
+        var (line, column) = new TextCoordinateIndex(raw).GetLinePosition(raw.Length);
+        await Assert.That(analysis.Status).IsEqualTo(MarkdownParseStatus.Partial);
         await Assert.That(analysis.BodySpan!.Value.Start).IsEqualTo(0);
         await Assert.That((failure.Location!.Line, failure.Location.Column)).IsEqualTo(((int?)line, (int?)column));
         await Assert.That(failure.Location.EndLine).IsEqualTo(failure.Location.Line);

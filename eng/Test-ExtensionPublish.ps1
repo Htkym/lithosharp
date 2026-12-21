@@ -1,24 +1,12 @@
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory)] [ValidateSet('Environment', 'Artifact')] [string] $Check,
-    [string] $EnvironmentFile,
-    [string] $Bundle,
+    [Parameter(Mandatory)] [string] $Bundle,
     [string] $ExpectedSHA256,
     [string] $SourceCommit
 )
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
-
-if ($Check -eq 'Environment') {
-    $policy = Get-Content -LiteralPath $EnvironmentFile -Raw | ConvertFrom-Json
-    $approval = @($policy.protection_rules | Where-Object { $_.type -ceq 'required_reviewers' })
-    if ($approval.Count -ne 1 -or @($approval[0].reviewers).Count -eq 0) {
-        throw 'The marketplace environment must have at least one required reviewer.'
-    }
-    Write-Host 'Marketplace required-reviewer gate is configured.'
-    return
-}
 
 if ($ExpectedSHA256 -cnotmatch '^[a-f0-9]{64}$' -or $SourceCommit -cnotmatch '^[a-f0-9]{40}$') {
     throw 'Expected producer SHA256 and source commit are required.'

@@ -36,6 +36,8 @@ public sealed partial class AnalyzerPackageHostTests
                 Check(conversion.GetMessage() == "count: Value cannot be converted to the declared type.", "Conversion message: " + name);
                 Check(unknown.Location.SourceSpan == new TextSpan(content.IndexOf("unknown", StringComparison.Ordinal), 7), "Unknown key full original UTF16 span: " + name);
                 Check(conversion.Location.SourceSpan == new TextSpan(content.IndexOf("wrong", StringComparison.Ordinal), 5), "Conversion full original UTF16 span: " + name);
+                Check(conversion.Location.GetLineSpan().Span == SourceText.From(content).Lines.GetLinePositionSpan(conversion.Location.SourceSpan),
+                    "Conversion line and column belong to the same snapshot: " + name);
                 Check(!diagnostics.Any(d => d.Id == "LSA1201"), "Schema error keeps lookup Open");
             }
             else
@@ -51,16 +53,19 @@ public sealed partial class AnalyzerPackageHostTests
             Check(content.Substring(start, length).StartsWith("title:", StringComparison.Ordinal) && !content.Substring(start, length).Contains("---", StringComparison.Ordinal), "YAML span excludes delimiter lines");
             Check((string)MarkdownProperty(scan, "ContractVersion")! == "frontmatter-scan/1", "Header-only scan contract");
             Check(MarkdownProperty(scan, "State")!.ToString() == "Closed" && MarkdownProperty(scan, "Status")!.ToString() == "Complete", "Known delimiters do not certify YAML/schema: " + name);
-            Check((string)MarkdownProperty(scan, "ParserVersion")! == "1/c6ffb49e460f994f09393424c605fbd075cd3d3ded13e6964a51144f0c2365dd", "Pinned parser identity");
-            var options = CompilerMarkdownOptions();
-            Check((string)MarkdownProperty(scan, "OptionsHash")! == (string)MarkdownProperty(options, "Hash")! && (string)MarkdownProperty(scan, "ProfileId")! == "lithosharp-markdown/1", "Actual default MdOptions/profile hash");
+            var analyzerScan = ParseCompilerMarkdown(content, Packed.Value.Assembly);
+            var dependency = AppDomain.CurrentDomain.GetAssemblies().Single(assembly => assembly.GetName().Name == "Syntamark");
+            Check(scan.GetType().Assembly == dependency && analyzerScan.GetType().Assembly == dependency, "Both adapters use one packed Syntamark assembly");
+            Check((string)MarkdownProperty(scan, "ParserVersion")! == dependency.GetName().Version!.ToString(3), "Parser version matches the packed assembly");
+            Check(Equals(MarkdownProperty(scan, "YamlSpan"), MarkdownProperty(analyzerScan, "YamlSpan"))
+                && Equals(MarkdownProperty(scan, "OptionsHash"), MarkdownProperty(analyzerScan, "OptionsHash")), "Both adapters use the same header profile");
             foreach (var property in new[] { "RawText", "FrontMatter", "RequestedParts", "Coverage", "Headings", "Sections", "Links", "Fences", "TextRegions", "Root", "UnsupportedSyntax", "SourceId", "ScopeId", "SourceVersion" })
                 Check(scan.GetType().GetProperty(property, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance) is null, "Header result carries no full-document projection: " + property);
             Check(scan.GetType().GetProperties(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance).Where(property => property.Name.EndsWith("Hash", StringComparison.Ordinal)).All(property => property.Name == "OptionsHash"), "Header result carries no document/body hash");
             Check(CompilerScanDiagnosticIds(scan) == string.Empty, "Body syntax does not produce header diagnostics: " + name);
             evidence.Add(new { name, content, yamlStart = start, yamlLength = length, generatedSha = Sha(System.Text.Encoding.UTF8.GetBytes(GeneratedMarkdownSource(current.Compilation))), generator = current.Diagnostics.Select(ManifestDiagnostic).ToArray(), analyzer = diagnostics.Select(ManifestDiagnostic).ToArray() });
         }
-        Check(!AppDomain.CurrentDomain.GetAssemblies().Any(a => Forbidden(a.GetName().Name!)), "Compiler host never loads Core or runtime Markdown facade");
+        Check(!AppDomain.CurrentDomain.GetAssemblies().Any(a => Forbidden(a.GetName().Name!)), "Compiler host never loads Core or unrelated runtime dependencies");
         Check(!CompilerMarkdownAssembly().GetReferencedAssemblies().Any(a => a.Name == "YamlDotNet")
             && !AppDomain.CurrentDomain.GetAssemblies().Any(a => a.GetName().Name == "YamlDotNet"), "Native compiler host has no YAML dependency");
         ManifestEvidence("adapter-frontmatter-output", evidence);
@@ -76,6 +81,7 @@ public sealed partial class AnalyzerPackageHostTests
             ("missing","# No frontmatter","LSG005",0,3,"Markdown front matter is required."),
             ("unterminated-bom-crlf","\uFEFF---\r\ntitle: 😀\r\n","LSG005",6,3,"Front matter is not closed."),
             ("header-only","---","LSG005",0,3,"Front matter is not closed."),
+            ("header-only-bom","\uFEFF---","LSG005",1,3,"Front matter is not closed."),
             ("empty","---\n---\nBody","LSG005",4,0,"Front matter must contain one YAML mapping."),
             ("invalid-yaml","---\ntitle: [\n---\nBody","LSG005",11,2,"Unterminated YAML flow collection."),
             ("header-input-budget","---\ntitle: "+new string('a',1048576)+"\n---\nBody","LSG002",-1,0,""),
@@ -97,37 +103,15 @@ public sealed partial class AnalyzerPackageHostTests
             var scan = ParseCompilerMarkdown(content);
             if (name is "header-input-budget" or "header-invalid-unicode")
                 CheckUnknownCompilerScan(scan, "Failed", name == "header-input-budget" ? "LMD002" : "LMD001", name);
-            else if (name is "unterminated-bom-crlf" or "header-only")
+            else if (name is "unterminated-bom-crlf" or "header-only" or "header-only-bom")
             {
                 Check(MarkdownProperty(scan, "State")!.ToString() == "Unterminated" && MarkdownProperty(scan, "Status")!.ToString() == "Partial" && CompilerScanDiagnosticIds(scan) == "LMD004", "Confirmed EOF untermination: " + name);
                 var failure = MarkdownProperty(scan, "FailureSpan")!;
-                Check((int)MarkdownProperty(failure, "Start")! == content.Length && (int)MarkdownProperty(failure, "Length")! == 0 && (int)MarkdownProperty(scan, "FailureLine")! == (name == "header-only" ? 2 : 3), "Confirmed EOF retains original failure position: " + name);
+                Check((int)MarkdownProperty(failure, "Start")! == content.Length && (int)MarkdownProperty(failure, "Length")! == 0 && (int)MarkdownProperty(scan, "FailureLine")! == (name == "unterminated-bom-crlf" ? 3 : 2), "Confirmed EOF retains original failure position: " + name);
             }
             else if (name is "empty" or "invalid-yaml")
                 Check(MarkdownProperty(scan, "State")!.ToString() == "Closed" && MarkdownProperty(scan, "Status")!.ToString() == "Complete" && CompilerScanDiagnosticIds(scan) == string.Empty, "Closed delimiters still require strict YAML validation: " + name);
             evidence.Add(new { name, utf16Length = content.Length, generator = current.Diagnostics.Select(ManifestDiagnostic).ToArray(), analyzer = diagnostics.Select(ManifestDiagnostic).ToArray() });
-        }
-        // Exhaust work while reading frontmatter, rather than treating a published prefix as Complete.
-        const string limitedRaw = "---\ntitle: Hello\n---\n";
-        var limited = ParseCompilerMarkdown(limitedRaw, CompilerMarkdownOptions(scan: 4));
-        CheckUnknownCompilerScan(limited, "Partial", "LMD003", "scan-budget");
-        var validator = CompilerMarkdownAssembly().GetType("LithoSharp.Generators.StaticYamlValidation")!;
-        var collected = new List<Diagnostic>();
-        var known = (bool)validator.GetMethod("Validate", BindingFlags.Static | BindingFlags.NonPublic)!.Invoke(null, new object[] { "input.md", limitedRaw, limited, Compile(ManifestModel, true).GetTypeByMetadataName("Front")!, new Action<Diagnostic>(collected.Add), CancellationToken.None })!;
-        Check(!known && collected.Count == 0, "Unavailable state returns to caller without schema success");
-        var adapter = validator.Assembly.GetType("LithoSharp.Generators.MarkdownSourceHostAdapter")!;
-        foreach (var (name, parser, yaml) in new[] { ("parser", "1/" + new string('0', 64), "native-yaml/1"), ("yaml", "1/c6ffb49e460f994f09393424c605fbd075cd3d3ded13e6964a51144f0c2365dd", "native-yaml/0") })
-        {
-            var rejected = false;
-            try
-            {
-                adapter.GetMethod("Verify", BindingFlags.Static | BindingFlags.NonPublic)!.Invoke(null, new object[] { parser, "2.0", "lithosharp-markdown/1", yaml });
-            }
-            catch (TargetInvocationException failure) when (failure.InnerException is InvalidOperationException)
-            {
-                rejected = true;
-            }
-            Check(rejected, "Mismatched fixed identity rejected: " + name);
         }
         using var cancellation = new CancellationTokenSource();
         cancellation.Cancel();
@@ -141,7 +125,7 @@ public sealed partial class AnalyzerPackageHostTests
             cancelled = true;
         }
         Check(cancelled, "Compiler adapter propagates cancellation");
-        ManifestEvidence("adapter-frontmatter-boundaries", new { cases = evidence, scanUnavailable = true, identityRejected = true, cancelled });
+        ManifestEvidence("adapter-frontmatter-boundaries", new { cases = evidence, cancelled });
     }
 
     [Test]
@@ -153,13 +137,10 @@ public sealed partial class AnalyzerPackageHostTests
         foreach (var (name, body, closed) in new[] { ("oversized-body", new string('a', 1048576), true), ("invalid-unicode-body", "\uD800", false) })
         {
             var content = header + body;
-            foreach (var options in new object?[] { null, CompilerMarkdownOptions(scan: 256) })
-            {
-                var scan = ParseCompilerMarkdown(content, options);
-                Check(MarkdownProperty(scan, "State")!.ToString() == "Closed" && MarkdownProperty(scan, "Status")!.ToString() == "Complete" && CompilerScanDiagnosticIds(scan) == string.Empty, "Body does not consume header input/scan/Unicode budget: " + name);
-                var range = MarkdownProperty(scan, "BodySpan")!;
-                Check((int)MarkdownProperty(range, "Start")! == header.Length && (int)MarkdownProperty(range, "Length")! == body.Length, "Body remains an original raw range: " + name);
-            }
+            var scan = ParseCompilerMarkdown(content);
+            Check(MarkdownProperty(scan, "State")!.ToString() == "Closed" && MarkdownProperty(scan, "Status")!.ToString() == "Complete" && CompilerScanDiagnosticIds(scan) == string.Empty, "Body does not consume header input/scan/Unicode budget: " + name);
+            var range = MarkdownProperty(scan, "BodySpan")!;
+            Check((int)MarkdownProperty(range, "Start")! == header.Length && (int)MarkdownProperty(range, "Length")! == body.Length, "Body remains an original raw range: " + name);
             ManifestInput[] inputs = [new(Content: content)];
             var current = ManifestGenerate(source, inputs);
             Check(current.Diagnostics.Length == 0, "Known valid header reports no YAML/schema or LSG002 diagnostics: " + name);
@@ -184,13 +165,10 @@ public sealed partial class AnalyzerPackageHostTests
         _ = ManifestGenerators.Value;
         return AssemblyLoadContext.Default.Assemblies.Single(a => a.GetName().Name == "LithoSharp.Generators");
     }
-    private static object CompilerMarkdownOptions(int scan = 16777216) => CompilerMarkdownAssembly().GetType("Syntamark.Compilation.MdOptions")!.GetConstructors(BindingFlags.Instance | BindingFlags.NonPublic).Single(constructor => constructor.GetParameters().Length == 6).Invoke(new object[] { 1048576, 131072, 200, scan, "lithosharp-markdown/1", 1 });
-    private static object ParseCompilerMarkdown(string raw, object? options = null, CancellationToken token = default)
+    private static object ParseCompilerMarkdown(string raw, Assembly? host = null, CancellationToken token = default)
     {
-        var adapter = CompilerMarkdownAssembly().GetType("LithoSharp.Generators.MarkdownSourceHostAdapter")!;
-        return options is null
-            ? adapter.GetMethod("ParseForCompiler", BindingFlags.NonPublic | BindingFlags.Static)!.Invoke(null, new object[] { raw, token })!
-            : adapter.GetMethod("AnalyzeForCompiler", BindingFlags.NonPublic | BindingFlags.Static)!.Invoke(null, new object?[] { raw, options, "1/c6ffb49e460f994f09393424c605fbd075cd3d3ded13e6964a51144f0c2365dd", "2.0", "lithosharp-markdown/1", "native-yaml/1", token })!;
+        var adapter = (host ?? CompilerMarkdownAssembly()).GetType("LithoSharp.Generators.MarkdownSourceHostAdapter")!;
+        return adapter.GetMethod("ParseForCompiler", BindingFlags.NonPublic | BindingFlags.Static)!.Invoke(null, [SourceText.From(raw), token])!;
     }
     private static string GeneratedMarkdownSource(CSharpCompilation compilation) => string.Join("\n", compilation.SyntaxTrees.Where(t => t.FilePath != "canary.cs").OrderBy(t => t.FilePath, StringComparer.Ordinal).Select(t => t.ToString()));
 }

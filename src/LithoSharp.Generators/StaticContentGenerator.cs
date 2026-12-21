@@ -230,7 +230,7 @@ public sealed class StaticContentGenerator : IIncrementalGenerator
             routes.Add((collection.Site, collection.Variant, route));
             if (collection.InputProfile == ContentInputProfile.Markdown)
             {
-                var raw = input.Text!.ToString();
+                var raw = input.Text!;
                 var markdown = MarkdownSourceHostAdapter.ParseForCompiler(raw, output.CancellationToken);
                 if (!StaticYamlValidation.Validate(input.Path, raw, markdown, collection.Front, diagnostic =>
                 {

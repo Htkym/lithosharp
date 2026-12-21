@@ -11,7 +11,7 @@ internal static class BenchmarkIdentity
 {
     internal static object Capture(string profile, string? workerDirectory = null) => new
     {
-        product = AssemblyIdentity(typeof(SiteGenerator).Assembly),
+        product = AssemblyIdentity(typeof(DocsSite).Assembly),
         harness = AssemblyIdentity(Assembly.GetExecutingAssembly()),
         buildKind = "source-build",
         runtime = RuntimeInformation.FrameworkDescription,
@@ -25,18 +25,16 @@ internal static class BenchmarkIdentity
 
     internal static object MarkdownRuntime()
     {
-        // Read the actual options instantiated by Core, avoiding a benchmark's
-        // own optional embedded Source types shadowing the runtime assembly.
-        var adapter = typeof(SiteGenerator).Assembly.GetType("LithoSharp.Content.Compilation.MarkdownAnalysisAdapter");
-        var options = adapter?.GetField("BodyOptions", BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null);
+        var adapter = typeof(DocsSite).Assembly.GetType("LithoSharp.ContentLoader");
+        var options = adapter?.GetField("Options", BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null);
         var assembly = options?.GetType().Assembly;
         return new
         {
             status = assembly is null ? "unavailable" : "measured",
             runtime = assembly is null ? null : AssemblyIdentity(assembly),
-            parserVersion = assembly?.GetType("Syntamark.Compilation.MdParserVersion")?.GetField("Value", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)?.GetRawConstantValue(),
+            parserVersion = assembly?.GetType("Syntamark.SyntamarkInfo")?.GetField("ParserVersion", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)?.GetRawConstantValue(),
             profile = options?.GetType().GetProperty("ProfileId", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)?.GetValue(options),
-            source = new { status = "not-executed", reason = "Core uses its runtime assembly; the embedded Source host is measured separately by GeneratorWorkload." }
+            features = options?.GetType().GetProperty("Features")?.GetValue(options)?.ToString()
         };
     }
 

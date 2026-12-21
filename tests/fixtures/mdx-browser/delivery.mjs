@@ -1,5 +1,3 @@
-// Serve a built-in template with UseExternalThemeRestoration=true and the CSP
-// described in docs/docs-template.md. Pass its complete root or sub-path URL.
 import assert from 'node:assert/strict';
 import { browserType, browserName } from './browser.mjs';
 
@@ -28,14 +26,15 @@ try {
   assert.equal(await bootstrap.getAttribute('defer'), null);
   assert.ok((await bootstrap.getAttribute('src')).startsWith(base.pathname));
   const toggle = page.locator('[data-site-theme-toggle]');
-  await toggle.click(); // system -> light
-  await toggle.click(); // light -> dark
+  await toggle.click();
+  assert.equal(await toggle.getAttribute('data-theme-mode'), 'light');
+  await toggle.click();
   assert.equal(await toggle.getAttribute('data-theme-mode'), 'dark');
   await page.reload();
   assert.equal(await page.locator('html').getAttribute('data-site-theme'), 'dark');
   assert.equal(await toggle.getAttribute('data-theme-mode'), 'dark');
 
-  const menu = page.locator('[data-docs-menu-toggle], [data-site-menu-toggle]').first();
+  const menu = page.locator('[data-docs-menu-toggle]');
   await menu.click();
   assert.equal(await menu.getAttribute('aria-expanded'), 'true');
   await page.keyboard.press('Escape');
@@ -44,11 +43,14 @@ try {
 
   const missing = await page.goto(new URL('missing/deep/page/', base).href);
   assert.equal(missing.status(), 404);
-  assert.equal(await page.locator('meta[name="robots"]').getAttribute('content'), 'noindex');
-  const homeLink = page.locator('main a[href]').filter({ hasText: /.+/ }).first();
+  assert.equal(missing.headers()['content-security-policy'], csp);
+  assert.equal(await page.locator('meta[name="robots"]').getAttribute('content'), 'noindex,follow');
+  assert.equal(await page.locator('#docs-main h1').textContent(), 'Page not found');
+  const homeLink = page.locator('#docs-main a[href]');
   assert.equal(new URL(await homeLink.getAttribute('href'), page.url()).pathname, new URL('index.html', base).pathname);
   assert.equal(await page.locator('html').getAttribute('data-site-theme'), 'dark');
   await homeLink.click();
+  await page.waitForURL(new URL('index.html', base).href);
   assert.equal(new URL(page.url()).pathname, new URL('index.html', base).pathname);
   assert.deepEqual(violations, []);
   assert.deepEqual(errors, []);

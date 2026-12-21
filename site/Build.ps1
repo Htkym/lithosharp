@@ -1,5 +1,5 @@
 param(
-    [string]$LithoSharpVersion = '5.0.0',
+    [string]$LithoSharpVersion = '6.0.0',
     [string[]]$PackageFeed = @(),
     [string]$Output = (Join-Path $PSScriptRoot 'dist'),
     [string]$WorkDirectory,
@@ -18,6 +18,7 @@ $root = [IO.Path]::GetFullPath($PSScriptRoot)
 $null = New-Item -ItemType Directory -Force -Path $work
 $packages = Join-Path $work 'p'
 $sources = @('https://api.nuget.org/v3/index.json')
+if ($PublishedPackageDirectory -and $PackageFeed.Count) { throw 'Published Pages builds cannot use candidate feeds.' }
 foreach ($feed in $PackageFeed) {
     if ($feed -match '^https://') { $sources += $feed }
     else { $sources += (Resolve-Path -LiteralPath $feed).Path }
@@ -26,13 +27,19 @@ $config = Join-Path $work 'NuGet.Config'
 $sourceXml = for ($index = 0; $index -lt $sources.Count; $index++) {
     '<add key="source' + $index + '" value="' + [Security.SecurityElement]::Escape($sources[$index]) + '" />'
 }
+$mappings = if ($PackageFeed.Count) {
+    '<packageSource key="source0"><package pattern="*" /></packageSource>'
+    foreach ($index in 1..$PackageFeed.Count) {
+        '<packageSource key="source' + $index + '"><package pattern="LithoSharp*" /><package pattern="Syntamark" /></packageSource>'
+    }
+}
 [IO.File]::WriteAllText($config, '<configuration><packageSources><clear />' + ($sourceXml -join '') +
-    '</packageSources><packageSourceMapping><clear /></packageSourceMapping></configuration>')
+    '</packageSources><packageSourceMapping><clear />' + ($mappings -join '') + '</packageSourceMapping></configuration>')
 
 $longestInput = Get-ChildItem -LiteralPath $root -Recurse -File |
     Where-Object { $_.FullName -notmatch '[\\/](bin|obj|dist)[\\/]' } |
     Sort-Object { $_.FullName.Length } -Descending | Select-Object -First 1
-$expandedPaths = @($longestInput.FullName, (Join-Path $packages "lithosharp.generators/$LithoSharpVersion/analyzers/dotnet/cs/LithoSharp.Generators.dll"),
+$expandedPaths = @($longestInput.FullName, (Join-Path $packages "lithosharp/$LithoSharpVersion/analyzers/dotnet/cs/LithoSharp.Generators.dll"),
     (Join-Path $outputPath 'examples/ja/typed-content/index.html'))
 foreach ($feed in $sources | Where-Object { $_ -notmatch '^https://' }) {
     foreach ($package in Get-ChildItem -LiteralPath $feed -Filter '*.nupkg' -File) {
@@ -62,47 +69,45 @@ Invoke-Checked { node (Join-Path $root 'update-documentation-inventory.mjs') }
 $project = Join-Path $root 'LithoSharp.Website.csproj'
 $checks = Join-Path $root 'checks/LithoSharp.Website.Checks.csproj'
 Push-Location $root
-$previousVersion = $env:LITHOSHARP_SITE_PACKAGE_VERSION
-$env:LITHOSHARP_SITE_PACKAGE_VERSION = $LithoSharpVersion
+$environment = @{
+    LITHOSHARP_SITE_PACKAGE_VERSION = $LithoSharpVersion
+    LITHOSHARP_WEBSITE_URL = $BaseUrl
+    LITHOSHARP_WEBSITE_MATERIAL = (Join-Path $work 'api')
+    LITHOSHARP_SITE_LOCK_DIRECTORY = (Join-Path $work 'locks')
+    NUGET_PACKAGES = $packages
+}
+$previous = @{}
 try {
-    if ($PublishedPackageDirectory) {
-        if ($PackageFeed.Count) { throw 'Published Pages builds cannot use candidate feeds.' }
-        # The Actions checkout is disposable. Preserve both provisional source
-        # locks, then generate fresh locks from actual official stable packages.
-        $lockBackup = Join-Path $work 'provisional-locks'
-        $null = New-Item -ItemType Directory -Path $lockBackup
-        foreach ($relative in @('packages.lock.json', 'checks/packages.lock.json')) {
-            $lock = Join-Path $root $relative
-            $backup = Join-Path $lockBackup $relative
-            $null = New-Item -ItemType Directory -Force -Path (Split-Path $backup)
-            Move-Item -LiteralPath $lock -Destination $backup
-        }
-        Invoke-Checked { dotnet restore $project --force-evaluate --configfile $config --packages $packages "-p:LithoSharpVersion=$LithoSharpVersion" }
-        Invoke-Checked { dotnet restore $checks --force-evaluate --configfile $config --packages $packages "-p:LithoSharpVersion=$LithoSharpVersion" }
-        Invoke-Checked { dotnet restore $project --locked-mode --configfile $config --packages $packages "-p:LithoSharpVersion=$LithoSharpVersion" }
-        Invoke-Checked { dotnet restore $checks --locked-mode --configfile $config --packages $packages "-p:LithoSharpVersion=$LithoSharpVersion" }
-        & (Join-Path $root '../eng/Test-PagesPackageConsumption.ps1') -SiteRoot $root -PackageCache $packages -PublishedPackageDirectory $PublishedPackageDirectory -Version $LithoSharpVersion
-    } else {
-        $projectRestoreOptions = @()
-        $checksRestoreOptions = @()
-        if ($PackageFeed.Count) {
-            $projectRestoreOptions = @('--force-evaluate', "-p:NuGetLockFilePath=$(Join-Path $work 'site.packages.lock.json')")
-            $checksRestoreOptions = @('--force-evaluate', "-p:NuGetLockFilePath=$(Join-Path $work 'checks.packages.lock.json')")
-        }
-        Invoke-Checked { dotnet restore $project @projectRestoreOptions --configfile $config --packages $packages "-p:LithoSharpVersion=$LithoSharpVersion" }
-        Invoke-Checked { dotnet restore $checks @checksRestoreOptions --configfile $config --packages $packages "-p:LithoSharpVersion=$LithoSharpVersion" }
+    foreach ($key in $environment.Keys) {
+        $previous[$key] = [Environment]::GetEnvironmentVariable($key)
+        [Environment]::SetEnvironmentVariable($key, $environment[$key])
     }
-    Invoke-Checked { dotnet build $project --configuration Release --no-restore "-p:LithoSharpVersion=$LithoSharpVersion" }
-    Invoke-Checked { dotnet build $checks --configuration Release --no-restore "-p:LithoSharpVersion=$LithoSharpVersion" }
-    Invoke-Checked { dotnet run --project $project --configuration Release --no-build --no-restore -- --project $root --export-api-material --generated-inputs (Join-Path $work 'g/api') }
-    $apiInventory = Get-Content -LiteralPath (Join-Path $work 'g/api/public-symbols.json') -Raw | ConvertFrom-Json
-    $longestApiPath = $apiInventory.plannedOutputs | ForEach-Object { Join-Path $outputPath $_ } | Sort-Object Length -Descending | Select-Object -First 1
-    if ($longestApiPath.Length -gt 240) { throw "Choose a shorter output directory. Longest actual API output path: $longestApiPath" }
-    Write-Host "Longest actual API output path: $($longestApiPath.Length) characters."
-    Invoke-Checked { node (Join-Path $root 'validate-api-localization.mjs') --material (Join-Path $work 'g/api/english-units.json') }
-    Invoke-Checked { dotnet run --project $project --configuration Release --no-build --no-restore -- --project $root --output $outputPath --base-url $BaseUrl --generated-inputs (Join-Path $work 'g') }
-    Invoke-Checked { node (Join-Path $root 'validate-generated-site.mjs') --inputs (Join-Path $work 'g') --output $outputPath }
-    Invoke-Checked { node (Join-Path $root 'validate-navigation.mjs') $outputPath }
-    Invoke-Checked { dotnet run --project $project --configuration Release --no-build --no-restore -- --project $root --verify-snippets --version $LithoSharpVersion }
-} finally { $env:LITHOSHARP_SITE_PACKAGE_VERSION = $previousVersion; Pop-Location }
-Write-Host "Website and mapped snippets checked: $outputPath"
+    $null = New-Item -ItemType Directory -Force -Path $env:LITHOSHARP_SITE_LOCK_DIRECTORY
+    Invoke-Checked { dotnet restore $project --force-evaluate --configfile $config }
+    Invoke-Checked { dotnet restore $checks --force-evaluate --configfile $config }
+    Invoke-Checked { dotnet restore $project --locked-mode --configfile $config }
+    Invoke-Checked { dotnet restore $checks --locked-mode --configfile $config }
+    if ($PublishedPackageDirectory) {
+        & (Join-Path $root '../eng/Test-PagesPackageConsumption.ps1') -SiteRoot $root -PackageCache $packages -PublishedPackageDirectory $PublishedPackageDirectory -Version $LithoSharpVersion
+    }
+    $tools = Join-Path $work ('t-' + [Guid]::NewGuid().ToString('N').Substring(0, 8))
+    Invoke-Checked { dotnet tool install LithoSharp.Tool --version $LithoSharpVersion --tool-path $tools --configfile $config }
+    $cli = Join-Path $tools $(if ($IsWindows) { 'lithosharp.exe' } else { 'lithosharp' })
+    if ($PublishedPackageDirectory) {
+        $name = "lithosharp.tool.$LithoSharpVersion.nupkg"
+        $installed = Join-Path $tools ".store/lithosharp.tool/$LithoSharpVersion/lithosharp.tool/$LithoSharpVersion/$name"
+        $published = Join-Path $PublishedPackageDirectory $name
+        if ((Get-FileHash -LiteralPath $installed).Hash -cne (Get-FileHash -LiteralPath $published).Hash) {
+            throw 'Installed CLI differs from the verified official package.'
+        }
+    }
+    Invoke-Checked { dotnet test --project $checks --configuration Release --no-restore }
+    Invoke-Checked { & $cli build $project -c Release --no-restore -o $outputPath --state-dir (Join-Path $work 'state') --emit-deploy-manifest (Join-Path $work 'deploy.json') }
+    Invoke-Checked { node (Join-Path $root 'validate-api-localization.mjs') --material (Join-Path $work 'api/english-units.json') }
+    Invoke-Checked { node (Join-Path $root 'validate-generated-site.mjs') --inputs $work --output $outputPath --base-url $BaseUrl }
+    Invoke-Checked { node (Join-Path $root 'validate-navigation.mjs') $outputPath $BaseUrl }
+} finally {
+    foreach ($key in $previous.Keys) { [Environment]::SetEnvironmentVariable($key, $previous[$key]) }
+    Pop-Location
+}
+Write-Host "Website and compiled examples checked: $outputPath"

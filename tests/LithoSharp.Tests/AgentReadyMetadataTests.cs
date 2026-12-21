@@ -4,7 +4,7 @@ using LithoSharp.HtmlParsing;
 using LithoSharp.Quality;
 using LithoSharp.Routing;
 using LithoSharp.Content;
-using Syntamark.Compilation;
+using Syntamark;
 
 namespace LithoSharp.Tests;
 
@@ -166,8 +166,8 @@ public sealed class AgentReadyMetadataTests
         const string url = "https://example.test/a.md?q=1&copy;=2&x=&amp;&escaped=%26copy%3B";
         const string title = "Guide &copy; &#x41; [public]";
         var entry = AgentReadyLlmsFormatting.Entry(new("https://example.test/a.html", url, title, "Use &copy; literally"));
-        var analysis = MdParser.AnalyzeWithBlocks(entry, MdAnalysisParts.Links,
-            "llms", "llms.txt", null, new MdOptions(MdInputKind.Body, profileId: profile), CancellationToken.None);
+        var analysis = MarkdownParser.Analyze(entry, MarkdownAnalysisParts.Links,
+            "llms", "llms.txt", null, new MarkdownParseOptions(MarkdownInputKind.Body, profileId: profile), CancellationToken.None);
         var link = analysis.Links!.Single();
         await Assert.That(link.Target).IsEqualTo(url);
         await Assert.That(link.Label.Text).IsEqualTo(title);

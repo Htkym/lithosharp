@@ -2,7 +2,7 @@ using LithoSharp.Diagnostics;
 
 namespace LithoSharp.Content;
 
-public static class YamlContentDiagnosticIds
+internal static class YamlContentDiagnosticIds
 {
     public const string InvalidUtf8 = "LSY001";
 
@@ -22,7 +22,7 @@ public static class YamlContentDiagnosticIds
 }
 
 /// <summary>Accepts an object or array of objects. Rejects YAML anchors, aliases, duplicate/non-string keys, links/reparse points and normalized path collisions.</summary>
-public sealed class YamlContentCollectionLoader<TFrontMatter, TBody>
+internal sealed class YamlContentCollectionLoader<TFrontMatter, TBody>
     : IContentCollectionLoader<TFrontMatter, TBody>
     where TFrontMatter : notnull
     where TBody : notnull

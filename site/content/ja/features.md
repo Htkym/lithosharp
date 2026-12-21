@@ -1,108 +1,38 @@
 ---
 title: 機能ガイド
-supported_version: "5.0"
-prerequisites: [introduction]
-sidebar_position: 3
+supported_version: "6.0"
 ---
 
-使いたい機能の例を試し、詳しいガイドへ進んでください。
+まず [Markdown のサイト](quickstart.md)を作成し、必要に応じて機能を追加してください。
 
 ## C# で要件を定義し、Markdown で文書を書く
 
-Docs テンプレートではフロントマターを C# で定義します。
-
-```csharp
-public sealed class GuideFrontMatter
-{
-    public required string Title { get; init; }
-    public string Description { get; init; } = string.Empty;
-    public int Order { get; init; }
-}
-```
-
-ページにはこの定義に対応する値を記述します。
-
-```markdown
----
-title: インストール
-description: 最初のサイトを準備します。
-order: 1
----
-
-# インストール
-
-クイックスタートに沿ってドキュメントサイトを作成します。
-```
-
-必須のタイトルを省略すると、テンプレートのジェネレーターが `LSG006` を報告します。
-コンテンツのファイルを追加、移動、削除した後は再ビルドしてください。
-
-[この構成のサイトを作成する](../quickstart/) · [型付き Markdown と YAML を詳しく見る](../typed-content/)
+`StaticContentCollection` で記事のメタデータを定義します。生成されたバインダーが必須項目を検査し、YAML の値を C# モデルの型に変換します。このサイトの[実例](/examples/ja/typed-content/)は、1 つのコレクションから英語版と日本語版を公開しています。
 
 ## 読者が探しやすいドキュメントにする
 
-サイドバー、ページ間のナビゲーション、目次、バージョン、言語で文書を整理できます。
-ローカル検索ではコレクション、バージョン、言語の範囲を指定できます。
-
-このページの言語を切り替えてみてください。対応する文書に移動します。
-
-[ドキュメントと多言語対応を設定する](../documentation/)
+関連する原稿をディレクトリにまとめます。`[最初のページ](quickstart.md#最初のページを編集する)` のように、原稿のファイル名と見出しを指定すると、[Markdown 上でも移動できるリンク](quickstart.md#最初のページを編集する)になります。
 
 ## ナレッジのバンドルを検証して公開する
 
-[Open Knowledge Format ガイド](../knowledge/)では、ローカルの OKF バンドルを調査、検証し、Docs に表示する手順を説明します。
-このプレビュー機能は、バンドルのメタデータを通常の Markdown の C# スキーマとは別に扱います。
+[ローカルのバンドルを検査](knowledge.md)して、宣言したバージョンと出典を確認します。[実例](/knowledge/index.html)では英語と日本語の原稿を比較できます。
 
 ## Markdown にコンポーネントを追加する
 
-コンテンツに合わせて Markdown プロファイルを選べます。
-既定は `lithosharp-markdown/1` で、`syntamark-docs/2` では文書向けの構文を使えます。
-登録した C# コンポーネントには型付きのリテラル属性を渡せます。
-このサイトのバージョンバッジもその一例です。
-
-```markdown
-:::component name="version-badge" version="4.0"
-:::
-```
-
-[バッジの表示例と設定](../profiles/)を確認してください。
-コンポーネントの属性では C# の式を実行しません。
-React で対話的な表示を行うには、オプションの MDX 機能を使えます。これには Node.js と明示的なワーカーのセットアップが必要です。
-
-[テンプレート、MDX、テストを詳しく見る](../extended/)
+[バージョン表示](profiles.md)では、登録したコンポーネントが属性を C# のプロパティに割り当て、HTML ノードを返します。操作できる React コンテンツには [MDX](extended.md) を使えます。
 
 ## ガイドとともに API リファレンスを公開する
 
-アセンブリのメタデータとコンパイラー XML から .NET API リファレンスを、OpenAPI 3 JSON から HTTP API リファレンスを生成できます。
-
-実際の生成結果は [Core API](../../api/ja/lithosharp/)、[MDX API](../../api/ja/lithosharp.mdx/)、[Testing API](../../api/ja/lithosharp.testing/) で確認できます。
-XML の説明がない場合は、説明文を補わずにその旨を表示します。
-
-[API ドキュメントの生成方法を見る](../api/)
+`api.projects` にプロジェクトファイルを指定すると、リファレンスを生成できます。[パッケージの一覧](api.md)から宣言とパラメーター名を調べられます。
 
 ## ソースだけでなく出力も検証する
 
-ビルド診断と出力の検証では確認する内容が異なります。
-クイックスタートを終えたら、保存されたファイルを次のコマンドで検証できます。
-
-```sh
-.tools/lithosharp check-output --output MyDocs/dist --base-url https://example.com/ --format json
-```
-
-サイトに設定したベース URL を指定してください。Windows では `.tools/lithosharp.exe` を使います。
-
-存在しない内部リンク先（`LSQ001`）や見出し（`LSQ002`）を検出できます。
-現在のソースではなく保存済みの出力を読むため、最新の結果が必要な場合は先にビルドしてください。
-
-[運用と検証を詳しく見る](../operations/) · [CLI とエディターを使う](../tooling/)
+`build` は既存の出力を置き換える前に内部リンクを検査します。`--emit-deploy-manifest` を指定すると、配信するファイルのパスとチェックサムを記録できます。[運用手順](operations.md)もご覧ください。
 
 ## サイトを拡張する
 
-- **画像:** 既存の画像やレスポンシブ画像を使えます。オプションの画像処理機能は制限付きの PNG 処理に対応します。[画像ガイド](../images/)
-- **知識バンドル:** 適合性、鮮度、信頼性のポリシーを分けて OKF バンドルを読み込み、保持できます。[知識ガイド](../knowledge/)
-- **翻訳レビュー:** レビュー済みのコンテンツのハッシュを記録し、明示的に対応付けた信頼済みテストでスニペットを検証できます。[検証ガイド](../operations/)
-- **既存サイト:** パッケージの更新を計画し、公開済みの URL を保持します。[移行ガイド](../migration/)
+C# のファクトリは、サイトの設定を 1 つの `DocsSite` として返します。[型付きページ](typed-content.md)、[ナビゲーション](documentation.md)、[アセット](images.md)を指定できます。
 
-各ガイドでは設定方法と制限事項を説明しています。
-条件付きの参照チェックには十分なカタログ情報が必要です。根拠が不明または不完全な場合は、検証の成功とは扱いません。
-パッケージとガイドの全体像は、[詳細ドキュメントの索引](../../reference/ja/README/)で確認できます。
+## AI アシスタントが読むファイル
+
+既定のビルドでは Markdown 版の記事と[機械可読の索引](/reference/ja/agent-ready-metadata/)が生成されます。見出しや .NET のシンボルを指定してからページを取得できます。出典情報を含むバンドルを別に渡す場合は [Open Knowledge Format](knowledge.md) を使います。

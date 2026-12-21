@@ -2,7 +2,7 @@
   "name": "lithosharp",
   "displayName": "LithoSharp for VS Code",
   "description": "Markdown/MDX project detection and trusted CLI control for LithoSharp sites.",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "publisher": "htkym",
   "repository": {
     "type": "git",
@@ -26,6 +26,8 @@
     "onCommand:lithosharp.selectProject",
     "onCommand:lithosharp.showStatus",
     "onCommand:lithosharp.build",
+    "onCommand:lithosharp.validate",
+    "onCommand:lithosharp.proofread",
     "onCommand:lithosharp.startServer",
     "onCommand:lithosharp.stopServer",
     "onCommand:lithosharp.inspectSite",
@@ -61,6 +63,14 @@
       {
         "command": "lithosharp.selectProject",
         "title": "LithoSharp: Select Project"
+      },
+      {
+        "command": "lithosharp.proofread",
+        "title": "LithoSharp: Proofread with Yomiyasu"
+      },
+      {
+        "command": "lithosharp.validate",
+        "title": "LithoSharp: Validate Without Publishing"
       },
       {
         "command": "lithosharp.build",
@@ -109,7 +119,9 @@
         "lithosharp.cliPath",
         "lithosharp.languageServerPath",
         "lithosharp.workerDirectory",
-        "lithosharp.nodeExecutable"
+        "lithosharp.nodeExecutable",
+        "lithosharp.yomiyasuScript",
+        "lithosharp.pythonExecutable"
       ],
       "properties": {
         "lithosharp.cliPath": {
@@ -125,7 +137,7 @@
         "lithosharp.languageServerPath": {
           "type": "string",
           "default": "",
-          "description": "Explicit language server executable or DLL. Empty uses the bundled server through dotnet (.NET 10 runtime or later). Ignored in untrusted workspaces."
+          "description": "Explicit language server executable or DLL. Empty starts lithosharp lsp using the selected CLI. Ignored in untrusted workspaces."
         },
         "lithosharp.workerDirectory": {
           "type": "string",
@@ -137,10 +149,22 @@
           "default": "",
           "description": "Explicit external Node executable for MDX analysis and Windows worker restoration (Node 24.13.0 required). Empty uses environment defaults. Ignored in untrusted workspaces. Changing this needs LithoSharp: Restart Language Server."
         },
+        "lithosharp.yomiyasuScript": {
+          "type": "string",
+          "scope": "machine",
+          "default": "",
+          "description": "Absolute path to yomiyasu_lint.py. Restart the language server after changing this. Only the Proofread command runs the script."
+        },
+        "lithosharp.pythonExecutable": {
+          "type": "string",
+          "scope": "machine",
+          "default": "python",
+          "description": "Python executable used by the explicit Yomiyasu command."
+        },
         "lithosharp.diagnosticDebounceMs": {
           "type": "integer",
-          "default": 150,
-          "minimum": 50,
+          "default": 0,
+          "minimum": 0,
           "maximum": 1000,
           "description": "Debounce for change diagnostics in milliseconds."
         }
@@ -153,17 +177,23 @@
     "test:unit": "npm run compile && node --test \"out/tests/unit/**/*.test.js\"",
     "test:integration": "npm run compile && node tests/integration/run.mjs",
     "measure:editor": "npm run compile && node eng/measure-editor.mjs",
-    "vsix:stage": "node eng/stage-worker.mjs && node eng/stage-language-server.mjs",
+    "vsix:stage": "node eng/stage-worker.mjs",
     "vsix:pack": "npm run compile && npm run vsix:stage && node ../../eng/vsix-packager/node_modules/@vscode/vsce/vsce package --no-dependencies --no-update-package-json",
     "vscode:prepublish": "npm run compile"
   },
   "devDependencies": {
     "@types/mocha": "^10.0.10",
-    "@types/node": "^24.19.1",
+    "@types/node": "^24.19.5",
     "@types/vscode": "1.138.0",
-    "@vscode/test-electron": "^3.1.0",
+    "@vscode/test-electron": "^4.0.0",
     "mocha": "^12.0.3",
-    "typescript": "^5.9.3"
+    "typescript": "^7.1.2"
   },
-  "icon": "icon.png"
+  "icon": "icon.png",
+  "overrides": {
+    "mocha": {
+      "glob": "^14.0.6",
+      "minimatch": "^11.0.8"
+    }
+  }
 }

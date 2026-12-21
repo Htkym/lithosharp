@@ -3,9 +3,7 @@ param([string] $ToolPath, [string] $EvidenceDirectory)
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
-if (!$ToolPath) { $ToolPath = Join-Path $PSScriptRoot '../src/LithoSharp.Tool/bin/Release/net10.0/LithoSharp.Tool.dll' }
-$ToolPath = [IO.Path]::GetFullPath($ToolPath)
-if (!(Test-Path -LiteralPath $ToolPath -PathType Leaf)) { throw "Build the Release tool first: $ToolPath" }
+. (Join-Path $PSScriptRoot 'Invoke-ReleaseCli.ps1')
 if (!$EvidenceDirectory) { $EvidenceDirectory = Join-Path ([IO.Path]::GetTempPath()) ('publication-' + [Guid]::NewGuid().ToString('N')) }
 $EvidenceDirectory = [IO.Path]::GetFullPath($EvidenceDirectory)
 if ((Test-Path -LiteralPath $EvidenceDirectory) -and @(Get-ChildItem -LiteralPath $EvidenceDirectory -Force).Count -ne 0) {
@@ -27,28 +25,9 @@ function Write-Page([string] $File, [string] $Body) {
 
 function Invoke-Check([string[]] $Options, [int] $ExpectedExit, [string] $Format = 'json') {
     $script:sequence++
-    $start = [Diagnostics.ProcessStartInfo]::new('dotnet')
-    $start.UseShellExecute = $false
-    $start.CreateNoWindow = $true
-    $start.WindowStyle = [Diagnostics.ProcessWindowStyle]::Hidden
-    $start.RedirectStandardOutput = $true
-    $start.RedirectStandardError = $true
-    foreach ($argument in @($ToolPath, 'check-output', '--output', $output, '--base-url', $baseUrl, '--format', $Format) + $Options) {
-        $start.ArgumentList.Add($argument)
-    }
-    $process = [Diagnostics.Process]::Start($start)
-    try {
-        $stdout = $process.StandardOutput.ReadToEndAsync()
-        $stderr = $process.StandardError.ReadToEndAsync()
-        $null = $process.WaitForExitAsync().GetAwaiter().GetResult()
-        $text = $stdout.GetAwaiter().GetResult()
-        $errorText = $stderr.GetAwaiter().GetResult()
-        [IO.File]::WriteAllText((Join-Path $EvidenceDirectory "$script:sequence.stdout.json"), $text)
-        [IO.File]::WriteAllText((Join-Path $EvidenceDirectory "$script:sequence.stderr.txt"), $errorText)
-        Assert-True ($process.ExitCode -eq $ExpectedExit) "Expected exit $ExpectedExit, got $($process.ExitCode): $errorText $text"
-        return $text | ConvertFrom-Json
-    }
-    finally { $process.Dispose() }
+    $params = @('verify-dist', '--output', $output, '--base-url', $baseUrl, '--format', $Format) + $Options
+    Invoke-LithoSharpReleaseCli -ToolPath $ToolPath -Arguments $params -ExpectedExit $ExpectedExit `
+        -Evidence (Join-Path $EvidenceDirectory $script:sequence)
 }
 
 function Output-Identity {

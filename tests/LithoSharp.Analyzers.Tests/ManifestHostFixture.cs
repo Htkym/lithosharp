@@ -1,5 +1,4 @@
 using System.Collections.Immutable;
-using System.IO.Compression;
 using System.Text.Json;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -52,16 +51,7 @@ public sealed partial class AnalyzerPackageHostTests
     private static readonly Lazy<ImmutableArray<ISourceGenerator>> ManifestGenerators = new(LoadManifestGenerators);
     private static ImmutableArray<ISourceGenerator> LoadManifestGenerators()
     {
-        _ = Packed.Value;
-        using var zip = ZipFile.OpenRead(Required("RA05_GENERATOR_NUPKG"));
-        Check(!zip.Entries.Any(entry => entry.FullName.Contains("YamlDotNet", StringComparison.OrdinalIgnoreCase)),
-            "Native compiler package has no YAML dependency payload");
-        var dll = zip.GetEntry("analyzers/dotnet/cs/LithoSharp.Generators.dll")!;
-        var path = Path.Combine(Required("RA01_PAYLOAD_DIR"), "LithoSharp.Generators.dll");
-        using (var source = dll.Open())
-        using (var target = File.Create(path))
-            source.CopyTo(target);
-        var reference = new AnalyzerFileReference(path, new Loader());
+        var reference = new AnalyzerFileReference(Packed.Value.Generator, new Loader());
         var generators = reference.GetGenerators(LanguageNames.CSharp);
         Check(generators.Length == 1, "Actual packed generator discovery");
         return generators;

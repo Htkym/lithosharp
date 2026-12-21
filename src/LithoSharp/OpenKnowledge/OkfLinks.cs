@@ -4,10 +4,10 @@ using Syntamark;
 
 namespace LithoSharp.OpenKnowledge;
 
-public enum OkfLinkKind { Concept, ReservedDocument, Auxiliary, External, Unresolved, OutsideBundle, NonConceptDocument, ScopeDescriptor }
+internal enum OkfLinkKind { Concept, ReservedDocument, Auxiliary, External, Unresolved, OutsideBundle, NonConceptDocument, ScopeDescriptor }
 
 /// <summary>An original Markdown relation and its optional public URL projection.</summary>
-public sealed class OkfLink
+internal sealed class OkfLink
 {
     internal OkfLink(string sourcePath, MarkdownLink syntax, string? targetPath, string? conceptId, string? publicUrl, OkfLinkKind kind, bool allowsConceptEdge = true)
         => (SourcePath, Syntax, TargetPath, TargetConceptId, PublicUrl, Kind, this.allowsConceptEdge) = (sourcePath, syntax, targetPath, conceptId, publicUrl, kind, allowsConceptEdge);
@@ -24,7 +24,7 @@ public sealed class OkfLink
 }
 
 /// <summary>A v0.3 frontmatter path or URI, resolved without opening any target.</summary>
-public sealed record OkfPathReference(string SourcePath, string Field, string OriginalTarget, string? TargetPath,
+internal sealed record OkfPathReference(string SourcePath, string Field, string OriginalTarget, string? TargetPath,
     string? TargetConceptId, string? PublicUrl, OkfLinkKind Kind)
 {
     public bool IsResolved => Kind is OkfLinkKind.Concept or OkfLinkKind.ReservedDocument
@@ -32,14 +32,14 @@ public sealed record OkfPathReference(string SourcePath, string Field, string Or
     public bool IsConceptEdge => TargetConceptId is not null;
 }
 
-public sealed class OkfCitation
+internal sealed class OkfCitation
 {
-    internal OkfCitation(MarkdownFootnoteReference reference, OkfSource? source) => (Reference, Source) = (reference, source);
-    public MarkdownFootnoteReference Reference { get; }
+    internal OkfCitation(MarkdownFootnoteReferenceNode reference, OkfSource? source) => (Reference, Source) = (reference, source);
+    public MarkdownFootnoteReferenceNode Reference { get; }
     public OkfSource? Source { get; }
 }
 
-public sealed partial class OkfBundle
+internal sealed partial class OkfBundle
 {
     private IReadOnlyList<OkfLink> ResolveLinks(List<SiteDiagnostic> diagnostics)
     {
@@ -188,9 +188,9 @@ public sealed partial class OkfBundle
             var fragmentAt = suffix.IndexOf('#');
             if (markdownLink && fragmentAt >= 0 && suffix.Length > fragmentAt + 1 && kind != OkfLinkKind.Auxiliary)
             {
-                var fragment = Uri.UnescapeDataString(suffix[(fragmentAt + 1)..]);
+                var fragment = suffix[fragmentAt..];
                 if (document?.Syntax?.Analysis.Status != MarkdownParseStatus.Complete
-                    || !(document.Syntax.Analysis.Headings?.Any(heading => heading.Anchor == fragment) ?? false))
+                    || document.Syntax.Analysis.Document.ResolveAnchor(fragment) is null)
                     return new(OkfLinkKind.Unresolved, relative, conceptId);
             }
             return new(kind, relative, conceptId, catalog.GetInput(normalized).Route.PublicPath + suffix);
@@ -269,10 +269,10 @@ public sealed partial class OkfBundle
         var fragmentAt = suffix.IndexOf('#');
         if (fragmentAt >= 0 && suffix.Length > fragmentAt + 1 && entry.Kind != ContentInputKind.Auxiliary)
         {
-            var fragment = Uri.UnescapeDataString(suffix[(fragmentAt + 1)..]);
+            var fragment = suffix[fragmentAt..];
             var targetDocument = Documents.FirstOrDefault(doc => doc.Path == originalPath);
             if (targetDocument?.Syntax?.Analysis.Status != MarkdownParseStatus.Complete
-                || !(targetDocument.Syntax.Analysis.Headings?.Any(heading => heading.Anchor == fragment) ?? false))
+                || targetDocument.Syntax.Analysis.Document.ResolveAnchor(fragment) is null)
                 return new(document.Path, link, originalPath, originalConceptId, null, OkfLinkKind.Unresolved);
         }
         return new(document.Path, link, originalPath, originalConceptId, entry.Route.PublicPath + suffix, kind);

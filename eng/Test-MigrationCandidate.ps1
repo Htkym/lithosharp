@@ -62,7 +62,7 @@ if (!(Test-Path -LiteralPath $ToolPath -PathType Leaf)) { Fail "Release tool not
 $replay = Join-Path $repo 'eng/MigrationReplay/bin/Release/net10.0/MigrationReplay.dll'
 if (!(Test-Path -LiteralPath $replay -PathType Leaf)) { Fail "Release MigrationReplay not found; build eng/MigrationReplay first: $replay" }
 $worker = Join-Path $repo 'src/LithoSharp.Mdx/worker'
-foreach ($required in @('package-lock.json', 'worker.mjs')) {
+foreach ($required in @('package-lock.json', 'render.mjs')) {
     if (!(Test-Path -LiteralPath (Join-Path $worker $required) -PathType Leaf)) { Fail "worker asset missing: $required" }
 }
 if (!(Test-Path -LiteralPath (Join-Path $worker 'node_modules') -PathType Container)) {

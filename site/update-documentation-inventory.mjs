@@ -6,10 +6,11 @@ import assert from 'node:assert/strict';
 
 const site = path.dirname(fileURLToPath(import.meta.url));
 const repository = path.dirname(site);
+const sourceVersion = JSON.parse(readFileSync(path.join(repository, 'eng/version-matrix.json'), 'utf8')).lithosharpTarget.split('.').slice(0, 2).join('.');
 const compare = (left, right) => left < right ? -1 : left > right ? 1 : 0;
 const files = [];
 function walk(directory, depth = 0) {
-    if (depth > 4) return;
+    if (depth > 4 || !existsSync(path.join(repository, directory))) return;
     for (const item of readdirSync(path.join(repository, directory), { withFileTypes: true })) {
         if (['bin', 'obj', 'node_modules', '.git', '.local', 'history'].includes(item.name)) continue;
         const relative = path.posix.join(directory, item.name);
@@ -32,8 +33,9 @@ for (const english of files.filter(file => !file.endsWith('.ja.md')).sort()) {
     if (!isGuide && !isReadme) continue;
     const japanese = english.slice(0, -3) + '.ja.md';
     assert(existsSync(path.join(repository, japanese)), `Missing Japanese public document: ${english}`);
-    const historical = english === 'docs/migration-2.0.md';
-    const collection = historical ? 'history' : isGuide ? 'reference' : english === 'README.md' ? 'overview'
+    const migration = english.match(/^docs\/migration-(\d+\.\d+)\.md$/);
+    const historical = migration !== null && migration[1] !== sourceVersion;
+    const collection = english === 'docs/migration-2.0.md' ? 'history' : isGuide ? 'reference' : english === 'README.md' ? 'overview'
         : english.startsWith('samples/') ? 'samples' : 'packages';
     const id = isGuide ? path.posix.basename(english, '.md') : english === 'README.md' ? 'introduction'
         : path.posix.dirname(english).replaceAll('/', '-').replaceAll('.', '-').toLowerCase();
@@ -68,19 +70,6 @@ function guide(id) {
 const editorPath = 'extensions/lithosharp-vscode/package.json';
 const editor = JSON.parse(readFileSync(path.join(repository, editorPath), 'utf8'));
 const configurations = [editor.contributes.configuration].flat().flatMap(item => Object.entries(item.properties));
-const templates = [];
-function scanTemplates(directory) {
-    for (const entry of readdirSync(path.join(repository, directory), { withFileTypes: true })) {
-        const relative = path.posix.join(directory, entry.name);
-        if (entry.isDirectory()) scanTemplates(relative);
-        else if (relative.endsWith('/.template.config/template.json')) {
-            const template = JSON.parse(readFileSync(path.join(repository, relative), 'utf8'));
-            templates.push({ ...receipt(relative), identity: template.identity, shortName: template.shortName,
-                symbols: Object.keys(template.symbols ?? {}).sort() });
-        }
-    }
-}
-scanTemplates('templates/LithoSharp.ProjectTemplates/content');
 const diagnosticSources = [];
 const diagnosticIds = new Set();
 function scanDiagnostics(directory) {
@@ -90,7 +79,7 @@ function scanDiagnostics(directory) {
         if (entry.isDirectory()) scanDiagnostics(relative);
         else if (entry.name.endsWith('.cs')) {
             const text = readFileSync(path.join(repository, relative), 'utf8');
-            const ids = [...text.matchAll(/"((?:LS[A-Z]*|LIT|OKF)\d{3})"/g)].map(match => match[1]);
+            const ids = [...text.matchAll(/\b((?:LS[A-Z]*|LIT|LMD|OKF)\d{3,4})\b/g)].map(match => match[1]);
             if (ids.length) {
                 diagnosticSources.push(receipt(relative));
                 for (const id of ids) diagnosticIds.add(id);
@@ -101,20 +90,22 @@ function scanDiagnostics(directory) {
 scanDiagnostics('src');
 const cliPath = 'src/LithoSharp.Tool/Cli.cs';
 const cli = readFileSync(path.join(repository, cliPath), 'utf8');
-const help = cli.slice(cli.indexOf('private static void PrintHelp()'));
 const sourceSurfaces = {
-    cli: { source: receipt(cliPath), usage: [...help.matchAll(/^\s+lithosharp ([^\r\n]+)/gm)].map(match => match[1].trim()), guides: guide('cli') },
+    cli: { source: receipt(cliPath), usage: [...cli.matchAll(/^\s+lithosharp ([^\r\n]+)/gm)].map(match => match[1].trim()), guides: guide('cli') },
     editor: { source: receipt(editorPath), commands: editor.contributes.commands.map(command => command.command).sort(),
         settings: configurations.map(([id, definition]) => ({ id, type: definition.type, default: definition.default })).sort((a, b) => compare(a.id, b.id)), guides: guide('language-server') },
-    templates: { entries: templates.sort((a, b) => compare(a.identity, b.identity)), guides: guide('distribution') },
+    distribution: { packages: JSON.parse(readFileSync(path.join(repository, 'eng/release-packages.json'), 'utf8')).map(entry => entry.id).sort(), guides: guide('distribution') },
     diagnostics: { ids: [...diagnosticIds].sort(), sources: diagnosticSources.sort((a, b) => compare(a.path, b.path)), guides: guide('diagnostics') }
 };
 const historicalSources = files.filter(file => file.startsWith('docs/history/')).sort().map(file => ({ ...receipt(file),
     disposition: 'Preserved historical source; linked to its repository archive without inventing a current-version variant.' }));
-const inventory = { schemaVersion: 1, sourceVersion: JSON.parse(readFileSync(path.join(repository, 'eng/version-matrix.json'), 'utf8')).lithosharpTarget.split('.').slice(0, 2).join('.'), locales: ['en', 'ja'], implementationHashEncoding: 'utf8-with-lf',
+const inventory = { schemaVersion: 1, sourceVersion, locales: ['en', 'ja'], implementationHashEncoding: 'utf8-with-lf',
     entries, historicalSources, apiContracts, sourceSurfaces };
 const output = path.join(site, 'documentation-inventory.json');
-const serialized = JSON.stringify(inventory, null, 2) + '\n';
+const serialized = '{\n' + Object.entries(inventory).map(([key, value]) => {
+    const rows = Array.isArray(value) ? '[\n    ' + value.map(item => JSON.stringify(item)).join(',\n    ') + '\n  ]' : JSON.stringify(value);
+    return '  ' + JSON.stringify(key) + ': ' + rows;
+}).join(',\n') + '\n}\n';
 if (process.argv.includes('--write')) writeFileSync(output, serialized);
 else assert.equal(readFileSync(output, 'utf8'), serialized, 'Public documentation/API inventory changed; review the source pairs and explicitly regenerate with --write.');
 console.log(`Public documentation inventory: ${entries.length} paired sources; ${apiContracts.length} API contract files.`);

@@ -1,4 +1,4 @@
-using Syntamark.Compilation;
+using Syntamark;
 using LithoSharp.Content;
 using LithoSharp.Content.Compilation;
 
@@ -32,30 +32,14 @@ public sealed class MarkdownDocumentModelTests
     }
 
     [Test]
-    public async Task SourceText_MapsLinesForLfCrlfBomJapaneseAndSurrogates()
+    public async Task SourceSpanMapsUtf16ColumnsToOriginalLines()
     {
-        var lf = new SourceText("a\nb\n");
-        await Assert.That(lf.GetLineAndColumn(0)).IsEqualTo((1, 1));
-        await Assert.That(lf.GetLineAndColumn(1)).IsEqualTo((1, 2));
-        await Assert.That(lf.GetLineAndColumn(2)).IsEqualTo((2, 1));
-
-        var crlf = new SourceText("a\r\nb");
-        await Assert.That(crlf.GetLineAndColumn(0)).IsEqualTo((1, 1));
-        await Assert.That(crlf.GetLineAndColumn(3)).IsEqualTo((2, 1));
-
-        var bom = new SourceText("\uFEFF---\nbody");
-        await Assert.That(bom.GetLineAndColumn(0)).IsEqualTo((1, 1));
-        await Assert.That(bom.GetLineAndColumn(5)).IsEqualTo((2, 1));
-
-        var japanese = new SourceText("あ\nい");
-        await Assert.That(japanese.GetLineAndColumn(0)).IsEqualTo((1, 1));
-        await Assert.That(japanese.GetLineAndColumn(1)).IsEqualTo((1, 2));
-        await Assert.That(japanese.GetLineAndColumn(2)).IsEqualTo((2, 1));
-
-        // Columns count UTF-16 code units: the emoji occupies two units.
-        var emoji = new SourceText("\U0001F600\nx");
-        await Assert.That(emoji.GetLineAndColumn(2)).IsEqualTo((1, 3));
-        await Assert.That(emoji.GetLineAndColumn(3)).IsEqualTo((2, 1));
+        var japanese = new TextCoordinateIndex("あ\nい");
+        var source = new TextCoordinateIndex("\uFEFF😀\r\n本文");
+        var emoji = new SourceSpan(1, 2).ToSourceLocation("doc.md", source);
+        await Assert.That((emoji.Line, emoji.Column, emoji.EndLine, emoji.EndColumn)).IsEqualTo(((int?)1, (int?)2, (int?)1, (int?)4));
+        var next = new SourceSpan(5, 1).ToSourceLocation("doc.md", source);
+        await Assert.That((next.Line, next.Column)).IsEqualTo(((int?)2, (int?)1));
 
         var location = new SourceSpan(2, 1).ToSourceLocation("doc.md", japanese);
         await Assert.That(location.Line).IsEqualTo(2);
@@ -191,7 +175,7 @@ public sealed class MarkdownDocumentModelTests
     public async Task Analyze_SpansSurviveFrontMatterCrlfAndJapanese()
     {
         const string file = "---\r\ntitle: \u65E5\u672C\u8A9E\r\n---\r\n# \u898B\u51FA\u3057\r\n\r\n\u672C\u6587 [link](https://example.org/a)\r\n";
-        var fileSource = new SourceText(file);
+        var fileSource = new TextCoordinateIndex(file);
         var (yaml, body) = MarkdownDocumentParser.SplitFrontMatter(file, "doc.md");
         var bodyOffset = file.Length - body.Length;
         await Assert.That(file.Substring(bodyOffset)).IsEqualTo(body);
@@ -201,7 +185,7 @@ public sealed class MarkdownDocumentModelTests
         var heading = analyzed.Semantics!.Headings.Single();
 
         await Assert.That(heading.Text).IsEqualTo("\u898B\u51FA\u3057");
-        var (line, column) = fileSource.GetLineAndColumn(heading.Span.Start);
+        var (line, column) = fileSource.GetLinePosition(heading.Span.Start);
         await Assert.That(line).IsEqualTo(4);
         await Assert.That(column).IsEqualTo(1);
         await Assert.That(heading.Span.ToSourceLocation("doc.md", fileSource).Line).IsEqualTo(4);

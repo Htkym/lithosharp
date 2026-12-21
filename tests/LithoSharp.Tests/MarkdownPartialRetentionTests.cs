@@ -1,6 +1,6 @@
 using LithoSharp.Content.Compilation;
 using LithoSharp.Diagnostics;
-using Syntamark.Compilation;
+using Syntamark;
 
 namespace LithoSharp.Tests;
 
@@ -15,20 +15,20 @@ public sealed class MarkdownPartialRetentionTests
             + string.Concat(Enumerable.Repeat("A paragraph.\r\n\r\n", 64));
         // Heading projection fits this budget. The fixed paragraph tail exhausts
         // syntax output only after blocks and both heading facts are published.
-        var analysis = MdParser.AnalyzeWithBlocks(raw, MdAnalysisParts.Headings | MdAnalysisParts.Syntax,
-            "lithosharp", "docs/partial.md", null, new MdOptions(maxOutputItems: 64), CancellationToken.None);
+        var analysis = MarkdownParser.Analyze(raw, MarkdownAnalysisParts.Headings | MarkdownAnalysisParts.Syntax,
+            "lithosharp", "docs/partial.md", null, new MarkdownParseOptions(maxOutputItems: 64, profileId: MarkdownProfile.Documentation), CancellationToken.None);
         var headings = MarkdownAnalysisAdapter.InspectionHeadings(analysis, CancellationToken.None);
 
-        await Assert.That(analysis.Status).IsEqualTo(MdParseStatus.Partial);
-        await Assert.That(analysis.Blocks).IsNotNull();
-        await Assert.That(analysis.GetAvailability(MdAnalysisParts.Headings)).IsEqualTo(MdAnalysisAvailability.Partial);
+        await Assert.That(analysis.Status).IsEqualTo(MarkdownParseStatus.Partial);
+        await Assert.That(analysis.Blocks).IsNull();
+        await Assert.That(analysis.GetAvailability(MarkdownAnalysisParts.Headings)).IsEqualTo(MarkdownAnalysisAvailability.Partial);
         await Assert.That(analysis.Headings!.Count).IsEqualTo(2);
         await Assert.That(headings.Count).IsEqualTo(2);
         await Assert.That(analysis.Headings[0].Text.Text).IsEqualTo("A  x & 😀");
-        await Assert.That(headings[0].Text).IsEqualTo(@"A  \(x\) & 😀");
+        await Assert.That(headings[0].Text).IsEqualTo("A  x & 😀");
         await Assert.That(headings[1].Text).IsEqualTo(headings[0].Text);
-        await Assert.That(headings[0].Id).IsEqualTo("a-x");
-        await Assert.That(headings[1].Id).IsEqualTo("a-x-1");
+        await Assert.That(headings[0].Id).IsEqualTo("a--x--");
+        await Assert.That(headings[1].Id).IsEqualTo("a--x---1");
         for (var index = 0; index < headings.Count; index++)
         {
             var heading = headings[index];
@@ -64,11 +64,11 @@ public sealed class MarkdownPartialRetentionTests
         const string raw = "# Guide\n\nA paragraph.\n";
         // Body mode reaches the block parser directly; its initial input scan
         // exceeds this budget before a complete block list can be retained.
-        var analysis = MdParser.AnalyzeWithBlocks(raw, MdAnalysisParts.Headings | MdAnalysisParts.Syntax,
-            "lithosharp", "body.md", null, new MdOptions(MdInputKind.Body, maxScanUnits: 1), CancellationToken.None);
+        var analysis = MarkdownParser.Analyze(raw, MarkdownAnalysisParts.Headings | MarkdownAnalysisParts.Syntax,
+            "lithosharp", "body.md", null, new MarkdownParseOptions(MarkdownInputKind.Body, maxScanUnits: 1), CancellationToken.None);
 
-        await Assert.That(analysis.Status).IsEqualTo(MdParseStatus.Partial);
-        await Assert.That(analysis.BodySpan).IsEqualTo((MdRawRange?)new MdRawRange(0, raw.Length));
+        await Assert.That(analysis.Status).IsEqualTo(MarkdownParseStatus.Partial);
+        await Assert.That(analysis.BodySpan).IsEqualTo((SourceSpan?)new SourceSpan(0, raw.Length));
         await Assert.That(analysis.Diagnostics.Single(diagnostic => diagnostic.Origin == "resource").Reason).IsEqualTo("scan");
         await Assert.That(analysis.Blocks).IsNull();
         await Assert.That(analysis.Headings!).IsEmpty();

@@ -298,6 +298,60 @@ test('documents opened during activation are replayed after initialize', async (
   assert.ok(double.child.written.some((line) => line.includes('textDocument/didOpen')));
 });
 
+test('incremental sync sends UTF-16 ranges immediately and preserves the order of edits', async () => {
+  const double = scripted();
+  const client = clientFor(double, {sets: []}, 0);
+  await client.start();
+  const uri = 'file:///a.md';
+  client.didOpen({ uri, languageId: 'markdown', version: 1, text: 'unmodified\r\n😀old' });
+  const changes = [
+    {range: {start: {line: 1, character: 2}, end: {line: 1, character: 5}}, text: 'new'},
+    {range: {start: {line: 1, character: 0}, end: {line: 1, character: 2}}, text: '日'},
+  ];
+  client.didChange(uri, 2, 'unmodified\r\n日new', changes);
+  const frame = double.child.written.find(line => line.includes('didChange'))!;
+  assert.deepEqual(JSON.parse(frame.slice(frame.indexOf('{'))).params.contentChanges, changes);
+  assert.ok(!frame.includes('unmodified'));
+  client.stop();
+});
+
+test('a mismatched incremental edit replaces queued ranges with the authoritative document', async () => {
+  const double = scripted();
+  const client = clientFor(double, {sets: []}, 1000);
+  await client.start();
+  const uri = 'file:///a.md';
+  client.didOpen({uri, languageId: 'markdown', version: 1, text: 'A\r\n😀old'});
+  const edit = (start: number, end: number, text: string) => ({
+    range: {start: {line: 1, character: start}, end: {line: 1, character: end}}, text,
+  });
+  client.didChange(uri, 2, 'A\r\n😀new', [edit(2, 5, 'new')]);
+  client.didChange(uri, 3, 'A\r\n日now', [edit(0, 2, '日'), edit(2, 5, 'now')]);
+  client.didChange(uri, 4, 'A\r\n日next', [edit(1, 4, 'next')]);
+  client.didSave(uri);
+  client.didClose(uri);
+  const messages = double.child.written.filter(line => line.includes('textDocument/did'))
+    .map(line => JSON.parse(line.slice(line.indexOf('{'))));
+  assert.deepEqual(messages.map(message => message.params.lithosharpOpenGeneration), [1, 1, 1, 1]);
+  const changed = messages.find(message => message.method === 'textDocument/didChange');
+  assert.equal(changed.params.textDocument.version, 4);
+  assert.deepEqual(changed.params.contentChanges, [{text: 'A\r\n日now'}, edit(1, 4, 'next')]);
+  client.stop();
+});
+
+test('only Markdown and site configuration changes reach watched-file notifications', async () => {
+  const double = scripted();
+  const client = clientFor(double, {sets: []}, 0);
+  await client.start();
+  client.watchedFileChanged('file:///site/lithosharp.json', 2);
+  client.watchedFileChanged('file:///site/content/guide.md', 3);
+  client.watchedFileChanged('file:///site/other.json', 1);
+  const frames = double.child.written.filter(line => line.includes('workspace/didChangeWatchedFiles'));
+  assert.deepEqual(frames.map(frame => JSON.parse(frame.slice(frame.indexOf('{'))).params.changes[0]), [
+    {uri: 'file:///site/lithosharp.json', type: 2}, {uri: 'file:///site/content/guide.md', type: 3},
+  ]);
+  client.stop();
+});
+
 test('100 rapid edits coalesce onto the final version', async () => {
   const double = scripted();
   const sink = { sets: [] as { uri: string; count: number }[] };

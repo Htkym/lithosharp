@@ -5,7 +5,7 @@ namespace LithoSharp.Mdx;
 /// <summary>Explicitly selected browser data validated against a bounded JSON schema.</summary>
 /// <remarks>Supported schema keywords: type, properties, required, additionalProperties, items,
 /// enum and description. Unsupported keywords fail rather than weakening validation.</remarks>
-public sealed class MdxPublicData
+internal sealed class MdxPublicData
 {
     /// <summary>Validates and snapshots JSON. The root must be an object.</summary>
     /// <exception cref="ArgumentException">The schema is unsupported or the data does not satisfy it.</exception>

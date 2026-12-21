@@ -1,4 +1,4 @@
-using Syntamark.Compilation;
+using Syntamark;
 using LithoSharp.Content.Compilation;
 
 namespace LithoSharp.Tests;
@@ -74,7 +74,7 @@ public sealed class LithoExtensionTests
             "<h2 id=\"a-x\">A {#x}</h2>\n" +
             "<h2 id=\"b-x\">B {#x}</h2>\n" +
             "<h1 id=\"top-title-here\">Top Title Here</h1>\n" +
-            "<h2 id=\"section\">日本語見出し</h2>\n");
+            "<h2 id=\"日本語見出し\">日本語見出し</h2>\n");
     }
 
     [Test]
@@ -96,7 +96,7 @@ public sealed class LithoExtensionTests
             "<pre><code class=\"language-python\">plain\n</code></pre>\n");
 
         var blocks = Litho.Parse(await FixtureAsync("code-meta.md"));
-        var codes = blocks.OfType<LithoCode>().ToArray();
+        var codes = blocks.OfType<MarkdownCodeNode>().ToArray();
         await Assert.That(codes.Length).IsEqualTo(3);
         await Assert.That(codes[0].Meta!.Title).IsEqualTo("Program.cs");
         await Assert.That(codes[0].Meta!.Highlight).IsNull();

@@ -1,55 +1,56 @@
 [CmdletBinding()]
 param(
     [int] $Port = 0,
-    [int] $TimeoutSeconds = 300
+    [int] $TimeoutSeconds = 300,
+    [string] $ToolPath
 )
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
+. (Join-Path $PSScriptRoot 'Invoke-ReleaseCli.ps1')
 $repo = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 $fixture = Join-Path $repo ('.tmp/deployment-' + [Guid]::NewGuid().ToString('N'))
 $project = Join-Path $fixture 'site'
-$content = Join-Path $project 'content'
+$content = Join-Path $project 'content/guide'
 $dist = Join-Path $fixture 'dist'
+$manifest = Join-Path $fixture 'deployment.json'
 $null = New-Item -ItemType Directory -Path $content
-$worker = (Join-Path $repo 'src/LithoSharp.Mdx/worker').Replace('\', '/')
-$litho = (Join-Path $repo 'src/LithoSharp/LithoSharp.csproj').Replace('\', '/')
-$mdx = (Join-Path $repo 'src/LithoSharp.Mdx/LithoSharp.Mdx.csproj').Replace('\', '/')
-[IO.File]::WriteAllText((Join-Path $project 'DeploySite.csproj'), @"
-<Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup>
-    <OutputType>Exe</OutputType>
-    <TargetFramework>net10.0</TargetFramework>
-    <ImplicitUsings>enable</ImplicitUsings>
-    <Nullable>enable</Nullable>
-  </PropertyGroup>
-  <ItemGroup>
-    <ProjectReference Include="$litho" />
-    <ProjectReference Include="$mdx" />
-  </ItemGroup>
-</Project>
-"@)
-[IO.File]::WriteAllText((Join-Path $content 'a.mdx'), "---`ntitle: Page A`n---`n`n# Page A`n`nFirst words.`n")
-[IO.File]::WriteAllText((Join-Path $content 'b.mdx'), "---`ntitle: Page B`n---`n`n# Page B`n`nSecond words.`n")
-[IO.File]::WriteAllText((Join-Path $project 'Program.cs'), @"
-using LithoSharp;
-using LithoSharp.Configuration;
-using LithoSharp.Documentation;
-using LithoSharp.Mdx;
-var docs = new DocumentationSite(new(@"$project", "$worker") { Cacheable = true }) { Browser = new() };
-docs.AddCollection(new("guide", [new("current", "en", @"$content", "guide")]) { UseMdx = true });
-var output = @"$dist";
-var result = await new SiteGenerator().GenerateWithOptionsAsync(
-    new SiteSettings { Title = "Deploy", BaseUrl = "https://example.test/sub/" }, [], output, true,
-    new() { Template = new DocsSiteTemplate() },
-    new() { Extensions = [docs], BuildTimestamp = DateTimeOffset.UnixEpoch }, default);
-Console.WriteLine("Generated " + result.GeneratedFiles.Count + " files.");
-await docs.DisposeAsync();
-"@)
+[IO.File]::WriteAllText((Join-Path $project 'lithosharp.json'), @'
+{
+  "site": { "title": "Deploy", "baseUrl": "https://example.test/sub/", "language": "en" },
+  "urlStyle": "clean"
+}
+'@)
+[IO.File]::WriteAllText((Join-Path $content 'a.md'), "# Page A`n`nFirst words.`n")
+[IO.File]::WriteAllText((Join-Path $content 'b.md'), "# Page B`n`nSecond words.`n")
+$arguments = @('build', $project, '--output', $dist, '--emit-deploy-manifest', $manifest, '--format', 'json')
+$result = Invoke-LithoSharpReleaseCli -ToolPath $ToolPath -Arguments $arguments -Evidence (Join-Path $fixture 'build')
+if (!$result.success -or $result.siteBasePath -cne '/sub/' -or $result.generatedFiles -cnotcontains 'guide/a/index.html' -or
+    $result.generatedFiles -cnotcontains 'guide/b/index.html') { throw 'Sub-path publication did not emit clean guide URLs.' }
+$records = Get-Content -LiteralPath $manifest -Raw | ConvertFrom-Json
+$files = [Collections.Generic.Dictionary[string,IO.FileInfo]]::new([StringComparer]::Ordinal)
+foreach ($file in Get-ChildItem -LiteralPath $dist -Recurse -File -Force) {
+    $relative = [IO.Path]::GetRelativePath($dist, $file.FullName).Replace('\', '/')
+    if ($relative -match '(^|/)\.lithosharp(/|$)' -or $relative -eq 'deployment.json') { throw "Build state leaked into $relative." }
+    $files.Add($relative, $file)
+}
+if (Compare-Object $result.generatedFiles $records.path -CaseSensitive) { throw 'The deploy manifest omitted or added files.' }
+foreach ($record in $records) {
+    if (!$files.ContainsKey($record.path)) { throw "Unexpected or duplicate deployment entry $($record.path)." }
+    $file = $files[$record.path]
+    $hash = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+    if ($file.Length -ne $record.size -or $hash -cne $record.sha256 -or !$record.contentType) {
+        throw "Deployment metadata did not match $($record.path)."
+    }
+    if ($record.path -cmatch '^assets/navigation-([a-f0-9]{16})\.js$' -and
+        (!$hash.StartsWith($Matches[1]) -or $record.contentType -notlike 'text/javascript*')) {
+        throw 'Navigation version or MIME does not match the deployed script.'
+    }
+    $null = $files.Remove($record.path)
+}
+if ($files.Count) { throw 'Published files were absent from the deploy manifest.' }
 $server = $null
 try {
-    dotnet run --project (Join-Path $project 'DeploySite.csproj') -c Release
-    if ($LASTEXITCODE -ne 0) { throw 'Sub-path site generation failed.' }
     if ($Port -eq 0) {
         $probe = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 0)
         $probe.Start()
@@ -87,5 +88,8 @@ try {
     Write-Host "Deployment checks passed (sub-path, versioned assets, trailing slash, navigation, 404). Fixture: $fixture"
 }
 finally {
-    if ($server -ne $null -and !$server.HasExited) { $server.Kill($true); $server.WaitForExit(15000) | Out-Null }
+    if ($null -ne $server) {
+        if (!$server.HasExited) { $server.Kill($true); $server.WaitForExit() }
+        $server.Dispose()
+    }
 }

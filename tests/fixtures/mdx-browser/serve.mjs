@@ -3,6 +3,9 @@ import {readFile, stat} from 'node:fs/promises';
 import path from 'node:path';
 import {pathToFileURL} from 'node:url';
 const deliveryProbe = `(()=>{if(globalThis.__deliveryProbe)return;globalThis.__deliveryProbe=true;
+const hydrated=globalThis.__deliveryHydrated=new Set();
+document.addEventListener('lithosharp:hydrated',event=>hydrated.add(event.detail.id));
+document.addEventListener('lithosharp:before-navigate',()=>hydrated.clear());
 if(new URL(location.href).searchParams.has('block-storage'))Object.defineProperty(window,'localStorage',{get(){
   document.documentElement.dataset.deliveryStorageBlocked='true';
   throw new DOMException('Blocked','SecurityError');

@@ -46,7 +46,7 @@ public sealed class FixedHtmlSitePlan
     }
 
     /// <summary>Snapshots already prepared HTML assets. Prefer the generated FixedHtmlPlan property.</summary>
-    public FixedHtmlSitePlan(string baseUrl, IReadOnlyList<SiteGeneratedAsset> pages)
+    internal FixedHtmlSitePlan(string baseUrl, IReadOnlyList<SiteGeneratedAsset> pages)
     {
         ArgumentNullException.ThrowIfNull(pages);
         _ = SiteUrl.FromAbsolute(baseUrl);
@@ -56,10 +56,17 @@ public sealed class FixedHtmlSitePlan
             throw new ArgumentException("A fixed HTML page must not be null.", nameof(pages));
     }
 
-    /// <summary>Publishes the exact prepared bytes through the common ownership and output transaction.</summary>
-    /// <remarks>Default site support files are generated normally. Conflicting owners fail the build;
-    /// no caller-supplied template, extension, transform or post-build hook is accepted by this entry point.</remarks>
-    public Task<SiteGenerationResult> GenerateAsync(string outputDirectory, CancellationToken cancellationToken = default) =>
-        new SiteGenerator().GenerateWithOptionsAsync(site, [], outputDirectory, clean: true, customization: null,
-            new SiteGenerationOptions { GeneratedAssets = pages }, cancellationToken);
+    public async Task<SiteGenerationResult> GenerateAsync(string outputDirectory, CancellationToken cancellationToken = default)
+    {
+        var output = Path.GetFullPath(outputDirectory);
+        var root = Path.GetDirectoryName(output) ?? throw new ArgumentException("Output cannot be a filesystem root.");
+        var assets = pages.ToDictionary(page => page.RelativeOutputPath, page => page.Bytes, StringComparer.OrdinalIgnoreCase);
+        using var publisher = new AtomicPublisher(root, output, Path.Combine(root, ".lithosharp"), null);
+        publisher.Check(null);
+        await Task.Run(() => publisher.Publish("", assets, [], () => { }, false, cancellationToken), cancellationToken);
+        return new SiteGenerationResult(output, assets.Keys.ToArray())
+        {
+            Routes = assets.Keys.Select(name => Routing.SiteRoute.ForFile(name, site.BaseUrl)).ToArray()
+        };
+    }
 }

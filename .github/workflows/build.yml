@@ -9,13 +9,13 @@ on:
         type: boolean
         default: false
       baseline:
-        description: Optional full baseline commit SHA (default released 4.0.0)
+        description: Optional full baseline commit SHA (default released 5.0.0)
         required: false
         type: string
   pull_request:
   push:
     branches:
-      - '**'
+      - main
 
 permissions:
   contents: read
@@ -25,11 +25,11 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  LITHOSHARP_CANDIDATE_VERSION: ${{ format('5.0.0-ci.{0}', github.run_id) }}
+  LITHOSHARP_CANDIDATE_VERSION: ${{ format('6.0.0-ci.{0}', github.run_id) }}
   LITHOSHARP_BASELINE_VERSION: '1.1.0'
-  LITHOSHARP_PREVIOUS_STABLE_VERSION: '4.0.0'
-  LITHOSHARP_PREVIOUS_MAJOR_VERSION: '4.0.0'
-  LITHOSHARP_CURRENT_STABLE_VERSION: '4.0.0'
+  LITHOSHARP_PREVIOUS_STABLE_VERSION: '5.0.0'
+  LITHOSHARP_PREVIOUS_MAJOR_VERSION: '5.0.0'
+  LITHOSHARP_CURRENT_STABLE_VERSION: '5.0.0'
 
 jobs:
   site-generation-comparison:
@@ -86,54 +86,15 @@ jobs:
           if (!$IsLinux -or $arch -ne 'X64') { throw "Expected Linux X64, got $([System.Runtime.InteropServices.RuntimeInformation]::OSDescription) / $arch." }
           dotnet --info | Select-String -Pattern 'RID:|OS Architecture:'
           node -p "process.platform + '/' + process.arch"
-      - name: Pack
-        run: dotnet pack src/LithoSharp/LithoSharp.csproj --configuration Release --output artifacts/packages -p:EnablePackageValidation=true -p:Version=${{ env.LITHOSHARP_CANDIDATE_VERSION }} -p:RestoreLockedMode=true
-
-      - name: Validate package contents
-        shell: pwsh
-        run: ./eng/Validate-Package.ps1 -PackageDirectory artifacts/packages
-
-      - name: Pack and validate generator
+      - name: Pack and validate all release packages
         shell: pwsh
         run: |
-          dotnet pack src/LithoSharp.Generators/LithoSharp.Generators.csproj --configuration Release --output artifacts/packages -p:Version=${{ env.LITHOSHARP_CANDIDATE_VERSION }} -p:RestoreLockedMode=true
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          ./eng/Validate-Package.ps1 -PackageDirectory artifacts/packages -PackageId LithoSharp.Generators
-
-      - name: Pack and validate compiler packages
-        shell: pwsh
-        run: |
-          foreach ($id in @('LithoSharp.Analyzers', 'LithoSharp.CodeFixes')) {
-            dotnet pack "src/$id/$id.csproj" --configuration Release --output artifacts/packages -p:Version=${{ env.LITHOSHARP_CANDIDATE_VERSION }} -p:RestoreLockedMode=true
+          foreach ($package in (Get-Content eng/release-packages.json -Raw | ConvertFrom-Json)) {
+            dotnet pack $package.project -c Release -o artifacts/packages -p:EnablePackageValidation=true -p:Version=$env:LITHOSHARP_CANDIDATE_VERSION -p:RestoreLockedMode=true
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-            ./eng/Validate-Package.ps1 -PackageDirectory artifacts/packages -PackageId $id -ExpectedVersion $env:LITHOSHARP_CANDIDATE_VERSION
+            ./eng/Validate-Package.ps1 -PackageDirectory artifacts/packages -PackageId $package.id -ExpectedVersion $env:LITHOSHARP_CANDIDATE_VERSION
           }
-
-      - name: Pack and validate CLI and project templates
-        shell: pwsh
-        run: |
-          dotnet pack src/LithoSharp.Mdx/LithoSharp.Mdx.csproj --configuration Release --output artifacts/packages -p:Version=${{ env.LITHOSHARP_CANDIDATE_VERSION }} -p:RestoreLockedMode=true
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          ./eng/Validate-Package.ps1 -PackageDirectory artifacts/packages -PackageId LithoSharp.Mdx
-          dotnet pack src/LithoSharp.Tool/LithoSharp.Tool.csproj --configuration Release --output artifacts/packages -p:Version=${{ env.LITHOSHARP_CANDIDATE_VERSION }} -p:RestoreLockedMode=true
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          dotnet pack templates/LithoSharp.ProjectTemplates/LithoSharp.ProjectTemplates.csproj --configuration Release --output artifacts/packages -p:Version=${{ env.LITHOSHARP_CANDIDATE_VERSION }} -p:RestoreLockedMode=true
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          ./eng/Validate-Package.ps1 -PackageDirectory artifacts/packages -PackageId LithoSharp.Tool
-          ./eng/Validate-Package.ps1 -PackageDirectory artifacts/packages -PackageId LithoSharp.ProjectTemplates
-      - name: Pack and validate images
-        shell: pwsh
-        run: |
-          dotnet pack src/LithoSharp.Images/LithoSharp.Images.csproj --configuration Release --output artifacts/packages -p:Version=${{ env.LITHOSHARP_CANDIDATE_VERSION }} -p:RestoreLockedMode=true
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          ./eng/Validate-Package.ps1 -PackageDirectory artifacts/packages -PackageId LithoSharp.Images
-
-      - name: Pack and validate testing
-        shell: pwsh
-        run: |
-          dotnet pack src/LithoSharp.Testing/LithoSharp.Testing.csproj --configuration Release --output artifacts/packages -p:Version=${{ env.LITHOSHARP_CANDIDATE_VERSION }} -p:RestoreLockedMode=true
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          ./eng/Validate-Package.ps1 -PackageDirectory artifacts/packages -PackageId LithoSharp.Testing
+          ./eng/Publish-NativeTool.ps1 -PackageDirectory artifacts/packages -Version $env:LITHOSHARP_CANDIDATE_VERSION -OutputDirectory artifacts/packages
 
       - name: Check package security gate controls
         shell: pwsh
@@ -168,7 +129,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        lane: [Source and CLI, MDX worker, Sample and browser]
+        lane: [Source and CLI, CLI integration, MDX worker, Sample and browser]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -201,11 +162,11 @@ jobs:
       - name: Build
         if: matrix.lane != 'MDX worker'
         run: dotnet build LithoSharp.slnx --no-restore --configuration Release
-      - name: Verify immutable Markdown component pair
+      - name: Verify pinned Syntamark package
         if: matrix.lane == 'Source and CLI'
         run: |
-          node --test eng/markdown/Verify-FixedPair.test.mjs
-          node eng/markdown/Verify-FixedPair.mjs verify-fixed eng/markdown/feed
+          node --test eng/markdown/Verify-FixedPackage.test.mjs
+          node eng/markdown/Verify-FixedPackage.mjs verify-fixed eng/markdown/feed
 
       - name: Verify search excerpts and autocomplete
         if: matrix.lane == 'Source and CLI'
@@ -222,7 +183,7 @@ jobs:
         run: |
           dotnet format style LithoSharp.slnx --diagnostics IDE2001 --exclude tests/LithoSharp.Tests/CompilerDiagnosticPreflightTests.cs --no-restore --verify-no-changes
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          dotnet format whitespace LithoSharp.slnx --exclude src/LithoSharp/HtmlParsing/HtmlCharacterReferences.g.cs tests/fixtures tests/LithoSharp.Tests/Fixtures templates tests/LithoSharp.Tests/CompilerDiagnosticPreflightTests.cs --no-restore --verify-no-changes
+          dotnet format whitespace LithoSharp.slnx --exclude tests/fixtures tests/LithoSharp.Tests/Fixtures tests/LithoSharp.Tests/CompilerDiagnosticPreflightTests.cs --no-restore --verify-no-changes
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           dotnet restore tests/LithoSharp.Tool.Tests/LithoSharp.Tool.Tests.csproj --locked-mode
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -235,20 +196,26 @@ jobs:
         shell: pwsh
         run: ./eng/Test-DependencyZero.ps1 -RepositoryGraph -Output artifacts/dependency-zero-graph.json
 
-      - name: Check actual runtime and Source consumers
+      - name: Check Syntamark runtime and compiler consumers
         if: matrix.lane == 'Source and CLI'
         shell: pwsh
-        run: ./eng/markdown/Test-FixedPairConsumers.ps1
+        run: ./eng/markdown/Test-FixedPackageConsumers.ps1
 
-      - name: Preserve runtime and Source consumer evidence
+      - name: Compare supported Markdown with the isolated reference renderer
+        if: matrix.lane == 'Source and CLI'
+        run: |
+          dotnet restore tests/LithoSharp.MarkdigComparison --locked-mode
+          dotnet test --project tests/LithoSharp.MarkdigComparison --configuration Release --no-restore
+
+      - name: Preserve Syntamark consumer evidence
         if: matrix.lane == 'Source and CLI' && (always())
         uses: actions/upload-artifact@v7.0.2
         with:
-          name: markdown-pair-consumers-ubuntu-24.04-${{ github.run_attempt }}
-          path: artifacts/markdown-pair-consumers/**/*.json
+          name: markdown-package-consumers-ubuntu-24.04-${{ github.run_attempt }}
+          path: artifacts/markdown-package-consumers/**/*.json
           if-no-files-found: ignore
 
-      - name: Check bundled language server and editor units
+      - name: Check CLI language server and editor units
         if: matrix.lane == 'Source and CLI'
         shell: pwsh
         run: |
@@ -263,7 +230,7 @@ jobs:
             npm run vsix:stage
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           } finally { Pop-Location }
-          ./eng/Test-LspDistribution.ps1 -SkipPublish -PublishDirectory extensions/lithosharp-vscode/resources/language-server -Output artifacts/lsp-distribution
+          ./eng/Test-LspDistribution.ps1 -Output artifacts/lsp-distribution
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Check 1.x compatibility gates
@@ -288,42 +255,42 @@ jobs:
       # Separate stages identify a stuck validation script; each has an outer
       # deadline even if an owned process or redirected stream never completes.
       - name: Check CLI tool (net10.0)
-        if: matrix.lane == 'Source and CLI'
+        if: matrix.lane == 'CLI integration'
         timeout-minutes: 10
         shell: pwsh
         run: ./eng/Test-Tool.ps1 -Framework net10.0
 
       - name: Check CLI tool (net11.0)
-        if: matrix.lane == 'Source and CLI'
+        if: matrix.lane == 'CLI integration'
         timeout-minutes: 10
         shell: pwsh
         run: ./eng/Test-Tool.ps1 -Framework net11.0
 
       - name: Check development server control
-        if: matrix.lane == 'Source and CLI'
+        if: matrix.lane == 'CLI integration'
         timeout-minutes: 10
         shell: pwsh
         run: ./eng/Test-ServeControl.ps1
 
       - name: Check MDX watch
-        if: matrix.lane == 'Source and CLI'
+        if: matrix.lane == 'CLI integration'
         timeout-minutes: 10
         shell: pwsh
         run: ./eng/Test-MdxWatch.ps1
 
       - name: Check documentation verification
-        if: matrix.lane == 'Source and CLI'
+        if: matrix.lane == 'CLI integration'
         timeout-minutes: 10
         shell: pwsh
         run: ./eng/Test-DocumentationVerification.ps1
 
       - name: Check OKF CLI
-        if: matrix.lane == 'Source and CLI'
+        if: matrix.lane == 'CLI integration'
         shell: pwsh
         run: ./eng/Test-Okf.ps1 -EvidenceDirectory (Join-Path $env:RUNNER_TEMP 'ls-okf-candidate')
 
       - name: Preserve OKF CLI evidence
-        if: matrix.lane == 'Source and CLI' && (always())
+        if: matrix.lane == 'CLI integration' && (always())
         uses: actions/upload-artifact@v7.0.2
         with:
           name: okf-cli-ubuntu-24.04
@@ -331,7 +298,7 @@ jobs:
           if-no-files-found: ignore
 
       - name: Preserve sanitized MDX watch diagnostics
-        if: matrix.lane == 'Source and CLI' && (always())
+        if: matrix.lane == 'CLI integration' && (always())
         uses: actions/upload-artifact@v7.0.2
         with:
           name: mdx-watch-diagnostics-ubuntu-24.04
@@ -339,26 +306,39 @@ jobs:
           if-no-files-found: ignore
 
       - name: Migration smoke
-        if: matrix.lane == 'Source and CLI'
+        if: matrix.lane == 'CLI integration'
         shell: pwsh
         run: ./eng/Test-MigrationSmoke.ps1
 
       - name: Check migration normalization controls
-        if: matrix.lane == 'Source and CLI'
+        if: matrix.lane == 'CLI integration'
         shell: pwsh
         run: |
           ./eng/Test-MigrationNormalizationGate.ps1 -Output (Join-Path $env:RUNNER_TEMP 'migration-normalization-gate')
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - name: Check asset sample
-        if: matrix.lane == 'Sample and browser'
-        run: dotnet run --project samples/LithoSharp.DocsSample --configuration Release --no-build -- --asset-demo --check --output artifacts/assets-sample-site
-
-      - name: Run sample
-        if: matrix.lane == 'Sample and browser'
+      - name: Check served MDX and blog migration
+        if: matrix.lane == 'CLI integration'
+        shell: pwsh
         run: |
-          dotnet run --project samples/LithoSharp.DocsSample --configuration Release --no-build -- --check --output artifacts/docs-sample-site
-          dotnet run --project samples/LithoSharp.Sample --configuration Release --no-build -- --output artifacts/blog-sample-site
+          dotnet build eng/MigrationReplay/MigrationReplay.csproj -c Release -p:RestoreLockedMode=true
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ./eng/Test-MigrationReplay.ps1
+
+      - name: Generate both samples and check copied public assets
+        if: matrix.lane == 'Sample and browser'
+        shell: pwsh
+        run: |
+          foreach ($sample in @('LithoSharp.DocsSample', 'LithoSharp.Sample')) {
+            Push-Location "samples/$sample"
+            try {
+              dotnet run --configuration Release --no-build
+              if ($LASTEXITCODE) { exit $LASTEXITCODE }
+              if (!(Test-Path 'dist/index.html') -or !(Test-Path 'dist/search-index.json')) { throw "Missing output for $sample" }
+              if ($sample -eq 'LithoSharp.DocsSample' -and
+                (Get-FileHash 'public/asset-demo.txt').Hash -ne (Get-FileHash 'dist/asset-demo.txt').Hash) { throw 'Changed public asset' }
+            } finally { Pop-Location }
+          }
 
       - name: Performance reference export checks
         if: matrix.lane == 'Sample and browser'
@@ -399,39 +379,7 @@ jobs:
       - name: Check production MDX browser behavior
         if: matrix.lane == 'Sample and browser'
         shell: pwsh
-        run: |
-          dotnet run --project samples/LithoSharp.MdxSample --configuration Release --no-build
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          dotnet run --project samples/LithoSharp.MdxSample --configuration Release --no-build -- --next-revision --output .artifacts/next
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          dotnet run --project samples/LithoSharp.MdxSample --configuration Release --no-build -- --offline-disabled --output .artifacts/retired
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $start = [Diagnostics.ProcessStartInfo]::new('node')
-          $start.UseShellExecute = $false
-          $start.CreateNoWindow = $true
-          $start.WindowStyle = [Diagnostics.ProcessWindowStyle]::Hidden
-          $start.ArgumentList.Add('tests/fixtures/mdx-browser/serve.mjs')
-          $start.ArgumentList.Add('samples/LithoSharp.MdxSample/.artifacts/site')
-          $start.ArgumentList.Add('4317')
-          $start.ArgumentList.Add('samples/LithoSharp.MdxSample/.artifacts/next')
-          $start.ArgumentList.Add('samples/LithoSharp.MdxSample/.artifacts/retired')
-          $server = [Diagnostics.Process]::Start($start)
-          try {
-            $ready = $false
-            for ($attempt = 0; $attempt -lt 40; $attempt++) {
-              try { $null = Invoke-WebRequest http://127.0.0.1:4317/guide/static/ -NoProxy; $ready = $true; break }
-              catch { Start-Sleep -Milliseconds 100 }
-            }
-            if (!$ready) { throw 'Static fixture server did not start.' }
-            foreach ($browser in @('chromium', 'firefox')) {
-              $env:LS_BROWSER = $browser
-              node tests/fixtures/mdx-browser/run.mjs
-              if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-            }
-            $env:LS_BROWSER = 'chromium'
-            node tests/fixtures/mdx-browser/offline-update.mjs http://127.0.0.1:4317
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          } finally { if (!$server.HasExited) { $server.Kill($true); $server.WaitForExit() }; $server.Dispose() }
+        run: ./eng/Test-MdxBrowser.ps1
 
       - name: Check sub-path deployment
         if: matrix.lane == 'Sample and browser'
@@ -444,8 +392,8 @@ jobs:
         with:
           name: sample-site-ubuntu-24.04
           path: |
-            artifacts/docs-sample-site
-            artifacts/blog-sample-site
+            samples/LithoSharp.DocsSample/dist
+            samples/LithoSharp.Sample/dist
 
   solution-tests:
     name: Solution tests (ubuntu-24.04, ${{ matrix.framework }}, full)
@@ -471,6 +419,10 @@ jobs:
           $projects = @('tests/LithoSharp.Tests/LithoSharp.Tests.csproj',
             'tests/LithoSharp.LanguageServer.Tests/LithoSharp.LanguageServer.Tests.csproj',
             'src/LithoSharp.Tool/LithoSharp.Tool.csproj')
+          if ($framework -eq 'net11.0') {
+            $projects += @('tests/LithoSharp.Cards.Tests/LithoSharp.Cards.Tests.csproj',
+              'tests/LithoSharp.Compiler.Tests/LithoSharp.Compiler.Tests.csproj')
+          }
           foreach ($project in $projects) {
             dotnet build $project --no-restore --configuration Release --framework $framework
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -490,12 +442,15 @@ jobs:
           $env:LITHOSHARP_T06_OUTPUT = Join-Path $diagnostics 'workspace-resource-series.json'
           $env:LITHOSHARP_WORKSPACE_CANCELLATION_OUTPUT = Join-Path $diagnostics 'workspace-cancellation.json'
           $env:LITHOSHARP_CACHE_WAIT_OBSERVATIONS = Join-Path $diagnostics 'cache-wait'
-          $arguments = @('test', '--solution', 'LithoSharp.slnx', '--no-build', '--configuration', 'Release',
+          $arguments = @('--no-build', '--configuration', 'Release',
             '--framework', $framework, '--verbosity', 'minimal', '--report-trx', '--results-directory', (Join-Path $diagnostics 'solution-trx'))
           if ($framework -eq 'net11.0') {
-            python3 .github/scripts/watch-net11-tests.py (Join-Path $diagnostics 'progress') @arguments
+            python3 .github/scripts/watch-net11-tests.py (Join-Path $diagnostics 'progress') test --solution LithoSharp.slnx @arguments
           } else {
-            dotnet @arguments
+            foreach ($project in @('LithoSharp.Tests', 'LithoSharp.LanguageServer.Tests')) {
+              dotnet test --project "tests/$project/$project.csproj" @arguments
+              if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            }
           }
           exit $LASTEXITCODE
 
@@ -554,32 +509,11 @@ jobs:
           path: artifacts/packages
           digest-mismatch: error
 
-      - name: Check packed CodeFix consumer
+      - name: Check packed compiler extensions and HTML portability
         shell: pwsh
         run: |
-          Add-Type -AssemblyName System.IO.Compression.FileSystem
           $feed = Join-Path $env:GITHUB_WORKSPACE 'artifacts/packages'
-          $env:RA01_NUPKG = Join-Path $feed "LithoSharp.Analyzers.$env:LITHOSHARP_CANDIDATE_VERSION.nupkg"
-          $env:RA01_EXPECTED_PACKAGE_VERSION = $env:LITHOSHARP_CANDIDATE_VERSION
-          $env:RA05_GENERATOR_NUPKG = Join-Path $feed "LithoSharp.Generators.$env:LITHOSHARP_CANDIDATE_VERSION.nupkg"
-          $env:RA06_CODEFIX_NUPKG = Join-Path $feed "LithoSharp.CodeFixes.$env:LITHOSHARP_CANDIDATE_VERSION.nupkg"
-          dotnet restore tests/LithoSharp.CodeFixes.Tests/LithoSharp.CodeFixes.Tests.csproj --locked-mode
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $archive = [IO.Compression.ZipFile]::OpenRead((Join-Path $feed "LithoSharp.$env:LITHOSHARP_CANDIDATE_VERSION.nupkg"))
-          try {
-            foreach ($framework in @('net10.0', 'net11.0')) {
-              $work = Join-Path $env:RUNNER_TEMP "ls-codefix-host/$framework"
-              $env:RA01_CORE_METADATA = Join-Path $work 'LithoSharp.dll'
-              $env:RA01_PAYLOAD_DIR = Join-Path $work 'payload'
-              $env:RA05_EVIDENCE_DIR = Join-Path $work 'evidence'
-              $null = New-Item -ItemType Directory -Path $env:RA05_EVIDENCE_DIR
-              $entry = $archive.GetEntry("lib/$framework/LithoSharp.dll")
-              if (!$entry) { throw "Candidate Core package has no $framework metadata assembly." }
-              [IO.Compression.ZipFileExtensions]::ExtractToFile($entry, $env:RA01_CORE_METADATA)
-              dotnet test --project tests/LithoSharp.CodeFixes.Tests/LithoSharp.CodeFixes.Tests.csproj --no-restore --configuration Release --framework $framework --report-trx --results-directory (Join-Path $work 'trx')
-              if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-            }
-          } finally { $archive.Dispose() }
+          ./eng/Test-CompilerPackage.ps1 -Package (Join-Path $feed "LithoSharp.$env:LITHOSHARP_CANDIDATE_VERSION.nupkg") -Version $env:LITHOSHARP_CANDIDATE_VERSION -OutputDirectory (Join-Path $env:RUNNER_TEMP 'ls-codefix-host')
 
       - name: Preserve packed CodeFix evidence
         if: always()
@@ -588,10 +522,10 @@ jobs:
           name: codefix-package-host-ubuntu-24.04
           path: |
             ${{ runner.temp }}/ls-codefix-host/*/evidence
-            ${{ runner.temp }}/ls-codefix-host/*/trx/*.trx
+            ${{ runner.temp }}/ls-codefix-host/*/trx/**/*.trx
           if-no-files-found: ignore
 
-      - name: Check packed CLI and project templates
+      - name: Check installed CLI initialization, publishing and preview
         shell: pwsh
         run: |
           ./eng/Test-Templates.ps1 -PackageDirectory artifacts/packages -CandidateVersion ${{ env.LITHOSHARP_CANDIDATE_VERSION }}
@@ -621,7 +555,7 @@ jobs:
         run: |
           $baseline = Join-Path $env:RUNNER_TEMP 'baseline-packages'
           $null = New-Item -ItemType Directory -Force -Path $baseline
-          $versions = @($env:LITHOSHARP_BASELINE_VERSION, '2.2.0', '3.0.0', '3.1.0',
+          $versions = @($env:LITHOSHARP_BASELINE_VERSION, '2.2.0', '3.0.0', '3.1.0', '4.0.0',
               $env:LITHOSHARP_PREVIOUS_STABLE_VERSION, $env:LITHOSHARP_PREVIOUS_MAJOR_VERSION, $env:LITHOSHARP_CURRENT_STABLE_VERSION)
           foreach ($version in $versions | Select-Object -Unique) {
             Invoke-WebRequest "https://api.nuget.org/v3-flatcontainer/lithosharp/$version/lithosharp.$version.nupkg" -OutFile (Join-Path $baseline "LithoSharp.$version.nupkg")
@@ -661,7 +595,7 @@ jobs:
           if-no-files-found: ignore
 
   candidate-firefox-delivery:
-    name: Candidate Firefox delivery (ubuntu-latest)
+    name: Candidate browser delivery (ubuntu-latest)
     needs: build-ubuntu
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -671,29 +605,31 @@ jobs:
       - *dotnet
       - *node
       - *platform
-      - *worker
-
       - *candidate-packages
 
-      - name: Restore candidate delivery Firefox
+      - name: Restore candidate delivery browsers
         working-directory: tests/fixtures/mdx-browser
         run: |
           npm ci --ignore-scripts --no-audit --no-fund
-          npx playwright install --with-deps firefox
+          npx playwright install --with-deps chromium firefox
 
       - name: Generate candidate delivery fixtures
         shell: pwsh
         run: ./eng/New-DeliveryBrowserFixture.ps1 -PackageDirectory artifacts/packages -CandidateVersion $env:LITHOSHARP_CANDIDATE_VERSION -WorkerDirectory src/LithoSharp.Mdx/worker -OutputDirectory artifacts/delivery-fixture
 
+      - name: Check candidate Chromium delivery
+        run: node eng/Test-SafariDelivery.mjs --fixture artifacts/delivery-fixture --output artifacts/chromium-delivery --chromium-only
+
       - name: Check candidate Firefox delivery
         run: node eng/Test-SafariDelivery.mjs --fixture artifacts/delivery-fixture --output artifacts/firefox-delivery --firefox-only
 
-      - name: Preserve candidate Firefox delivery evidence
+      - name: Preserve candidate browser delivery evidence
         if: always()
         uses: actions/upload-artifact@v7.0.2
         with:
           name: firefox-delivery-ubuntu-24.04
           path: |
             artifacts/firefox-delivery
+            artifacts/chromium-delivery
             artifacts/delivery-fixture/fixture.json
           if-no-files-found: ignore

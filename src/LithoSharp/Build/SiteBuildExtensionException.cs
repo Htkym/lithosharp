@@ -4,7 +4,7 @@ using LithoSharp.Diagnostics;
 namespace LithoSharp.Build;
 
 /// <summary>Structured diagnostics raised during build preparation, before publication.</summary>
-public sealed class SiteBuildExtensionException : InvalidOperationException
+internal sealed class SiteBuildExtensionException : InvalidOperationException
 {
     /// <summary>Creates a failure with at least one error diagnostic.</summary>
     public SiteBuildExtensionException(IEnumerable<SiteDiagnostic> diagnostics)

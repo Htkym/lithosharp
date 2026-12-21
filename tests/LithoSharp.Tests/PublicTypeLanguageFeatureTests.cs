@@ -10,7 +10,7 @@ public sealed class PublicTypeLanguageFeatureTests
     [Test]
     public async Task ExportedLibraryTypesHaveNoUnionOrClosedAttributes()
     {
-        Type[] libraryTypes = [typeof(SiteGenerator), typeof(DocumentationSite), typeof(PngCodec), typeof(SiteTestHost)];
+        Type[] libraryTypes = [typeof(DocsSite), typeof(MdxRenderer), typeof(SiteTestHost)];
         var attributedTypes = libraryTypes.SelectMany(type => type.Assembly.GetExportedTypes())
             .Where(type => type.CustomAttributes.Any(attribute => attribute.AttributeType.FullName is
                 "System.Runtime.CompilerServices.UnionAttribute" or "System.Runtime.CompilerServices.IsClosedTypeAttribute"))
@@ -22,7 +22,7 @@ public sealed class PublicTypeLanguageFeatureTests
     [Test]
     public async Task CompilerTypesUseTheTargetFrameworkDefinitions()
     {
-        var core = typeof(SiteGenerator).Assembly;
+        var core = typeof(DocsSite).Assembly;
         Type[] compilerTypes = [typeof(IUnion), typeof(UnionAttribute), typeof(IsClosedTypeAttribute)];
         foreach (var type in compilerTypes)
         {

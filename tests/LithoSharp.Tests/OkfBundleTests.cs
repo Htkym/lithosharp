@@ -160,7 +160,7 @@ public sealed class OkfBundleTests
     {
         using var workspace = new TemporaryWorkspace();
         var input = Path.Combine(workspace.Root, "in");
-        var output = Path.Combine(workspace.Root, "out");
+        var output = Path.Combine(workspace.Root, "dist");
         Directory.CreateDirectory(input);
         var document = Encoding.UTF8.GetPreamble().Concat(Encoding.UTF8.GetBytes("---\r\ntype: Reference\r\nunknown: {quoted: \"null\"}\r\n---\r\n# Text\r\n")).ToArray();
         await File.WriteAllBytesAsync(Path.Combine(input, "cafe\u0301.md"), document);
@@ -168,6 +168,8 @@ public sealed class OkfBundleTests
         var bundle = await OkfBundle.ReadAsync(input, new() { AsOf = AsOf });
         var externalCopy = bundle.Files.Single(file => file.Path.EndsWith(".md", StringComparison.Ordinal)).GetOriginalBytes();
         externalCopy[0] = 0;
+        await Assert.That(() => bundle.ExportPreservedAsync(output, new CancellationToken(true))).Throws<OperationCanceledException>();
+        await Assert.That(Directory.EnumerateDirectories(workspace.Root, ".okf-*")).IsEmpty();
         await bundle.ExportPreservedAsync(output);
         await Assert.That(Convert.ToHexString(await File.ReadAllBytesAsync(Path.Combine(output, "cafe\u0301.md")))).IsEqualTo(Convert.ToHexString(document));
         await Assert.That(Convert.ToHexString(await File.ReadAllBytesAsync(Path.Combine(output, "image.png")))).IsEqualTo("00FF112A");
@@ -249,7 +251,7 @@ public sealed class OkfBundleTests
     {
         using var workspace = new TemporaryWorkspace();
         var input = Path.Combine(workspace.Root, "in");
-        var output = Path.Combine(workspace.Root, "out");
+        var output = Path.Combine(workspace.Root, "dist");
         await Write(input, "index.md", "---\nokf_version: \"0.2\"\n---\n");
         await Write(input, "guide.md", "---\ntype: Reference\n---\n# Old snapshot\n\n[Data](data.bin)\n");
         await Write(input, "data.bin", "old-data");
@@ -257,18 +259,15 @@ public sealed class OkfBundleTests
         await Write(input, "guide.md", "---\ntype: Reference\n---\n# New snapshot\n\n[Data](data.bin)\n");
         await Write(input, "data.bin", "new-data");
         var settings = new SiteSettings { BaseUrl = "https://example.test/sub/", Language = "en", TimeZone = "UTC" };
-        var customization = new SiteCustomization { Template = new DocsSiteTemplate(), FaviconSourceDirectory = Path.Combine(workspace.Root, "none") };
-        var first = await new SiteGenerator().GenerateWithOptionsAsync(settings, [], output, false, customization,
-            old.CreateSiteOptions(new("knowledge")) with { BuildTimestamp = AsOf }, CancellationToken.None);
+        await old.CreateSite(settings).BuildAsync(workspace.Root);
         await Assert.That(await File.ReadAllTextAsync(Path.Combine(output, "knowledge", "data.bin"))).IsEqualTo("old-data");
         await Assert.That(await File.ReadAllTextAsync(Path.Combine(output, "knowledge", "guide.html"))).Contains("Old snapshot");
         var source = old.Files.Single(file => file.Path == "guide.md");
-        await Assert.That(first.BuildPlan.Nodes.SelectMany(node => node.Inputs)
-            .Any(value => value.Kind == BuildInputKind.File && value.Key == "guide.md" && value.Value == source.Sha256)).IsTrue();
+        var captured = old.CreateContentCollection(new("knowledge")).Entries.Single(entry => entry.SourcePath == source.Path);
+        await Assert.That(captured.CapturedInputs.Single().Hash).IsEqualTo(source.Sha256);
         var current = await OkfBundle.ReadAsync(input, new() { AsOf = AsOf });
         await Assert.That(current.SnapshotFingerprint).IsNotEqualTo(old.SnapshotFingerprint);
-        await new SiteGenerator().GenerateWithOptionsAsync(settings, [], output, false, customization,
-            current.CreateSiteOptions(new("knowledge")) with { BuildTimestamp = AsOf, PreviousBuildPlan = first.BuildPlan }, CancellationToken.None);
+        await current.CreateSite(settings).BuildAsync(workspace.Root);
         await Assert.That(await File.ReadAllTextAsync(Path.Combine(output, "knowledge", "data.bin"))).IsEqualTo("new-data");
         await Assert.That(await File.ReadAllTextAsync(Path.Combine(output, "knowledge", "guide.html"))).Contains("New snapshot");
     }
@@ -285,7 +284,7 @@ public sealed class OkfBundleTests
     {
         using var workspace = new TemporaryWorkspace();
         var input = Path.Combine(workspace.Root, "in");
-        var output = Path.Combine(workspace.Root, "out");
+        var output = Path.Combine(workspace.Root, "dist");
         await Write(input, "index.md", "---\nokf_version: \"0.2\"\n---\n# Knowledge\n\n[Guide](guide.md)\n");
         await Write(input, "guide.md", """
             ---
@@ -307,16 +306,13 @@ public sealed class OkfBundleTests
         var guide = bundle.Documents.Single(document => document.Path == "guide.md");
         await Assert.That(guide.Citations.Count).IsEqualTo(2);
         await Assert.That(guide.Citations.All(static citation => citation.Source?.Id == "source-a")).IsTrue();
-        var options = bundle.CreateSiteOptions(new("knowledge")) with { BuildTimestamp = AsOf };
-        var customization = new SiteCustomization { Template = new DocsSiteTemplate(), FaviconSourceDirectory = Path.Combine(workspace.Root, "no-favicons") };
-        var settings = new SiteSettings { BaseUrl = "https://example.test/sub/", Language = "en", TimeZone = "UTC" };
-        var built = await new SiteGenerator().GenerateWithOptionsAsync(settings, [], output, false, customization, options, CancellationToken.None);
-        var receipt = built.BuildPlan.Nodes.Single(node => node.Inputs.Any(input => input.Key == "content.sourcePath" && input.Value == "guide.md"));
-        await Assert.That(receipt.Inputs.Any(input => input.Key == "content.inputProfile" && input.Value == "OpenKnowledgeFormat")).IsTrue();
-        await Assert.That(receipt.Inputs.Any(input => input.Key == "content.inputKind" && input.Value == "Concept")).IsTrue();
-        await Assert.That(receipt.Inputs.Single(input => input.Key == "content.inputRelations").Value!).Contains("\"Kind\":\"Auxiliary\"");
-        await Assert.That(built.BuildPlan.Nodes.Any(node => node.Inputs.Any(input => input.Key == "content.sourcePath" && input.Value == "query.sql")
-            && node.Inputs.Any(input => input.Key == "content.inputKind" && input.Value == "Auxiliary"))).IsTrue();
+        var settings = new SiteSettings { BaseUrl = "https://example.test/sub/" };
+        var collection = bundle.CreateContentCollection(new("knowledge"));
+        var entry = collection.Entries.Single(item => item.SourcePath == "guide.md");
+        await Assert.That(entry.InputProfile).IsEqualTo(ContentInputProfile.OpenKnowledgeFormat);
+        await Assert.That(entry.InputKind).IsEqualTo(ContentInputKind.Concept);
+        await Assert.That(entry.InputRelations.Any(link => link.Kind == OkfLinkKind.Auxiliary)).IsTrue();
+        await bundle.CreateSite(settings).BuildAsync(workspace.Root);
         var html = await File.ReadAllTextAsync(Path.Combine(output, "knowledge", "guide.html"));
         await Assert.That(html).Contains("<span class=\"okf-unresolved\" data-okf-target=\"not-written.md\">Missing</span>");
         await Assert.That(html).Contains("href=\"/sub/knowledge/draft.html\"");
@@ -326,11 +322,8 @@ public sealed class OkfBundleTests
         await Assert.That(File.Exists(Path.Combine(output, "knowledge", "draft.html"))).IsTrue();
         await Assert.That(await File.ReadAllTextAsync(Path.Combine(output, "knowledge", "query.sql"))).IsEqualTo("SELECT 'inert';\n");
 
-        var policyOptions = bundle.CreateSiteOptions(new("knowledge"),
-            document => new PageMetadata(document.Metadata?.Title ?? document.ConceptId ?? document.Path, draft: document.Metadata?.Status == "draft"), "hide-declared-drafts/1")
-            with
-        { BuildTimestamp = AsOf };
-        await new SiteGenerator().GenerateWithOptionsAsync(settings, [], output, false, customization, policyOptions, CancellationToken.None);
+        var published = await DocsSite.FromOpenKnowledgeAsync(input, settings, AsOf, includeDrafts: false);
+        await published.BuildAsync(workspace.Root);
         var policyHtml = await File.ReadAllTextAsync(Path.Combine(output, "knowledge", "guide.html"));
         await Assert.That(policyHtml).Contains("data-okf-target=\"draft.md\">Draft</span>");
         await Assert.That(File.Exists(Path.Combine(output, "knowledge", "draft.html"))).IsFalse();

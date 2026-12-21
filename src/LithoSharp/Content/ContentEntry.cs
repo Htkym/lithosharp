@@ -23,20 +23,17 @@ public sealed class ContentEntry<TFrontMatter, TBody>
     internal LocatedYamlMapping? FrontMatterValues { get; init; }
 
     /// <summary>Additional dependencies specific to this entry.</summary>
-    public IReadOnlyList<ContentDependency> DeclaredDependencies
+    internal IReadOnlyList<ContentDependency> DeclaredDependencies
     {
         get;
         init => field = ContentDependency.Snapshot(value ?? throw new ArgumentNullException(nameof(value)));
     } = [];
 
-    /// <summary>Discovery surfaces for this entry. Direct publication is controlled separately by metadata.</summary>
-    public GeneratedPageDerivedSurfaces DerivedSurfaces { get; init; } = GeneratedPageDerivedSurfaces.All;
-
     /// <summary>The explicitly selected input policy, independent of the Markdown body profile.</summary>
-    public ContentInputProfile InputProfile { get; init; } = ContentInputProfile.Markdown;
+    internal ContentInputProfile InputProfile { get; init; } = ContentInputProfile.Markdown;
 
     /// <summary>The role assigned by the selected input policy.</summary>
-    public ContentInputKind InputKind { get; init; } = ContentInputKind.Markdown;
+    internal ContentInputKind InputKind { get; init; } = ContentInputKind.Markdown;
 
     internal IReadOnlyList<OpenKnowledge.OkfLink> InputRelations { get; init; } = [];
 
@@ -67,13 +64,13 @@ public sealed class ContentEntry<TFrontMatter, TBody>
     /// <summary>Input-root-relative source path with slash separators.</summary>
     public string SourcePath { get; }
 
-    public string SourceFingerprint { get; }
+    internal string SourceFingerprint { get; }
 
     public TFrontMatter FrontMatter { get; }
 
     public TBody Body { get; }
 
-    public SiteSourceLocation? SourceLocation { get; }
+    internal SiteSourceLocation? SourceLocation { get; }
 }
 
 // Hash of the exact verified bytes consumed before any text transformation.

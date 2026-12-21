@@ -1,4 +1,4 @@
-using Syntamark.Compilation;
+using Syntamark;
 using LithoSharp.Diagnostics;
 
 namespace LithoSharp.Content.Compilation;
@@ -6,68 +6,56 @@ namespace LithoSharp.Content.Compilation;
 internal static class MarkdownAnalysisAdapter
 {
     internal const string IncompleteAnalysisDiagnosticId = "LSM013";
-    internal const MdAnalysisParts InspectionParts = MdAnalysisParts.FrontMatter | MdAnalysisParts.Headings
-        | MdAnalysisParts.Sections | MdAnalysisParts.Links | MdAnalysisParts.Fences | MdAnalysisParts.UnsupportedSyntax;
-
-    private const int BodyInputLimit = 1024 * 1024;
     private const string BodyScope = "lithosharp";
-    private const MdAnalysisParts BodyParts = MdAnalysisParts.UnsupportedSyntax;
-    private static readonly MdOptions BodyOptions = new(MdInputKind.Body);
+    private const MarkdownAnalysisParts BodyParts = MarkdownAnalysisParts.Syntax | MarkdownAnalysisParts.Headings
+        | MarkdownAnalysisParts.UnsupportedSyntax;
+    internal const MarkdownAnalysisParts InspectionParts = BodyParts | MarkdownAnalysisParts.FrontMatter
+        | MarkdownAnalysisParts.Sections | MarkdownAnalysisParts.Links | MarkdownAnalysisParts.Fences;
+    private static readonly MarkdownParseOptions BodyOptions = new(MarkdownInputKind.Body, profileId: MarkdownProfile.Documentation);
+    private static readonly MarkdownParseOptions CommonMarkBodyOptions = new(MarkdownInputKind.Body, profileId: MarkdownProfile.CommonMark);
+    private static readonly MarkdownParseOptions CommonMarkEditorOptions = CreateEditorOptions(MarkdownInputKind.Body, MarkdownProfile.CommonMark);
+    private static readonly MarkdownParseOptions DocumentationEditorOptions = CreateEditorOptions(MarkdownInputKind.Body, MarkdownProfile.Documentation);
+    private static readonly MarkdownParseOptions EditorOptions = CreateEditorOptions(MarkdownInputKind.Document, MarkdownProfile.Documentation);
     internal static string BodyOptionsHash => BodyOptions.Hash;
 
-    internal static MdOptions BodyOptionsFor(MarkdownOptions options)
+    internal static MarkdownParseOptions BodyOptionsFor(MarkdownOptions options)
     {
         options.Validate();
-        return new MdOptions(MdInputKind.Body, profileId: options.ProfileId);
+        return options.ProfileId == MarkdownProfile.CommonMark ? CommonMarkBodyOptions : BodyOptions;
     }
 
-    internal static MdAnalysisParts BodyPartsFor(MarkdownOptions options) => BodyPartsFor(options, false);
+    internal static MarkdownAnalysisParts BodyPartsFor(MarkdownOptions options, bool retainAgentReadyFacts = false) => BodyParts
+        | (options.ProfileId == MarkdownProfile.Documentation ? MarkdownAnalysisParts.Directives : MarkdownAnalysisParts.None)
+        | (retainAgentReadyFacts ? MarkdownAnalysisParts.Links : MarkdownAnalysisParts.None);
 
-    internal static MdAnalysisParts BodyPartsFor(MarkdownOptions options, bool retainAgentReadyFacts) => BodyParts
-        | (options.ProfileId == MarkdownOptions.LegacyProfile ? MdAnalysisParts.None : MdAnalysisParts.Headings)
-        | (options.ProfileId == MarkdownOptions.DocumentationProfile ? MdAnalysisParts.Syntax : MdAnalysisParts.None)
-        | (retainAgentReadyFacts ? MdAnalysisParts.Links | MdAnalysisParts.Syntax | MdAnalysisParts.UnsupportedSyntax : MdAnalysisParts.None);
+    private static MarkdownParseOptions CreateEditorOptions(MarkdownInputKind kind, string profileId) => new(kind,
+        kind == MarkdownInputKind.Document ? MarkdownFrontMatterRecovery.TreatAsBody : MarkdownFrontMatterRecovery.None,
+        maxInputUtf16: 8 * 1024 * 1024, maxOutputItems: 1024 * 1024, maxScanUnits: 512 * 1024 * 1024, profileId: profileId);
 
-    // Eager public-reader warnings inspect the original, pre-inclusion body. Choose
-    // its budget up front so larger accepted originals do not inherit the final
-    // compiler's stricter input limit or require a second recognition attempt.
-    private static readonly MdOptions OriginalBodyOptions = new(MdInputKind.Body,
-        maxInputUtf16: 8 * 1024 * 1024, maxOutputItems: 1024 * 1024, maxScanUnits: 512 * 1024 * 1024);
+    internal static MarkdownAnalysisResult InspectDocument(string raw, string sourcePath, CancellationToken cancellationToken) =>
+        MarkdownParser.Analyze(raw, InspectionParts, BodyScope, sourcePath, null, EditorOptions, cancellationToken);
 
-    // Editor snapshots already support multi-megabyte documents; compiler hosts keep their stricter defaults.
-    private static readonly MdOptions EditorOptions = new(MdFrontMatterRecovery.TreatAsBody,
-        maxInputUtf16: 8 * 1024 * 1024, maxOutputItems: 1024 * 1024, maxScanUnits: 512 * 1024 * 1024);
+    internal static MarkdownAnalysisResult InspectBody(string body, string sourcePath, MarkdownOptions options,
+        CancellationToken cancellationToken, string? sourceVersion = null, string scopeId = BodyScope,
+        bool compatibilityAdvisories = false)
+    {
+        var parts = compatibilityAdvisories || body.Contains("[^", StringComparison.Ordinal)
+            ? InspectionParts : InspectionParts & ~MarkdownAnalysisParts.UnsupportedSyntax;
+        return MarkdownParser.Analyze(body, parts, scopeId, sourcePath, sourceVersion, EditorBodyOptionsFor(options), cancellationToken);
+    }
 
-    internal static MdAnalysisResult InspectDocument(string raw, string sourcePath, CancellationToken cancellationToken) =>
-        MdParser.AnalyzeWithBlocks(raw, InspectionParts, "lithosharp", sourcePath, null, EditorOptions, cancellationToken);
-
-    internal static MdAnalysisResult InspectBody(string body, string sourcePath, MarkdownOptions options,
-        CancellationToken cancellationToken)
-        => MdParser.AnalyzeWithBlocks(body, InspectionPartsFor(options),
-            BodyScope, sourcePath, null, EditorBodyOptionsFor(options), cancellationToken);
-
-    internal static MdOptions EditorBodyOptionsFor(MarkdownOptions options)
+    internal static MarkdownParseOptions EditorBodyOptionsFor(MarkdownOptions options)
     {
         options.Validate();
-        return new MdOptions(MdInputKind.Body, maxInputUtf16: 8 * 1024 * 1024,
-            maxOutputItems: 1024 * 1024, maxScanUnits: 512 * 1024 * 1024, profileId: options.ProfileId);
+        return options.ProfileId == MarkdownProfile.CommonMark ? CommonMarkEditorOptions : DocumentationEditorOptions;
     }
 
-    internal static MdAnalysisParts InspectionPartsFor(MarkdownOptions options) => InspectionParts
-        | (options.ProfileId == MarkdownOptions.DocumentationProfile ? MdAnalysisParts.Syntax : MdAnalysisParts.None);
+    internal static MarkdownAnalysisResult AnalyzeBody(string body, string? sourcePath, CancellationToken cancellationToken) =>
+        AnalyzeBody(body, sourcePath, BodyOptions, BodyParts | MarkdownAnalysisParts.Directives, null, cancellationToken);
 
-    internal static MdAnalysisResult AnalyzeBody(string body, string? sourcePath, CancellationToken cancellationToken) =>
-        MdParser.AnalyzeWithBlocks(body, BodyParts, BodyScope,
-            BodySourceId(sourcePath), null, BodyOptions, cancellationToken);
-
-    internal static MdAnalysisResult AnalyzeBody(string body, string? sourcePath, MdOptions options,
-        MdAnalysisParts parts, CancellationToken cancellationToken) =>
-        AnalyzeBody(body, sourcePath, options, parts, null, cancellationToken);
-
-    internal static MdAnalysisResult AnalyzeBody(string body, string? sourcePath, MdOptions options,
-        MdAnalysisParts parts, string? sourceVersion, CancellationToken cancellationToken) =>
-        MdParser.AnalyzeWithBlocks(body, parts, BodyScope,
-            BodySourceId(sourcePath), sourceVersion, options, cancellationToken);
+    internal static MarkdownAnalysisResult AnalyzeBody(string body, string? sourcePath, MarkdownParseOptions options,
+        MarkdownAnalysisParts parts, string? sourceVersion, CancellationToken cancellationToken) =>
+        MarkdownParser.Analyze(body, parts, BodyScope, BodySourceId(sourcePath), sourceVersion, options, cancellationToken);
 
     internal static string AgentReadySourceVersion(string body) =>
         "agent-ready/" + MarkdownDocumentFingerprints.ExactBodyCacheHash(body);
@@ -76,29 +64,29 @@ internal static class MarkdownAnalysisAdapter
         string body, string? sourcePath, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(body);
-        var options = body.Length <= BodyInputLimit ? BodyOptions : OriginalBodyOptions;
-        return new MarkdownBodyAnalysisSnapshot(MdParser.AnalyzeWithBlocks(body, BodyParts, BodyScope,
+        var options = body.Length <= BodyOptions.MaxInputUtf16 ? BodyOptions : DocumentationEditorOptions;
+        return new MarkdownBodyAnalysisSnapshot(MarkdownParser.Analyze(body, BodyParts | MarkdownAnalysisParts.Directives, BodyScope,
             BodySourceId(sourcePath), null, options, cancellationToken));
     }
 
     /// <summary>Retains authoritative evidence only for the identical strict body request.</summary>
     internal static MarkdownBodyAnalysisSnapshot? RetainForBody(
         MarkdownBodyAnalysisSnapshot snapshot, string body, string? sourcePath)
-        => RetainForBody(snapshot, body, sourcePath, BodyOptions, BodyParts);
+        => RetainForBody(snapshot, body, sourcePath, BodyOptions, BodyParts | MarkdownAnalysisParts.Directives);
 
     internal static MarkdownBodyAnalysisSnapshot? RetainForBody(
-        MarkdownBodyAnalysisSnapshot snapshot, string body, string? sourcePath, MdOptions options, MdAnalysisParts parts)
+        MarkdownBodyAnalysisSnapshot snapshot, string body, string? sourcePath, MarkdownParseOptions options, MarkdownAnalysisParts parts)
         => RetainForBody(snapshot, body, sourcePath, options, parts, null);
 
     internal static MarkdownBodyAnalysisSnapshot? RetainForBody(
-        MarkdownBodyAnalysisSnapshot snapshot, string body, string? sourcePath, MdOptions options, MdAnalysisParts parts,
+        MarkdownBodyAnalysisSnapshot snapshot, string body, string? sourcePath, MarkdownParseOptions options, MarkdownAnalysisParts parts,
         string? sourceVersion)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
         ArgumentNullException.ThrowIfNull(body);
         var analysis = snapshot.Analysis;
         if (!string.Equals(analysis.RawText, body, StringComparison.Ordinal)
-            || !string.Equals(analysis.ParserVersion, MdParserVersion.Value, StringComparison.Ordinal)
+            || !string.Equals(analysis.ParserVersion, SyntamarkInfo.ParserVersion, StringComparison.Ordinal)
             || !string.Equals(analysis.ProfileId, options.ProfileId, StringComparison.Ordinal)
             || !string.Equals(analysis.OptionsHash, options.Hash, StringComparison.Ordinal)
             || !string.Equals(analysis.ScopeId, BodyScope, StringComparison.Ordinal)
@@ -130,19 +118,22 @@ internal static class MarkdownAnalysisAdapter
     private static string BodySourceId(string? sourcePath) =>
         string.IsNullOrWhiteSpace(sourcePath) ? "body" : sourcePath;
 
-    internal static SiteDiagnostic? IncompleteDiagnostic(MdAnalysisResult analysis, string? sourcePath, int bodyStartLine = 1)
+    internal static SiteDiagnostic? IncompleteDiagnostic(MarkdownAnalysisResult analysis, string? sourcePath, int bodyStartLine = 1)
+        => IncompleteDiagnostic(analysis.Document, sourcePath, bodyStartLine);
+
+    internal static SiteDiagnostic? IncompleteDiagnostic(MarkdownDocument analysis, string? sourcePath, int bodyStartLine = 1)
     {
         var failure = analysis.Diagnostics.FirstOrDefault(item => item.Origin is "input" or "resource");
-        if (analysis.Status != MdParseStatus.Failed && failure is null)
+        if (analysis.Status != MarkdownParseStatus.Failed && failure is null && analysis.Coverage.RawPositions == MarkdownCoverageState.Complete)
             return null;
         SiteSourceLocation? location = null;
         if (!string.IsNullOrWhiteSpace(sourcePath))
         {
             if (failure?.RawSpan is { } range)
             {
-                var source = new SourceText(analysis.RawText);
-                var (line, column) = source.GetLineAndColumn(range.Start);
-                var (endLine, endColumn) = source.GetLineAndColumn(range.End);
+                var source = analysis.Coordinates;
+                var (line, column) = source.GetLinePosition(range.Start);
+                var (endLine, endColumn) = source.GetLinePosition(range.End);
                 location = new SiteSourceLocation(sourcePath, bodyStartLine + line - 1, column,
                     bodyStartLine + endLine - 1, endColumn);
             }
@@ -156,24 +147,49 @@ internal static class MarkdownAnalysisAdapter
                 + (failure is null ? string.Empty : " " + failure.Message), location);
     }
 
-    internal static IReadOnlyList<DocumentHeading> InspectionHeadings(MdAnalysisResult analysis, CancellationToken cancellationToken,
+    internal static string HeadingId(MarkdownHeading heading, MarkdownDocument document)
+    {
+        if (heading.Slug.Length != 0)
+            return heading.Slug;
+        var reserved = document.Headings.Select(h => h.Slug).ToHashSet(StringComparer.Ordinal);
+        var id = "section";
+        for (var suffix = 1; reserved.Contains(id); suffix++)
+            id = $"section-{suffix}";
+        return id;
+    }
+
+    internal static IReadOnlyList<T> Published<T>(MarkdownSyntaxNode? root, MarkdownDocument document, IReadOnlyList<T> facts,
+        Func<T, SourceSpan> span, CancellationToken token)
+    {
+        if (root is null || !document.RawText.Contains("[^", StringComparison.Ordinal))
+            return facts;
+        var hidden = root.DescendantsAndSelf(token).OfType<MarkdownFootnoteDefinitionNode>()
+            .Where(d => d.IsDuplicate || !d.Number.HasValue).Select(d => d.Span).ToArray();
+        if (hidden.Length == 0)
+            return facts;
+        var index = 0;
+        var visible = new List<T>();
+        foreach (var item in facts)
+        {
+            token.ThrowIfCancellationRequested();
+            var start = span(item).Start;
+            while (index < hidden.Length && hidden[index].End <= start)
+                index++;
+            if (index == hidden.Length || start < hidden[index].Start)
+                visible.Add(item);
+        }
+        return visible;
+    }
+
+    internal static IReadOnlyList<DocumentHeading> InspectionHeadings(MarkdownAnalysisResult analysis, CancellationToken cancellationToken,
         int rawOffset = 0)
     {
-        if (analysis.Blocks is not { } blocks || analysis.Headings is not { } facts || analysis.BodySpan is not { } body)
-            return [];
-        var headings = LithoMarkdownCompiler.WalkHeadings(blocks).ToArray();
-        var texts = headings.Select(heading => HeadingText(heading, analysis.ProfileId, cancellationToken)).ToList();
-        var ids = LithoSlug.Assign(texts);
-        var byStart = headings.Select((heading, index) => (Start: body.Start + heading.Span.Start, Index: index))
-            .ToDictionary(heading => heading.Start, heading => heading.Index);
-        var result = new List<DocumentHeading>();
-        foreach (var heading in facts)
+        var result = new List<DocumentHeading>(analysis.Headings?.Count ?? 0);
+        foreach (var heading in Published(analysis.Root, analysis.Document, analysis.Headings ?? [], static h => h.RawSpan, cancellationToken))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (!byStart.TryGetValue(heading.RawSpan.Start, out var index))
-                continue;
-            result.Add(new DocumentHeading(texts[index], ids[index], heading.RawLevel,
-                heading.RawLevel == 1 ? 2 : heading.RawLevel, new SourceSpan(checked(rawOffset + heading.RawSpan.Start), heading.RawSpan.Length))
+            result.Add(new DocumentHeading(heading.Text.Text ?? string.Empty, HeadingId(heading, analysis.Document), heading.RawLevel,
+                heading.RawLevel == 1 ? 2 : heading.RawLevel, heading.RawSpan.Shift(rawOffset))
             {
                 LocalKey = heading.LocalKey,
             });
@@ -181,38 +197,35 @@ internal static class MarkdownAnalysisAdapter
         return result;
     }
 
-    internal static string HeadingText(LithoHeading heading, string profileId, CancellationToken cancellationToken) =>
-        profileId == MarkdownOptions.LegacyProfile
-            ? LithoLegacyTextPolicy.Heading(heading.Inlines, cancellationToken)
-            : MdInlineFacts.Text(heading.Inlines, cancellationToken, includeImageLabels: false).Text ?? string.Empty;
-
-    internal static IReadOnlyList<DocumentLink> InspectionLinks(MdAnalysisResult analysis, CancellationToken cancellationToken,
+    internal static IReadOnlyList<DocumentLink> InspectionLinks(MarkdownAnalysisResult analysis, CancellationToken cancellationToken,
         int rawOffset = 0)
     {
-        var result = new List<DocumentLink>();
-        foreach (var link in analysis.Links ?? [])
+        var result = new List<DocumentLink>(analysis.Links?.Count ?? 0);
+        foreach (var link in Published(analysis.Root, analysis.Document, analysis.Links ?? [], static l => l.RawSpan, cancellationToken))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (link.Kind == MdLinkKind.ReferenceDefinition || link.Target is null)
+            if (link.Kind == MarkdownLinkKind.ReferenceDefinition || link.Target is null)
                 continue;
-            var raw = link.Kind == MdLinkKind.Autolink ? link.Label.Text ?? string.Empty
+            var raw = link.Kind == MarkdownLinkKind.Autolink ? link.Label.Text ?? string.Empty
                 : analysis.RawText.Substring(link.RawSpan.Start, link.RawSpan.Length);
             result.Add(new DocumentLink(raw, link.Target, link.Title, link.Image,
-                new SourceSpan(checked(rawOffset + link.RawSpan.Start), link.RawSpan.Length)));
+                link.RawSpan.Shift(rawOffset)));
         }
-        if (analysis.ProfileId == MarkdownOptions.DocumentationProfile && analysis.Blocks is { } blocks)
+        if (analysis.ProfileId == MarkdownOptions.DocumentationProfile && analysis.Blocks is { } blocks
+            && analysis.RawText.Contains("[^", StringComparison.Ordinal))
         {
             var headings = InspectionHeadings(analysis, cancellationToken);
             var plan = MarkdownFootnoteRenderPlan.Create(blocks, headings.Select(static heading => heading.Id!).ToArray(), cancellationToken);
             foreach (var reference in plan.References)
             {
-                var span = reference.Span.Shift(analysis.BodySpan?.Start ?? 0);
+                var span = reference.Span;
                 result.Add(new DocumentLink(analysis.RawText.Substring(span.Start, span.Length),
                     "#" + plan.DefinitionId(reference.Number!.Value), null, false,
                     span.Shift(rawOffset)));
             }
-            result.Sort(static (left, right) => left.Span.Start.CompareTo(right.Span.Start));
         }
+        if (analysis.ProfileId == MarkdownOptions.DocumentationProfile)
+            result.Sort(static (left, right) => left.Span.Start.CompareTo(right.Span.Start));
         return result;
     }
 }

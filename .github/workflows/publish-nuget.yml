@@ -7,9 +7,9 @@ on:
 
 env:
   DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
-  LITHOSHARP_PREVIOUS_STABLE_VERSION: '4.0.0'
-  LITHOSHARP_PREVIOUS_MAJOR_VERSION: '4.0.0'
-  LITHOSHARP_CURRENT_STABLE_VERSION: '4.0.0'
+  LITHOSHARP_PREVIOUS_STABLE_VERSION: '5.0.0'
+  LITHOSHARP_PREVIOUS_MAJOR_VERSION: '5.0.0'
+  LITHOSHARP_CURRENT_STABLE_VERSION: '5.0.0'
 
 permissions:
   contents: read
@@ -76,12 +76,13 @@ jobs:
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
             ./eng/Validate-Package.ps1 -PackageDirectory artifacts/packages -PackageId $id -ExpectedVersion $version
           }
+          ./eng/Publish-NativeTool.ps1 -PackageDirectory artifacts/packages -Version $version -OutputDirectory artifacts/packages
 
       - name: Preserve validated release packages
         uses: actions/upload-artifact@v7.0.2
         with:
           name: lithosharp-packages-${{ github.ref_name }}
-          path: artifacts/packages/*nupkg
+          path: artifacts/packages/*
           if-no-files-found: error
           overwrite: true
 
@@ -120,19 +121,19 @@ jobs:
           path: artifacts/packages
           digest-mismatch: error
 
-      - name: Check actual runtime and Source consumers
+      - name: Check Syntamark runtime and compiler consumers
         shell: pwsh
-        run: ./eng/markdown/Test-FixedPairConsumers.ps1
+        run: ./eng/markdown/Test-FixedPackageConsumers.ps1
 
-      - name: Preserve runtime and Source consumer evidence
+      - name: Preserve Syntamark consumer evidence
         if: always()
         uses: actions/upload-artifact@v7.0.2
         with:
-          name: markdown-pair-consumers-publish-${{ github.run_attempt }}
-          path: artifacts/markdown-pair-consumers/**/*.json
+          name: markdown-package-consumers-publish-${{ github.run_attempt }}
+          path: artifacts/markdown-package-consumers/**/*.json
           if-no-files-found: ignore
 
-      - name: Check final packaged compiler and template consumers
+      - name: Check final packaged compiler and C# consumers
         shell: pwsh
         run: |
           $output = Join-Path $env:RUNNER_TEMP 'stable-package-consumers'
@@ -146,7 +147,7 @@ jobs:
         run: |
           $baseline = Join-Path $env:RUNNER_TEMP 'baseline-packages'
           $null = New-Item -ItemType Directory -Force -Path $baseline
-          $versions = @('2.2.0', '3.0.0', '3.1.0',
+          $versions = @('2.2.0', '3.0.0', '3.1.0', '4.0.0',
               $env:LITHOSHARP_PREVIOUS_STABLE_VERSION, $env:LITHOSHARP_PREVIOUS_MAJOR_VERSION, $env:LITHOSHARP_CURRENT_STABLE_VERSION)
           foreach ($version in $versions | Select-Object -Unique) {
             Invoke-WebRequest "https://api.nuget.org/v3-flatcontainer/lithosharp/$version/lithosharp.$version.nupkg" -OutFile (Join-Path $baseline "LithoSharp.$version.nupkg")

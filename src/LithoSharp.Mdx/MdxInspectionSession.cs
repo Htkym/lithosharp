@@ -1,15 +1,16 @@
-using Syntamark.Compilation;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using LithoSharp.Build;
 using LithoSharp.Content;
 using LithoSharp.Content.Compilation;
 using LithoSharp.Diagnostics;
 using LithoSharp.Inspection;
+using Syntamark;
 
 namespace LithoSharp.Mdx;
 
 /// <summary>Unresolved import declaration; inspection never executes its target.</summary>
-public sealed class MdxImportInfo
+internal sealed class MdxImportInfo
 {
     internal MdxImportInfo(string specifier, IReadOnlyList<string> names, SiteSourceLocation? location)
     {
@@ -27,9 +28,9 @@ public sealed class MdxImportInfo
 }
 
 /// <summary>DocumentVersion and ProjectGeneration identify the requested snapshot for freshness checks.</summary>
-public sealed record MdxAnalysisOptions(long DocumentVersion = 0, long ProjectGeneration = 0);
+internal sealed record MdxAnalysisOptions(long DocumentVersion = 0, long ProjectGeneration = 0);
 
-public sealed class MdxAnalysisResult
+internal sealed class MdxAnalysisResult
 {
     internal MdxAnalysisResult(
         string sourcePath,
@@ -90,7 +91,7 @@ public sealed class MdxAnalysisResult
 
 /// <summary>Starts its editing worker lazily on first analysis, independent of build/serve lifetime and cancellation.</summary>
 /// <remarks>Uses build preprocessing and MDX syntax transforms without executing imports, SSR, plugins, bundling or network requests. No Markdown fallback, TypeScript transpilation or type checking.</remarks>
-public sealed class MdxInspectionSession : IAsyncDisposable
+internal sealed class MdxInspectionSession : IAsyncDisposable
 {
     private readonly MdxOptions options;
     private readonly MdxWorker worker;
@@ -180,25 +181,26 @@ public sealed class MdxInspectionSession : IAsyncDisposable
                 "Markdown document has no closing front matter marker.",
                 new SiteSourceLocation(sourcePath, split.FailureLine, 1)));
         }
-        var locator = new SourceText(text);
+        var locator = new TextCoordinateIndex(text);
         MdxDocument document = split.Status switch
         {
             FrontMatterSplitStatus.Ok or FrontMatterSplitStatus.EmptyFrontMatter => new MdxDocument(
-                split.Body, locator.GetLineAndColumn(split.BodyStartOffset).Line, split.BodyStartOffset),
+                split.Body, locator.GetLinePosition(split.BodyStartOffset).Line, split.BodyStartOffset),
             FrontMatterSplitStatus.MissingFrontMatter or FrontMatterSplitStatus.UnterminatedFrontMatter =>
                 new MdxDocument(text, 1, 0),
             _ => new MdxDocument(split.Body, 1, 0),
         };
 
         var requestId = Guid.NewGuid().ToString("N");
-        var response = await worker.SendAsync(new
+        var request = new JsonObject
         {
-            protocol = 1,
-            type = "analyze",
-            requestId,
-            sourcePath,
-            text = document.CompilerSource,
-        }, requestId, cancellationToken).ConfigureAwait(false);
+            ["protocol"] = 1,
+            ["type"] = "analyze",
+            ["requestId"] = requestId,
+            ["sourcePath"] = sourcePath,
+            ["text"] = document.CompilerSource,
+        };
+        var response = await worker.SendAsync(request.ToJsonString(), requestId, cancellationToken).ConfigureAwait(false);
         if (!response.GetProperty("success").GetBoolean())
         {
             throw new SiteBuildExtensionException(response.GetProperty("diagnostics").EnumerateArray().Select(diagnostic =>
@@ -291,15 +293,15 @@ public sealed class MdxInspectionSession : IAsyncDisposable
         return line is null ? new SiteSourceLocation(file) : new SiteSourceLocation(file, line, column);
     }
 
-    private static SiteSourceLocation? Locate(SourceText locator, string sourcePath, SourceSpan span)
+    private static SiteSourceLocation? Locate(TextCoordinateIndex locator, string sourcePath, SourceSpan span)
     {
         // Empty is the semantic model's unknown location, not a point at1:1.
         if (span.IsEmpty)
             return null;
         if (span.End <= locator.Text.Length)
         {
-            var (line, column) = locator.GetLineAndColumn(span.Start);
-            var (endLine, endColumn) = locator.GetLineAndColumn(span.End);
+            var (line, column) = locator.GetLinePosition(span.Start);
+            var (endLine, endColumn) = locator.GetLinePosition(span.End);
             return new SiteSourceLocation(sourcePath, line, column, endLine, endColumn);
         }
 

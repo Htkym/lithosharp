@@ -79,12 +79,12 @@ class RunnerContractTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "exactly one"):
                 runner.validate_workloads(invalid)
 
-    def test_default_and_zero_baseline_resolve_to_release_400(self):
+    def test_default_and_zero_baseline_resolve_to_release_500(self):
         with patch.object(runner, "capture", return_value=runner.RELEASE_BASELINE) as capture:
             for supplied in ("", "0" * 40):
                 sha, reason = runner.resolve_baseline(Path("unused"), supplied)
-                self.assertEqual(sha, "23acf58e3dde884acbd0a8a683cff17943f2dfce")
-                self.assertEqual(reason, "released-4.0.0")
+                self.assertEqual(sha, "aba89217e8177fb73371c19290cedcb6cfa5425b")
+                self.assertEqual(reason, "released-5.0.0")
                 self.assertEqual(capture.call_args.args[0][-1], sha + "^{commit}")
 
     def test_net10_comparison_retains_single_target_baseline(self):
@@ -93,6 +93,8 @@ class RunnerContractTests(unittest.TestCase):
         self.assertEqual([item["revision"] for item in report["observations"]], list(runner.ORDER))
         self.assertEqual({row["workload"] for row in report["comparison"]}, set(runner.WORKLOADS))
         self.assertFalse(report["finalStateOutputBytesEqual"])
+        self.assertEqual(report["setup"]["baseline"]["harnessSource"], "selected-revision")
+        self.assertEqual(report["setup"]["candidate"]["harnessSource"], "candidate")
 
     def test_net11_measurement_does_not_require_a_net11_baseline(self):
         report = self.run_comparison("net11.0", "11.0.0", "--candidate-only")
@@ -143,6 +145,9 @@ class RunnerContractTests(unittest.TestCase):
                 product = tree / "src/LithoSharp/LithoSharp.csproj"
                 product.parent.mkdir(parents=True)
                 product.write_text("unchanged " + tree.name)
+                if tree.name == "baseline":
+                    (product.parent / "SiteGenerator.cs").touch()
+                    (target / "Program.cs").write_text("released")
 
             def command(args, tree, log, limit):
                 if args[1] == "restore":
@@ -150,7 +155,8 @@ class RunnerContractTests(unittest.TestCase):
                     self.assertNotIn("--framework", args)
                     self.assertEqual((tree / runner.PROJECT).read_text(),
                                      "net10.0" if tree.name == "baseline" else "net10.0;net11.0")
-                    self.assertEqual((tree / runner.HARNESS / "Program.cs").read_text(), "common")
+                    self.assertEqual((tree / runner.HARNESS / "Program.cs").read_text(),
+                                     "released" if tree.name == "baseline" else "common")
                 if args[1] == "build":
                     self.assertEqual(args[args.index("--framework") + 1], framework)
                     (tree / binary).parent.mkdir(parents=True)

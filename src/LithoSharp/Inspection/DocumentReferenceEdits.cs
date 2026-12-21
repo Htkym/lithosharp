@@ -6,164 +6,66 @@ using Syntamark;
 
 namespace LithoSharp.Inspection;
 
-/// <summary>An exact replacement guarded by the complete source snapshot and editor version.</summary>
-public sealed class DocumentReferenceTextEdit
-{
-    internal DocumentReferenceTextEdit(DocumentReferenceDocument document, RawSpan span, string replacement)
-    {
-        SourcePath = document.SourcePath;
-        Version = document.Version;
-        Start = span.Start;
-        Length = span.Length;
-        ExpectedText = document.Text.Substring(span.Start, span.Length);
-        Replacement = replacement;
-    }
-    public string SourcePath { get; }
-    public long Version { get; }
-    public int Start { get; }
-    public int Length { get; }
-    public string ExpectedText { get; }
-    public string Replacement { get; }
-}
-
-public sealed class DocumentReferenceMove
-{
-    internal DocumentReferenceMove(string sourcePath, string destinationPath) => (SourcePath, DestinationPath) = (sourcePath, destinationPath);
-    public string SourcePath { get; }
-    public string DestinationPath { get; }
-}
-
-/// <summary>A reviewable edit set. Manual scopes remain explicit even when the included edits are safe to apply.</summary>
-public sealed class DocumentReferenceEditPlan
-{
-    private readonly IReadOnlyList<DocumentReferenceDocument> inputs;
-    internal DocumentReferenceEditPlan(IEnumerable<DocumentReferenceDocument> inputs, IEnumerable<DocumentReferenceTextEdit> edits,
-        IEnumerable<DocumentReferenceMove> moves, IEnumerable<string> manualScopes, bool blocked = false)
-    {
-        this.inputs = Array.AsReadOnly(inputs.ToArray());
-        var values = edits.DistinctBy(static edit => (edit.SourcePath, edit.Start, edit.Length, edit.ExpectedText, edit.Replacement))
-            .OrderBy(static edit => edit.SourcePath, StringComparer.Ordinal).ThenBy(static edit => edit.Start).ToArray();
-        var reasons = manualScopes.Distinct(StringComparer.Ordinal).ToList();
-        foreach (var group in values.GroupBy(edit => DocumentReferenceSnapshot.PathKey(edit.SourcePath), StringComparer.OrdinalIgnoreCase))
-        {
-            var previousEnd = -1;
-            var previousStart = -1;
-            foreach (var edit in group)
-            {
-                if (edit.Start < previousEnd || edit.Start == previousStart)
-                {
-                    blocked = true;
-                    reasons.Add("Conflicting source replacements require manual review: " + edit.SourcePath);
-                }
-                previousStart = edit.Start;
-                previousEnd = edit.Start + edit.Length;
-            }
-        }
-        Edits = Array.AsReadOnly(values);
-        Moves = Array.AsReadOnly(moves.ToArray());
-        ManualScopes = Array.AsReadOnly(reasons.ToArray());
-        CanApply = !blocked && (Edits.Count != 0 || Moves.Count != 0);
-    }
-    public IReadOnlyList<DocumentReferenceTextEdit> Edits { get; }
-    public IReadOnlyList<DocumentReferenceMove> Moves { get; }
-    public IReadOnlyList<string> ManualScopes { get; }
-    public bool IsComplete => ManualScopes.Count == 0;
-    public bool CanApply { get; }
-
-    /// <summary>Validates every version and entire original buffer before returning changed text; performs no file writes.</summary>
-    public bool TryApply(IEnumerable<DocumentReferenceDocument> currentDocuments, out IReadOnlyDictionary<string, string> changedDocuments)
-    {
-        ArgumentNullException.ThrowIfNull(currentDocuments);
-        changedDocuments = new ReadOnlyDictionary<string, string>(new Dictionary<string, string>());
-        if (!CanApply)
-            return false;
-        var current = currentDocuments.ToArray();
-        if (current.Any(static document => document is null)
-            || current.GroupBy(document => DocumentReferenceSnapshot.PathKey(document.SourcePath), StringComparer.OrdinalIgnoreCase).Any(static group => group.Count() > 1))
-            return false;
-        DocumentReferenceDocument? Find(string path) => current.FirstOrDefault(document =>
-            StringComparer.OrdinalIgnoreCase.Equals(DocumentReferenceSnapshot.PathKey(document.SourcePath), DocumentReferenceSnapshot.PathKey(path)));
-        foreach (var captured in inputs)
-        {
-            var actual = Find(captured.SourcePath);
-            if (actual is null || actual.Version != captured.Version || actual.ProjectPath != captured.ProjectPath || actual.IsDynamic != captured.IsDynamic
-                || !string.Equals(actual.Text, captured.Text, StringComparison.Ordinal))
-                return false;
-        }
-        foreach (var edit in Edits)
-        {
-            var actual = Find(edit.SourcePath);
-            if (actual is null || actual.Version != edit.Version || edit.Start + edit.Length > actual.Text.Length
-                || !actual.Text.AsSpan(edit.Start, edit.Length).SequenceEqual(edit.ExpectedText))
-                return false;
-        }
-        foreach (var move in Moves)
-            if (Find(move.SourcePath) is null || Find(move.DestinationPath) is not null)
-                return false;
-        var changed = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var group in Edits.GroupBy(static edit => edit.SourcePath, StringComparer.OrdinalIgnoreCase))
-        {
-            var builder = new StringBuilder(Find(group.Key)!.Text);
-            foreach (var edit in group.OrderByDescending(static edit => edit.Start))
-                builder.Remove(edit.Start, edit.Length).Insert(edit.Start, edit.Replacement);
-            changed.Add(group.Key, builder.ToString());
-        }
-        foreach (var move in Moves)
-        {
-            var text = changed.GetValueOrDefault(move.SourcePath) ?? Find(move.SourcePath)!.Text;
-            changed.Remove(move.SourcePath);
-            changed.Add(move.DestinationPath, text);
-        }
-        changedDocuments = new ReadOnlyDictionary<string, string>(changed);
-        return true;
-    }
-}
-
-public sealed partial class DocumentReferenceSnapshot
+internal sealed partial class DocumentReferenceSnapshot
 {
     public DocumentReferenceEditPlan PlanHeadingRename(string sourcePath, int offset, string newText, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
         ArgumentNullException.ThrowIfNull(newText);
         var source = FindDocument(sourcePath);
-        var selected = source?.Syntax.Facts.Headings.FirstOrDefault(heading => Contains(heading.RawSpan, offset));
+        var selected = source?.Headings.Keys.FirstOrDefault(heading => Contains(heading.RawSpan, offset));
         if (selected is null && ResolveAt(sourcePath, offset, cancellationToken) is { State: DocumentReferenceState.Resolved } reference
             && reference.Candidates[0] is { Anchor: not null, Location: not null } destination)
         {
             source = FindDocument(destination.Location.SourcePath);
-            selected = source?.Syntax.Facts.Headings.FirstOrDefault(heading => heading.Anchor == destination.Anchor);
+            selected = source?.Anchors.GetValueOrDefault(destination.Anchor);
         }
         if (source is null || selected?.TextRawSpan is not { } content || source.Syntax.Facts.Status != MarkdownParseStatus.Complete
             || SourceRoutes(source.Document).Count != 1 || !SingleLine(newText) || !Editable(source, content))
             return Blocked("An exact, complete, single-context heading snapshot is required for rename.");
-        var textMap = selected.Text.Map(new RawSpan(0, selected.Text.Text?.Length ?? 0));
+        var textMap = selected.Text.Map(new SourceSpan(0, selected.Text.Text?.Length ?? 0));
         if (textMap.Precision != MarkdownMappingPrecision.Exact || textMap.RawFragments.Count != 1
             || textMap.RawFragments[0] != content)
             return Blocked("Formatted or decoded heading content requires manual review; no imprecise text edit was proposed.");
+        var current = source.Headings[selected];
+        content = HeadingContent(source, selected);
         var replacement = EscapeHeading(newText);
         var updated = source.Document.Text.Remove(content.Start, content.Length).Insert(content.Start, replacement);
-        var reparsed = ParseDocument(new DocumentReferenceDocument(source.Document.SourcePath, updated, source.Document.Version,
-            source.Document.ProjectPath), source.BodyStart, cancellationToken);
+        var revised = new DocumentReferenceDocument(source.Document.SourcePath, updated, source.Document.Version, source.Document.ProjectPath);
+        var reparsed = ParseDocument(revised, source.BodyStart, cancellationToken);
         if (reparsed.Facts.Status != MarkdownParseStatus.Complete
             || reparsed.Facts.Headings.Count != source.Syntax.Facts.Headings.Count)
             return Blocked("The replacement changes the heading structure or exceeds supported analysis limits.");
-        var oldHeadings = source.Syntax.Facts.Headings;
-        var newHeadings = reparsed.Facts.Headings;
-        var selectedIndex = Array.FindIndex(oldHeadings.ToArray(), heading => ReferenceEquals(heading, selected));
-        if (newHeadings[selectedIndex].Text.Text != newText || oldHeadings.Select(static heading => heading.Anchor).Distinct(StringComparer.Ordinal).Count() != oldHeadings.Count)
+        var after = new Parsed(revised, reparsed, source.BodyStart);
+        try
+        {
+            after.Index(cancellationToken);
+        }
+        catch (InvalidDataException failure)
+        {
+            return Blocked(failure.Message);
+        }
+        var selectedIndex = Array.IndexOf(source.Headings.Keys.ToArray(), selected);
+        var newHeadings = after.Headings.Values.ToArray();
+        if (newHeadings.Length != source.Headings.Count || newHeadings[selectedIndex].Text != newText
+            || newHeadings[selectedIndex].Explicit != current.Explicit)
             return Blocked("The requested visible heading cannot be represented unambiguously by this profile.");
-        var renames = oldHeadings.Select((heading, index) => (Before: heading.Anchor, After: newHeadings[index].Anchor))
-            .Where(static item => item.Before != item.After).ToDictionary(static item => item.Before, static item => item.After, StringComparer.Ordinal);
+        var renames = source.Headings.Values.Zip(newHeadings)
+            .ToDictionary(pair => pair.First.Id, pair => pair.Second.Id, StringComparer.Ordinal);
         var edits = new List<DocumentReferenceTextEdit> { new(source.Document, content, replacement) };
         var manual = PlanScopes();
         var route = SourceRoutes(source.Document)[0];
         foreach (var document in parsed)
-            foreach (var link in document.Syntax.Facts.Links)
+            foreach (var link in document.Links)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 var resolved = Resolve(document, new(document.Document, link, null), cancellationToken);
                 if (resolved.State != DocumentReferenceState.Resolved || resolved.Candidates[0].Anchor is not { } anchor
                     || !renames.TryGetValue(anchor, out var renamed) || !SameDocument(route, resolved.Candidates[0].Route))
+                    continue;
+                if (anchor == renamed && Fragment(link.Target!) is { } fragment
+                    && after.Anchors.TryGetValue(Uri.UnescapeDataString(fragment), out var same)
+                    && after.Headings[same].Id == renamed)
                     continue;
                 if (link.TargetRawSpan is not { } span || !Editable(document, span))
                 {
@@ -171,13 +73,15 @@ public sealed partial class DocumentReferenceSnapshot
                     continue;
                 }
                 var raw = document.Document.Text.Substring(span.Start, span.Length);
+                if (AmbiguousDelimiters(raw, link.Target!))
+                    return Blocked("The link uses an encoded delimiter and needs manual review: " + document.Document.SourcePath);
                 var marker = raw.IndexOf('#');
                 if (marker < 0)
                 {
                     manual.Add("The escaped fragment requires an explicit source mapping: " + document.Document.SourcePath);
                     continue;
                 }
-                var encoded = raw[(marker + 1)..].Contains('%') ? Uri.EscapeDataString(renamed) : renamed;
+                var encoded = EncodeAnchor(renamed, raw.AsSpan(marker + 1).Contains('%'));
                 edits.Add(new(document.Document, span, raw[..(marker + 1)] + encoded));
             }
         return Plan(edits, [], manual);
@@ -205,7 +109,6 @@ public sealed partial class DocumentReferenceSnapshot
         return Plan([new(source.Document, span, replacement)], [], manual);
     }
 
-    /// <summary>Plans a physical move and known Markdown references. A new public route is never inferred from the filename.</summary>
     public DocumentReferenceEditPlan PlanMove(string sourcePath, string newSourcePath, string? newPublicPath = null, string? newProjectPath = null,
         CancellationToken cancellationToken = default)
     {
@@ -247,7 +150,7 @@ public sealed partial class DocumentReferenceSnapshot
         var edits = new List<DocumentReferenceTextEdit>();
         var manual = PlanScopes();
         foreach (var document in parsed)
-            foreach (var link in document.Syntax.Facts.Links)
+            foreach (var link in document.Links)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 var resolution = Resolve(document, new(document.Document, link, null), cancellationToken);
@@ -267,6 +170,8 @@ public sealed partial class DocumentReferenceSnapshot
                 if (targetPath.StartsWith("xref:", StringComparison.Ordinal))
                     continue;
                 var raw = document.Document.Text.Substring(span.Start, span.Length);
+                if (AmbiguousDelimiters(raw, link.Target))
+                    return Blocked("The link uses an encoded delimiter and needs manual review: " + document.Document.SourcePath);
                 var rawSuffix = RawSuffix(raw);
                 var rawPath = raw[..(raw.Length - rawSuffix.Length)];
                 var fromRoutes = SourceRoutes(document.Document);
@@ -339,7 +244,7 @@ public sealed partial class DocumentReferenceSnapshot
     private static bool SameDocument(ProjectRouteCandidate left, ProjectRouteCandidate right) =>
         left.ProjectId == right.ProjectId && left.Collection == right.Collection && left.Version == right.Version
         && left.Locale == right.Locale && PathComparer.Equals(PathKey(left.SourcePath), PathKey(right.SourcePath));
-    private static bool Editable(Parsed source, RawSpan span) => source.Syntax.Facts.Status == MarkdownParseStatus.Complete
+    private static bool Editable(Parsed source, SourceSpan span) => source.Syntax.Facts.Status == MarkdownParseStatus.Complete
         && span.Start >= source.BodyStart && span.End <= source.Document.Text.Length
         && Boundary(source.Document.Text, span.Start) && Boundary(source.Document.Text, span.End);
     private static bool Boundary(string text, int offset) => offset == 0 || offset == text.Length
@@ -374,6 +279,14 @@ public sealed partial class DocumentReferenceSnapshot
         .Replace("\"", "%22", StringComparison.Ordinal).Replace("[", "%5B", StringComparison.Ordinal).Replace("]", "%5D", StringComparison.Ordinal);
     private static string EscapeDestination(string value) => NormalizeDestination(value).Replace("&", "&amp;", StringComparison.Ordinal)
         .Replace("\\", "\\\\", StringComparison.Ordinal).Replace("(", "\\(", StringComparison.Ordinal).Replace(")", "\\)", StringComparison.Ordinal);
+    private static bool AmbiguousDelimiters(string raw, string decoded) =>
+        raw != decoded && (raw.Contains("&#", StringComparison.Ordinal)
+            || raw.AsSpan().Count('#') != decoded.AsSpan().Count('#') || raw.AsSpan().Count('?') != decoded.AsSpan().Count('?'));
+
+    private static string EncodeAnchor(string id, bool escape = false) =>
+        escape || id.Any(c => char.IsAscii(c) && !char.IsAsciiLetterOrDigit(c) && c is not ('-' or '_' or '.' or '~'))
+            ? Uri.EscapeDataString(id) : id;
+
     private static string RawSuffix(string raw)
     {
         var marker = raw.IndexOfAny(['?', '#']);

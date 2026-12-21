@@ -7,7 +7,7 @@ using LithoSharp.Routing;
 
 namespace LithoSharp.Quality;
 
-public enum SitePublicationCompatibilityState
+internal enum SitePublicationCompatibilityState
 {
     NotCompared,
     Compatible,
@@ -16,7 +16,7 @@ public enum SitePublicationCompatibilityState
 }
 
 /// <summary>Compares a candidate with an explicitly selected published baseline. Never writes either artifact.</summary>
-public static class SitePublicationCompatibility
+internal static class SitePublicationCompatibility
 {
     /// <summary>Checks published URLs and anchors; allowance keys are exact absolute URLs with optional escaped fragments, and values are nonempty reasons.</summary>
     public static async Task<SiteQualityReport> CompareAsync(SitePublicationManifest current, string? baselineFile,

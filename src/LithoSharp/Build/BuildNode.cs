@@ -2,7 +2,7 @@ using System.Collections.ObjectModel;
 
 namespace LithoSharp.Build;
 
-public sealed class BuildArtifact
+internal sealed class BuildArtifact
 {
     /// <summary>Path validity is checked by the build plan so diagnostics can be reported together.</summary>
     public BuildArtifact(
@@ -26,7 +26,7 @@ public sealed class BuildArtifact
     public string RelativeOutputPath { get; }
 }
 
-public sealed class BuildNode
+internal sealed class BuildNode
 {
     /// <summary>Copies input sequences into an immutable declaration snapshot.</summary>
     public BuildNode(

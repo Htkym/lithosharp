@@ -22,7 +22,7 @@ internal sealed class MdxWorker(MdxOptions options) : IAsyncDisposable
     private WatchLifecycleReason startReason = WatchLifecycleReason.FirstRequest;
     internal int Starts { get; private set; }
 
-    internal async Task<JsonElement> SendAsync(object request, string requestId, CancellationToken cancellationToken)
+    internal async Task<JsonElement> SendAsync(string json, string requestId, CancellationToken cancellationToken)
     {
         await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -65,11 +65,10 @@ internal sealed class MdxWorker(MdxOptions options) : IAsyncDisposable
                 var ready = await ReadMessageAsync(timeout.Token).ConfigureAwait(false);
                 if (ready.GetProperty("protocol").GetInt32() != 1 || ready.GetProperty("type").GetString() != "ready"
                     || ready.GetProperty("node").GetString() != "24.13.0" || ready.GetProperty("mdx").GetString() != "3.1.1"
-                    || ready.GetProperty("react").GetString() != "19.2.4" || ready.GetProperty("esbuild").GetString() != "0.28.2")
+                    || ready.GetProperty("react").GetString() != "19.3.1" || ready.GetProperty("esbuild").GetString() != "0.28.2")
                     throw Failure("LSMDX003", ReadinessMismatchMessage(ready));
             }
             phase = "request-write";
-            var json = JsonSerializer.Serialize(request, MdxJson.Options);
             if (Encoding.UTF8.GetByteCount(json) > options.MaximumMessageBytes)
                 throw Failure("LSMDX003", "MDX request exceeds the configured message size.");
             await process.StandardInput.WriteLineAsync(json.AsMemory(), timeout.Token).ConfigureAwait(false);
@@ -125,7 +124,7 @@ internal sealed class MdxWorker(MdxOptions options) : IAsyncDisposable
         var type = ready.TryGetProperty("type", out var typeItem) && typeItem.ValueKind == JsonValueKind.String
             && typeItem.GetString() == "ready" ? "ready" : "[invalid]";
         return "The worker protocol or toolchain does not match the supported locked versions. "
-            + "Readiness tuple: expected(protocol=1,type=ready,node=24.13.0,mdx=3.1.1,react=19.2.4,esbuild=0.28.2) "
+            + "Readiness tuple: expected(protocol=1,type=ready,node=24.13.0,mdx=3.1.1,react=19.3.1,esbuild=0.28.2) "
             + $"reported(protocol={protocol},type={type},node={Version("node")},mdx={Version("mdx")},react={Version("react")},esbuild={Version("esbuild")})";
     }
 

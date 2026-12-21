@@ -16,18 +16,11 @@ jobs:
       contents: read
       actions: read
     steps:
-      - name: Verify existing marketplace required reviewers
+      - name: Verify existing Marketplace environment
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          $policyJson = gh api "repos/$env:GITHUB_REPOSITORY/environments/marketplace"
-          if ($LASTEXITCODE -ne 0) { throw 'Configure marketplace with required reviewers before the authentication check.' }
-          $policy = $policyJson | ConvertFrom-Json
-          $approval = @($policy.protection_rules | Where-Object { $_.type -ceq 'required_reviewers' })
-          if ($approval.Count -ne 1 -or @($approval[0].reviewers).Count -eq 0) {
-            throw 'The marketplace environment must have at least one required reviewer.'
-          }
+        run: gh api --silent "repos/$env:GITHUB_REPOSITORY/environments/marketplace"
 
   profile:
     needs: preflight

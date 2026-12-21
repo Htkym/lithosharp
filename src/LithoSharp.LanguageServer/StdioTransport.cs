@@ -1,3 +1,5 @@
+using System.Buffers;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
 
@@ -13,12 +15,15 @@ internal sealed class StdioTransport
     private readonly Stream output;
     private readonly Lock writeGate = new();
     private readonly int maxMessageBytes;
+    private ArrayBufferWriter<byte> frame = new(4096);
+    private readonly Utf8JsonWriter writer;
 
     public StdioTransport(int maxMessageBytes = 32 * 1024 * 1024)
     {
         input = Console.OpenStandardInput();
         output = Console.OpenStandardOutput();
         this.maxMessageBytes = maxMessageBytes;
+        writer = new Utf8JsonWriter(frame);
     }
 
     /// <summary>Reads one framed message, or null on stdin EOF (client disconnect).</summary>
@@ -45,17 +50,7 @@ internal sealed class StdioTransport
                 continue;
             }
 
-            byte[]? body;
-            try
-            {
-                body = await ReadExactAsync(length.Value, cancellationToken).ConfigureAwait(false);
-            }
-            catch (SkippedMessageException)
-            {
-                Log("Discarding an overlong LSP message.");
-                continue;
-            }
-
+            var body = await ReadExactAsync(length.Value, cancellationToken).ConfigureAwait(false);
             if (body is null)
             {
                 return null;
@@ -133,9 +128,9 @@ internal sealed class StdioTransport
                         return "\0garbage\0";
                     }
 
-                    var bytes = linePending.GetRange(0, index).ToArray();
+                    var line = Encoding.UTF8.GetString(CollectionsMarshal.AsSpan(linePending)[..index]);
                     linePending.RemoveRange(0, index + 1);
-                    return Encoding.UTF8.GetString(bytes).TrimEnd('\r');
+                    return line.TrimEnd('\r');
                 }
             }
 
@@ -159,35 +154,23 @@ internal sealed class StdioTransport
                 return "\0garbage\0";
             }
 
-            linePending.AddRange(lineBuffer.Take(read));
+            linePending.AddRange(lineBuffer.AsSpan(0, read));
         }
     }
 
-    private sealed class SkippedMessageException : Exception;
-
-    private async Task<byte[]?> ReadExactAsync(int count, CancellationToken cancellationToken)
+    private async ValueTask<byte[]?> ReadExactAsync(int count, CancellationToken cancellationToken)
     {
-        // The line reader may have already buffered body bytes; drain those first.
-        while (linePending.Count < count)
+        var body = GC.AllocateUninitializedArray<byte>(count);
+        var filled = Math.Min(count, linePending.Count);
+        CollectionsMarshal.AsSpan(linePending)[..filled].CopyTo(body);
+        linePending.RemoveRange(0, filled);
+        while (filled < count)
         {
-            if (linePending.Count > maxMessageBytes)
-            {
-                linePending.Clear();
-                await DrainAsync(count, cancellationToken).ConfigureAwait(false);
-                throw new SkippedMessageException();
-            }
-
-            var read = await input.ReadAsync(lineBuffer.AsMemory(), cancellationToken).ConfigureAwait(false);
+            var read = await input.ReadAsync(body.AsMemory(filled), cancellationToken).ConfigureAwait(false);
             if (read == 0)
-            {
                 return null;
-            }
-
-            linePending.AddRange(lineBuffer.Take(read));
+            filled += read;
         }
-
-        var body = linePending.GetRange(0, count).ToArray();
-        linePending.RemoveRange(0, count);
         return body;
     }
 
@@ -211,15 +194,25 @@ internal sealed class StdioTransport
     }
 
     /// <summary>Writes one framed message. The only stdout writer.</summary>
-    public void WriteMessage(string json)
+    public void WriteMessage(Action<Utf8JsonWriter> format)
     {
-        var bytes = Encoding.UTF8.GetBytes(json);
-        var header = Encoding.ASCII.GetBytes($"Content-Length: {bytes.Length}\r\n\r\n");
         lock (writeGate)
         {
-            output.Write(header, 0, header.Length);
-            output.Write(bytes, 0, bytes.Length);
+            frame.ResetWrittenCount();
+            writer.Reset(frame);
+            format(writer);
+            writer.Flush();
+            Span<byte> header = stackalloc byte[48];
+            if (!System.Text.Unicode.Utf8.TryWrite(header, $"Content-Length: {frame.WrittenCount}\r\n\r\n", out var count))
+                throw new InvalidOperationException("Cannot format the message length.");
+            output.Write(header[..count]);
+            output.Write(frame.WrittenSpan);
             output.Flush();
+            if (frame.Capacity > 1024 * 1024)
+            {
+                frame = new(4096);
+                writer.Reset(frame);
+            }
         }
     }
 

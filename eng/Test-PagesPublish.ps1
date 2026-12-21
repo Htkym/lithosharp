@@ -39,12 +39,11 @@ foreach ($package in (Get-Content -LiteralPath (Join-Path $repo 'eng/release-pac
     [xml] $project = Get-Content -LiteralPath (Join-Path $repo $package.project) -Raw
     if (@($project.SelectNodes('/Project/PropertyGroup/Version') | ForEach-Object { $_.InnerText }) -cnotcontains $version) { throw 'Pages release tag must match every release package version.' }
 }
-$pair = Get-Content -LiteralPath (Join-Path $repo 'eng/markdown/component-pair.json') -Raw | ConvertFrom-Json
-if ($pair.componentVersion -match '-') { throw 'Pages requires the accepted published stable Syntamark pair, not the active preview pair.' }
+$component = Get-Content -LiteralPath (Join-Path $repo 'eng/markdown/component.json') -Raw | ConvertFrom-Json
+if ($component.componentVersion -match '-') { throw 'Pages requires the accepted published stable Syntamark package.' }
 if ($Check -eq 'Configuration') { return }
 
 & "$PSScriptRoot/Test-MainRelease.ps1" -CiWorkflow build.yml -ReleaseTag $ReleaseTag
-# Reuse the stable-pair gate, including live source/producer/NuGet archive checks.
 & "$PSScriptRoot/Test-ReleasePipeline.ps1" -Check CoreTag -Tag $ReleaseTag
 $json = gh api --method GET --paginate --slurp "repos/$env:GITHUB_REPOSITORY/actions/workflows/publish-nuget.yml/runs" -f "head_sha=$env:GITHUB_SHA" -f event=push -f per_page=100
 if ($LASTEXITCODE -ne 0) { throw 'Could not read NuGet publication evidence.' }

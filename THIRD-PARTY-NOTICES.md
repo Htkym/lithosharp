@@ -3,14 +3,30 @@
 LithoSharp redistributes, or depends on, the following third-party packages.
 Each remains under its own license.
 
-## Syntamark and Syntamark.Source
+## Syntamark
 
-- License: MIT
-- Project: https://github.com/Htkym/syntamark
-- The selected runtime/Source pair supplies Markdown, native YAML and raw source facts.
-  Compiler packages embed the selected portable source; the CLI and bundled
-  language server redistribute the runtime. The unchanged upstream notice is
-  retained in `licenses/Syntamark.LICENSE.txt`.
+LithoSharp uses [Syntamark 4.0.1](https://github.com/Htkym/syntamark/tree/v4.0.1)
+under the MIT license. The compiler extensions ship the netstandard2.0 DLL.
+The CLI and language server use the runtime build. The original license is in
+`licenses/Syntamark.LICENSE.txt`.
+
+The parser includes character references from the WHATWG HTML Living Standard
+under the BSD 3-Clause license and case-folding data from Unicode 15.1.0.
+See `licenses/WHATWG.LICENSE.txt` and `licenses/Unicode.LICENSE.txt`.
+The separate notice for LithoSharp's HTML data is in `licenses/WHATWG.HTML.LICENSE.txt`.
+
+## AngleSharp
+
+The external HTML inspector uses [AngleSharp](https://github.com/AngleSharp/AngleSharp)
+under the MIT license. The packages include the original notice in
+`licenses/AngleSharp.LICENSE.txt`.
+
+## Roslyn
+
+The CLI and API compiler redistribute Microsoft.CodeAnalysis.Common and
+Microsoft.CodeAnalysis.CSharp. The tool includes the [upstream MIT license](https://github.com/dotnet/roslyn/blob/efce03834f5f09f0113627c85de5a2fab93c0950/License.txt)
+in `licenses/Roslyn.LICENSE.txt` and the packages’ original notices in
+`licenses/Roslyn.ThirdPartyNotices.rtf`.
 
 ## Historical YamlDotNet notices
 
@@ -30,10 +46,6 @@ Each remains under its own license.
 
 ## Bundled redistribution notices
 
-The generator and analyzer embed Syntamark portable source. The CLI and language
-server redistribute its runtime. These distributions retain the upstream notice
-in `licenses/Syntamark.LICENSE.txt` alongside `THIRD-PARTY-NOTICES.md`.
-
 Historical repository-only notices are `licenses/YamlDotNet.LICENSE.txt` from
 upstream v18.1.0 and `licenses/SkiaSharp.LICENSE.txt` and
 `licenses/SkiaSharp.THIRD-PARTY-NOTICES.txt` from the official 4.153.1 packages.
@@ -44,7 +56,7 @@ restored separately through NuGet or npm retain their own upstream notices.
 
 ## WHATWG HTML named character references
 
-The internal HTML tokenizer contains the 2,231 named character reference entries
+The shared HTML literal scanner contains the 2,231 named character reference entries
 from https://html.spec.whatwg.org/entities.json, retrieved on 2026-10-09.
 The generated representation and provenance are recorded under eng/html/.
 Upstream source code portions are available under the BSD 3-Clause license;

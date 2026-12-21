@@ -1,17 +1,13 @@
-import * as path from 'node:path';
+import { resolveCli, type CliCommand, type ResolveOptions } from './cliResolver.js';
 
-/** Resolution never starts a process or reads workspace paths before trust. */
-export function resolveLanguageServerCommand(
-  isTrusted: boolean,
-  explicitPath: string,
-  extensionPath: string,
-  isFile: (file: string) => boolean,
-): string[] | undefined {
-  if (!isTrusted) return undefined;
-  const explicit = explicitPath.trim();
-  if (explicit !== '') {
-    return /\.dll$/i.test(explicit) ? ['dotnet', explicit] : [explicit];
-  }
-  const dll = path.join(extensionPath, 'resources', 'language-server', 'LithoSharp.LanguageServer.dll');
-  return isFile(dll) ? ['dotnet', dll] : undefined;
+export async function resolveLanguageServerCommand(
+  options: ResolveOptions,
+  override: string,
+): Promise<CliCommand | undefined> {
+  if (!options.isTrusted) return undefined;
+  const explicit = override.trim();
+  if (explicit) return { command: /\.dll$/i.test(explicit) ? ['dotnet', explicit] : [explicit], cwd: undefined };
+  const cli = await resolveCli(options);
+  if (cli.kind === 'missing') return undefined;
+  return { command: [...cli.command.command, 'lsp'], cwd: cli.command.cwd };
 }

@@ -12,17 +12,21 @@ sources:
 
 ## The shape of the API
 
-The whole flow is three calls: read posts, optionally validate, then generate.
+`BlogSampleFactory` returns a `DocsSite` with a `BlogSiteTemplate`.
+The generator reads the Markdown files in `content/` and creates a page for each published entry.
 
 ## A minimal program
 
-Point `MarkdownPostReader` at a content folder, pass the posts to `SiteGenerator`,
-and write the result to an output directory. Customization such as UI text, theme
-colors, extra pages, and content validation is supplied through `SiteCustomization`.
+```csharp
+using LithoSharp;
 
-## Customizing output
+var blog = new DocsSite { Template = new BlogSiteTemplate() };
+await blog.BuildAsync(Directory.GetCurrentDirectory());
+```
 
-Turn on `GenerateLlmsTxt` to emit an `llms.txt` summary for language models, swap the
-theme brand prefix, or add your own `IContentValidator` to enforce house rules on every
-post. This sample selects `BlogSiteTemplate`; omit that setting to use the default
-Docs template.
+## Inspect the output
+
+Look for `index.html`, the post pages and `search-index.json` under `dist/`.
+The default Agent Ready output includes `llms.txt` and the Markdown version of each post.
+
+Use `llms-index.json` to find the Markdown URL of a post by title. Open the corresponding file under `dist/` to review the text a reader can retrieve.

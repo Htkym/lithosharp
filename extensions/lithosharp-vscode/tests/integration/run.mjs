@@ -156,7 +156,7 @@ if (installed) {
     assert.ok(/^(?:out\/src\/|resources\/)/.test(relative) && !relative.split('/').includes('..') && !path.isAbsolute(relative), 'Unsafe payload path.');
     assert.match(expected, /^[a-f0-9]{64}$/);
   }
-  assert.ok(payloadHashes['out/src/extension.js'] && payloadHashes['resources/language-server/LithoSharp.LanguageServer.dll']);
+  assert.ok(payloadHashes['out/src/extension.js'] && payloadHashes['out/src/languageServer.js'] && !payloadHashes['resources/language-server/LithoSharp.LanguageServer.dll']);
   await code(['--install-extension', archivePath, ...profile]);
   for (const entry of await fs.readdir(extensions, { withFileTypes: true })) {
     if (!entry.isDirectory()) continue;
@@ -217,7 +217,7 @@ if (goldenPath) {
     assert.match(item.sha256, /^[a-f0-9]{64}$/i);
     return item.file;
   });
-  assert.deepEqual((await fs.readdir(feed)).filter(name => name.endsWith('.nupkg')).sort(), [...names].sort(), 'Feed must contain exactly nine candidate nupkgs.');
+  assert.deepEqual((await fs.readdir(feed)).filter(name => name.endsWith('.nupkg')).sort(), [...names].sort(), 'Feed must contain only the candidate nupkgs.');
   const packageHashes = {};
   let toolZip;
   for (const item of report.packages) {
@@ -241,8 +241,8 @@ if (goldenPath) {
   const config = path.join(workspace, 'NuGet.Config');
   const componentFeed = path.join(owned, 'markdown-fixed');
   const repo = path.resolve(root, '..', '..');
-  const pair = JSON.parse(await fs.readFile(path.join(repo, 'eng', 'markdown', 'component-pair.json'), 'utf8'));
-  assert.deepEqual(report.markdownComponent, pair.artifacts.runtime, 'Producer fixed runtime differs from the checked-out immutable pair.');
+  const markdownComponent = JSON.parse(await fs.readFile(path.join(repo, 'eng', 'markdown', 'component.json'), 'utf8'));
+  assert.deepEqual(report.markdownComponent, markdownComponent, 'Producer Syntamark package differs from the checked-out manifest.');
   await exec('pwsh', ['-NoProfile', '-File', path.join(repo, 'eng', 'markdown', 'Copy-FixedRuntime.ps1'), '-PackageDirectory', componentFeed],
     { env: { ...process.env, ...isolatedEnv }, windowsHide: true, timeout: 120000, maxBuffer: 8 * 1024 * 1024 });
   await fs.writeFile(config, '<?xml version="1.0" encoding="utf-8"?><configuration><packageSources><clear/><add key="candidate" value="'
@@ -282,13 +282,17 @@ if (goldenPath) {
   await fs.writeFile(path.join(workspace, 'site.csproj'), '<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net10.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable><CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies></PropertyGroup><ItemGroup><PackageReference Include="LithoSharp" Version="'
     + escapeXml(packageVersion) + '"/></ItemGroup></Project>');
   await fs.writeFile(path.join(workspace, 'SiteFactory.cs'), [
-    'using LithoSharp; using LithoSharp.Configuration; using LithoSharp.Content;',
+    'using LithoSharp; using LithoSharp.Configuration; using System.Reflection.Metadata;',
     'public sealed class FixtureFactory : ISiteFactory {',
-    'public async Task<SiteDefinition> CreateAsync(SiteFactoryContext context, CancellationToken cancellationToken = default) {',
+    'public async Task<DocsSite> CreateAsync(SiteFactoryContext context, CancellationToken cancellationToken = default) {',
     'var loadedCore = typeof(SiteSettings).Assembly.Location;',
-    'await File.WriteAllTextAsync(Environment.GetEnvironmentVariable("LITHOSHARP_TEST_LOADED_CORE_RECEIPT") ?? throw new InvalidOperationException("Missing isolated loaded-Core receipt path"), System.Text.Json.JsonSerializer.Serialize(new { path=loadedCore, sha256=Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(await File.ReadAllBytesAsync(loadedCore, cancellationToken))).ToLowerInvariant(), factoryPath=typeof(FixtureFactory).Assembly.Location }), cancellationToken);',
-    'var posts = await new MarkdownPostReader().ReadAllAsync(Path.Combine(context.ProjectDirectory, "content"));',
-    'return new SiteDefinition(new SiteSettings { Title="Installed VSIX fixture", BaseUrl="https://example.com/", Language="en", TimeZone="UTC" }, posts) { OutputDirectory="dist" };',
+    'var factoryPath = Path.Combine(context.ProjectDirectory, "bin", "Release", "net10.0", "site.dll");',
+    'using var image = new System.Reflection.PortableExecutable.PEReader(File.OpenRead(factoryPath));',
+    'var metadata = image.GetMetadataReader();',
+    'var builtModule = metadata.GetGuid(metadata.GetModuleDefinition().Mvid);',
+    'var loadedModule = typeof(FixtureFactory).Module.ModuleVersionId;',
+    'await File.WriteAllTextAsync(Environment.GetEnvironmentVariable("LITHOSHARP_TEST_LOADED_CORE_RECEIPT") ?? throw new InvalidOperationException("Missing isolated loaded-Core receipt path"), System.Text.Json.JsonSerializer.Serialize(new { path=loadedCore, sha256=Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(await File.ReadAllBytesAsync(loadedCore, cancellationToken))).ToLowerInvariant(), factoryPath, builtModule, loadedModule }), cancellationToken);',
+    'return new DocsSite { Site = new SiteSettings { Title="Installed VSIX fixture", BaseUrl="https://example.com/", Language="en", TimeZone="UTC" }, OutputDir="dist" };',
     '} }',
   ].join('\n'));
   await fs.writeFile(path.join(workspace, 'content', 'hello.md'), '---\ntitle: Installed fixture\ndate: 2024-01-01\n---\n# Installed fixture\n\ninstalled-vsix-fixture-marker\n\n[First reference](./target.md#target-heading)\n[Second reference](./target.md#target-heading)\n');
@@ -297,7 +301,7 @@ if (goldenPath) {
   await fs.writeFile(path.join(userData, 'User', 'settings.json'), JSON.stringify(settings));
   packageProvenance = { version: packageVersion, feed, packageHashes, tool, shimHash: await fileHash(tool),
     toolDll, toolPayloadHashes, expectedSiteCoreAssemblyHash: coreAssemblyHash,
-    nugetPackages: isolatedEnv.NUGET_PACKAGES, markdownComponentFeed: componentFeed, markdownComponent: pair.artifacts.runtime,
+    nugetPackages: isolatedEnv.NUGET_PACKAGES, markdownComponentFeed: componentFeed, markdownComponent,
     sourceMapping: 'LithoSharp* from exact candidate feed; Syntamark from verified fixed component feed' };
   await fs.writeFile(path.join(owned, 'package-provenance.json'), JSON.stringify(packageProvenance, null, 2));
 }

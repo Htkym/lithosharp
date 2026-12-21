@@ -42,15 +42,16 @@ if (process.env['LITHOSHARP_TL01_EVIDENCE']) {
       const text = '---\r\ntitle: Position\r\n---\r\n\r\n😀 [^note]\r\n';
       await fs.writeFile(file, text);
       const doc = await vscode.workspace.openTextDocument(file); await vscode.window.showTextDocument(doc);
-      await wait(() => vscode.languages.getDiagnostics(doc.uri).some(d => String(d.code) === 'LIT001'));
-      const diagnostic = vscode.languages.getDiagnostics(doc.uri).find(d => String(d.code) === 'LIT001')!;
-      assert.equal(diagnostic.range.start.line, 4); assert.equal(diagnostic.range.start.character, 3);
+      await wait(() => vscode.languages.getDiagnostics(doc.uri).some(d => String(d.code) === 'LMD031'));
+      const diagnostic = vscode.languages.getDiagnostics(doc.uri).find(d => String(d.code) === 'LMD031')!;
+      assert.equal(diagnostic.range.start.line, 4); assert.equal(diagnostic.range.start.character, 5);
+      assert.equal(doc.getText(diagnostic.range), 'note');
       record['markdown'] = { text, version: doc.version, id: String(diagnostic.code), severity: diagnostic.severity,
         range: [diagnostic.range.start.line, diagnostic.range.start.character, diagnostic.range.end.line, diagnostic.range.end.character] };
       await wait(async () => (await output()).includes('Language server bundled Core:'));
       await vscode.commands.executeCommand('lithosharp.preflight', 'static');
       await wait(async () => (await output()).includes('Preflight static:'));
-      const first = await output(); assert.match(first, /"id": "LIT001"/); assert.match(first, /"line": 5/); assert.match(first, /"column": 4/);
+      const first = await output(); assert.match(first, /"id": "LMD031"/); assert.match(first, /"line": 5/); assert.match(first, /"column": 6/);
       await assert.rejects(fs.access(path.join(workspace, 'calls.txt')));
       await vscode.commands.executeCommand('lithosharp.preflight', 'trusted');
       await wait(async () => (await output()).includes('Preflight trusted:'));

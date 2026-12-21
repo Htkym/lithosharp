@@ -36,21 +36,24 @@ test('schema acquisition preserves the generated contract and exact NFC input-se
 });
 
 test('profile and component acquisition accepts one explicit contract and rejects mixed context', () => {
-  assert.equal(acquireProjectEvidence([node()], root, 'site', 1)!.markdownProfileId, 'lithosharp-markdown/1');
+  assert.equal(acquireProjectEvidence([node()], root, 'site', 1)!.markdownProfileId, 'syntamark/4');
   const component = { Name: 'badge', PropsTypeName: 'BadgeProps', SchemaJson: schemaJson, Fingerprint: 'a'.repeat(64) };
-  const configured = node([input('markdown.profile', 'syntamark-docs/2'), input('markdown.components', JSON.stringify([component]))]);
+  const configured = node([input('markdown.profile', 'syntamark/4'), input('markdown.components', JSON.stringify([component]))]);
   const evidence = acquireProjectEvidence([configured], root, 'site', 1)!;
   assert.deepEqual(evidence.markdownComponents, [{ name: 'badge', propsTypeName: 'BadgeProps', schemaJson, fingerprint: 'a'.repeat(64) }]);
   assert.equal(acquireProjectEvidence([configured, node([input('markdown.profile', 'commonmark/0.31.2')])], root, 'site', 1), undefined);
   assert.equal(acquireProjectEvidence([node([input('markdown.profile', 'unknown')])], root, 'site', 1), undefined);
-  assert.equal(acquireProjectEvidence([node([input('markdown.components', JSON.stringify([component]))])], root, 'site', 1), undefined);
-  assert.equal(acquireProjectEvidence([node([input('markdown.profile', 'syntamark-docs/2'),
+  const defaults = acquireProjectEvidence([node([input('markdown.components', JSON.stringify([component]))])], root, 'site', 1)!;
+  assert.deepEqual(defaults.markdownComponents, evidence.markdownComponents);
+  assert.equal(acquireProjectEvidence([node([input('markdown.profile', 'commonmark/0.31.2'),
+    input('markdown.components', JSON.stringify([component]))])], root, 'site', 1), undefined);
+  assert.equal(acquireProjectEvidence([node([input('markdown.profile', 'syntamark/4'),
     input('markdown.components', JSON.stringify([component, component]))])], root, 'site', 1), undefined);
   const semanticRulesJson = JSON.stringify({ schemaVersion: '1.0', rules: [{ kind: 'Reference', field: 'target' }] });
-  const withRules = node([input('markdown.profile', 'syntamark-docs/2'),
+  const withRules = node([input('markdown.profile', 'syntamark/4'),
     input('markdown.components', JSON.stringify([{ ...component, SemanticRulesJson: semanticRulesJson }]))]);
   assert.equal(acquireProjectEvidence([withRules], root, 'site', 1)!.markdownComponents[0]!.semanticRulesJson, semanticRulesJson);
-  const unsupportedRules = node([input('markdown.profile', 'syntamark-docs/2'),
+  const unsupportedRules = node([input('markdown.profile', 'syntamark/4'),
     input('markdown.components', JSON.stringify([{ ...component, SemanticRulesJson: '{"schemaVersion":"future","rules":[]}' }]))]);
   assert.equal(acquireProjectEvidence([unsupportedRules], root, 'site', 1), undefined);
   const unsupported = node();

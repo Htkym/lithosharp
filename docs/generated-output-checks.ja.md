@@ -2,17 +2,10 @@
 
 [English](generated-output-checks.md)
 
-検査したい成果物に応じてコマンドを選んでください。
-
-| コマンド | 対象 | 実行する処理 |
-| --- | --- | --- |
-| `check [project]` | 新しく一時生成するサイト | プロジェクトをコンパイルし、ファクトリの実行、生成、検証を行います。 |
-| `check-output --output <directory> --base-url <url>` | 既存の配布用ディレクトリ | 再生成せずに、現在のファイルを読み取って検証します。 |
-
-C#スキーマ、型付き参照、コンテンツ読み込みの段階の後に本検査を使ってください。これらの段階では、独自レイアウトやその後のファイル編集によって実際に出力された内容を証明できません。[Docsサンプル](../samples/LithoSharp.DocsSample/README.ja.md#cの型定義から生成物の検査まで)では正常な生成と、生成後の不正なリンクを`LSQ001`で検出する例を分けています。診断の一覧は[サイト品質](site-quality.ja.md)を参照してください。
+サイトを変更したときは `lithosharp build` で一時出力を検査して公開用のファイルを生成します。現在の出力を置き換えずに検査するには `build --dry-run` を使います。既存の配信ファイルを再生成せずに調べる場合は、次のコマンドを実行します。
 
 ```powershell
-lithosharp check-output --output dist --base-url https://example.com/guide/ --format json
+lithosharp verify-dist --output dist --base-url https://example.com/guide/ --format json
 ```
 
 ベースURLには実際に公開するHTTPまたはHTTPSのURLを、ベースパスも含めて指定します。
@@ -23,12 +16,7 @@ lithosharp check-output --output dist --base-url https://example.com/guide/ --fo
 
 このコマンドはプロジェクトの検索やコンパイル、ファクトリの呼び出し、ファイルの生成、
 出力の修復、レポートファイルの保存、永続キャッシュの読み書きを行いません。
-外部URLへのリクエストは`--http`を明示した場合だけ行います。ライブラリからは次のように呼び出せます。
-
-```csharp
-var report = await LithoSharp.Quality.GeneratedSiteInspector.InspectAsync(
-    outputDirectory, "https://example.com/guide/", cancellationToken);
-```
+外部URLへのリクエストは`--http`を明示した場合だけ行います。
 
 検査器は生成マニフェストを信頼せず、実際のファイルから一覧を作ります。
 HTMLとCSSは厳密なUTF-8として読み取り、UTF-8のBOMは有無のどちらも受け付けます。
@@ -57,17 +45,19 @@ FIFO、ソケット、デバイスを拒否します。この検査にはLinux�
 これは変更の検出であり、同時に悪意のある変更が行われる状況での不可分なスナップショットを
 保証するものではありません。
 
-配布用の出力を検査するためだけの再生成を避けるには、ビルド時に`SiteGenerationOptions.Quality`を
-有効にするか、そのビルドの出力に`check-output`を実行します。`check-output`は実行するたびに
-現在のバイト列を読み取り、入力や出力が変わった後に以前の成功を再利用することはありません。
-ソースや設定を変更した場合は、出力が最新かどうかを判断する前に、配布用の出力を再ビルドしてください。
+公開済みの URL とアンカーを保護するには、確認済みの出力を使って基準を新規作成し、候補の出力と比較します。`--emit-deploy-manifest` で得られる配信ファイルの一覧とは用途が異なります。
+
+```sh
+lithosharp verify-dist -o published --base-url https://example.org/manual/ --site-id manual --initialize-baseline baseline.json
+lithosharp verify-dist -o candidate --base-url https://example.org/manual/ --site-id manual --baseline baseline.json --require-publication-compatibility
+```
 
 ## 公開後の明示的なHTTP検査
 
 公開後は既存のコマンドに`--http`を付けてHTTP応答を確認できます。
 
 ```powershell
-lithosharp check-output --output dist --base-url https://example.com/guide/ --http --format json
+lithosharp verify-dist --output dist --base-url https://example.com/guide/ --http --format json
 ```
 
 この公開先HTTP検査を実行するのは`--http`を明示したときだけです。通常のビルドでは実行しません。
@@ -104,3 +94,7 @@ HTTP検査を始める前に、既存の公開検査器で現在の実ファイ�
 この処理はHTTPの観測であり、ブラウザーを実行するものではありません。JavaScriptやHTMLのmeta refreshによる移動、
 ホスト固有のLinkやVaryヘッダー、コンテンツネゴシエーション、リッチリザルトの条件、外部スキャナーの得点は確認しません。
 必要な項目は別に調べてください。生成物の検査に成功しただけではこのHTTP検査を実行したことにはなりません。
+
+## 比較に使うファイルを選ぶ
+
+公開済みの基準ファイル、新しい配信マニフェスト、公開候補のディレクトリを分けます。`build --emit-deploy-manifest` が記録するのはファイルのハッシュです。URL と見出しの互換性には、検証済みの公開物から `verify-dist --initialize-baseline` で作成した基準を使います。

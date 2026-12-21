@@ -294,65 +294,6 @@ public sealed class MarkdownContentCollectionLoaderTests
             .Throws<OperationCanceledException>();
     }
 
-    [Test]
-    public async Task LegacyReader_UsesTypedLoaderWithoutChangingSuccessfulOutput()
-    {
-        using var workspace = new TemporaryWorkspace();
-        await WriteAsync(workspace.Root, "post.md", """
-            ---
-            title: Legacy
-            date: 2026-08-30T10:20:30+09:00
-            summary: Summary
-            tags: [one, two]
-            sidebar_position: 4
-            ---
-
-            Body
-            """);
-
-        var post = await new MarkdownPostReader().ReadAsync(
-            Path.Combine(workspace.Root, "post.md"),
-            workspace.Root);
-
-        await Assert.That(post.FrontMatter.Title).IsEqualTo("Legacy");
-        await Assert.That(post.FrontMatter.SidebarPosition).IsEqualTo(4);
-        await Assert.That(post.MarkdownBody).IsEqualTo("Body");
-        await Assert.That(post.RelativeOutputPath).IsEqualTo("posts/post.html");
-    }
-
-    [Test]
-    public async Task LegacyReader_IgnoresUnknownFrontMatterFields()
-    {
-        using var workspace = new TemporaryWorkspace();
-        await WriteAsync(workspace.Root, "post.md", """
-            ---
-            title: Legacy
-            date: 2026-08-30T10:20:30+09:00
-            plugin_specific_value: retained-for-legacy-compatibility
-            ---
-            Body
-            """);
-
-        var post = await new MarkdownPostReader().ReadAsync(
-            Path.Combine(workspace.Root, "post.md"),
-            workspace.Root);
-
-        await Assert.That(post.FrontMatter.Title).IsEqualTo("Legacy");
-    }
-
-    [Test]
-    public async Task LegacyReader_PreservesMissingFrontMatterMessage()
-    {
-        using var workspace = new TemporaryWorkspace();
-        var path = Path.Combine(workspace.Root, "post.md");
-        await File.WriteAllTextAsync(path, "Body");
-
-        await Assert.That(async () => await new MarkdownPostReader().ReadAsync(path, workspace.Root))
-            .Throws<InvalidOperationException>()
-            .WithMessageContaining(
-                $"Markdown document '{path}' must start with YAML front matter.");
-    }
-
     private sealed class UnexpectedFrontMatterBinder : IContentFrontMatterBinder<TypedFrontMatter>
     {
         public ContentParseResult<TypedFrontMatter> Bind(
@@ -383,16 +324,16 @@ public sealed class MarkdownContentCollectionLoaderTests
         """;
 
     [Test]
-    public async Task LoadAsync_WarnsWhenFootnoteSyntaxStaysLiteral()
+    public async Task LoadAsync_WarnsWhenFootnoteIsUnresolved()
     {
         using var workspace = new TemporaryWorkspace();
-        await WriteAsync(workspace.Root, "note.md", Document("Note", "Note[^a]\n\n[^a]: footnote text\n"));
+        await WriteAsync(workspace.Root, "note.md", Document("Note", "Note[^a]\n"));
 
         var result = await Loader<TypedFrontMatter>(workspace.Root).LoadAsync();
 
         await Assert.That(result.IsSuccess).IsTrue();
         var diagnostic = result.Diagnostics.Single(item =>
-            item.Id == LithoSharp.Content.Compilation.LithoLimits.UnsupportedFootnoteDiagnosticId);
+            item.Id == "LMD031");
         await Assert.That(diagnostic.Location!.FilePath).IsEqualTo("note.md");
     }
 

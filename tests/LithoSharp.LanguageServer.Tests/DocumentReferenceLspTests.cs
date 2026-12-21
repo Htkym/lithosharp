@@ -40,6 +40,21 @@ public sealed class DocumentReferenceLspTests
     }
 
     [Test]
+    public async Task PrepareRenameUsesOnlyTheVisibleHeadingAndPreservesItsIdOnce()
+    {
+        await using var fixture = await ReferenceFixture.CreateAsync(versioned: true);
+        await fixture.Change("target.md", "---\ntitle: Target\n---\n# Intro {#setup}\n");
+        var prepared = (await fixture.Request("textDocument/prepareRename", "target.md", fixture.HeadingOffset)).GetProperty("result");
+        await Assert.That(prepared.GetProperty("placeholder").GetString()).IsEqualTo("Intro");
+        var range = prepared.GetProperty("range");
+        await Assert.That(range.GetProperty("start").GetProperty("character").GetInt32()).IsEqualTo(2);
+        await Assert.That(range.GetProperty("end").GetProperty("character").GetInt32()).IsEqualTo(7);
+        var renamed = (await fixture.Request("textDocument/rename", "target.md", fixture.HeadingOffset, "準備")).GetProperty("result");
+        await fixture.Apply(renamed);
+        await Assert.That(fixture.Text("target.md")).EndsWith("# 準備 {#setup}\n");
+    }
+
+    [Test]
     public async Task RenameReturnsVersionedConfirmedEditsAndRejectsAnObsoleteExpectedVersion()
     {
         await using var fixture = await ReferenceFixture.CreateAsync(versioned: true);
@@ -147,7 +162,7 @@ public sealed class DocumentReferenceLspTests
         private readonly string root = Path.GetFullPath(Path.Combine("reference-editor", Guid.NewGuid().ToString("N")));
         private readonly Dictionary<string, string> texts = new(StringComparer.Ordinal)
         {
-            ["source.md"] = "---\ntitle: Source\n---\n[Target](target.md#intro)\n\n[Shared][go]\n[go]: target.md#intro\n\n`[Code](target.md#intro)`\n",
+            ["source.md"] = "---\ntitle: Source\n---\n[Target](target.md#intro)\n\n[Shared][go]\n\n[go]: target.md#intro\n\n`[Code](target.md#intro)`\n",
             ["target.md"] = "---\ntitle: Target\n---\n# Intro\n\nText.\n",
         };
         private readonly Dictionary<string, long> versions = new() { ["source.md"] = 1, ["target.md"] = 1 };

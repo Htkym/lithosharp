@@ -10,11 +10,9 @@
   </PropertyGroup>
 
   <ItemGroup>
-  </ItemGroup>
-
-  <ItemGroup>
+    <PackageReference Include="Syntamark" Version="[$(SyntamarkComponentVersion)]" PrivateAssets="all" GeneratePathProperty="true" />
+    <Analyzer Include="$(PkgSyntamark)/lib/netstandard2.0/Syntamark.dll" />
     <ProjectReference Include="..\..\src\LithoSharp\LithoSharp.csproj" />
-    <ProjectReference Include="..\..\src\LithoSharp.Images\LithoSharp.Images.csproj" />
     <ProjectReference Include="..\..\src\LithoSharp.Generators\LithoSharp.Generators.csproj"
                       OutputItemType="Analyzer"
                       ReferenceOutputAssembly="false" />

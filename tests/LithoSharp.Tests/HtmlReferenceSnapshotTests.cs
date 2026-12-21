@@ -85,43 +85,4 @@ public sealed class HtmlReferenceSnapshotTests
             options, default, sharedFacts: owner, pageIdentities: new Dictionary<string, HtmlPageIdentity>
             { ["index.html"] = identity with { OutputPath = "different.html" } })).Throws<InvalidOperationException>();
     }
-
-    [Test]
-    public async Task RequiredReferencesRejectPartialBeforePublication()
-    {
-        using var workspace = new TemporaryWorkspace();
-        var output = Path.Combine(workspace.Root, "output");
-        var site = new SiteSettings { Title = "References", BaseUrl = "https://example.test/", TimeZone = "UTC" };
-        var generator = new SiteGenerator();
-        const string html = "<title>Home</title><link rel=canonical href='/'><a href='/'>Home</a>";
-        var options = new SiteGenerationOptions
-        {
-            BuildTimestamp = DateTimeOffset.UnixEpoch,
-            Quality = new(checkOrphans: false),
-            RawHtmlFactsDemand = HtmlRawFactsDemand.Quality
-        };
-        var first = await generator.GenerateWithOptionsAsync(site, [], output, true,
-            new() { Template = new TextTemplate(html) }, options, default);
-        var before = Snapshot(output);
-        var bound = first.QualityReport.HtmlReferences.Single();
-        await Assert.That(bound.Identity.OutputPath).IsEqualTo("index.html");
-        await Assert.That(bound.Identity.PublicPath).IsEqualTo("/index.html");
-        await Assert.That(first.HtmlFactsSharing.EntryCount).IsEqualTo(0);
-        await Assert.That(bound.References.Single(r => r.Role == HtmlReferenceRole.Navigation).ResolvedUrl!.AbsoluteUri)
-            .IsEqualTo("https://example.test/");
-        await Assert.That(async () => await generator.GenerateWithOptionsAsync(site, [], output, true,
-            new() { Template = new TextTemplate(html + "<template shadowrootmode=open><p>X</p></template>") }, options, default))
-            .Throws<HtmlFactsIncompleteException>();
-        await Assert.That(Snapshot(output)).IsEquivalentTo(before);
-    }
-
-    private static string[] Snapshot(string path) => Directory.GetFiles(path, "*", SearchOption.AllDirectories)
-        .Order(StringComparer.Ordinal).Select(file => Path.GetRelativePath(path, file) + ":"
-            + Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(file)))).ToArray();
-
-    private sealed class TextTemplate(string html) : ISiteTemplate
-    {
-        public Task<SiteTemplateResult> RenderAsync(SiteTemplateContext context, CancellationToken cancellationToken = default) =>
-            Task.FromResult(new SiteTemplateResult([new SiteTemplateFile { RelativePath = "index.html", Content = html }]));
-    }
 }

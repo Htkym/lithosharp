@@ -8,8 +8,6 @@ using Microsoft.CodeAnalysis.Text;
 
 namespace LithoSharp.Analyzers;
 
-// Discovery uses Roslyn's original operation callbacks, independently of the bounded CFG proof.
-// Missing proof is a policy result, never evidence of an absent reference or dynamic producer.
 internal sealed class StaticCoveragePolicy(Compilation compilation)
 {
     internal static readonly DiagnosticDescriptor Rule = new("LSA9001", "Requested static coverage is unverified",
@@ -18,9 +16,8 @@ internal sealed class StaticCoveragePolicy(Compilation compilation)
         customTags: new[] { WellKnownDiagnosticTags.CompilationEnd });
     private sealed record Key(SyntaxTree Tree, TextSpan Span, string Scope);
     private sealed record Root(SyntaxTree Tree, TextSpan Span);
-    private sealed record Request(Root Root, bool Empty);
     private sealed record Proof(string State, string Reason);
-    private readonly ConcurrentDictionary<Key, Request> requests = new();
+    private readonly ConcurrentDictionary<Key, Root> requests = new();
     private readonly ConcurrentDictionary<Key, Proof> proofs = new();
     private readonly ConcurrentDictionary<Root, string> interruptions = new();
     private readonly ImmutableDictionary<SyntaxTree, int> treeOrder = compilation.SyntaxTrees
@@ -32,11 +29,10 @@ internal sealed class StaticCoveragePolicy(Compilation compilation)
             operation = parent;
         return new(operation.Syntax.SyntaxTree, operation.Syntax.Span);
     }
-    internal void Discover(IOperation operation, Location location, string scope, bool empty = false)
+    internal void Discover(IOperation operation, Location location, string scope)
     {
         var key = new Key(location.SourceTree!, location.SourceSpan, scope);
-        var request = new Request(OriginalRoot(operation), empty);
-        requests.AddOrUpdate(key, request, (_, old) => old.Empty || empty ? old with { Empty = true } : old);
+        requests.TryAdd(key, OriginalRoot(operation));
     }
     internal void Record(IOperation operation, Location location, string scope, string state, string reason)
     {
@@ -60,11 +56,8 @@ internal sealed class StaticCoveragePolicy(Compilation compilation)
             .ThenBy(p => p.Key.Span.Start).ThenBy(p => p.Key.Span.Length).ThenBy(p => p.Key.Scope, StringComparer.Ordinal))
         {
             context.CancellationToken.ThrowIfCancellationRequested();
-            // A source-proven empty selection does not need registration, fingerprint or CFG proof.
-            if (item.Value.Empty)
-                continue;
             var proof = proofs.TryGetValue(item.Key, out var found) ? found : new Proof("Unavailable",
-                interruptions.TryGetValue(item.Value.Root, out var reason) ? reason : "flow-proof-unavailable");
+                interruptions.TryGetValue(item.Value, out var reason) ? reason : "flow-proof-unavailable");
             if (proof.State == "Complete")
                 continue;
             var properties = ImmutableDictionary<string, string?>.Empty.Add("scope", item.Key.Scope)

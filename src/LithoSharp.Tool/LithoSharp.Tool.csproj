@@ -6,9 +6,13 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <PackAsTool>true</PackAsTool>
+    <UseAppHost Condition="'$(RuntimeIdentifier)' == ''">false</UseAppHost>
+    <PublishAot Condition="'$(RuntimeIdentifier)' != '' and '$(TargetFramework)' == 'net11.0'">true</PublishAot>
+    <DefineConstants Condition="'$(PublishAot)' == 'true'">$(DefineConstants);NATIVE_CLI</DefineConstants>
+    <OptimizationPreference Condition="'$(PublishAot)' == 'true'">Speed</OptimizationPreference>
     <ToolCommandName>lithosharp</ToolCommandName>
     <PackageId>LithoSharp.Tool</PackageId>
-    <Version>5.0.0</Version>
+    <Version>6.0.0</Version>
     <Authors>Htkym</Authors>
     <Description>Build, inspect and preview documentation managed with LithoSharp C# types and builds.</Description>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
@@ -18,18 +22,33 @@
     <RepositoryType>git</RepositoryType>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="../Shared/LegacyTestingDomContract.cs" Link="Shared/LegacyTestingDomContract.cs" />
-    <Compile Include="../Shared/WatchLifecycleSidecar.cs" Link="WatchLifecycleSidecar.cs" />
     <None Include="README.md" Pack="true" PackagePath="/" />
     <ProjectReference Include="..\LithoSharp\LithoSharp.csproj" />
     <ProjectReference Include="..\LithoSharp.Mdx\LithoSharp.Mdx.csproj" />
-    <ProjectReference Include="..\LithoSharp.Testing\LithoSharp.Testing.csproj" />
-    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.14.0" />
+    <Compile Include="../LithoSharp.LanguageServer/*.cs" Exclude="../LithoSharp.LanguageServer/Program.cs" Link="LanguageServer/%(Filename)%(Extension)" />
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(PublishAot)' == 'true'">
+    <Compile Remove="*Command.cs;ContentCommands.cs;CompilerDiagnostic*.cs;CSharpRenamePreview.cs;ExplicitCSharpSnapshot.cs;FactoryHost.cs;ManagedCli.cs;ProjectCompiler.cs" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(PublishAot)' != 'true'">
+    <ProjectReference Include="../LithoSharp.Testing/LithoSharp.Testing.csproj" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.13.0" />
   </ItemGroup>
   <ItemGroup><None Include="../LithoSharp/icon.png" Pack="true" PackagePath="/" /></ItemGroup>
   <ItemGroup>
-    <None Include="../../licenses/*.txt" Exclude="../../licenses/AngleSharp.LICENSE.txt;../../licenses/SkiaSharp*.txt;../../licenses/YamlDotNet.LICENSE.txt" Link="licenses/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Pack="false" />
+    <None Include="../../licenses/*.txt;../../licenses/Roslyn/*" Exclude="../../licenses/SkiaSharp*.txt;../../licenses/YamlDotNet.LICENSE.txt" Link="licenses/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Pack="false" />
     <None Include="../../THIRD-PARTY-NOTICES.md" Link="licenses/THIRD-PARTY-NOTICES.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Pack="false" />
   </ItemGroup>
+  <ItemGroup Condition="'$(RuntimeIdentifier)' == ''">
+    <_Companion Include="../LithoSharp.Compiler/LithoSharp.Compiler.csproj" Folder="compiler" />
+    <_Companion Include="../LithoSharp.Cards/LithoSharp.Cards.csproj" Folder="cards" />
+    <ProjectReference Include="@(_Companion)" PrivateAssets="all" Private="false" ReferenceOutputAssembly="false"
+                      SkipGetTargetFrameworkProperties="true" UndefineProperties="TargetFramework" />
+  </ItemGroup>
+  <Target Name="PublishToolCompanions" AfterTargets="Publish" Condition="'@(_Companion)' != ''">
+    <MSBuild Projects="%(_Companion.Identity)" Targets="Publish"
+             Properties="TargetFramework=net11.0;UseAppHost=false;PublishDir=$([System.IO.Path]::GetFullPath('$(PublishDir)'))/%(_Companion.Folder)/"
+             RemoveProperties="PackAsTool;PublishAot;SelfContained;RuntimeIdentifier;PublishSingleFile;PublishTrimmed" />
+  </Target>
 </Project>

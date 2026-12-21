@@ -1,0 +1,202 @@
+{
+  "overview/en/introduction/": {
+    "can-i-author-in-vs-code": "choose-the-integration",
+    "do-i-need-node.js-react-or-a-server-runtime": "choose-the-integration",
+    "documentation-and-examples": "more-examples",
+    "faq": "choose-the-integration",
+    "how-is-agent-ready-publishing-different-from-okf": "choose-the-integration",
+    "inspect-an-okf-bundle": "choose-the-integration",
+    "quick-start-build-and-serve-a-docs-site": "publish-a-guide",
+    "what-gets-checked": "publish-a-guide",
+    "when-to-use-lithosharp": "choose-the-integration",
+    "lithosharp": "lithosharp-6-for-markdown-and-net-api-documentation"
+  },
+  "overview/ja/introduction/": {
+    "agent-ready-okf": "用途に合わせて選ぶ",
+    "agent-ready-の公開機能と-okf-はどう違いますか": "用途に合わせて選ぶ",
+    "node.js-react": "用途に合わせて選ぶ",
+    "node.js-や-react-は必要ですか": "用途に合わせて選ぶ",
+    "okf": "用途に合わせて選ぶ",
+    "okf-バンドルの検査と検証": "用途に合わせて選ぶ",
+    "quick-start-docs": "ガイドを公開する",
+    "quick-start-docs-サイトの生成とプレビュー": "ガイドを公開する",
+    "section-3": "関連資料",
+    "vs-code": "用途に合わせて選ぶ",
+    "vs-code-から編集できますか": "用途に合わせて選ぶ",
+    "よくある質問": "用途に合わせて選ぶ",
+    "ドキュメントとサンプル": "関連資料",
+    "主な用途": "用途に合わせて選ぶ",
+    "工程ごとの検査": "ガイドを公開する",
+    "lithosharp": "lithosharp-6-で作る-markdown-と-net-api-ドキュメント"
+  },
+  "packages/en/src-lithosharp-analyzers/": {
+    "lsa1003": "analysis-scope",
+    "lsa1004": "analysis-scope",
+    "lsa1005": "analysis-scope",
+    "lsa1203": "analysis-scope",
+    "lsa1403": "analysis-scope"
+  },
+  "packages/en/src-lithosharp-images/": {
+    "lithosharp.images": "social-cards-in-lithosharp"
+  },
+  "packages/en/src-lithosharp-tool/": {
+    "inspect-existing-output": "existing-sites",
+    "preflight": "existing-sites"
+  },
+  "packages/en/templates-lithosharp-projecttemplates/": {
+    "lithosharp-project-templates": "project-template-migration"
+  },
+  "packages/ja/src-lithosharp-analyzers/": {
+    "lsa1003": "解析の範囲",
+    "lsa1004": "解析の範囲",
+    "lsa1005": "解析の範囲",
+    "lsa1203": "解析の範囲",
+    "lsa1403": "解析の範囲"
+  },
+  "packages/ja/src-lithosharp-images/": {
+    "lithosharp.images": "social-cards-in-lithosharp"
+  },
+  "packages/ja/src-lithosharp-tool/": {
+    "preflight": "既存サイトを扱う",
+    "既存出力の検査": "既存サイトを扱う"
+  },
+  "packages/ja/templates-lithosharp-projecttemplates/": {
+    "lithosharp": "プロジェクトテンプレートの移行",
+    "lithosharp-プロジェクトテンプレート": "プロジェクトテンプレートの移行"
+  },
+  "reference/en/build-graph/": {
+    "build-graph": "build-stages"
+  },
+  "reference/en/code-example-verification/": {
+    "verify-documented-code-examples": "generate-an-api-reference-and-verify-code-examples"
+  },
+  "reference/en/golden-path/": {
+    "golden-paths": "edit-diagnose-and-publish-a-page"
+  },
+  "reference/en/layout-css-contract/": {
+    "layout-and-component-css-contract--レイアウトとcssの契約": "layout-and-component-css-contract",
+    "theme-switching--テーマ切り替え": "theme-switching"
+  },
+  "reference/en/markdown-profiles/": {
+    "markdown-profiles": "markdown-and-components"
+  },
+  "reference/en/quickstart/": {
+    "create-typed-markdown-docs": "create-a-markdown-site",
+    "edit-the-c-contract-and-markdown": "link-two-markdown-pages"
+  },
+  "reference/en/site-quality/": {
+    "english": "site-quality-checks",
+    "site-quality-checks--サイト品質検査": "site-quality-checks",
+    "日本語": "site-quality-checks"
+  },
+  "reference/en/source-generators/": {
+    "declaration-and-inputs--宣言と入力": "declaration-and-inputs",
+    "diagnostics-and-dynamic-content--診断と動的コンテンツ": "diagnostics-and-dynamic-content",
+    "generated-api--生成api": "generated-api",
+    "static-content-source-generators--静的コンテンツのsource-generator": "static-content-source-generators"
+  },
+  "reference/en/syntamark-contracts/": {
+    "incremental-sessions": "editing-and-proofreading",
+    "source-positions-and-selected-analysis": "source-positions-and-incomplete-results",
+    "yaml-footnotes-and-proofreading": "editing-and-proofreading"
+  },
+  "reference/en/typed-yaml-collections/": {
+    "typed-yaml-collections": "migrate-a-yaml-collection"
+  },
+  "reference/ja/build-graph/": {
+    "ビルドグラフ": "ビルドの処理順"
+  },
+  "reference/ja/cli/": {
+    "構造化出力と-1x-の互換性": "構造化出力と1xの互換性",
+    "構造化出力と1.xの互換性": "構造化出力と1xの互換性"
+  },
+  "reference/ja/code-example-verification/": {
+    "文書のコード例を検証する": "api-リファレンスを生成してコード例を検査する"
+  },
+  "reference/ja/compatibility-contract/": {
+    "html-と公開-api": "html-の互換性",
+    "markdownの解析と検証範囲": "markdown-の解析と検証範囲",
+    "url-とルート": "url-の規則",
+    "公開条件": "ルート値の契約",
+    "出力": "docs-の成果物",
+    "生成サイト互換性契約": "生成サイトの互換性契約"
+  },
+  "reference/ja/golden-path/": {
+    "golden-path": "ページを編集し診断を確認して公開する"
+  },
+  "reference/ja/layout-css-contract/": {
+    "テーマ切り替え": "テーマの切り替え"
+  },
+  "reference/ja/markdown-profiles/": {
+    "markdown-プロファイル": "markdown-とコンポーネント"
+  },
+  "reference/ja/proofreading/": {
+    "任意の校正": "日本語を校正する"
+  },
+  "reference/ja/quickstart/": {
+    "型付きmarkdown-docsを作る": "markdown-サイトを作る",
+    "cの型とmarkdownを編集する": "markdown-で別のページの見出しへリンクする",
+    "first-build": "html-の生成結果を確認する",
+    "mdxと対話componentの追加": "mdx-で操作できる部品を追加する",
+    "cmarkdown": "markdown-で別のページの見出しへリンクする",
+    "markdown-docs": "markdown-サイトを作る",
+    "mdxcomponent": "mdx-で操作できる部品を追加する"
+  },
+  "reference/ja/syntamark-contracts/": {
+    "section": "プロファイルと描画",
+    "section-1": "原文の位置と解析の中断",
+    "section-2": "編集と校正",
+    "yaml": "編集と校正",
+    "yaml脚注校正": "編集と校正",
+    "原文の位置と選択解析": "原文の位置と解析の中断",
+    "増分セッション": "編集と校正"
+  },
+  "reference/ja/typed-markdown-collections/": {
+    "リーダーライター属性の移行": "読み書きと属性の移行"
+  },
+  "reference/ja/typed-yaml-collections/": {
+    "型付き-yaml-コレクション": "yaml-コレクションの移行"
+  },
+  "samples/en/samples-lithosharp-docssample/": {
+    "lithosharp-docs-sample": "lithosharpdocssample",
+    "lithosharp.docssample": "lithosharpdocssample",
+    "testing": "from-a-c-model-to-checked-output",
+    "what-it-shows": "from-a-c-model-to-checked-output"
+  },
+  "samples/en/samples-lithosharp-mdxsample/": {
+    "lithosharp.mdxsample": "lithosharpmdxsample",
+    "mdx-and-react-sample": "lithosharpmdxsample"
+  },
+  "samples/en/samples-lithosharp-sample/": {
+    "lithosharp-blog-sample": "lithosharpsample",
+    "lithosharp.sample": "lithosharpsample",
+    "run-it": "lithosharpsample",
+    "testing": "lithosharpsample",
+    "what-it-shows": "lithosharpsample"
+  },
+  "samples/ja/samples-lithosharp-docssample/": {
+    "lithosharp-docs": "lithosharpdocssample",
+    "lithosharp-docs-サンプル": "lithosharpdocssample",
+    "lithosharp.docssample": "lithosharpdocssample",
+    "section-1": "cの型定義から生成物の検査まで",
+    "section-2": "cの型定義から生成物の検査まで",
+    "このサンプルで示すもの": "cの型定義から生成物の検査まで",
+    "ファクトリのテスト": "cの型定義から生成物の検査まで"
+  },
+  "samples/ja/samples-lithosharp-mdxsample/": {
+    "lithosharp.mdxsample": "lithosharpmdxsample",
+    "mdx-react": "lithosharpmdxsample",
+    "mdx-と-react-のサンプル": "lithosharpmdxsample"
+  },
+  "samples/ja/samples-lithosharp-sample/": {
+    "lithosharp-blog": "lithosharpsample",
+    "lithosharp-blog-サンプル": "lithosharpsample",
+    "lithosharp.sample": "lithosharpsample",
+    "section": "lithosharpsample",
+    "section-1": "lithosharpsample",
+    "section-2": "lithosharpsample",
+    "サンプルで示すこと": "lithosharpsample",
+    "ファクトリのテスト": "lithosharpsample",
+    "実行": "lithosharpsample"
+  }
+}

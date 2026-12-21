@@ -77,48 +77,4 @@ public sealed class RawSharedFactsTests
         buildCancellation.Cancel();
         await Assert.That(async () => await canceledOwner.GetRawAsync(html, default)).Throws<OperationCanceledException>();
     }
-
-    [Test]
-    public async Task RequiredRawBypassesDecodedCacheAndIncompleteInputKeepsPublishedBytes()
-    {
-        using var workspace = new TemporaryWorkspace();
-        const string url = "https://example.test/sub/";
-        var output = Path.Combine(workspace.Root, "output");
-        var generator = new SiteGenerator();
-        var site = new SiteSettings { Title = "Home", Description = "Description", BaseUrl = url, TimeZone = "UTC" };
-        var html = "<!doctype html><title>Home</title><link rel=canonical href='" + url + "'>"
-            + "<meta name=description content=Description><meta property=og:title content=Home>"
-            + "<meta property=og:description content=Description><meta property=og:url content='" + url + "'>"
-            + "<h2 id=target>Body &amp; text</h2>";
-        var template = new TextTemplate(html);
-        var options = new SiteGenerationOptions { BuildTimestamp = DateTimeOffset.UnixEpoch, Quality = new(checkOrphans: false) };
-        var first = await generator.GenerateWithOptionsAsync(site, [], output, true, new() { Template = template }, options, default);
-        var original = Snapshot(output);
-        var warm = await generator.GenerateWithOptionsAsync(site, [], output, false, new() { Template = template }, options, default);
-        await Assert.That(first.QualityReport.HtmlParseCount > 0).IsTrue();
-        await Assert.That(warm.QualityReport.HtmlParseCount).IsEqualTo(0);
-        await Assert.That(warm.QualityReport.HtmlFactsCacheHitCount > 0).IsTrue();
-        var rawOptions = options with { RawHtmlFactsDemand = HtmlRawFactsDemand.Quality };
-        var raw = await generator.GenerateWithOptionsAsync(site, [], output, false, new() { Template = template }, rawOptions, default);
-        await Assert.That(raw.QualityReport.HtmlFactsCacheHitCount).IsEqualTo(0);
-        await Assert.That(raw.HtmlFactsSharing.ParseCount > 0).IsTrue();
-        await Assert.That(raw.HtmlFactsSharing.EntryCount).IsEqualTo(0);
-        await Assert.That(raw.HtmlFactsSharing.RetainedBytes).IsEqualTo(0L);
-        await Assert.That(Snapshot(output)).IsEquivalentTo(original);
-        await Assert.That(raw.QualityReport.Format(SiteDiagnosticFormat.Json)).IsEqualTo(warm.QualityReport.Format(SiteDiagnosticFormat.Json));
-        await Assert.That(async () => await generator.GenerateWithOptionsAsync(site, [], output, true,
-            new() { Template = new TextTemplate(html + "<template shadowrootmode=open><p>X</p></template>") },
-            rawOptions, default)).Throws<HtmlFactsIncompleteException>();
-        await Assert.That(Snapshot(output)).IsEquivalentTo(original);
-    }
-
-    private static string[] Snapshot(string output) => Directory.GetFiles(output, "*", SearchOption.AllDirectories)
-        .Order(StringComparer.Ordinal).Select(path => Path.GetRelativePath(output, path) + ":"
-            + Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(path)))).ToArray();
-
-    private sealed class TextTemplate(string html) : ISiteTemplate
-    {
-        public Task<SiteTemplateResult> RenderAsync(SiteTemplateContext context, CancellationToken cancellationToken = default) =>
-            Task.FromResult(new SiteTemplateResult([new SiteTemplateFile { RelativePath = "index.html", Content = html }]));
-    }
 }

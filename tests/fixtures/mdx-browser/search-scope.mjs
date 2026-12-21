@@ -1,32 +1,67 @@
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {browserType} from './browser.mjs';
-const query = await readFile(new URL('../../../src/LithoSharp/Search/query.mjs', import.meta.url), 'utf8');
-const client = (await readFile(new URL('../../../src/LithoSharp.Mdx/Browser/client.mjs', import.meta.url), 'utf8')).replace('/*__LITHOSHARP_LOCAL_SEARCH__*/', query);
-const documents = [
-  {title:'Target guide',collection:'guide',version:'v1',locale:'en',url:'https://fixture.test/guide',body:'target'},
-  {title:'Target API',collection:'api',version:'v2',locale:'en',url:'https://fixture.test/api',body:'target'},
-  {title:'Target general',url:'https://fixture.test/general',body:'target <script>alert(1)</script>'},
-  {title:'Target Japanese',collection:'guide',version:'v1',locale:'ja',url:'https://fixture.test/ja',body:'target'}
-];
+const client = await readFile(new URL('../../../src/LithoSharp/Search/client.mjs', import.meta.url), 'utf8');
+const index = {
+  terms: {'csv':[3,4,4,4,4], '登録':[3,4,4,4,4]},
+  entries: [
+    ['/book/guide.html#csv','Guide','CSV登録','<script>alert(1)</script>'],
+    ['/book/api.html#load','API','Load','Import CSV'],
+    ['/other-site/secret','Outside','','Outside the active site'],
+    ['javascript:alert(1)','Invalid','','Bad protocol'],
+    ['https://elsewhere.test/book/external','Offsite','','Another origin']
+  ]
+};
 const browser = await browserType.launch();
 try {
-  for (const site of [false,true]) {
-    const page = await browser.newPage();
-    await page.route('https://fixture.test/search.json', route => route.fulfill({json:site ? {documents} : documents}));
-    await page.setContent(`<section data-ls-search data-index="https://fixture.test/search.json" data-locale="en" ${site ? 'data-search-scope="site"' : 'data-collection="guide" data-version="v1"'}><input><p role="status"></p><div data-results></div></section>`);
-    const errors = []; page.on('pageerror', error => errors.push(error.message));
-    await page.addScriptTag({type:'module',content:client+'\nstart({basePath:"/",search:true});'});
-    assert.deepEqual(errors, [], 'MDX module script errors');
-    await page.waitForFunction(() => !!globalThis[Symbol.for('lithosharp.client')]);
-    await page.locator('input').fill('target');
-    await page.waitForFunction(() => document.querySelector('[role=status]').textContent.includes('results'));
-    const titles = await page.locator('[data-results] article > a').allTextContents();
-    assert.deepEqual(titles.sort(), (site ? ['Target API','Target general','Target guide'] : ['Target guide']).sort());
-    assert.equal(await page.locator('[data-results] script').count(),0);
-    if (site) assert.ok((await page.locator('[data-results]').textContent()).includes('<script>alert(1)</script>'));
-    assert.deepEqual(errors, [], 'No browser errors during interactions');
-    await page.close();
-  }
-  console.log('Search scope: legacy collection array, site object, cross-collection/version, locale-neutral, locale exclusion and safe rendering passed');
+  const page = await browser.newPage();
+  const errors = [];
+  let requests = 0;
+  page.on('pageerror', error => errors.push(error.message));
+  await page.route('https://fixture.test/book/**', route => {
+    if (route.request().url().endsWith('/search-index.json')) {
+      requests++;
+      return route.fulfill({json:index});
+    }
+    return route.fulfill({contentType:'text/html',body:`<!doctype html><html lang="ja"><meta charset="utf-8"><body>
+      <form data-site-autocomplete data-index="/book/search-index.json" action="/book/search.html">
+      <input type="search" name="q"><div data-autocomplete-panel hidden><p role="status"></p><div data-results></div></div>
+      </form><h2 id="load">Load</h2><h2 id="csv">CSV登録</h2><script>${client}</script></body></html>`});
+  });
+  await page.goto('https://fixture.test/book/');
+  assert.equal(requests, 0);
+  const field = page.getByRole('combobox');
+  await page.keyboard.press('Control+k');
+  assert.ok(await field.evaluate(el => document.activeElement === el));
+  await field.press('Enter');
+  assert.equal(page.url(), 'https://fixture.test/book/');
+  await field.evaluate(input => {
+    input.dispatchEvent(new CompositionEvent('compositionstart', {bubbles:true}));
+    input.value = 'ＣＳＶ登録';
+    input.dispatchEvent(new InputEvent('input', {isComposing:true, bubbles:true}));
+  });
+  await field.press('Enter');
+  assert.equal(page.url(), 'https://fixture.test/book/');
+  await field.evaluate(input => {
+    input.dispatchEvent(new CompositionEvent('compositionend', {bubbles:true}));
+    input.form.requestSubmit();
+  });
+  assert.equal(page.url(), 'https://fixture.test/book/');
+  const links = page.getByRole('option');
+  await links.first().waitFor();
+  assert.deepEqual(await links.evaluateAll(items => items.map(a => a.getAttribute('href'))),
+    ['https://fixture.test/book/guide.html#csv','https://fixture.test/book/api.html#load']);
+  assert.equal(await page.locator('[data-results] script').count(), 0);
+  assert.ok((await links.first().innerText()).includes('<script>alert(1)</script>'));
+  await field.press('Escape');
+  assert.equal(await field.getAttribute('aria-expanded'), 'false');
+  await field.fill('CSV登録');
+  await links.first().waitFor();
+  assert.equal(requests, 1);
+  await field.press('ArrowDown');
+  assert.equal(await links.last().getAttribute('aria-selected'), 'true');
+  await field.press('Enter');
+  await page.waitForURL('https://fixture.test/book/api.html#load');
+  assert.deepEqual(errors, []);
+  console.log('Search passed for Japanese composition, keyboard, base path, safe excerpts and cache reuse');
 } finally { await browser.close(); }

@@ -64,22 +64,6 @@ public sealed class SiteQualityTests
     }
 
     [Test]
-    public async Task IncompleteTreeCoverage_StopsQualityBeforeReplacingPublishedOutput()
-    {
-        using var workspace = new TemporaryWorkspace();
-        var output = Path.Combine(workspace.Root, "output");
-        var generator = new SiteGenerator();
-        var settings = new SiteSettings { BaseUrl = BaseUrl };
-        await generator.GenerateWithOptionsAsync(settings, [], output, true,
-            new() { Template = new TextTemplate(Page("", "Home", "")) }, new() { Quality = new() }, default);
-        var original = await File.ReadAllBytesAsync(Path.Combine(output, "index.html"));
-        await Assert.That(async () => await generator.GenerateWithOptionsAsync(settings, [], output, true,
-            new() { Template = new TextTemplate(Page("", "Home", "<template shadowrootmode=open><p>Unsupported</p></template>")) },
-            new() { Quality = new() }, default)).Throws<HtmlFactsIncompleteException>();
-        await Assert.That(await File.ReadAllBytesAsync(Path.Combine(output, "index.html"))).IsEquivalentTo(original);
-    }
-
-    [Test]
     public async Task DeclaredChunkDependenciesAreReachableButUnusedRootsRemainWarnings()
     {
         var files = new Dictionary<string, string> { ["index.html"] = Page("", "Home", "<script src='entry.js'></script>") };
@@ -200,129 +184,6 @@ public sealed class SiteQualityTests
     }
 
     [Test]
-    public async Task QualityFailureAndWarningThresholdPreservePreviousOutput()
-    {
-        using var workspace = new TemporaryWorkspace();
-        var output = Path.Combine(workspace.Root, "output");
-        var generator = new SiteGenerator();
-        var settings = new SiteSettings { BaseUrl = BaseUrl };
-        await generator.GenerateWithOptionsAsync(settings, [], output, true, new SiteCustomization { Template = new TextTemplate(Page("", "Home", "")) },
-            new SiteGenerationOptions { Quality = new() }, default);
-        var original = await File.ReadAllBytesAsync(Path.Combine(output, "index.html"));
-        await Assert.That(async () => await generator.GenerateWithOptionsAsync(settings, [], output, true, new SiteCustomization { Template = new TextTemplate(Page("", "Home", "<a href='missing'>broken</a>")) },
-            new SiteGenerationOptions { Quality = new() }, default))
-            .Throws<SiteQualityValidationException>();
-        await Assert.That((await File.ReadAllBytesAsync(Path.Combine(output, "index.html"))).SequenceEqual(original)).IsTrue();
-        await Assert.That(async () => await generator.GenerateWithOptionsAsync(settings, [], output, true,
-            new SiteCustomization { Template = new TextTemplate(Page("", "Home", "<img srcset='ignored-missing.png 1x 2x, real-missing.png 2x'>")) },
-            new SiteGenerationOptions { Quality = new() }, default)).Throws<SiteQualityValidationException>();
-        await Assert.That((await File.ReadAllBytesAsync(Path.Combine(output, "index.html"))).SequenceEqual(original)).IsTrue();
-        await Assert.That(async () => await generator.GenerateWithOptionsAsync(settings, [], output, true, new SiteCustomization { Template = new TextTemplate("<link rel='canonical' href='" + BaseUrl + "'>") },
-            new SiteGenerationOptions { Quality = new(SiteDiagnosticSeverity.Warning) }, default))
-            .Throws<SiteQualityValidationException>();
-        await Assert.That((await File.ReadAllBytesAsync(Path.Combine(output, "index.html"))).SequenceEqual(original)).IsTrue();
-        var result = await generator.GenerateWithOptionsAsync(settings, [], output, true, new SiteCustomization { Template = new TextTemplate("<link rel='canonical' href='" + BaseUrl + "'>") },
-            new SiteGenerationOptions { Quality = new() }, default);
-        await Assert.That(result.QualityReport.Diagnostics.Any(d => d.Id == "LSQ010")).IsTrue();
-    }
-
-    [Test]
-    public async Task RedirectIsOwnedArtifactAndRejectsCyclesChainsMissingAndCollisions()
-    {
-        using var workspace = new TemporaryWorkspace();
-        var output = Path.Combine(workspace.Root, "output");
-        var generator = new SiteGenerator();
-        var settings = new SiteSettings { BaseUrl = BaseUrl };
-        var customization = new SiteCustomization { Template = new TextTemplate(Page("", "Home", "")) };
-        var options = new SiteGenerationOptions
-        {
-            Quality = new(),
-            Redirects = [new(SiteRoute.ForDirectoryIndex("old"), SiteRoute.ForDirectoryIndex(""))]
-        };
-        var result = await generator.GenerateWithOptionsAsync(settings, [], output, true, customization, options, default);
-        await Assert.That(await File.ReadAllTextAsync(Path.Combine(output, "old", "index.html"))).Contains("url=/sub/");
-        await Assert.That(result.QualityReport.Diagnostics.Count).IsEqualTo(0);
-        foreach (var redirects in new SiteRedirect[][]
-        {
-            [new(SiteRoute.ForFile("a.html"), SiteRoute.ForFile("a.html"))],
-            [new(SiteRoute.ForFile("a.html"), SiteRoute.ForFile("b.html")), new(SiteRoute.ForFile("b.html"), SiteRoute.ForFile("a.html"))],
-            [new(SiteRoute.ForFile("a.html"), SiteRoute.ForFile("b.html")), new(SiteRoute.ForFile("b.html"), SiteRoute.ForDirectoryIndex(""))],
-            [new(SiteRoute.ForFile("a.html"), SiteRoute.ForFile("missing.html"))]
-        })
-            await Assert.That(async () => await generator.GenerateWithOptionsAsync(settings, [], output, true, customization,
-                options with { Redirects = redirects }, default)).Throws<SiteQualityValidationException>();
-        await Assert.That(async () => await generator.GenerateWithOptionsAsync(settings, [], output, true, customization,
-            options with { Redirects = [new(SiteRoute.ForDirectoryIndex(""), SiteRoute.ForDirectoryIndex(""))] }, default))
-            .Throws<SiteRouteValidationException>();
-        await generator.GenerateWithOptionsAsync(settings, [], output, true, customization, options with { Redirects = [] }, default);
-        await Assert.That(File.Exists(Path.Combine(output, "old", "index.html"))).IsFalse();
-    }
-
-    [Test]
-    public async Task RegisteredCssIsCheckedBeforeOutputCommit()
-    {
-        using var workspace = new TemporaryWorkspace();
-        var source = Path.Combine(workspace.Root, "custom.css");
-        var output = Path.Combine(workspace.Root, "output");
-        var publicRoot = Path.Combine(workspace.Root, "public");
-        Directory.CreateDirectory(Path.Combine(publicRoot, "images"));
-        await File.WriteAllTextAsync(Path.Combine(publicRoot, "images", "quoted.svg"), "<svg xmlns='http://www.w3.org/2000/svg'></svg>");
-        await File.WriteAllTextAsync(Path.Combine(publicRoot, "images", "unquoted.svg"), "<svg xmlns='http://www.w3.org/2000/svg'></svg>");
-        await File.WriteAllTextAsync(source, "body { background: url(missing.png); }");
-        var css = new SiteAsset("css", workspace.Root, "custom.css", "custom.css");
-        var generator = new SiteGenerator();
-        var settings = new SiteSettings { BaseUrl = BaseUrl };
-        var customization = new SiteCustomization { Template = new CssTemplate(css) };
-        var options = new SiteGenerationOptions { Assets = [css], PublicDirectory = publicRoot, Quality = new() };
-        SiteQualityValidationException? failure = null;
-        try
-        {
-            await generator.GenerateWithOptionsAsync(settings, [], output, true, customization, options, default);
-        }
-        catch (SiteQualityValidationException error)
-        {
-            failure = error;
-        }
-        await Assert.That(failure?.Diagnostics.Any(diagnostic => diagnostic.Id == "LSQ001"
-            && diagnostic.Location?.FilePath.EndsWith(".css", StringComparison.Ordinal) == true
-            && diagnostic.Message.Contains("missing.png", StringComparison.Ordinal)) == true).IsTrue();
-        await Assert.That(Directory.Exists(output)).IsFalse();
-
-        const string valid = """
-            /* url(comment-missing.png) */
-            body::before { content: "url(string-missing.png)"; --ignored: myurl(name-missing.png) }
-            body { background: u\72l('images/\71 uoted.svg'/* trailing comment */); mask: url(images/un\quoted.svg) }
-            """;
-        await File.WriteAllTextAsync(source, valid);
-        var result = await generator.GenerateWithOptionsAsync(settings, [], output, true, customization, options, default);
-        await Assert.That(result.QualityReport.Diagnostics.Any(diagnostic => diagnostic.Id is "LSQ001" or "LSQ008")).IsFalse();
-        var originalHtml = await File.ReadAllBytesAsync(Path.Combine(output, "index.html"));
-        var publishedCss = Directory.EnumerateFiles(output, "custom*.css").Single();
-        var originalCss = await File.ReadAllBytesAsync(publishedCss);
-        await File.WriteAllTextAsync(source, valid + "\n.bad { background: url(bad value\\) url(remnant-missing.png)); mask: url(images/unquoted.svg) }");
-        await Assert.That(async () => await generator.GenerateWithOptionsAsync(settings, [], output, true, customization, options, default))
-            .Throws<HtmlQualitySnapshotIncompleteException>();
-        await Assert.That(await File.ReadAllBytesAsync(Path.Combine(output, "index.html"))).IsEquivalentTo(originalHtml);
-        await Assert.That(await File.ReadAllBytesAsync(publishedCss)).IsEquivalentTo(originalCss);
-        await Assert.That(Directory.EnumerateFiles(output, "custom*.css").Single()).IsEqualTo(publishedCss);
-        await File.WriteAllTextAsync(source, valid + "\n.missing { background: url(real-missing.svg) }");
-        failure = null;
-        try
-        {
-            await generator.GenerateWithOptionsAsync(settings, [], output, true, customization, options, default);
-        }
-        catch (SiteQualityValidationException error)
-        {
-            failure = error;
-        }
-        await Assert.That(failure?.Diagnostics.Any(diagnostic => diagnostic.Id == "LSQ001"
-            && diagnostic.Message.Contains("real-missing.svg", StringComparison.Ordinal)) == true).IsTrue();
-        await Assert.That(await File.ReadAllBytesAsync(Path.Combine(output, "index.html"))).IsEquivalentTo(originalHtml);
-        await Assert.That(await File.ReadAllBytesAsync(publishedCss)).IsEquivalentTo(originalCss);
-        await Assert.That(Directory.EnumerateFiles(output, "custom*.css").Single()).IsEqualTo(publishedCss);
-    }
-
-    [Test]
     public async Task CssUrlRecoveryDecodesEscapesWithoutReenteringBadUrlsAndObservesCancellationDuringScanning()
     {
         var css = "u\\72l(\\000061 b.png) url(bad value\\) url(remnant.png)) url(kept.png)"
@@ -425,17 +286,12 @@ public sealed class SiteQualityTests
     }
 
     [Test]
-    public async Task CancellationAndExternalCacheInsideOutputAreRejected()
+    public async Task ValidationHonorsCancellation()
     {
         using var cancellation = new CancellationTokenSource();
         cancellation.Cancel();
         await Assert.That(async () => await Validate(new() { ["index.html"] = Page("", "Home", "") }, [], cancellation.Token))
             .Throws<OperationCanceledException>();
-        using var workspace = new TemporaryWorkspace();
-        var output = Path.Combine(workspace.Root, "output");
-        await Assert.That(async () => await new SiteGenerator().GenerateWithOptionsAsync(new SiteSettings(), [], output, true, null,
-            new SiteGenerationOptions { Quality = new(externalLinks: new(Path.Combine(output, "cache.json"))) }, default))
-            .Throws<ArgumentException>();
     }
 
     private static string Page(string path, string title, string body) =>
@@ -446,17 +302,4 @@ public sealed class SiteQualityTests
             files.Keys.Concat(assets).ToDictionary(path => path, path => path.EndsWith("index.html", StringComparison.Ordinal)
                 ? SiteRoute.ForDirectoryIndex(path[..^10], BaseUrl) : SiteRoute.ForFile(path, BaseUrl)),
             assets.ToHashSet(StringComparer.Ordinal), new Dictionary<string, SiteRoute>(), new(), cancellationToken);
-
-    private sealed class TextTemplate(string html) : ISiteTemplate
-    {
-        public Task<SiteTemplateResult> RenderAsync(SiteTemplateContext context, CancellationToken cancellationToken = default) =>
-            Task.FromResult(new SiteTemplateResult([new SiteTemplateFile { RelativePath = "index.html", Content = html }]));
-    }
-
-    private sealed class CssTemplate(SiteAsset css) : ISiteTemplate
-    {
-        public Task<SiteTemplateResult> RenderAsync(SiteTemplateContext context, CancellationToken cancellationToken = default) =>
-            new TextTemplate(Page("", "Home", $"<link rel='stylesheet' href='{Html.Encode(context.Assets.GetUrl(css).Value)}'>"))
-                .RenderAsync(context, cancellationToken);
-    }
 }

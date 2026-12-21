@@ -2,7 +2,7 @@ using LithoSharp.Pages;
 
 namespace LithoSharp.Publishing;
 
-public static class PagePublicationPolicy
+internal static class PagePublicationPolicy
 {
     /// <summary>Compares UTC time in the inclusive-start/exclusive-end interval and environment names case-insensitively.</summary>
     public static bool ShouldPublish(

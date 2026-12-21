@@ -4,7 +4,7 @@ import path from 'node:path';
 import net from 'node:net';
 import { fileURLToPath } from 'node:url';
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const markdownPair = JSON.parse(await fs.readFile(path.join(repo, 'eng/markdown/component-pair.json'), 'utf8'));
+const markdownComponent = JSON.parse(await fs.readFile(path.join(repo, 'eng/markdown/component.json'), 'utf8'));
 import { spawn, execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { PackageServeProcesses } from './package-serve-processes.mjs';
@@ -14,18 +14,23 @@ assert.equal(args.length, 4, 'Usage: node Test-PackageTemplateServe.mjs <tool> <
 const [toolArg, projectArg, version, evidenceArg] = args;
 const tool = path.resolve(toolArg), project = path.resolve(projectArg), evidence = path.resolve(evidenceArg);
 assert.match(version, /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/);
-const assets = JSON.parse(await fs.readFile(path.join(project, 'obj/project.assets.json'), 'utf8'));
 const projects = (await fs.readdir(project)).filter(name => name.endsWith('.csproj'));
-assert.equal(projects.length, 1);
-assert.doesNotMatch(await fs.readFile(path.join(project, projects[0]), 'utf8'), /<ProjectReference\b/i);
-for (const [name, library] of Object.entries(assets.libraries)) {
-  if (!/^(?:LithoSharp(?:[./])|Syntamark\/)/.test(name) || name.startsWith('LithoSharp.FixtureExtension/')) continue;
-  const [id, resolvedVersion] = name.split('/');
-  assert.equal(resolvedVersion, id === 'Syntamark' ? markdownPair.componentVersion : version, `Unexpected package: ${name}`);
-  assert.equal(library.type, 'package', `Source project escape: ${name}`);
+if (projects.length) {
+  const assets = JSON.parse(await fs.readFile(path.join(project, 'obj/project.assets.json'), 'utf8'));
+  assert.equal(projects.length, 1);
+  assert.doesNotMatch(await fs.readFile(path.join(project, projects[0]), 'utf8'), /<ProjectReference\b/i);
+  for (const [name, library] of Object.entries(assets.libraries)) {
+    if (!/^(?:LithoSharp(?:[./])|Syntamark\/)/.test(name) || name.startsWith('LithoSharp.FixtureExtension/')) continue;
+    const [id, resolvedVersion] = name.split('/');
+    assert.equal(resolvedVersion, id === 'Syntamark' ? markdownComponent.componentVersion : version, `Unexpected package: ${name}`);
+    assert.equal(library.type, 'package', `Source project escape: ${name}`);
+  }
+  assert.ok(assets.libraries[`LithoSharp/${version}`], 'Candidate Core was not resolved');
+  assert.ok(assets.libraries[`Syntamark/${markdownComponent.componentVersion}`], 'Fixed Markdown runtime was not resolved');
+} else {
+  assert.ok((await fs.stat(path.join(project, 'lithosharp.json'))).isFile());
+  for (const directory of ['bin', 'obj']) await assert.rejects(fs.stat(path.join(project, directory)), {code: 'ENOENT'});
 }
-assert.ok(assets.libraries[`LithoSharp/${version}`], 'Candidate Core was not resolved');
-assert.ok(assets.libraries[`Syntamark/${markdownPair.componentVersion}`], 'Fixed Markdown runtime was not resolved');
 await fs.mkdir(evidence, { recursive: false });
 const events = [];
 const startedAt = performance.now();
@@ -182,9 +187,7 @@ try {
   }
   if (path.basename(project) === 'mdx') {
     markPhase('mdx-http');
-    const external = await fetch(new URL('external-extension.txt', publishedBase), { redirect: 'error', signal: AbortSignal.timeout(10_000) });
-    assert.equal(external.status, 200); assert.equal(await external.text(), 'external C# package');
-    const react = await fetch(new URL('guide/index/', publishedBase), { redirect: 'error', signal: AbortSignal.timeout(10_000) });
+    const react = await fetch(new URL('example.html', publishedBase), { redirect: 'error', signal: AbortSignal.timeout(10_000) });
     assert.equal(react.status, 200); assert.match(await react.text(), /External package (?:<!-- -->)?7/);
   }
   const startupOwner = startup.watch?.ownerId;
@@ -208,7 +211,7 @@ try {
   assert.equal(baseline.watch?.ownerId, startupOwner);
   assert.ok(Number.isSafeInteger(baseline.generation) && baseline.generation >= startup.generation);
   markPhase('edit-source');
-  const sourcePath = path.join(project, 'content', path.basename(project) === 'mdx' ? 'index.mdx' : 'index.md');
+  const sourcePath = path.join(project, 'content', path.basename(project) === 'mdx' ? 'example.mdx' : 'welcome.md');
   const original = await fs.readFile(sourcePath, 'utf8');
   const marker = `Package template live edit ${process.pid} ${Date.now()}`;
   const modified = original + `\n\n${marker}\n`;

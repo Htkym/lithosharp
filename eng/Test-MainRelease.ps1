@@ -14,7 +14,7 @@ if ($RequireTag) {
         throw 'Publication must run from the matching release tag.'
     }
 } elseif ($env:GITHUB_EVENT_NAME -ne 'workflow_dispatch' -or $env:GITHUB_REF -ne 'refs/heads/main') {
-    throw 'Pair preparation must be dispatched from the actual default main branch.'
+    throw 'Release preparation must be dispatched from the actual default main branch.'
 }
 $head = git rev-parse HEAD
 if ($LASTEXITCODE -ne 0 -or $head -ne $env:GITHUB_SHA) { throw 'Checkout does not match the dispatch SHA.' }

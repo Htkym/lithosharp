@@ -4,7 +4,7 @@ internal sealed record WatchGeneration(string OwnerId, string HostId, string? Pr
     long InputRevision, int RestartReasons);
 internal sealed record WatchBarrier(string SchemaVersion, bool Success, long Generation,
     WatchGeneration Watch, string Scope = "admitted-inputs-only");
-internal readonly record struct WatchBuildBatch(long InputRevision, int RestartReasons);
+internal readonly record struct WatchBuildBatch(long InputRevision, int RestartReasons, IReadOnlySet<string>? AddedMarkdown = null);
 
 // This owner witness is reliable in-process state, independent of the best-effort sidecar.
 // Idle means admitted inputs completed; it cannot prove future native events will not arrive.
@@ -14,17 +14,20 @@ internal sealed class WatchBuildProgress
     private readonly string ownerId = Guid.NewGuid().ToString("N");
     private long admitted, completed;
     private int restartReasons;
+    private HashSet<string>? addedMarkdown;
     private bool building = true;
     private WatchBarrier? latest;
     private TaskCompletionSource pulse = NewPulse();
     private static TaskCompletionSource NewPulse() => new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-    internal void Invalidate(int reasons)
+    internal void Invalidate(int reasons, string? addedPath = null)
     {
         lock (gate)
         {
             admitted = checked(admitted + 1);
             restartReasons |= reasons;
+            if (addedPath is not null)
+                (addedMarkdown ??= new(StringComparer.Ordinal)).Add(addedPath);
         }
     }
 
@@ -33,7 +36,8 @@ internal sealed class WatchBuildProgress
         lock (gate)
         {
             building = true;
-            var batch = new WatchBuildBatch(admitted, restartReasons);
+            var batch = new WatchBuildBatch(admitted, restartReasons, addedMarkdown);
+            addedMarkdown = null;
             restartReasons = 0;
             return batch;
         }

@@ -57,7 +57,7 @@ internal static class PreflightCommand
         if (mode == "static-inputs" || !source.Report.Succeeded)
             return Print(SourceResponse(source), format);
         project = ProjectCompiler.ResolveProject(project);
-        var root = SiteGenerator.CreateTemporaryDirectory("lithosharp-preflight-compiler-");
+        var root = SiteFiles.CreateTemporaryDirectory("lithosharp-preflight-compiler-");
         try
         {
             string assembly;
@@ -81,9 +81,31 @@ internal static class PreflightCommand
             source = await InspectInputsAsync(inputs, options.GetValueOrDefault("--worker-directory"), nodeExecutable, cancellationToken);
             if (!source.Report.Succeeded)
                 return Print(SourceResponse(source), format);
-            var hostOptions = CommandOptions.Parse(["--format", "json"]);
-            var response = await Cli.RunHostAsync(assembly, project, "preflight", hostOptions, null, cancellationToken);
-            response = response with { Diagnostics = FactoryHost.ToHostDiagnostics(source.Report.Diagnostics).Concat(response.Diagnostics).ToArray() };
+            using var host = new FactoryHost(project, options.GetValueOrDefault("--configuration", "Debug"), true);
+            HostResponse response;
+            try
+            {
+                var site = await host.CreateAsync(false, cancellationToken, assembly);
+                var pages = site.Pages.Select(page => ContentLoader.Load(page.Path, page.Markdown, cancellationToken, page.Title))
+                    .OfType<GuidePage>().ToArray();
+                _ = new RouteGraph(site, pages);
+                response = new HostResponse
+                {
+                    Success = true,
+                    Diagnostics = FactoryHost.ToHostDiagnostics(source.Report.Diagnostics),
+                    Preflight = new("trusted-catalog", "catalog", ["Rendering and output checks run during build."])
+                };
+            }
+            catch (Exception error) when (error is not OperationCanceledException)
+            {
+                response = new HostResponse
+                {
+                    ExitCode = 1,
+                    Error = error.Message,
+                    Diagnostics = [new("LSC7001", "Error", error.Message, project, null)],
+                    Preflight = new("trusted-catalog", "factory", ["Render was not invoked."])
+                };
+            }
             return Print(WithSourceMetadata(response, source.Sources), format);
         }
         finally

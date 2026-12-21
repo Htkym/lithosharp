@@ -30,11 +30,10 @@ public sealed class HtmlFactsTests
         await Assert.That(sections[2].Body).IsEqualTo("Tail");
         await Assert.That(facts.BodyText).Contains("Loose text");
         await Assert.That(facts.BodyText).DoesNotContain("Hidden");
-        await Assert.That(SiteGenerator.NormalizeForIndex(facts.SearchText)).Contains("Body & bold tail");
-        await Assert.That(SiteGenerator.ExtractSearchSections(html)).IsEquivalentTo(sections);
+        await Assert.That(SiteFiles.NormalizeForIndex(facts.SearchText)).Contains("Body & bold tail");
         var adjacent = HtmlFacts.Parse("<p>A<em>B</em>C<!--ignored-->D<script>Hidden</script>E</p>");
         await Assert.That(adjacent.BodyText).IsEqualTo("ABCDE");
-        await Assert.That(SiteGenerator.NormalizeForIndex(adjacent.SearchText)).IsEqualTo("A B C D E");
+        await Assert.That(SiteFiles.NormalizeForIndex(adjacent.SearchText)).IsEqualTo("A B C D E");
     }
 
     [Test]
@@ -55,35 +54,6 @@ public sealed class HtmlFactsTests
         await Assert.That(sections[^1].Body).IsEqualTo("Final body");
         cancel.Cancel();
         await Assert.That(() => facts.SearchSections()).Throws<OperationCanceledException>();
-        await Assert.That(() => SiteGenerator.ExtractSearchSections(html.ToString(), cancel.Token)).Throws<OperationCanceledException>();
-    }
-
-    [Test]
-    public async Task GeneratedContentSearch_UsesTheSameFactsForBodyAndDocumentSections()
-    {
-        using var workspace = new TemporaryWorkspace();
-        const string html = "<nav><h2 id=nav>Navigation canary</h2></nav>"
-            + "<h2 id=section>Rendered &amp; title</h2><p>A<em>B</em>C</p>";
-        var collection = new ContentCollection<string, string>(new("facts"), workspace.Root,
-            [new(new("intro"), "intro.html", "source-v1", "Intro", html)],
-            _ => SiteRoute.ForDirectoryIndex("guide/intro"),
-            entry => new PageMetadata(entry.FrontMatter) { Document = new("guide", "current", "en", entry.Id.Value) });
-        var output = Path.Combine(workspace.Root, "output");
-        await new SiteGenerator().GenerateWithOptionsAsync(new SiteSettings { BaseUrl = "https://example.test/sub/" }, [], output, true,
-            new SiteCustomization { Template = new BlogSiteTemplate() },
-            new()
-            {
-                ContentCollections = [new SiteContentCollection<string, string>(collection, (entry, rendering) => rendering.RenderDocument(entry.Body))],
-                BuildTimestamp = DateTimeOffset.UnixEpoch
-            }, default);
-        using var index = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(output, "search-index.json")));
-        var document = index.RootElement.GetProperty("documents").EnumerateArray()
-            .Single(item => item.TryGetProperty("collection", out var value) && value.GetString() == "guide");
-        await Assert.That(document.GetProperty("body").GetString()).IsEqualTo("Rendered & title A B C");
-        var section = document.GetProperty("sections").EnumerateArray().Single();
-        await Assert.That(section.GetProperty("anchor").GetString()).IsEqualTo("section");
-        await Assert.That(section.GetProperty("title").GetString()).IsEqualTo("Rendered & title");
-        await Assert.That(section.GetProperty("body").GetString()).IsEqualTo("ABC");
     }
 
     [Test]
@@ -101,8 +71,8 @@ public sealed class HtmlFactsTests
     [Test]
     public async Task IncompleteFacts_AreRejectedBeforeIndexingAndCancellationPropagates()
     {
-        var legacySections = SiteGenerator.ExtractSearchSections(
-            "<!doctype html PUBLIC '-//W3C//DTD HTML 4.01 Transitional//EN'><h2 id=legacy>Legacy</h2><p>X");
+        var legacySections = HtmlFacts.Parse(
+            "<!doctype html PUBLIC '-//W3C//DTD HTML 4.01 Transitional//EN'><h2 id=legacy>Legacy</h2><p>X").SearchSections();
         await Assert.That(legacySections.Single().Anchor).IsEqualTo("legacy");
         await Assert.That(legacySections.Single().Body).IsEqualTo("X");
         foreach (var html in new[]
@@ -110,9 +80,8 @@ public sealed class HtmlFactsTests
             "<template shadowrootmode=open><p>X</p></template>"
         })
         {
-            await Assert.That(CompactHtmlTreeBuilder.Parse(html).Status).IsEqualTo(HtmlTokenizationStatus.Partial);
+            await Assert.That(ExternalHtmlReader.Parse(html).Status).IsEqualTo(HtmlTokenizationStatus.Partial);
             await Assert.That(() => HtmlFacts.Parse(html)).Throws<HtmlFactsIncompleteException>();
-            await Assert.That(() => SiteGenerator.ExtractSearchSections(html)).Throws<HtmlFactsIncompleteException>();
         }
         using var cancel = new CancellationTokenSource();
         cancel.Cancel();

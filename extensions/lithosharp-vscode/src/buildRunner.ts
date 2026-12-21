@@ -1,6 +1,6 @@
 import { requireTrusted } from './trust.js';
 
-export type CliOperation = 'build' | 'check' | 'inspect' | 'preflight';
+export type CliOperation = 'build' | 'dry-run' | 'inspect' | 'preflight';
 export type OperationOutcome = 'succeeded' | 'failed' | 'cancelled' | 'execution-error' | 'invalid-response' | 'unsupported-schema' | 'inconsistent';
 
 export interface CliDiagnostic {
@@ -110,14 +110,13 @@ export class BuildRunner {
     },
   ) {}
 
-  /** Runs `build`, `check`, or `inspect` with machine output and returns the envelope. */
   async run(command: CliOperation, args: readonly string[] = []): Promise<BuildResult> {
     requireTrusted(this.options.isTrusted(), `run lithosharp ${command}`);
     if (this.disposed) {
       return { ok: false, outcome: 'cancelled', diagnostics: [], processExitCode: null, exitCode: 130, error: 'Build runner is disposed.', diagnosticsText: null };
     }
     const capturedArgs = [...args];
-    const resolved = this.options.cli(command, capturedArgs);
+    const resolved = this.options.cli(command === 'dry-run' ? 'build' : command, command === 'dry-run' ? ['--dry-run'] : capturedArgs);
     const invocation = { ...resolved, command: [...resolved.command] };
     const pending = this.queue.then(() => this.execute(command, invocation));
     // A rejection must not poison later queued builds; each caller sees its own.

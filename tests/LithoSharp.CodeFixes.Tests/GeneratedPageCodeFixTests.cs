@@ -1,5 +1,4 @@
 using System.Collections.Immutable;
-using System.IO.Compression;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CodeActions;
 using Microsoft.CodeAnalysis.CodeFixes;
@@ -17,15 +16,7 @@ public sealed partial class AnalyzerPackageHostTests
     private static readonly Lazy<CodeFixProvider> Fixer = new(CreateFixer);
     private static CodeFixProvider CreateFixer()
     {
-        _ = Packed.Value;
-        using var zip = ZipFile.OpenRead(Required("RA06_CODEFIX_NUPKG"));
-        Check(zip.Entries.Where(e => e.FullName.EndsWith(".dll")).Select(e => e.FullName)
-            .SequenceEqual(["analyzers/dotnet/cs/LithoSharp.CodeFixes.dll"]), "CodeFix package has no Core, runtime or Workspaces payload");
-        var path = Path.Combine(Required("RA01_PAYLOAD_DIR"), "LithoSharp.CodeFixes.dll");
-        using (var source = zip.GetEntry("analyzers/dotnet/cs/LithoSharp.CodeFixes.dll")!.Open())
-        using (var target = File.Create(path))
-            source.CopyTo(target);
-        var assembly = System.Runtime.Loader.AssemblyLoadContext.Default.LoadFromAssemblyPath(path);
+        var assembly = System.Runtime.Loader.AssemblyLoadContext.Default.LoadFromAssemblyPath(Packed.Value.CodeFix);
         return (CodeFixProvider)Activator.CreateInstance(assembly.GetType("LithoSharp.CodeFixes.GeneratedPageReferenceCodeFix")!)!;
     }
     private static async Task<(AdhocWorkspace Workspace, Document Document, Diagnostic Diagnostic)> FixWorkspace(

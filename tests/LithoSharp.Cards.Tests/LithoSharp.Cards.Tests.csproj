@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="TUnit" Version="1.95.9" />
+    <Using Include="TUnit.Core" />
+    <ProjectReference Include="../../src/LithoSharp.Cards/LithoSharp.Cards.csproj" />
+    <None Update="CardFixture.ttf" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

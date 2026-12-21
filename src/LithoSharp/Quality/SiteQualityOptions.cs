@@ -2,7 +2,7 @@ using LithoSharp.Diagnostics;
 
 namespace LithoSharp.Quality;
 
-public sealed record SiteQualityOptions
+internal sealed record SiteQualityOptions
 {
     public SiteQualityOptions(
         SiteDiagnosticSeverity failureThreshold = SiteDiagnosticSeverity.Error,
@@ -20,7 +20,7 @@ public sealed record SiteQualityOptions
     public ExternalLinkCheckOptions? ExternalLinks { get; }
 }
 
-public sealed record ExternalLinkCheckOptions
+internal sealed record ExternalLinkCheckOptions
 {
     public ExternalLinkCheckOptions(
         string cacheFilePath,

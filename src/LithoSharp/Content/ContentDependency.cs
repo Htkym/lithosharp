@@ -3,7 +3,7 @@ using LithoSharp.Build;
 
 namespace LithoSharp.Content;
 
-public enum ContentDependencyKind
+internal enum ContentDependencyKind
 {
     Value,
 
@@ -13,7 +13,7 @@ public enum ContentDependencyKind
     Asset,
 }
 
-public sealed class ContentDependency : IEquatable<ContentDependency>
+internal sealed class ContentDependency : IEquatable<ContentDependency>
 {
     private ContentDependency(ContentDependencyKind kind, string key, string? value, string? physicalFilePath = null, string? capturedHash = null)
     {

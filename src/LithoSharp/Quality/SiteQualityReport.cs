@@ -5,14 +5,14 @@ using LithoSharp.Diagnostics;
 
 namespace LithoSharp.Quality;
 
-public enum SiteDiagnosticFormat
+internal enum SiteDiagnosticFormat
 {
     Text,
     Json,
     Sarif,
 }
 
-public sealed class SiteQualityReport
+internal sealed class SiteQualityReport
 {
     public SiteQualityReport(IEnumerable<SiteDiagnostic>? diagnostics = null)
     {
@@ -263,7 +263,7 @@ public sealed class SiteQualityReport
     }
 }
 
-public sealed class SiteQualityValidationException : InvalidOperationException
+internal sealed class SiteQualityValidationException : InvalidOperationException
 {
     public SiteQualityValidationException(SiteQualityReport report) : base("Site quality validation failed.")
     {

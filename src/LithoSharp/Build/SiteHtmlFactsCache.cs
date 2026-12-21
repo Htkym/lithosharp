@@ -13,7 +13,7 @@ internal sealed class SiteHtmlFactsCache : IDisposable
     internal const int MaxRecordBytes = 1024 * 1024;
     internal const int MaxRecords = 128;
     internal const int MaxBytes = 32 * 1024 * 1024;
-    internal static string Schema => "quality-facts/2;raw-utf16;tree/1;document;scripting=false;projection/1;"
+    internal static string Schema => "quality-facts/3;raw-utf16;external-html/1;document;scripting=false;projection/1;"
         + typeof(SiteHtmlFactsCache).Module.ModuleVersionId;
     private readonly string directory;
     private readonly BuildHtmlFacts? sharedFacts;
@@ -184,7 +184,7 @@ internal sealed class SiteHtmlFactsCache : IDisposable
     }
     private static string Hash(byte[] bytes) => Convert.ToHexStringLower(SHA256.HashData(bytes));
     private static string Integrity(Record record) => Hash(JsonSerializer.SerializeToUtf8Bytes(record with { Integrity = null }));
-    private static void EnsureSafe(string path) => SiteGenerator.EnsureContainedPathHasNoNameSurrogateReparsePoints(Path.GetPathRoot(path)!, path);
+    private static void EnsureSafe(string path) => SiteFiles.EnsureContainedPathHasNoNameSurrogateReparsePoints(Path.GetPathRoot(path)!, path);
     private static bool OptionalFailure(Exception exception) => exception is IOException or UnauthorizedAccessException
         or ArgumentException or InvalidOperationException or JsonException or NotSupportedException or System.ComponentModel.Win32Exception;
     private sealed record Record(string Schema, string ContentHash, QualityHtmlFacts Facts, string? Integrity);

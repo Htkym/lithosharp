@@ -19,6 +19,7 @@ import { PreviewManager } from './previewManager.js';
 import type { InspectedRoute } from './preview.js';
 import { preflightModes, serverCapabilityText } from './tooling.js';
 import { acquireInputEvidence, acquireProjectEvidence, acquireSemanticEvidence, retainStaticEvidenceForTextChange } from './projectEvidence.js';
+import {registerProofreading} from './proofreading.js';
 import {registerReferenceProviders} from './referenceProviders.js';
 import { resolveNpmCiCommand } from './npmRestore.js';
 
@@ -207,7 +208,7 @@ export function activate(context: vscode.ExtensionContext): void {
   let lspGeneration = 0;
   let lsp: LspClient | undefined;
   let lspStarting: Promise<LspClient | undefined> | undefined;
-  let missingLspBundleLogged = false;
+  let missingLspLogged = false;
   const diagnosticsCollection = vscode.languages.createDiagnosticCollection('lithosharp');
   const presentation = (): ReturnType<typeof editorPresentation> => {
     const key = state.current.kind === 'selected' ? keyOf(state.current.candidate) : undefined;
@@ -394,7 +395,7 @@ export function activate(context: vscode.ExtensionContext): void {
         cli: (name, args) => {
           const current = buildCliCommands.get(key) ?? cli;
           return {
-            command: [...current.command, name, ...(name === 'preflight' ? args : [selected.projectPath]), '--format', 'json'],
+            command: [...current.command, name, ...(name === 'preflight' ? args : [selected.projectPath, ...args]), '--format', 'json'],
             cwd: current.cwd,
           };
         },
@@ -642,7 +643,7 @@ export function activate(context: vscode.ExtensionContext): void {
     }),
   });
 
-  const runOneShot = async (command: 'build' | 'check' | 'inspect'): Promise<void> => {
+  const runOneShot = async (command: 'build' | 'dry-run' | 'inspect'): Promise<void> => {
     const contextEpoch = projectContextEpoch;
     requireTrusted(vscode.workspace.isTrusted, `run lithosharp ${command}`);
     const selected = await currentSelection();
@@ -652,8 +653,8 @@ export function activate(context: vscode.ExtensionContext): void {
     }
     if (disposed || contextEpoch !== projectContextEpoch) return;
     const operation = beginOperation(selected, command);
-    const ticket = command === 'check' ? undefined : beginProjectAcquisition(selected, contextEpoch);
-    if (command !== 'check' && ticket === undefined) return;
+    const ticket = command === 'dry-run' ? undefined : beginProjectAcquisition(selected, contextEpoch);
+    if (command !== 'dry-run' && ticket === undefined) return;
     let result: import('./buildRunner.js').BuildResult;
     try {
       const cli = await cliFor(selected);
@@ -903,16 +904,23 @@ export function activate(context: vscode.ExtensionContext): void {
       return undefined;
     }
     const explicitServer = vscode.workspace.getConfiguration('lithosharp').get<string>('languageServerPath', '');
-    const serverCommand = resolveLanguageServerCommand(true, explicitServer, context.extensionPath ?? '',
-      (file) => { try { return nodeFs.statSync(file).isFile(); } catch { return false; } });
+    const cwd = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? process.cwd();
+    const selected = state.current.kind === 'selected' ? state.current.candidate : undefined;
+    const serverCommand = await resolveLanguageServerCommand({
+      isTrusted: vscode.workspace.isTrusted,
+      explicitPath: vscode.workspace.getConfiguration('lithosharp').get<string>('cliPath', ''),
+      projectDir: selected?.workspaceFolder ?? cwd,
+      envPath: process.env['PATH'] ?? '',
+    }, explicitServer);
+    if (disposed || generation !== lspGeneration || !vscode.workspace.isTrusted) return undefined;
     if (!serverCommand) {
-      if (!missingLspBundleLogged) {
-        output.appendLine('Language server bundle is missing. Reinstall the extension or set lithosharp.languageServerPath.');
-        missingLspBundleLogged = true;
+      if (!missingLspLogged) {
+        output.appendLine('Install LithoSharp.Tool 6 or set lithosharp.cliPath to start the language server.');
+        missingLspLogged = true;
       }
       return undefined;
     }
-    missingLspBundleLogged = false;
+    missingLspLogged = false;
     // The worker directory rides along when one is resolvable; without it the
     // server still diagnoses Markdown and degrades MDX with an explanation.
     let workerDirectory = '';
@@ -928,13 +936,19 @@ export function activate(context: vscode.ExtensionContext): void {
     }
     if (disposed || generation !== lspGeneration || !vscode.workspace.isTrusted) return undefined;
     const nodeExecutable = vscode.workspace.getConfiguration('lithosharp').get<string>('nodeExecutable', '').trim();
+    const yomiyasuScript = vscode.workspace.getConfiguration('lithosharp').get<string>('yomiyasuScript', '').trim();
     const client: LspClient = new LspClient(
       {
-        serverCommand,
-        cwd: vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? process.cwd(),
+        serverCommand: serverCommand.command,
+        cwd: serverCommand.cwd ?? cwd,
         spawn: (command, cwd) => spawnProcess(command, cwd),
-        debounceMs: vscode.workspace.getConfiguration('lithosharp').get<number>('diagnosticDebounceMs', 150),
+        debounceMs: vscode.workspace.getConfiguration('lithosharp').get<number>('diagnosticDebounceMs', 0),
+        workspaceFolders: (vscode.workspace.workspaceFolders ?? []).map(folder => ({uri: folder.uri.toString(), name: folder.name})),
         initializationOptions: {
+          ...(yomiyasuScript === '' ? {} : {
+            yomiyasuScript,
+            pythonExecutable: vscode.workspace.getConfiguration('lithosharp').get<string>('pythonExecutable', 'python').trim(),
+          }),
           ...(workerDirectory === '' ? {} : { workerDirectory }),
           ...(nodeExecutable === '' ? {} : { nodeExecutable }),
         },
@@ -1079,19 +1093,20 @@ export function activate(context: vscode.ExtensionContext): void {
   };
   const featureRange = (range: import('./editorFeatures.js').EditorRange): vscode.Range =>
     new vscode.Range(range.start.line, range.start.character, range.end.line, range.end.character);
-  const inputWatcher = vscode.workspace.createFileSystemWatcher('**/*.{md,mdx,cs,csproj,props,targets,yaml,yml}');
+  const inputWatcher = vscode.workspace.createFileSystemWatcher('**/{*.md,*.mdx,*.cs,*.csproj,*.props,*.targets,*.yaml,*.yml,lithosharp.json}');
 
   context.subscriptions.push(
     { dispose: () => { disposed = true; capabilityProbe?.abort(); capabilityProbe = undefined; lsp?.stop(); lsp = undefined; } },
     output,
     status,
     diagnosticsCollection,
+    ...registerProofreading(ensureLsp, () => disposed ? undefined : lsp, line => output.appendLine(line)),
     ...registerReferenceProviders({ensureClient: ensureLsp, active: () => !disposed,
       log: line => { if (!disposed) output.appendLine(line); }, showOutput: () => { if (!disposed) output.show(true); }}),
     inputWatcher,
-    inputWatcher.onDidChange(uri => invalidateInput(uri, true)),
-    inputWatcher.onDidCreate(uri => invalidateInput(uri)),
-    inputWatcher.onDidDelete(uri => invalidateInput(uri)),
+    inputWatcher.onDidChange(uri => { invalidateInput(uri, true); lsp?.watchedFileChanged(uri.toString(), 2); }),
+    inputWatcher.onDidCreate(uri => { invalidateInput(uri); lsp?.watchedFileChanged(uri.toString(), 1); }),
+    inputWatcher.onDidDelete(uri => { invalidateInput(uri); lsp?.watchedFileChanged(uri.toString(), 3); }),
     vscode.window.onDidChangeActiveTextEditor(() => renderStatus()),
     vscode.commands.registerCommand('lithosharp.showStatus', async () => {
       output.appendLine(presentation().detail);
@@ -1130,6 +1145,7 @@ export function activate(context: vscode.ExtensionContext): void {
       }
     }),
     vscode.workspace.onDidChangeWorkspaceFolders(() => {
+      if (lsp || lspStarting) void restartLsp();
       void refresh();
     }),
     vscode.workspace.onDidGrantWorkspaceTrust(() => {
@@ -1151,9 +1167,16 @@ export function activate(context: vscode.ExtensionContext): void {
       }
       previews.onDocumentDirty(event.document.uri.fsPath, event.document.isDirty);
       invalidateInput(event.document.uri, true);
+      const { document, contentChanges } = event;
+      const uri = document.uri.toString();
+      if (!LspClient.isSupported(uri, document.languageId)) return;
+      if (lsp && !lspStarting) {
+        lsp.didChange(uri, document.version, document.getText(), contentChanges);
+        return;
+      }
       void ensureLsp().then((client) => {
-        if (disposed || event.document.isClosed || !vscode.workspace.isTrusted) return;
-        client?.didChange(event.document.uri.toString(), event.document.version, event.document.getText());
+        if (disposed || document.isClosed || !vscode.workspace.isTrusted || client !== lsp) return;
+        client?.didOpen({ uri, languageId: document.languageId, version: document.version, text: document.getText() });
       });
     }),
     vscode.workspace.onDidSaveTextDocument((document) => {
@@ -1285,6 +1308,7 @@ export function activate(context: vscode.ExtensionContext): void {
       await restartLsp();
     }),
     vscode.commands.registerCommand('lithosharp.build', () => runOneShot('build')),
+    vscode.commands.registerCommand('lithosharp.validate', () => runOneShot('dry-run')),
     vscode.commands.registerCommand('lithosharp.inspectSite', () => runOneShot('inspect')),
     vscode.commands.registerCommand('lithosharp.preflight', runPreflight),
     vscode.commands.registerCommand('lithosharp.startServer', async () => {

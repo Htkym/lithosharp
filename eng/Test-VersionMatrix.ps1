@@ -1,12 +1,34 @@
 [CmdletBinding()]
 param(
     [string] $PackageDirectory,
-    [string] $PackageVersion
+    [string] $PackageVersion,
+    [switch] $UpdateReadmes
 )
 $ErrorActionPreference = 'Stop'
 $repo = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 $matrix = Get-Content -LiteralPath (Join-Path $repo 'eng/version-matrix.json') -Raw | ConvertFrom-Json
 if ($matrix.schemaVersion -ne 1) { throw 'Unsupported version matrix schema.' }
+$directories = @($repo, "$repo/site", "$repo/extensions/lithosharp-vscode") +
+    @(Get-ChildItem "$repo/src", "$repo/samples" -Directory | ForEach-Object FullName)
+$rules = [ordered]@{
+    '(?:LithoSharp(?:\.[A-Za-z]+)?(?: --version)? |Core/Tool |-LithoSharpVersion |Include="LithoSharp(?:\.[A-Za-z]+)?" Version="|After version |NuGet で )' = $matrix.lithosharpTarget
+    '(?:extension |拡張機能 )' = $matrix.vscodeExtensionTarget
+    'Syntamark ' = $matrix.syntamarkTarget
+}
+$stale = foreach ($directory in $directories) {
+    foreach ($readme in (Get-ChildItem -LiteralPath $directory -Filter 'README*.md' -File)) {
+        $original = [IO.File]::ReadAllText($readme.FullName)
+        $text = $original
+        foreach ($rule in $rules.GetEnumerator()) {
+            $pattern = '(' + $rule.Key + ')\d+\.\d+\.\d+(?:-[\w.-]+)?'
+            $text = [regex]::Replace($text, $pattern, ('${1}' + $rule.Value))
+        }
+        if ($text -ceq $original) { continue }
+        if ($UpdateReadmes) { [IO.File]::WriteAllText($readme.FullName, $text) }
+        else { $readme.FullName }
+    }
+}
+if ($stale) { throw "Run eng/Test-VersionMatrix.ps1 -UpdateReadmes to synchronize: $($stale -join ', ')" }
 if ([string]::IsNullOrWhiteSpace($matrix.coreApiCompatibilityBaseline)) { throw 'Core API compatibility baseline is required.' }
 foreach ($workflow in @('build.yml', 'publish-nuget.yml')) {
     $text = Get-Content -LiteralPath (Join-Path $repo ".github/workflows/$workflow") -Raw
@@ -24,20 +46,14 @@ foreach ($workflow in @('build.yml', 'publish-nuget.yml')) {
         throw "Previous-stable consumer baseline differs from the matrix: $workflow"
     }
 }
-$projects = @(
-    'src/LithoSharp/LithoSharp.csproj',
-    'src/LithoSharp.Mdx/LithoSharp.Mdx.csproj',
-    'src/LithoSharp.Images/LithoSharp.Images.csproj',
-    'src/LithoSharp.Testing/LithoSharp.Testing.csproj',
-    'src/LithoSharp.Generators/LithoSharp.Generators.csproj',
-    'src/LithoSharp.Analyzers/LithoSharp.Analyzers.csproj',
-    'src/LithoSharp.CodeFixes/LithoSharp.CodeFixes.csproj',
-    'src/LithoSharp.Tool/LithoSharp.Tool.csproj',
-    'templates/LithoSharp.ProjectTemplates/LithoSharp.ProjectTemplates.csproj'
-)
-foreach ($relative in $projects) {
+$packages = @(Get-Content -LiteralPath (Join-Path $repo 'eng/release-packages.json') -Raw | ConvertFrom-Json)
+$expected = @('LithoSharp', 'LithoSharp.Tool', 'LithoSharp.Mdx', 'LithoSharp.Testing')
+if (Compare-Object $expected $packages.id -CaseSensitive) { throw 'The release manifest must contain exactly the four product packages.' }
+foreach ($package in $packages) {
+    $relative = $package.project
     $project = [xml](Get-Content -LiteralPath (Join-Path $repo $relative) -Raw)
-    if ($project.SelectSingleNode('/Project/PropertyGroup/Version').InnerText -cne $matrix.lithosharpTarget) {
+    if ($project.SelectSingleNode('/Project/PropertyGroup/PackageId').InnerText -cne $package.id -or
+        $project.SelectSingleNode('/Project/PropertyGroup/Version').InnerText -cne $matrix.lithosharpTarget) {
         throw "Package version differs from the development matrix: $relative"
     }
 }
@@ -48,16 +64,10 @@ $lock = Get-Content -LiteralPath (Join-Path $repo 'extensions/lithosharp-vscode/
 if ($extension.version -cne $matrix.vscodeExtensionTarget -or $lock['version'] -cne $extension.version -or $lock['packages']['']['version'] -cne $extension.version) {
     throw 'Extension package metadata differs from the matrix.'
 }
-$pair = Get-Content -LiteralPath (Join-Path $repo $matrix.selectedPairManifest) -Raw | ConvertFrom-Json
+$component = Get-Content -LiteralPath (Join-Path $repo 'eng/markdown/component.json') -Raw | ConvertFrom-Json
 $props = [xml](Get-Content -LiteralPath (Join-Path $repo 'Directory.Build.props') -Raw)
-if ($pair.componentVersion -cne $matrix.selectedSyntamarkCandidate -or $props.Project.PropertyGroup.SyntamarkComponentVersion -cne $pair.componentVersion) {
-    throw 'Selected runtime/Source pair differs from the matrix.'
-}
-foreach ($project in Get-ChildItem -LiteralPath (Join-Path $repo 'templates/LithoSharp.ProjectTemplates/content') -Filter LithoSharpSite.csproj -Recurse) {
-    $xml = [xml](Get-Content -LiteralPath $project.FullName -Raw)
-    if ($xml.SelectSingleNode('/Project/PropertyGroup/LithoSharpVersion').InnerText -cne $matrix.lithosharpTarget) {
-        throw "Template default version differs from the matrix: $($project.FullName)"
-    }
+if ($component.componentVersion -cne $matrix.syntamarkTarget -or $props.Project.PropertyGroup.SyntamarkComponentVersion -cne $component.componentVersion) {
+    throw 'Selected Syntamark package differs from the matrix.'
 }
 foreach ($relative in @('site/Directory.Build.props', 'site/LithoSharp.Website.csproj')) {
     $xml = [xml](Get-Content -LiteralPath (Join-Path $repo $relative) -Raw)
@@ -69,7 +79,7 @@ foreach ($relative in @('site/Directory.Build.props', 'site/LithoSharp.Website.c
 }
 if ($PackageDirectory) {
     if (!$PackageVersion) { $PackageVersion = $matrix.lithosharpTarget }
-    foreach ($id in @('LithoSharp', 'LithoSharp.Mdx', 'LithoSharp.Images', 'LithoSharp.Testing')) {
+    foreach ($id in @('LithoSharp', 'LithoSharp.Mdx', 'LithoSharp.Testing')) {
         $path = Join-Path $PackageDirectory "$id.$PackageVersion.nupkg"
         $archive = [IO.Compression.ZipFile]::OpenRead((Resolve-Path -LiteralPath $path).Path)
         try {
@@ -79,6 +89,6 @@ if ($PackageDirectory) {
             }
         } finally { $archive.Dispose() }
     }
-    Write-Host "Verified both library target frameworks in all four $PackageVersion packages."
+    Write-Host "Verified both library target frameworks in all three $PackageVersion library packages."
 }
 Write-Host 'Development version matrix passed. This does not establish formal publication.'

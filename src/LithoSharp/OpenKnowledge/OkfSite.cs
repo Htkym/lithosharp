@@ -3,6 +3,7 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 using LithoSharp.Build;
+using LithoSharp.Configuration;
 using LithoSharp.Content;
 using LithoSharp.Content.Compilation;
 using LithoSharp.Pages;
@@ -11,7 +12,7 @@ using LithoSharp.Publishing;
 
 namespace LithoSharp.OpenKnowledge;
 
-public sealed partial class OkfBundle
+internal sealed partial class OkfBundle
 {
     /// <summary>Connects available bundle documents to existing content publication, routing and Docs navigation.</summary>
     /// <remarks>Draft, stale and unverified OKF records remain readable by default. Supply an explicit mapper and fingerprint to change publication.</remarks>
@@ -76,19 +77,6 @@ public sealed partial class OkfBundle
             isCacheable: publicationMapper is null || !string.IsNullOrWhiteSpace(policyFingerprint));
     }
 
-    public SiteContentCollection<OkfDocument, string> RenderDocs(ContentCollectionId collectionId,
-        Func<OkfDocument, PageMetadata>? publicationMapper = null, string? policyFingerprint = null, string? outputPrefix = null)
-    {
-        var prefix = OutputPrefix(collectionId, outputPrefix);
-        var collection = CreateContentCollection(collectionId, publicationMapper, policyFingerprint, prefix);
-        return collection.RenderDocs(entry => new DocsPagePresentation
-        {
-            Title = entry.FrontMatter.Metadata?.Title ?? entry.FrontMatter.ConceptId ?? entry.FrontMatter.Path,
-            Description = entry.FrontMatter.Metadata?.Description,
-        }, (entry, context) => RenderMetadata(entry.FrontMatter) + RenderBody(entry.FrontMatter, context, prefix, collection),
-            rendererFingerprint: "okf-docs/2/" + SpecificationVersion, isThreadSafe: true);
-    }
-
     /// <summary>Publishes captured auxiliary files through the existing transactional asset pipeline without image transforms.</summary>
     public IReadOnlyList<SiteGeneratedAsset> CreateAuxiliaryAssets(string outputPrefix)
         => CreateAuxiliaryAssets(outputPrefix, null);
@@ -108,58 +96,53 @@ public sealed partial class OkfBundle
                     BuildInput.FromValue("content.inputKind", ContentInputKind.Auxiliary.ToString())])).ToArray());
     }
 
-    public SiteGenerationOptions CreateSiteOptions(ContentCollectionId collectionId,
-        Func<OkfDocument, PageMetadata>? publicationMapper = null, string? policyFingerprint = null, string? outputPrefix = null) => new()
-        {
-            Markdown = new MarkdownOptions { ProfileId = MarkdownOptions.DocumentationProfile },
-            ContentCollections = [RenderDocs(collectionId, publicationMapper, policyFingerprint, outputPrefix)],
-            GeneratedAssets = CreateAuxiliaryAssets(OutputPrefix(collectionId, outputPrefix), collectionId),
-        };
-
-    private string RenderBody(OkfDocument document, ContentPageRenderingContext context, string outputPrefix, ContentCollection<OkfDocument, string> collection)
+    internal DocsSite CreateSite(SiteSettings settings, bool includeDrafts = true)
     {
-        var compiler = new LithoMarkdownCompiler(MarkdownCompilerOptions.Default with
-        { Markdown = new MarkdownOptions { ProfileId = MarkdownOptions.DocumentationProfile } });
-        var bodyStart = document.Syntax!.Analysis.BodySpan!.Value.Start;
-        var compiled = compiler.AnalyzeProjected(document.Body!, new DocumentSource(document.Path, bodyStart)
-        { BodyStartLine = document.Syntax.Analysis.GetLinePosition(bodyStart).Line }, context.RenderCancellation, (target, image) =>
+        const string prefix = "knowledge";
+        var collection = CreateContentCollection(new(prefix), doc => new PageMetadata(
+            doc.Metadata?.Title ?? doc.ConceptId ?? doc.Path, draft: !includeDrafts && doc.Metadata?.Status == "draft"));
+        var pages = collection.ToPages(entry => entry.Body, AsOf).ToDictionary(page => page.Path);
+        if (pages.Count == 0)
+            throw new InvalidOperationException("No publishable OKF documents.");
+        var assets = CreateAuxiliaryAssets(prefix).ToDictionary(file => file.RelativeOutputPath, file => file.Bytes);
+        var references = Links.Where(link => link.IsConceptEdge).Select(link => (link.SourcePath, link.TargetPath))
+            .Concat(PathReferences.Where(link => link.IsConceptEdge).Select(link => (link.SourcePath, link.TargetPath)))
+            .Where(pair => pages.ContainsKey(pair.SourcePath))
+            .ToLookup(pair => pair.TargetPath, pair => pair.SourcePath, StringComparer.Ordinal);
+        var links = Links.ToLookup(link => link.SourcePath, StringComparer.Ordinal);
+        var origin = new Uri(settings.BaseUrl.TrimEnd('/') + "/");
+        string Url(string path) => new Uri(origin, PublicRoute(path, prefix).PublicPath.TrimStart('/')).AbsolutePath;
+        GuideSource Source(ContentEntry<OkfDocument, string> entry)
         {
-            var link = Links.FirstOrDefault(link => link.SourcePath == document.Path && link.Syntax.Image == image && link.OriginalTarget == target);
-            if (link is null)
-                return null;
-            if (!link.IsResolved)
-                return new MarkdownLinkProjection(null, target);
-            if (link.Kind == OkfLinkKind.External || link.TargetPath is null)
-                return new MarkdownLinkProjection(link.PublicUrl, target);
-            if (link.Kind != OkfLinkKind.Auxiliary)
+            var page = pages[entry.SourcePath];
+            var related = references[page.Path].Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
+            var targets = new Dictionary<string, string?>(StringComparer.Ordinal);
+            foreach (var link in links[page.Path])
             {
-                var entry = collection.Entries.FirstOrDefault(entry => ContentInputPolicy.PathComparer.Equals(entry.SourcePath, ContentInputPolicy.NormalizePath(link.TargetPath)));
-                if (entry is null || !PagePublicationPolicy.ShouldPublish(collection.PublicationMapper(entry), context.BuildTimestamp, context.EnvironmentName))
-                    return new MarkdownLinkProjection(null, target);
+                if (link.OriginalTarget is not { } value || value.StartsWith('#') || link.Kind == OkfLinkKind.External)
+                    continue;
+                var suffix = value.AsSpan().IndexOfAny('?', '#');
+                targets[value] = link.TargetPath is { } target && (pages.ContainsKey(target) || link.Kind == OkfLinkKind.Auxiliary)
+                    ? Url(target) + (suffix < 0 ? "" : value[suffix..]) : null;
             }
-            var suffix = link.PublicUrl![Catalog!.GetInput(ContentInputPolicy.NormalizePath(link.TargetPath)).Route.PublicPath.Length..];
-            return new MarkdownLinkProjection(PublicRoute(link.TargetPath, outputPrefix).WithBaseUrl(context.Site.BaseUrl).PublicPath + suffix, target);
-        });
-        return context.AcceptProjectedMarkdown(compiled) + RenderBacklinks(document, context, outputPrefix, collection);
-    }
-
-    private string RenderBacklinks(OkfDocument document, ContentPageRenderingContext context, string outputPrefix, ContentCollection<OkfDocument, string> collection)
-    {
-        var html = new StringBuilder();
-        foreach (var path in Links.Where(link => link.IsConceptEdge && link.TargetPath == document.Path)
-            .Select(static link => link.SourcePath)
-            .Concat(PathReferences.Where(reference => reference.IsConceptEdge && reference.TargetPath == document.Path).Select(static reference => reference.SourcePath))
-            .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal))
-        {
-            var entry = collection.Entries.FirstOrDefault(entry => entry.FrontMatter.Path == path);
-            if (entry is null || !PagePublicationPolicy.ShouldPublish(collection.PublicationMapper(entry), context.BuildTimestamp, context.EnvironmentName))
-                continue;
-            if (html.Length == 0)
-                html.Append("<aside class=\"okf-backlinks\"><h2>Referenced by</h2><ul>");
-            html.Append("<li><a href=\"").Append(WebUtility.HtmlEncode(PublicRoute(path, outputPrefix).WithBaseUrl(context.Site.BaseUrl).PublicPath))
-                .Append("\">").Append(WebUtility.HtmlEncode(entry.FrontMatter.Metadata?.Title ?? entry.FrontMatter.ConceptId ?? path)).Append("</a></li>");
+            return new GuideSource(page.Path, page.Markdown)
+            {
+                Route = page.Route,
+                Title = entry.FrontMatter.Metadata?.Title,
+                LinkTargets = targets,
+                Appendix = HtmlNode.Element("aside", [
+                    new HtmlNode("p", entry.FrontMatter.Metadata?.TrustTier.ToString()),
+                    .. related.Length == 0 ? Array.Empty<HtmlNode>() : [new HtmlNode("strong", "Referenced by")],
+                    .. related.Select(path => new HtmlNode("a", pages[path].Title).With(("href", Url(path))))
+                ])
+            };
         }
-        return html.Length == 0 ? string.Empty : html.Append("</ul></aside>").ToString();
+        return new DocsSite
+        {
+            Site = settings,
+            Pages = collection.Entries.Where(entry => pages.ContainsKey(entry.SourcePath)).Select(Source).ToArray(),
+            Assets = assets
+        };
     }
 
     private SiteRoute PublicRoute(string path, string outputPrefix)
@@ -175,47 +158,6 @@ public sealed partial class OkfBundle
         ArgumentNullException.ThrowIfNull(collectionId);
         var prefix = outputPrefix ?? collectionId.Value;
         return prefix.Length == 0 ? string.Empty : ContentInputPolicy.NormalizePath(prefix);
-    }
-
-    private static string RenderMetadata(OkfDocument document)
-    {
-        if (document.Metadata is not { } metadata)
-            return string.Empty;
-        var html = new StringBuilder("<aside class=\"okf-metadata\" aria-label=\"Knowledge metadata\"><dl>");
-        Item("Type", metadata.Type);
-        Item("Status", metadata.Status);
-        Item("Superseded by", metadata.SupersededBy);
-        Item("Trust record", metadata.TrustTier.ToString());
-        Item("Verification records complete", metadata.VerificationIsComplete.ToString());
-        Item("Freshness", metadata.Freshness.ToString());
-        Item("Tags", metadata.Tags.Count == 0 ? null : string.Join(", ", metadata.Tags));
-        Item("Resource", metadata.Resource);
-        Item("Generated by", metadata.GeneratedBy);
-        if (metadata.DisplayChangedAt is { } changedAt)
-            Item(metadata.Generated is null ? "Legacy timestamp" : "Generated at", changedAt.ToString("O", CultureInfo.InvariantCulture));
-        html.Append("</dl><p>Trust records describe declared verification; they do not establish identity or factual accuracy.</p>");
-        if (metadata.Sources.Count != 0)
-        {
-            html.Append("<ul class=\"okf-sources\">");
-            foreach (var source in metadata.Sources)
-                html.Append("<li data-okf-source-id=\"").Append(Encode(source.Id)).Append("\"><strong>")
-                    .Append(Encode(source.Title ?? source.Id)).Append("</strong> ").Append(Encode(source.Resource)).Append("</li>");
-            html.Append("</ul>");
-        }
-        foreach (var verification in metadata.VerificationEvents)
-            html.Append("<p class=\"okf-verification\">").Append(Encode(verification.Actor)).Append(" ")
-                .Append(Encode(verification.At?.ToString("O", CultureInfo.InvariantCulture)))
-                .Append(verification.IsCurrent ? "" : " (historical or invalid record)").Append("</p>");
-        foreach (var field in new[] { "runtime", "parameters", "computation", "executor", "attester" })
-            if (metadata.GetField(field) is { } node)
-                html.Append("<details><summary>").Append(field).Append("</summary><pre>").Append(Encode(node.GetRawText())).Append("</pre></details>");
-        return html.Append("</aside>").ToString();
-        void Item(string label, string? value)
-        {
-            if (value is not null)
-                html.Append("<dt>").Append(label).Append("</dt><dd>").Append(Encode(value)).Append("</dd>");
-        }
-        static string Encode(string? value) => WebUtility.HtmlEncode(value ?? string.Empty);
     }
 
     private void EnsureSupportedPublication()

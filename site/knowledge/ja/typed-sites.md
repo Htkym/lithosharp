@@ -7,7 +7,9 @@ sources:
 ---
 # 型を持つサイト入力
 
-このサイトは `OkfBundle.ReadAsync` でこのバンドルを読み、`RenderDocs` で取得済みの文書を公開します。
-出典の項目は実装資料を示します。信頼性を保証する記録ではありません。[^implementation]
+サイトのファクトリがこの記事を `GuideSource` として読み取り、言語と公開先を指定します。
+出典の項目には、ファクトリを実装したファイルを記載しています。[^implementation]
 
-[^implementation]: このリポジトリのサイトファクトリ。
+公開した概念の出典をたどるには、ファクトリが設定したルートと `llms-index.json` に記録された言語別の URL を比較します。
+
+[^implementation]: [WebsiteFactory.cs](https://github.com/Htkym/lithosharp/blob/main/site/WebsiteFactory.cs)

@@ -6,7 +6,7 @@ namespace LithoSharp.Content;
 
 /// <summary>Reads typed front matter and writes new post metadata using native YAML.</summary>
 /// <remarks>Serialization creates deterministic YAML; it does not preserve an existing document's formatting or bytes.</remarks>
-public static class MarkdownFrontMatterYaml
+internal static class MarkdownFrontMatterYaml
 {
     /// <summary>Converts post metadata into deterministic YAML with LF line endings.</summary>
     /// <param name="frontMatter">The front matter to convert.</param>

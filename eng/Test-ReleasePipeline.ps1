@@ -18,12 +18,12 @@ function Get-Workflow([string] $Name) {
     return Get-Content -LiteralPath $path -Raw
 }
 
-function Test-StableComponentPair([string] $Version) {
+function Test-StableComponent([string] $Version) {
     if ($Tag -and $Version -notmatch '-') {
-        $component = Get-Content -LiteralPath (Join-Path $repo 'eng/markdown/component-pair.json') -Raw | ConvertFrom-Json
-        if ($component.componentVersion -match '-') { Fail 'Stable publication requires an approved stable Syntamark pair; the fixed preview pair must not be repacked or relabeled.' }
+        $component = Get-Content -LiteralPath (Join-Path $repo 'eng/markdown/component.json') -Raw | ConvertFrom-Json
+        if ($component.componentVersion -match '-') { Fail 'Stable publication requires the approved stable Syntamark package.' }
         & (Join-Path $repo 'eng/Test-VersionMatrix.ps1')
-        & node (Join-Path $repo 'eng/markdown/Verify-FixedPair.mjs') verify-published-stable (Join-Path $repo 'eng/markdown/feed')
+        & node (Join-Path $repo 'eng/markdown/Verify-FixedPackage.mjs') verify-published-stable (Join-Path $repo 'eng/markdown/feed')
         if ($LASTEXITCODE -ne 0) { Fail 'Stable Syntamark publication, source provenance or exact official archive verification failed.' }
     }
 }
@@ -52,7 +52,7 @@ function Test-CoreTag {
     if ($distinct.Count -ne 1) {
         Fail ("Core package versions are not aligned: " + (($versions.GetEnumerator() | ForEach-Object { "$($_.Key)=$($_.Value)" }) -join ', '))
     }
-    Test-StableComponentPair $distinct[0]
+    Test-StableComponent $distinct[0]
     if ($nuget -notmatch [regex]::Escape('artifacts/packages/*.nupkg') -or $nuget -notmatch 'dotnet nuget push') {
         Fail 'publish-nuget.yml lost its pack-then-push shape.'
     }
@@ -61,22 +61,26 @@ function Test-CoreTag {
     if ($nuget -notmatch 'does not match tag version') {
         Fail 'publish-nuget.yml lost its wrong-tag version guard.'
     }
-    Write-Host "Core tag series: v* triggers NuGet publish, 9 packages align at $($distinct[0])."
+    Write-Host "Core tag series: v* triggers NuGet publish, $($projects.Count) packages align at $($distinct[0])."
 }
 
 function Test-ExtensionTag {
     $extension = Get-Workflow 'publish-extension.yml'
     if ($extension -notmatch 'extension/lithosharp-vscode/\*') { Fail 'publish-extension.yml lost its extension tag filter.' }
     if ($extension -notmatch 'workflow_dispatch' -or $extension -notmatch "default: 'false'") { Fail 'manual dispatch must default to validation only.' }
-    if ($extension -notmatch 'environment:\s*marketplace' -or $extension -notmatch 'Test-ExtensionPublish.ps1 -Check Environment') {
-        Fail 'publish-extension.yml lost its configured required-reviewer gate.'
-    }
     Test-MainCommitGate $extension 'publish-extension.yml'
     if ($extension -notmatch 'uses: \./\.github/workflows/installed-extension.yml' -or $extension -notmatch 'needs: \[preflight, validate\]') {
         Fail 'publication must depend on Linux installed acceptance.'
     }
-    if ($extension -notmatch "needs.preflight.outputs.publish == 'true'") { Fail 'publish request gate missing.' }
     $publishJob = [regex]::Match($extension, '(?ms)^  publish:\r?\n.*\z').Value
+    if (!$extension.Contains('$publish = $env:GITHUB_EVENT_NAME -eq ''push'' -or $env:INPUT_PUBLISH -eq ''true''') -or
+        !$publishJob.Contains("needs.preflight.outputs.publish == 'true'")) {
+        Fail 'Extension tag pushes must publish automatically after validation.'
+    }
+    if ($publishJob -notmatch '(?m)^    environment: marketplace\s*$' -or
+        !$extension.Contains('gh api --silent "repos/$env:GITHUB_REPOSITORY/environments/marketplace"')) {
+        Fail 'Marketplace publication requires the existing marketplace environment.'
+    }
     if ([regex]::Matches($extension, 'id-token:').Count -ne 1 -or
         $publishJob -notmatch '    permissions:\r?\n      contents: read\r?\n      actions: read\r?\n      id-token: write\r?\n') {
         Fail 'Only the publish job may request an OIDC token, with contents read.'
@@ -99,7 +103,7 @@ function Test-ExtensionTag {
         $extension -match 'secrets\.VSCE_PAT|--pat\b|--oidc\b|client-secret:|\bcreds:') {
         Fail 'Marketplace publication must use Azure credentials without PAT or client-secret fallback.'
     }
-    if ($extension -notmatch 'Test-ExtensionPublish.ps1 -Check Artifact' -or $extension -notmatch 'publish --packagePath') {
+    if ($publishJob -notmatch 'Test-ExtensionPublish\.ps1 -Bundle' -or $publishJob -notmatch 'publish --packagePath') {
         Fail 'publication must verify and submit the certified artifact.'
     }
     if ($extension -match 'npm pkg set|vsce package|run vsix:stage') { Fail 'publish workflow must not rebuild the certified VSIX.' }
@@ -109,12 +113,12 @@ function Test-ExtensionTag {
     if ([string]$package.publisher -cne 'htkym') { Fail 'extension must use the existing htkym publisher identity.' }
     $expectedTag = "extension/lithosharp-vscode/$version"
     if ($Tag -and $Tag -cne $expectedTag) { Fail "extension tag '$Tag' does not match package version $version (expected '$expectedTag')." }
-    Test-StableComponentPair $version
+    Test-StableComponent $version
     foreach ($script in @('eng/Test-VsixContents.ps1')) {
         $text = Get-Content -LiteralPath (Join-Path $repo $script) -Raw
         if ($text -match 'vsce publish|nuget push') { Fail "$script mixes packaging with publishing." }
     }
-    Write-Host "Extension tag series: $expectedTag requests certified-artifact publication from main after marketplace approval; dispatch defaults to validation only."
+    Write-Host "Pushing $expectedTag publishes the verified VSIX from main automatically. Manual dispatch defaults to validation only."
 }
 
 if ($Check -in @('All', 'CoreTag')) { Test-CoreTag }

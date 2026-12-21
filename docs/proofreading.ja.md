@@ -1,64 +1,39 @@
-# 任意の校正
+# 日本語を校正する
 
-`LithoSharp.Proofreading` は、Syntamark の構文とソース投影を使って文章を選択します。
-Python と Yomiyasu が必要なのは、外部の校正処理を明示的に呼び出す場合だけです。
-サイト生成やエディターの起動では、校正処理を開始しません。
+[English](proofreading.md)
 
-アダプターは JSON 形式 2 を使う Yomiyasu 3.x に対応します。
-Python の実行ファイルと、インストール済みの `yomiyasu_lint.py` は利用側で選んでください。
-LithoSharp はこれらのインストールや検出を行いません。
-時間上限を設けず、lint の CLI を `--json --no-words -` で呼び出します。
-キャンセルすると、所有するプロセスを停止します。
-stdout の上限は UTF-16 コード単位で 4,194,304、stderr の上限は別に 65,536 です。
+Markdown 原稿の日本語を校正するには、Yomiyasu を明示的に実行します。CLI には、使用する Python の実行ファイルとインストール済みの `yomiyasu_lint.py` を指定します。エディター拡張機能のインストール、原稿を開く操作、サイトのビルドでは校正ツールは起動しません。
 
-```csharp
-using LithoSharp.Proofreading;
-using Syntamark;
+## 原稿を確認する
 
-var source = new SourceSnapshot("guide.md", "editor-42", markdown);
-var selected = MarkdownProofreading.Select(source,
-    protectedIdentifiers: ["System.String", "DocumentCatalog"]);
-var result = await YomiyasuProofreader.CheckAsync(
-    selected, pythonExecutable, lintScript, cancellationToken);
-var diagnostics = result.Findings.Select(finding => finding.Diagnostic);
+```sh
+lithosharp proofread guide.md --python python --yomiyasu /path/to/yomiyasu_lint.py --format json
 ```
 
-選択するのは、見出し、段落、テーブルのセル、リンクのラベルです。
-コード、HTML のトークンとブロック、数式、画像のラベル、リンクの宛先、URL は除外します。
-インラインコードの外にある API 識別子は、`protectedIdentifiers` に追加してください。
-一致の判定はデコードした文字列の ordinal 完全一致です。
-`Exclusions` は、各除外理由と、既知の元の範囲を記録します。
-セグメントを分け、除外した内容の前後の間隔を保持します。
-送信する文章では Markdown の制御文字をエスケープし、デコードしたリテラルのバッククォートや角括弧が、
-Yomiyasu で新しいマークアップにならないようにします。
+対象は 4 MiB までの UTF-8 ファイルです。JSON の応答には、原稿のスナップショット、対象の区間、解析状態、除外箇所、指摘が含まれます。結果を読む前に `wasRun` と `state` を確認してください。終了コード 0 は検査の完了を示します。コマンドが成功した場合も指摘を確認します。
 
-フロントマターは、選択した Markdown プロファイルとは独立して、ネイティブのヘッダースキャナーで分離します。
-本文にはそのプロファイルの Body 入力を使います。
-構文が欠落または不完全な場合は、校正結果が空で成功したとは扱いません。
-対象範囲を表示するときは、`WasRun`、`State`、`ParseStatus`、除外内容を確認してください。
+Syntamark は見出し、段落、表のセル、リンクの表示名を対象にします。コード、数式、画像の代替テキスト、リンク先の URL、HTML トークンは除外します。インラインコードの外にある識別子を除外するときは `--protect System.String` のように指定します。識別子が複数ある場合はオプションを繰り返します。
 
-JSON 形式 2 の指摘は、正確な置換範囲ではなく行を示します。
-位置は、BOM、CRLF、補助 Unicode 文字、ネイティブ投影を通して、元の Markdown に対応付けます。
-精度は最大でも `CoveringTokens` なので、`finding.PreviewReplacement(text)` は自動編集を利用できないと表示します。
-メッセージや抜粋を検索して、トークンの位置を作り出しません。
+## クイックフィックスを適用する
 
-アプリケーションは `selected.PreviewReplacement(segment, start, length, text)` で、
-明示的に選んだデコード後のコードポイント範囲に対する置換をプレビューできます。
-適用できるのは、ネイティブの正確な対応が一つだけある場合です。
-`&amp;` などの実体参照は、トークンを含む精度のままです。
-`preview.Apply(currentSnapshot)` は、ソースの識別情報、バージョン、文字列のハッシュ、期待する元の文字列を検証し、
-ファイルを書き込まずに新しい文字列を返します。
-古いスナップショットや曖昧な範囲は拒否します。
+1. VS Code で `lithosharp.pythonExecutable` と `lithosharp.yomiyasuScript` を設定します。
+2. **LithoSharp: Restart Language Server** を実行し、続いて **LithoSharp: Proofread with Yomiyasu** を選びます。
+3. 指摘箇所でクイックフィックスを開き、提案された文章を確認します。
 
-単独のコマンドはプロジェクトを評価せず、ソースを書き換えません。
+言語サーバーは、コードポイント単位の位置を元の Markdown の UTF-16 位置に変換します。BOM、CRLF、補助文字、除外した区間も考慮します。置換するには、検査時から変更されていない文書で、元の範囲が 1 か所に定まる必要があります。行番号だけの指摘、範囲が曖昧な指摘、文字参照を復号した箇所では、手作業での修正が必要になる場合があります。
 
-```text
-lithosharp proofread guide.md --python /path/to/python --yomiyasu /path/to/yomiyasu_lint.py --protect System.String --format json
+CLI で置換内容を確認するには `--preview segment:start:length --replacement text` を指定します。区間の番号と、復号後のコードポイント単位の開始位置は 0 始まりです。この操作は原稿を書き換えず、置換前後の文章を報告します。
+
+JSON レポートの `parserStatus`、`hasSyntax`、`isComplete` を確認してください。`Partial` は、解析や原文の位置の特定が一部で完了しなかったことを示します。解析が完了しても文書全体が校正対象外の場合は `NotRun` になります。いずれも終了コードは 0 以外です。指摘が 0 件でも原稿を確認してください。
+
+## CI 用のレポートを出力する
+
+```sh
+lithosharp proofread guide.md --python python --yomiyasu /path/to/yomiyasu_lint.py --format sarif > proofreading.sarif
 ```
 
-JSON には選択したセグメントと診断を含めます。
-任意の `--preview segment:start:length --replacement text` は、0 始まりのセグメント番号とコードポイント位置で、
-明示した選択範囲をプレビューします。変更は適用しません。
+レポートには原稿のパスや抜粋が含まれるため、公開ディレクトリの外に保存してください。SARIF ビューアーで結果を読み、文書に適した提案を選びます。
 
-指摘は文章をレビューするための候補です。
-技術的な内容、意味の保持、OKF の検証メタデータを保証しません。
+## 文字参照を含む修正を確認する
+
+`A &amp; B` のアンパサンドは、表示上は 1 文字ですが原文では 5 文字です。修正プレビューで原文の範囲と置換案を比べます。範囲が校正対象外のマークアップをまたぐ場合は、原稿を手で直して再検査します。

@@ -3,7 +3,7 @@ using LithoSharp.Content.Compilation;
 using LithoSharp.Diagnostics;
 using LithoSharp.Pages;
 using LithoSharp.Routing;
-using Syntamark.Compilation;
+using Syntamark;
 
 namespace LithoSharp.Tests;
 
@@ -24,24 +24,15 @@ public sealed class OriginalBodyWarningAnalysisTests
         await File.WriteAllTextAsync(Path.Combine(workspace.Root, "snippet.txt"),
             string.Join(newline, Enumerable.Repeat("Included code [^literal] $literal$", 20)));
 
-        var post = await new MarkdownPostReader().ReadAsync(path, workspace.Root);
         var collection = await Loader(workspace.Root).LoadAsync();
 
         await Assert.That(collection.IsSuccess).IsTrue();
-        await Assert.That(post.MarkdownBody).DoesNotContain("placeholder");
-        await Assert.That(post.MarkdownBody.StartsWith("```", StringComparison.Ordinal)).IsTrue();
-        await Assert.That(post.MarkdownBody.EndsWith(newline, StringComparison.Ordinal)).IsFalse();
         await Assert.That(collection.Collection!.Entries.Single().Body).DoesNotContain("placeholder");
-        await Assert.That(post.BodyAnalysis).IsNull();
-        await Assert.That(post.BodySource.CanMapBody(post.MarkdownBody, path)).IsTrue();
-        await Assert.That(post.BodySource!.SourceMap).IsNotNull();
-        await Assert.That(post.BodySource.SourceMap!.Output.Text).IsEqualTo(post.MarkdownBody);
         await Assert.That(collection.Collection.Entries.Single().BodyAnalysis).IsNull();
         var entry = collection.Collection.Entries.Single();
         await Assert.That(entry.BodySource.CanMapBody(entry.Body, "post.md")).IsTrue();
         await Assert.That(entry.BodySource!.SourceMap).IsNotNull();
         await Assert.That(entry.BodySource.SourceMap!.Output.Text).IsEqualTo(entry.Body);
-        await AssertOriginalWarningsAsync(post.CompilerDiagnostics!, raw, path);
         await AssertOriginalWarningsAsync(collection.Diagnostics, raw, "post.md");
     }
 
@@ -57,10 +48,8 @@ public sealed class OriginalBodyWarningAnalysisTests
         var path = Path.Combine(workspace.Root, "post.md");
         await File.WriteAllTextAsync(path, Header("\n", "") + body);
 
-        var post = await new MarkdownPostReader().ReadAsync(path, workspace.Root);
         var collection = await Loader(workspace.Root).LoadAsync();
 
-        await Assert.That(post.CompilerDiagnostics!).IsEmpty();
         await Assert.That(collection.IsSuccess).IsTrue();
         await Assert.That(collection.Diagnostics).IsEmpty();
     }
@@ -76,13 +65,10 @@ public sealed class OriginalBodyWarningAnalysisTests
         var raw = Header("\n", "") + body;
         await File.WriteAllTextAsync(path, raw);
 
-        var post = await new MarkdownPostReader().ReadAsync(path, workspace.Root);
         var collection = await Loader(workspace.Root).LoadAsync();
 
         await Assert.That(collection.IsSuccess).IsTrue();
-        await AssertDiagnosticPositionAsync(post.CompilerDiagnostics!.Single(), raw, path, marker);
         await AssertDiagnosticPositionAsync(collection.Diagnostics.Single(), raw, "post.md", marker);
-        await Assert.That(post.CompilerDiagnostics!.Single().Id).IsEqualTo(LithoLimits.BrowserAssetDiagnosticId);
     }
 
     [Test]
@@ -96,15 +82,11 @@ public sealed class OriginalBodyWarningAnalysisTests
         await File.WriteAllTextAsync(path, raw);
         await File.WriteAllTextAsync(Path.Combine(workspace.Root, "snippet.txt"), "small");
 
-        var post = await new MarkdownPostReader().ReadAsync(path, workspace.Root);
         var collection = await Loader(workspace.Root).LoadAsync();
 
         await Assert.That(collection.IsSuccess).IsTrue();
-        await Assert.That(post.MarkdownBody.Length < 1024).IsTrue();
         await Assert.That(collection.Collection!.Entries.Single().Body.Length < 1024).IsTrue();
-        await Assert.That(post.BodyAnalysis).IsNull();
         await Assert.That(collection.Collection.Entries.Single().BodyAnalysis).IsNull();
-        await AssertOriginalWarningsAsync(post.CompilerDiagnostics!, raw, path);
         await AssertOriginalWarningsAsync(collection.Diagnostics, raw, "post.md");
     }
 
@@ -116,38 +98,28 @@ public sealed class OriginalBodyWarningAnalysisTests
         var body = new string('x', 1024 * 1024 + 1);
         await File.WriteAllTextAsync(path, Header("\n", "") + body);
 
-        var post = await new MarkdownPostReader().ReadAsync(path, workspace.Root);
         var collection = await Loader(workspace.Root).LoadAsync();
 
-        await Assert.That(post.MarkdownBody).IsEqualTo(body);
-        await Assert.That(post.CompilerDiagnostics!).IsEmpty();
         await Assert.That(collection.IsSuccess).IsTrue();
         await Assert.That(collection.Collection!.Entries.Single().Body).IsEqualTo(body);
         await Assert.That(collection.Diagnostics).IsEmpty();
-        await Assert.That(post.BodyAnalysis).IsNull();
         await Assert.That(collection.Collection.Entries.Single().BodyAnalysis).IsNull();
     }
 
     [Test]
-    [Arguments("Body [^note] and $x$.", true)]
-    [Arguments("\nBody [^note] and $x$.\n", false)]
-    public async Task OnlyExactStrictBodiesReuseAnalysisWhileSourceMappingSurvivesTrim(string body, bool readerCanReuse)
+    [Arguments("Body [^note] and $x$.")]
+    [Arguments("\nBody [^note] and $x$.\n")]
+    public async Task OnlyExactStrictBodiesReuseAnalysisWhileSourceMappingSurvivesTrim(string body)
     {
         using var workspace = new TemporaryWorkspace();
         var path = Path.Combine(workspace.Root, "post.md");
         var header = Header("\n", "");
         await File.WriteAllTextAsync(path, header + body);
 
-        var post = await new MarkdownPostReader().ReadAsync(path, workspace.Root);
         var collection = await Loader(workspace.Root).LoadAsync();
         await Assert.That(collection.IsSuccess).IsTrue();
         var entry = collection.Collection!.Entries.Single();
 
-        await Assert.That(post.BodyAnalysis is not null).IsEqualTo(readerCanReuse);
-        await Assert.That(post.BodySource.CanMapBody(post.MarkdownBody, path)).IsTrue();
-        var trimmedStart = body.Length - body.TrimStart().Length;
-        await Assert.That(post.BodySource!.BodyStartOffset).IsEqualTo(header.Length + trimmedStart);
-        await Assert.That(post.BodySource.BodyStartLine).IsEqualTo(readerCanReuse ? 5 : 6);
         await Assert.That(entry.BodyAnalysis).IsNotNull();
         var snapshot = entry.BodyAnalysis!;
         await Assert.That(snapshot.Analysis.RawText).IsEqualTo(body);
@@ -168,7 +140,7 @@ public sealed class OriginalBodyWarningAnalysisTests
         var snapshot = MarkdownAnalysisAdapter.AnalyzeOriginalBody(body, "original.md", CancellationToken.None);
         var diagnostics = MarkdownAnalysisAdapter.BodyDiagnostics(snapshot, "original.md", bodyStartLine: 7);
         var diagnostic = diagnostics.Single();
-        var (line, column) = new SourceText(body).GetLineAndColumn(body.Length - 1);
+        var (line, column) = new TextCoordinateIndex(body).GetLinePosition(body.Length - 1);
 
         await Assert.That(diagnostic.Id).IsEqualTo(MarkdownAnalysisAdapter.IncompleteAnalysisDiagnosticId);
         await Assert.That(diagnostic.Severity).IsEqualTo(SiteDiagnosticSeverity.Error);
@@ -187,10 +159,8 @@ public sealed class OriginalBodyWarningAnalysisTests
         var path = Path.Combine(workspace.Root, "post.md");
         await File.WriteAllTextAsync(path, Header("\n", "") + new string('x', 8 * 1024 * 1024 + 1));
 
-        var post = await new MarkdownPostReader().ReadAsync(path, workspace.Root);
         var collection = await Loader(workspace.Root).LoadAsync();
 
-        await AssertUnavailableAsync(post.CompilerDiagnostics!.Single(), path);
         await Assert.That(collection.IsSuccess).IsFalse();
         await Assert.That(collection.Collection).IsNull();
         await AssertUnavailableAsync(collection.Diagnostics.Single(), "post.md");
@@ -204,10 +174,8 @@ public sealed class OriginalBodyWarningAnalysisTests
         var body = string.Concat(Enumerable.Repeat("> ", 500)) + "deep\n";
         await File.WriteAllTextAsync(path, Header("\n", "") + body);
 
-        var post = await new MarkdownPostReader().ReadAsync(path, workspace.Root);
         var collection = await Loader(workspace.Root).LoadAsync();
 
-        await AssertUnavailableAsync(post.CompilerDiagnostics!.Single(), path);
         await Assert.That(collection.IsSuccess).IsFalse();
         await AssertUnavailableAsync(collection.Diagnostics.Single(), "post.md");
     }
@@ -225,14 +193,14 @@ public sealed class OriginalBodyWarningAnalysisTests
     {
         await Assert.That(diagnostics.Count).IsEqualTo(2);
         await AssertDiagnosticPositionAsync(
-            diagnostics.Single(diagnostic => diagnostic.Id == LithoLimits.UnsupportedFootnoteDiagnosticId), raw, path, "[^note]");
+            diagnostics.Single(diagnostic => diagnostic.Id == "LMD031"), raw, path, "note]");
         await AssertDiagnosticPositionAsync(
             diagnostics.Single(diagnostic => diagnostic.Id == LithoLimits.BrowserAssetDiagnosticId), raw, path, "$x$");
     }
 
     private static async Task AssertDiagnosticPositionAsync(SiteDiagnostic diagnostic, string raw, string path, string marker)
     {
-        var (line, column) = new SourceText(raw).GetLineAndColumn(raw.IndexOf(marker, StringComparison.Ordinal));
+        var (line, column) = new TextCoordinateIndex(raw).GetLinePosition(raw.IndexOf(marker, StringComparison.Ordinal));
         await Assert.That(diagnostic.Location!.FilePath).IsEqualTo(path);
         await Assert.That((diagnostic.Location.Line, diagnostic.Location.Column)).IsEqualTo(((int?)line, (int?)column));
     }

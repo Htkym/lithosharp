@@ -4,79 +4,64 @@
     "net11.0": {
       "LithoSharp": {
         "type": "Direct",
-        "requested": "[5.0.0, )",
-        "resolved": "5.0.0",
-        "contentHash": "7afrrRF1vpnCFJKSx89y9o1tD5KEsrF20Aa1bAD0XaJWlSJtQ2336J2F6wEgHbdbf4LsFgZvjA9O9SJXGJlu5A==",
+        "requested": "[6.0.0, )",
+        "resolved": "6.0.0",
+        "contentHash": "PnMoz8EtyXrmNw5A5m+jeHpp1GuXmKONvZ8XweJyFhQfu3wQqfK0KNh40ZCsknGgQT8JKvTgWTxH1B8Ii4qW1A==",
         "dependencies": {
-          "Syntamark": "[2.0.0]"
-        }
-      },
-      "LithoSharp.Analyzers": {
-        "type": "Direct",
-        "requested": "[5.0.0, )",
-        "resolved": "5.0.0",
-        "contentHash": "By81Q2xe26AnQGzMLsOGnpXoQqws6MpwPCGPteNO4Z5CVrbaIcAU28WxxXcm+pLZevAo5BMQjyr5rotO/GnH9g=="
-      },
-      "LithoSharp.Generators": {
-        "type": "Direct",
-        "requested": "[5.0.0, )",
-        "resolved": "5.0.0",
-        "contentHash": "y9FOGmJxyoHS6eLzYtYQF9t0ejhMyclo4iERseFhzeJtFe311lLS66J/xMEzxYe76jBWYPmSGYoYJVMx/SDIrQ=="
-      },
-      "LithoSharp.Images": {
-        "type": "Direct",
-        "requested": "[5.0.0, )",
-        "resolved": "5.0.0",
-        "contentHash": "Fonq2dNRMESgRj4EH30wD8qCNz8nJHaUxAd+BDkSSVdFfuU0QKQqQsEvx5T6WoZaCgjhk7TQp4+b/engXzNahw==",
-        "dependencies": {
-          "LithoSharp": "5.0.0"
+          "AngleSharp": "[1.11.2]",
+          "Syntamark": "[4.0.1]"
         }
       },
       "LithoSharp.Mdx": {
         "type": "Direct",
-        "requested": "[5.0.0, )",
-        "resolved": "5.0.0",
-        "contentHash": "+XXhFEET5KjEDdxrKnGh2wD//82CIBAjWx6F0bCkRAGrG+ati3M6PO2k2aYzWwJGrgBW5bAGxYIoW2rvoQJZGQ==",
+        "requested": "[6.0.0, )",
+        "resolved": "6.0.0",
+        "contentHash": "AadK52DIWpWL/6aDI69qOMdpRuzdQzA5YmGMkPg/IxAJN3JeepfPhUjBqtmbpGnxdROe+muOgyMuotZifNCUFg==",
         "dependencies": {
-          "LithoSharp": "5.0.0"
+          "LithoSharp": "6.0.0"
         }
       },
       "LithoSharp.Testing": {
         "type": "Direct",
-        "requested": "[5.0.0, )",
-        "resolved": "5.0.0",
-        "contentHash": "7C8V3Y7au1GcXeCp8Q09UK+9QrpXRfUS6y/vCIgHC1FdqH4T/Ku3i+6KuTsutuejMTnnyHCvZdzflrFs2Bokpw==",
+        "requested": "[6.0.0, )",
+        "resolved": "6.0.0",
+        "contentHash": "rniipT2EfxTGext1VCRdJhLt9UdSrs3yE2ei86NgzpI9ajMIArg/tuF3uf3v56WmJA/3SHLlIrHHNxgMkFofrw==",
         "dependencies": {
-          "LithoSharp": "5.0.0"
+          "LithoSharp": "6.0.0"
         }
       },
       "Microsoft.CodeAnalysis.CSharp": {
         "type": "Direct",
-        "requested": "[4.14.0, )",
-        "resolved": "4.14.0",
-        "contentHash": "568a6wcTivauIhbeWcCwfWwIn7UV7MeHEBvFB2uzGIpM2OhJ4eM/FZ8KS0yhPoNxnSpjGzz7x7CIjTxhslojQA==",
+        "requested": "[5.13.0, )",
+        "resolved": "5.13.0",
+        "contentHash": "vMvpCybWy/IpjAwV9ADLBalQ/QWxwNlqCodFgqAqChdIqj/J17Nfr4upaQgmWrKZf5MsBc+RwWw7WPG9/T3EyQ==",
         "dependencies": {
-          "Microsoft.CodeAnalysis.Analyzers": "3.11.0",
-          "Microsoft.CodeAnalysis.Common": "[4.14.0]"
+          "Microsoft.CodeAnalysis.Analyzers": "5.9.0",
+          "Microsoft.CodeAnalysis.Common": "[5.13.0]"
         }
+      },
+      "AngleSharp": {
+        "type": "Transitive",
+        "resolved": "1.11.2",
+        "contentHash": "Ny7ABb9kPRu93VQj53mjrQ1fhymWaFtYRg2ZqaV3CKEOYrqe5NLKhJSp0MluU3Hj0edPkqbG8XwHezYpnGvVIQ=="
       },
       "Microsoft.CodeAnalysis.Analyzers": {
         "type": "Transitive",
-        "resolved": "3.11.0",
-        "contentHash": "v/EW3UE8/lbEYHoC2Qq7AR/DnmvpgdtAMndfQNmpuIMx/Mto8L5JnuCfdBYtgvalQOtfNCnxFejxuRrryvUTsg=="
+        "resolved": "5.9.0",
+        "contentHash": "jMNOo+uoBGiWbZ6Wx0dqU93r5WD4P5WnIRZdoz67RP5N09OUetHgAbo4L7hihOH1NHdD2TgW5/l+SP4gQukwww=="
       },
       "Microsoft.CodeAnalysis.Common": {
         "type": "Transitive",
-        "resolved": "4.14.0",
-        "contentHash": "PC3tuwZYnC+idaPuoC/AZpEdwrtX7qFpmnrfQkgobGIWiYmGi5MCRtl5mx6QrfMGQpK78X2lfIEoZDLg/qnuHg==",
+        "resolved": "5.13.0",
+        "contentHash": "3Yh1eSLhMvki0prAEsJPJpp4dl+k3XrGpWwF9mc5aZXJmoHgnM72WoW8rRr+GpYe+L7+tw6mnI36PCR8Q8Fj+w==",
         "dependencies": {
-          "Microsoft.CodeAnalysis.Analyzers": "3.11.0"
+          "Microsoft.CodeAnalysis.Analyzers": "5.9.0"
         }
       },
       "Syntamark": {
         "type": "Transitive",
-        "resolved": "2.0.0",
-        "contentHash": "qy/DeAgT+mCYSA8UmhLaFOnGDuKSl/itADg2FsyYU4+glslN965MVGxdfLjCPwudsjQGx62Vlfb9LZqnQQRekg=="
+        "resolved": "4.0.1",
+        "contentHash": "dMashh+TX6fspQI9FBIGQmYiu+HYHzqXgPn/pLynqMpLaLAFvba3LOMSWRg+1JuhnzKOEMRp7cyfBkCH6EXDpA=="
       }
     }
   }

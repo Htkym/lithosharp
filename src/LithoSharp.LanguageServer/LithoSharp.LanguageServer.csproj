@@ -8,9 +8,12 @@
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <OutputType>Exe</OutputType>
     <RollForward Condition="'$(TargetFramework)' == 'net10.0'">Major</RollForward>
-    <Version>5.0.0</Version>
+    <Version>6.0.0</Version>
+    <IsPackable>false</IsPackable>
+    <PublishAot Condition="'$(RuntimeIdentifier)' != ''">true</PublishAot>
+    <JsonSerializerIsReflectionEnabledByDefault>false</JsonSerializerIsReflectionEnabledByDefault>
     <Product>LithoSharp Language Server</Product>
-    <Description>Unsaved-buffer Markdown/MDX inspection over LSP stdio. Bundled with the VS Code extension; no separate NuGet publication is required.</Description>
+    <Description>Unsaved-buffer Markdown/MDX inspection over LSP stdio. Exposed by lithosharp lsp.</Description>
   </PropertyGroup>
 
   <ItemGroup>

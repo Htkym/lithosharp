@@ -3,7 +3,7 @@ using LithoSharp.Content;
 using LithoSharp.Content.Compilation;
 using LithoSharp.Diagnostics;
 using LithoSharp.Quality;
-using Syntamark.Compilation;
+using Syntamark;
 
 namespace LithoSharp.Tests;
 
@@ -20,7 +20,7 @@ public sealed class MarkdownSourceMappingTests
         var body = "Before\r\n\r\n```cs source=\"" + codePath + "\" region=\"Demo\"\r\nplaceholder\r\n```\r\n\r\nAfter\r\n";
         var raw = "\uFEFF---\r\ntitle: Guide\r\n---\r\n" + body;
         var offset = raw.Length - body.Length;
-        var bodyLine = new SourceText(raw).GetLineAndColumn(offset).Line;
+        var bodyLine = new TextCoordinateIndex(raw).GetLinePosition(offset).Line;
         var inclusion = await MarkdownCodeInclusion.ResolveAsync(raw, body, workspace.Root, workspace.Root, "guide.md");
         var source = MarkdownSourceMapping.CreateSource(inclusion, "guide.md", inclusion.Body, offset, bodyLine)!;
 
@@ -35,7 +35,7 @@ public sealed class MarkdownSourceMappingTests
         await Assert.That(target.RelatedLocations.Single().Line).IsEqualTo(bodyLine + 2);
 
         var after = source.MapDiagnostic(At(inclusion.Body, "After", bodyLine));
-        var expected = new SourceText(raw).GetLineAndColumn(raw.IndexOf("After", StringComparison.Ordinal));
+        var expected = new TextCoordinateIndex(raw).GetLinePosition(raw.IndexOf("After", StringComparison.Ordinal));
         await Assert.That(after.Location!.FilePath).IsEqualTo("guide.md");
         await Assert.That(after.Location.Line).IsEqualTo(expected.Line);
         await Assert.That(after.Location.Column).IsEqualTo(expected.Column);
@@ -62,10 +62,10 @@ public sealed class MarkdownSourceMappingTests
         const string header = "---\r\ntitle: Guide\r\n---\r\n";
         var raw = header + body;
         var inclusion = await MarkdownCodeInclusion.ResolveAsync(raw, body, workspace.Root, workspace.Root, "guide.md");
-        var bodyLine = new SourceText(raw).GetLineAndColumn(header.Length).Line;
+        var bodyLine = new TextCoordinateIndex(raw).GetLinePosition(header.Length).Line;
         var source = MarkdownSourceMapping.CreateSource(inclusion, "guide.md", body.Trim(), header.Length, bodyLine)!;
         var mapped = source.MapDiagnostic(At(body.Trim(), "Heading", source.BodyStartLine));
-        var expected = new SourceText(raw).GetLineAndColumn(raw.IndexOf("Heading", StringComparison.Ordinal));
+        var expected = new TextCoordinateIndex(raw).GetLinePosition(raw.IndexOf("Heading", StringComparison.Ordinal));
 
         await Assert.That(source.SourceMap).IsNull();
         await Assert.That(source.CanMapBody(body.Trim(), "guide.md")).IsTrue();
@@ -83,9 +83,9 @@ public sealed class MarkdownSourceMappingTests
         var inclusion = await MarkdownCodeInclusion.ResolveAsync(body, body, workspace.Root, workspace.Root, "guide.md");
         var source = MarkdownSourceMapping.CreateSource(inclusion, "guide.md", inclusion.Body, 0, 1)!;
         var start = inclusion.Body.IndexOf("alpha", StringComparison.Ordinal) + "alpha".Length;
-        var text = new SourceText(inclusion.Body);
-        var from = text.GetLineAndColumn(start);
-        var end = text.GetLineAndColumn(start + 1);
+        var text = new TextCoordinateIndex(inclusion.Body);
+        var from = text.GetLinePosition(start);
+        var end = text.GetLinePosition(start + 1);
         var diagnostic = new SiteDiagnostic("TEST001", SiteDiagnosticSeverity.Warning, "Generated newline",
             new SiteSourceLocation("guide.md", from.Line, from.Column, end.Line, end.Column));
         var mapped = source.MapDiagnostic(diagnostic);
@@ -98,10 +98,10 @@ public sealed class MarkdownSourceMappingTests
 
     private static SiteDiagnostic At(string body, string token, int bodyLine)
     {
-        var text = new SourceText(body);
+        var text = new TextCoordinateIndex(body);
         var start = body.IndexOf(token, StringComparison.Ordinal);
-        var from = text.GetLineAndColumn(start);
-        var to = text.GetLineAndColumn(start + token.Length);
+        var from = text.GetLinePosition(start);
+        var to = text.GetLinePosition(start + token.Length);
         return new SiteDiagnostic("TEST001", SiteDiagnosticSeverity.Warning, token,
             new SiteSourceLocation("guide.md", bodyLine + from.Line - 1, from.Column,
                 bodyLine + to.Line - 1, to.Column));

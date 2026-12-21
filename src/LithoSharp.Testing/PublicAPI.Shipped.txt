@@ -25,10 +25,8 @@ LithoSharp.Testing.SiteTestHost.OutputDirectory.get -> string!
 LithoSharp.Testing.SiteTestHost.Result.get -> LithoSharp.SiteGenerationResult?
 LithoSharp.Testing.SiteTestHost.Succeeded.get -> bool
 static LithoSharp.Testing.SiteTestDocument.Parse(string! html) -> LithoSharp.Testing.SiteTestDocument!
-static LithoSharp.Testing.SiteTestDocument.RenderComponent<T>(LithoSharp.ISiteComponent<T>! component, T props, LithoSharp.ComponentRenderingContext! context) -> LithoSharp.Testing.SiteTestDocument!
-static LithoSharp.Testing.SiteTestDocument.RenderLayout<T>(LithoSharp.IPageLayout<T>! layout, LithoSharp.Pages.SitePage<T>! page, LithoSharp.PageRenderingContext! context) -> LithoSharp.Testing.SiteTestDocument!
 static LithoSharp.Testing.SiteTestHost.CreateAsync(LithoSharp.ISiteFactory! factory, LithoSharp.SiteFactoryContext! context, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<LithoSharp.Testing.SiteTestHost!>!
-static LithoSharp.Testing.SiteTestHost.CreateAsync(LithoSharp.SiteDefinition! definition, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<LithoSharp.Testing.SiteTestHost!>!
+static LithoSharp.Testing.SiteTestHost.CreateAsync(LithoSharp.DocsSite! definition, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<LithoSharp.Testing.SiteTestHost!>!
 LithoSharp.Testing.SiteTestDocument.Snapshot.get -> LithoSharp.Testing.HtmlTestDocument!
 LithoSharp.Testing.HtmlTestDocument
 LithoSharp.Testing.HtmlTestDocument.Title.get -> string!
@@ -56,3 +54,4 @@ LithoSharp.Testing.HtmlSelectorSyntaxException
 LithoSharp.Testing.HtmlSelectorSyntaxException.HtmlSelectorSyntaxException(string! message) -> void
 LithoSharp.Testing.HtmlSelectorUnsupportedException
 LithoSharp.Testing.HtmlSelectorUnsupportedException.HtmlSelectorUnsupportedException(string! message) -> void
+static LithoSharp.Testing.SiteTestDocument.Render(LithoSharp.HtmlNode! node) -> LithoSharp.Testing.SiteTestDocument!

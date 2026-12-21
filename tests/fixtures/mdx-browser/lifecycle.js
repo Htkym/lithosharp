@@ -1,6 +1,5 @@
-async page => {
+export default async function lifecycle(page, origin) {
   const browser = page.context().browser();
-  const origin = 'http://127.0.0.1:4317';
   function check(value, message, observation) {
     if (!value) throw new Error(message + ': ' + JSON.stringify(observation));
   }

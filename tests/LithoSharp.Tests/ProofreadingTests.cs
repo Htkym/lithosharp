@@ -7,7 +7,6 @@ namespace LithoSharp.Tests;
 public sealed class ProofreadingTests
 {
     [Test]
-    [Arguments(MarkdownOptions.LegacyProfile)]
     [Arguments(MarkdownOptions.CommonMarkProfile)]
     [Arguments(MarkdownOptions.DocumentationProfile)]
     public async Task SelectionUsesNativeSyntaxAndKeepsMetadataCodeUrlsAndIdentifiersOut(string profile)
@@ -29,16 +28,41 @@ public sealed class ProofreadingTests
     }
 
     [Test]
-    public async Task CodePointCoordinatesPreserveBomCrLfAndSurrogateBoundaries()
+    public async Task HeaderlessBomDoesNotExposeFencedCodeOrShiftTheFirstEdit()
     {
-        var coordinates = new YomiyasuCoordinates("\uFEFFA😀\r\nB\rC\n");
-        await Assert.That(coordinates.Text).IsEqualTo("A😀\nB\nC\n");
-        await Assert.That(coordinates.ToRaw(1, 1)).IsEqualTo(new RawSpan(2, 2));
-        await Assert.That(coordinates.ToRaw(2, 1)).IsEqualTo(new RawSpan(4, 2));
-        await Assert.That(coordinates.ToRawLine(1)).IsEqualTo(new RawSpan(1, 3));
-        await Assert.That(coordinates.ToRawLine(2)).IsEqualTo(new RawSpan(6, 1));
-        await Assert.That(() => coordinates.ToRaw(99, 1)).Throws<ArgumentOutOfRangeException>();
-        await Assert.That(() => coordinates.ToRawLine(99)).Throws<ArgumentOutOfRangeException>();
+        const string raw = "\uFEFF```text\r\nHidden\r\n```\r\n\r\n# 😀公開\r\n";
+        var source = new SourceSnapshot("draft.md", "1", raw);
+        var prose = MarkdownProofreading.Select(source);
+        await Assert.That(prose.Segments.Single().Text).IsEqualTo("😀公開");
+        var preview = prose.PreviewReplacement(0, 0, 1, "絵");
+        await Assert.That(preview.Apply(source)).IsEqualTo(raw.Replace("😀", "絵", StringComparison.Ordinal));
+    }
+
+    [Test]
+    public async Task MissingSyntaxIsPartialAndCannotBeReportedAsClean()
+    {
+        foreach (var raw in new[] { "---\r\ntitle: unfinished", new string('字', 1024 * 1024 + 1) })
+        {
+            var selection = MarkdownProofreading.Select(new SourceSnapshot("draft.md", "1", raw));
+            var result = await YomiyasuProofreader.CheckAsync(selection, "missing-python", "missing-yomiyasu.py");
+            await Assert.That(selection.IsComplete).IsFalse();
+            await Assert.That(result.State).IsEqualTo("Partial");
+            await Assert.That(result.WasRun).IsFalse();
+        }
+    }
+
+    [Test]
+    public async Task MappedProsePreservesCombiningMarksAndExcludesHtmlAndMath()
+    {
+        const string raw = "\uFEFF---\r\ntitle: T\r\n---\r\n# 😀か\u3099 &amp;\r\n\r\n前 <span title=\"hidden\">本文</span> $hidden$ 後\r\n";
+        var source = new SourceSnapshot("guide.md", "1", raw);
+        var selection = MarkdownProofreading.Select(source);
+        var preview = selection.PreviewReplacement(0, 1, 2, "が");
+        await Assert.That(preview.OriginalText).IsEqualTo("か\u3099");
+        await Assert.That(preview.Apply(source)).IsEqualTo(raw.Replace("か\u3099", "が", StringComparison.Ordinal));
+        var prose = string.Join("|", selection.Segments.Select(segment => segment.Text));
+        await Assert.That(prose).Contains("本文");
+        await Assert.That(prose).DoesNotContain("hidden");
     }
 
     [Test]

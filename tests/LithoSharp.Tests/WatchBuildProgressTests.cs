@@ -13,11 +13,11 @@ public sealed class WatchBuildProgressTests
         var host = Guid.NewGuid();
         var pending = owner.BarrierAsync(default);
         await Assert.That(pending.IsCompleted).IsFalse();
-        owner.Invalidate(144);
+        owner.Invalidate(144, "first.md");
         owner.Complete(new(0, 0), 1, owner.Witness(new(0, 0), host, null), true);
         await Assert.That(pending.IsCompleted).IsFalse();
         var first = owner.BeginBuild();
-        owner.Invalidate(0); // An edit admitted during recovery requires its own completed generation.
+        owner.Invalidate(0, "second.md");
         var recovered = Guid.NewGuid();
         owner.Complete(first, 2, owner.Witness(first, recovered, host), true);
         await Assert.That(pending.IsCompleted).IsFalse();
@@ -25,6 +25,8 @@ public sealed class WatchBuildProgressTests
         owner.Complete(next, 3, owner.Witness(next, recovered, recovered), true);
         var barrier = await pending.WaitAsync(Timeout);
         await Assert.That(first.RestartReasons).IsEqualTo(144);
+        await Assert.That(first.AddedMarkdown!.Single()).IsEqualTo("first.md");
+        await Assert.That(next.AddedMarkdown!.Single()).IsEqualTo("second.md");
         await Assert.That(barrier.Generation).IsEqualTo(3L);
         await Assert.That(barrier.Watch.InputRevision).IsEqualTo(2L);
         await Assert.That(barrier.Watch.HostId).IsEqualTo(recovered.ToString("N"));

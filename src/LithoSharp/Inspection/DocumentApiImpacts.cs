@@ -4,10 +4,10 @@ using Syntamark;
 namespace LithoSharp.Inspection;
 
 /// <summary>A parsed guide reference or explicitly mapped snippet affected by selected API changes.</summary>
-public sealed class ApiChangeImpact
+internal sealed class ApiChangeImpact
 {
     internal ApiChangeImpact(DocumentKey api, IReadOnlyList<ApiChange> changes, DocumentReferenceDocument document,
-        RawSpan range, string? snippetId)
+        SourceSpan range, string? snippetId)
     {
         Api = api;
         Changes = Array.AsReadOnly(changes.ToArray());
@@ -26,7 +26,7 @@ public sealed class ApiChangeImpact
 }
 
 /// <summary>Known impacts plus scopes requiring manual analysis; absence is not proof that an API is unused.</summary>
-public sealed class ApiChangeImpactReport
+internal sealed class ApiChangeImpactReport
 {
     internal ApiChangeImpactReport(IEnumerable<ApiChangeImpact> impacts, IEnumerable<string> manualScopes)
     {
@@ -39,7 +39,7 @@ public sealed class ApiChangeImpactReport
     public bool IsComplete => ManualScopes.Count == 0;
 }
 
-public sealed partial class DocumentReferenceSnapshot
+internal sealed partial class DocumentReferenceSnapshot
 {
     /// <summary>Finds native parsed links and caller-declared snippet API uses for exact API variant keys.</summary>
     /// <remarks>Use an acquired reference/catalog snapshot in which the selected APIs resolve, captured before removal for removed APIs. This reads only captured buffers, never executes snippets and never extracts API uses from C# or prose. Results describe the captured document versions and hashes, not current files.</remarks>
@@ -85,7 +85,7 @@ public sealed partial class DocumentReferenceSnapshot
         foreach (var document in parsed)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            foreach (var link in document.Syntax.Facts.Links)
+            foreach (var link in document.Links)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 if (link.Image || link.Kind == MarkdownLinkKind.ReferenceDefinition || link.Target is not { } destination)
