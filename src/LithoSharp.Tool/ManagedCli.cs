@@ -23,14 +23,14 @@ internal static partial class Cli
 
         if (args[0] is not ("build" or "inspect" or "serve"))
             throw new CliUsageException($"Unknown command '{args[0]}'.");
-        var options = CommandOptions.Parse(args[1..]);
+        var options = CommandOptions.Parse(args[1..], args[0]);
         var project = ProjectCompiler.ResolveProject(options.Project);
         var dryRun = options.Has("dry-run") || args[0] == "inspect";
         if (dryRun && options.Has("emit-deploy-manifest"))
             throw new CliUsageException("--dry-run cannot emit a deploy manifest.");
-        using var host = new FactoryHost(project, options.Value("configuration") ?? "Release", options.Value("format") == "json", options.Has("no-restore"));
+        using var host = new FactoryHost(project, options.Value("configuration") ?? "Release", options.Value("format") is "json" or "sarif", options.Has("no-restore"));
         var request = new BuildRequest(project, Full("output"), Full("state-dir"), Full("emit-deploy-manifest"), dryRun);
-        return await SiteCommands.RunAsync(request, args, cancellationToken, host);
+        return await SiteCommands.RunAsync(request, args[0], options, cancellationToken, host);
 
         string? Full(string key) => options.Value(key) is { } value ? Path.GetFullPath(value) : null;
     }

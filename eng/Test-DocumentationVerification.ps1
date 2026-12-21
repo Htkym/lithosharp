@@ -128,7 +128,17 @@ if (!$html.Contains('Arithmetic.Add(40, 2)') -or $html.Contains('Outside the sel
     !$html.Contains('NoSuchType.UncheckedExample')) { throw 'Region selection or ordinary code display failed.' }
 
 [IO.File]::WriteAllText($source, $library.Replace(' Add(', ' Sum('))
-$null = Invoke-DocumentationBuild 'api-change' 'guide\.md\(8,42\): CS0117'
+$broken = Invoke-DocumentationBuild 'api-change' 'guide\.md\(8,42\): CS0117'
+$diagnostic = @($broken.diagnostics | Where-Object { $_.id -eq 'CS0117' -and $_.location.filePath.EndsWith('guide.md') })
+if (!$diagnostic.Count -or $diagnostic[0].location.line -ne 8 -or $diagnostic[0].location.column -ne 42) {
+    throw 'JSON did not point at the member access in the verification fence.'
+}
+$sarif = Invoke-LithoSharpReleaseCli -ToolPath $ToolPath -Arguments @('build', $config, '--dry-run', '--format', 'sarif') -ExpectedExit 1 -Evidence (Join-Path $root 'api-sarif')
+$results = @($sarif.runs[0].results | Where-Object { $_.ruleId -ceq 'CS0117' -and $_.locations[0].physicalLocation.artifactLocation.uri.EndsWith('guide.md') })
+if (!$results.Count -or $results[0].locations[0].physicalLocation.region.startLine -ne 8 -or
+    $results[0].locations[0].physicalLocation.region.startColumn -ne 42 -or (Get-DocumentationSnapshot) -cne $original) {
+    throw 'SARIF did not preserve the same source position and last successful output.'
+}
 [IO.File]::WriteAllText($source, $library)
 [IO.File]::WriteAllText($sample, $region.Replace('.Add(', '.Missing('))
 $null = Invoke-DocumentationBuild 'snippet-change' 'Sample\.cs\(3,45\): CS0117'

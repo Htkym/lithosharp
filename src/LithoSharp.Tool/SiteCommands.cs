@@ -1,3 +1,5 @@
+using LithoSharp.Diagnostics;
+using LithoSharp.Quality;
 using System.Diagnostics;
 using System.Text.Json.Nodes;
 using LithoSharp.Internal;
@@ -64,29 +66,31 @@ internal static class SiteCommands
         return 0;
     }
 
-    internal static async Task<int> RunAsync(BuildRequest request, string[] args, CancellationToken token, IProjectSite? project = null)
+    internal static async Task<int> RunAsync(BuildRequest request, string command, CommandOptions options, CancellationToken token, IProjectSite? project = null)
     {
-        var options = CommandOptions.Parse(args[1..]);
-        if (args[0] == "serve")
+        if (command == "serve")
             return await DevServer.PreviewAsync(request, options, token, project);
-        if (args[0] == "inspect")
+        if (command == "inspect")
             request = request with { DryRun = true };
         if (project is not null)
             request = request with { Definition = await project.CreateAsync(false, token) };
         BuildOutput result;
-        using (project is not null && options.Value("format") == "json" ? new FactoryOutput() : null)
+        var format = options.Value("format");
+        using (project is not null && format is "json" or "sarif" ? new FactoryOutput() : null)
             result = await new SiteBuild(mdx: new Mdx.MdxRenderer()).RunAsync(request, token);
-        if (options.Value("format") == "json")
+        if (format is "json" or "sarif")
         {
-            var response = Envelope(true, 0);
+            var diagnostics = BuildDiagnostics.Read(string.Join('\n', result.Warnings), SiteDiagnosticSeverity.Warning);
+            if (format == "sarif")
+            {
+                Console.WriteLine(new SiteQualityReport(diagnostics).Format(SiteDiagnosticFormat.Sarif));
+                return 0;
+            }
+            var response = Envelope(true, 0, diagnostics);
             response["outputDirectory"] = result.Directory;
             response["siteBasePath"] = result.BasePath;
             response["cached"] = result.Cached;
             response["generatedFiles"] = new JsonArray(result.Files.Select(x => (JsonNode?)x).ToArray());
-            response["diagnostics"] = new JsonArray(result.Warnings.Select(w => (JsonNode)new JsonObject
-            {
-                ["id"] = "LMD101", ["severity"] = "Warning", ["message"] = w
-            }).ToArray());
             Console.WriteLine(response.ToJsonString());
         }
         else
@@ -103,16 +107,31 @@ internal static class SiteCommands
         ? string.Join(Environment.NewLine, a.Flatten().InnerExceptions.Select(x => x.Message).Order(StringComparer.Ordinal))
         : e.Message;
 
-    internal static JsonObject Envelope(bool success, int exitCode) => new()
+    internal static JsonObject Envelope(bool success, int exitCode, IEnumerable<SiteDiagnostic>? diagnostics = null)
     {
-        ["schemaVersion"] = ToolingContracts.CurrentSchemaVersion,
-        ["success"] = success, ["exitCode"] = exitCode, ["diagnostics"] = new JsonArray()
-    };
+        var data = diagnostics is null ? new JsonObject { ["diagnostics"] = new JsonArray() }
+            : JsonNode.Parse(new SiteQualityReport(diagnostics).Format(SiteDiagnosticFormat.Json))!.AsObject();
+        data["schemaVersion"] = ToolingContracts.CurrentSchemaVersion;
+        data["success"] = success;
+        data["exitCode"] = exitCode;
+        return data;
+    }
 
-    internal static int Error(Exception e)
+    internal static int Error(Exception e, string? format)
     {
         var code = e is CliUsageException or ProjectCompilationException ? 2 : 1;
-        var response = Envelope(false, code);
+        IReadOnlyList<SiteDiagnostic> diagnostics = e switch
+        {
+            CliUsageException => [],
+            ProjectCompilationException { Diagnostics.Count: > 0 } compilation => compilation.Diagnostics,
+            _ => BuildDiagnostics.Read(Message(e))
+        };
+        if (format == "sarif")
+        {
+            Console.WriteLine(new SiteQualityReport(diagnostics).Format(SiteDiagnosticFormat.Sarif));
+            return code;
+        }
+        var response = Envelope(false, code, diagnostics);
         response["error"] = Message(e);
         Console.WriteLine(response.ToJsonString());
         return code;

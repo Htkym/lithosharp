@@ -44,7 +44,7 @@ internal static partial class DevServer
         }
         catch (Exception e) when (machine && !started)
         {
-            var failure = SiteCommands.Envelope(false, 1);
+            var failure = SiteCommands.Envelope(false, 1, BuildDiagnostics.Read(SiteCommands.Message(e)));
             failure["event"] = "startup-failed";
             failure["generation"] = 0;
             failure["requestedPort"] = port;
@@ -63,7 +63,9 @@ internal static partial class DevServer
         internal string Diagnostics()
         {
             var success = Error.Length == 0;
-            var data = SiteCommands.Envelope(success, success ? 0 : 1);
+            var data = SiteCommands.Envelope(success, success ? 0 : 1, success
+                ? BuildDiagnostics.Read(string.Join('\n', Site.Warnings), LithoSharp.Diagnostics.SiteDiagnosticSeverity.Warning)
+                : BuildDiagnostics.Read(Error));
             data["generation"] = Generation;
             data["error"] = Error;
             data["buildReport"] = new JsonObject

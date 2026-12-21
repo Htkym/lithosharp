@@ -60,12 +60,12 @@ public sealed class SiteTestHost : IAsyncDisposable
                 : SiteRoute.ForFile(name, definition.Site.BaseUrl)).ToArray();
             host.Result = new SiteGenerationResult(host.OutputDirectory, result.Files)
                 { Routes = routes };
-            host.Diagnostics = result.Warnings.Select(w => new SiteDiagnostic("LMD101", SiteDiagnosticSeverity.Warning, w)).ToArray();
+            host.Diagnostics = BuildDiagnostics.Read(string.Join('\n', result.Warnings), SiteDiagnosticSeverity.Warning);
             return host;
         }
         catch (InvalidDataException error)
         {
-            host.Diagnostics = [new SiteDiagnostic("LMD", SiteDiagnosticSeverity.Error, error.Message)];
+            host.Diagnostics = BuildDiagnostics.Read(error.Message);
             return host;
         }
         catch

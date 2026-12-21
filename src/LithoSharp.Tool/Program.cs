@@ -29,9 +29,12 @@ internal static class Program
                 return await new LanguageServer.LspServer().RunAsync(shutdown.Token);
             if (args.Length > 0 && args[0] == "init")
                 return SiteCommands.Init(args[1..]);
-            if (args.Length > 0 && args[0] is "build" or "serve" or "inspect"
-                && SiteCommands.Resolve(CommandOptions.Parse(args[1..])) is { } request)
-                return await SiteCommands.RunAsync(request, args, shutdown.Token);
+            if (args[0] is "build" or "serve" or "inspect")
+            {
+                var options = CommandOptions.Parse(args[1..], args[0]);
+                if (SiteCommands.Resolve(options) is { } request)
+                    return await SiteCommands.RunAsync(request, args[0], options, shutdown.Token);
+            }
 #if NATIVE_CLI
             return await SiteCommands.ManagedAsync(args, shutdown.Token);
 #else
@@ -42,9 +45,9 @@ internal static class Program
         {
             return 130;
         }
-        catch (Exception exception) when (args.Contains("json"))
+        catch (Exception exception) when (CommandOptions.RequestedFormat(args) is "json" or "sarif")
         {
-            return SiteCommands.Error(exception);
+            return SiteCommands.Error(exception, CommandOptions.RequestedFormat(args));
         }
         catch (CliUsageException exception)
         {
