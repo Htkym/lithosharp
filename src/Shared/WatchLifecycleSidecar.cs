@@ -53,26 +53,26 @@ internal sealed class WatchLifecycleSidecar
                 using var stream = new FileStream(path, FileMode.Open, FileAccess.Write, FileShare.None);
                 if (DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() >= until)
                     return;
-                var record = JsonSerializer.Serialize(new
+                var record = new System.Text.Json.Nodes.JsonObject
                 {
-                    schemaVersion = 2,
-                    utcUnixMilliseconds = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
-                    writerId = writer.ToString("N"),
-                    hostId = (hostId ?? HostId).ToString("N"),
-                    workerId = workerId?.ToString("N"),
-                    @event = kind.ToString(),
-                    reason = reason.ToString(),
-                    generation,
-                    restartReasons,
-                    exitCode,
-                    droppedBefore = dropped,
+                    ["schemaVersion"] = 2,
+                    ["utcUnixMilliseconds"] = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
+                    ["writerId"] = writer.ToString("N"),
+                    ["hostId"] = (hostId ?? HostId).ToString("N"),
+                    ["workerId"] = workerId?.ToString("N"),
+                    ["event"] = kind.ToString(),
+                    ["reason"] = reason.ToString(),
+                    ["generation"] = generation,
+                    ["restartReasons"] = restartReasons,
+                    ["exitCode"] = exitCode,
+                    ["droppedBefore"] = dropped,
                     // Never serialize exception names from user types, messages,
                     // paths, stacks, Data or inner exceptions into the sidecar.
-                    watcherErrorType = KnownWatcherErrorType(watcherError),
-                    watcherHResult = watcherError?.HResult,
-                    watcherNativeErrorCode = watcherError?.GetType() == typeof(System.ComponentModel.Win32Exception)
+                    ["watcherErrorType"] = KnownWatcherErrorType(watcherError),
+                    ["watcherHResult"] = watcherError?.HResult,
+                    ["watcherNativeErrorCode"] = watcherError?.GetType() == typeof(System.ComponentModel.Win32Exception)
                         ? (int?)((System.ComponentModel.Win32Exception)watcherError).NativeErrorCode : null,
-                });
+                }.ToJsonString();
                 var bytes = Encoding.UTF8.GetBytes(record + "\n");
                 if (stream.Length > MaximumBytes - bytes.Length)
                     return;

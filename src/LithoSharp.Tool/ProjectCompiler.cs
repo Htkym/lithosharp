@@ -31,7 +31,7 @@ internal static class ProjectCompiler
         string project, string configuration, CancellationToken cancellationToken, bool logToStandardError = false, string? compilerErrorLog = null)
     {
         var workingDirectory = Directory.GetCurrentDirectory();
-        var arguments = new List<string> { "build", project, "--nologo", "-c", configuration };
+        var arguments = new List<string> { "build", project, "--nologo", "-c", configuration, "-t:Build", "-getProperty:TargetPath" };
         using var capture = compilerErrorLog is null ? null : await CompilerDiagnosticCapture.CreateAsync(
             project, configuration, compilerErrorLog, workingDirectory, cancellationToken);
         if (capture is not null)
@@ -48,12 +48,7 @@ internal static class ProjectCompiler
                     : CompilerDiagnosticReader.ReadMany(capture.Reports(), build.ExitCode));
         }
         WriteProcessOutput(build, logToStandardError);
-        var query = await RunDotNetAsync([
-            "msbuild", project, "-nologo", $"-p:Configuration={configuration}", "-getProperty:TargetPath"
-        ], cancellationToken, workingDirectory);
-        if (query.ExitCode != 0)
-            throw new InvalidOperationException(query.StandardError.Trim());
-        var target = query.StandardOutput.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries)
+        var target = build.StandardOutput.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries)
             .Select(static line => line.Trim()).LastOrDefault(static line => line.EndsWith(".dll", StringComparison.OrdinalIgnoreCase));
         if (target is null)
             throw new InvalidOperationException("MSBuild did not report the project's TargetPath.");
