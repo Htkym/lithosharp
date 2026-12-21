@@ -43,9 +43,28 @@ internal static partial class CompilerBridge
         }
         if (snippets.Count == 0 && site.Api.Projects.Length == 0)
             return (excerpts, false);
-        var compiler = Path.Combine(AppContext.BaseDirectory, "compiler", "LithoSharp.Compiler.dll");
+        var (result, exit, error) = await RunAsync(root, "compiler", "Compiler", JsonSerializer.Serialize(
+            new CompilerRequest(root, site.Api.Projects, snippets.ToArray()), SiteJson.Default.CompilerRequest), token);
+        if (string.IsNullOrWhiteSpace(result))
+            throw new InvalidDataException($"API compiler exited with {exit}. {error}");
+        var response = JsonSerializer.Deserialize(result, SiteJson.Default.CompilerResponse)
+            ?? throw new InvalidDataException("Invalid compiler response.");
+        if (response.Errors.Length != 0 || exit != 0)
+            throw new InvalidDataException(string.Join("\n", response.Errors.Select(e =>
+                $"{e.Path}({e.Line},{e.Column}): {e.Code} {e.Message}")) + error);
+        foreach (var api in response.Pages)
+            pages.Add(ContentLoader.Load(api.Path, api.Markdown, token, api.Title)! with { ApiSymbols = api.Symbols });
+        foreach (var excerpt in response.Excerpts)
+            excerpts.Add(fences[excerpt.Index], excerpt.Code);
+        return (excerpts, true);
+    }
+
+    internal static async Task<(string Result, int Exit, string Error)> RunAsync(
+        string root, string folder, string name, string request, CancellationToken token)
+    {
+        var compiler = Path.Combine(AppContext.BaseDirectory, folder, "LithoSharp." + name + ".dll");
         if (!File.Exists(compiler))
-            throw new FileNotFoundException("Install the LithoSharp compiler companion for api.projects and csharp verify.", compiler);
+            throw new FileNotFoundException($"Install the LithoSharp.{name} companion.", compiler);
         var startInfo = new ProcessStartInfo("dotnet")
         {
             ArgumentList = { compiler },
@@ -58,13 +77,12 @@ internal static partial class CompilerBridge
             UseShellExecute = false
         };
         ChildProcess.Configure(startInfo);
-        using var process = Process.Start(startInfo) ?? throw new IOException("Could not start the API compiler.");
+        using var process = Process.Start(startInfo) ?? throw new IOException($"Could not start {name}.");
         var output = process.StandardOutput.ReadToEndAsync(token);
         var errors = process.StandardError.ReadToEndAsync(token);
         try
         {
-            await process.StandardInput.WriteAsync(JsonSerializer.Serialize(
-                new CompilerRequest(root, site.Api.Projects, snippets.ToArray()), SiteJson.Default.CompilerRequest).AsMemory(), token);
+            await process.StandardInput.WriteAsync(request.AsMemory(), token);
             process.StandardInput.Close();
             await ChildProcess.WaitForExitOrKillTreeAsync(process, token);
         }
@@ -75,18 +93,7 @@ internal static partial class CompilerBridge
         }
         var result = await output;
         var error = await errors;
-        if (string.IsNullOrWhiteSpace(result))
-            throw new InvalidDataException($"API compiler exited with {process.ExitCode}. {error}");
-        var response = JsonSerializer.Deserialize(result, SiteJson.Default.CompilerResponse)
-            ?? throw new InvalidDataException("Invalid compiler response.");
-        if (response.Errors.Length != 0 || process.ExitCode != 0)
-            throw new InvalidDataException(string.Join("\n", response.Errors.Select(e =>
-                $"{e.Path}({e.Line},{e.Column}): {e.Code} {e.Message}")) + error);
-        foreach (var api in response.Pages)
-            pages.Add(ContentLoader.Load(api.Path, api.Markdown, token, api.Title)! with { ApiSymbols = api.Symbols });
-        foreach (var excerpt in response.Excerpts)
-            excerpts.Add(fences[excerpt.Index], excerpt.Code);
-        return (excerpts, true);
+        return (result, process.ExitCode, error);
     }
 
     private static IEnumerable<LithoBlock> Descendants(IReadOnlyList<LithoBlock> blocks)

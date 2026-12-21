@@ -20,8 +20,6 @@
     <RepositoryType>git</RepositoryType>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="../Shared/LegacyTestingDomContract.cs" Link="Shared/LegacyTestingDomContract.cs" />
-    <Compile Include="../Shared/WatchLifecycleSidecar.cs" Link="WatchLifecycleSidecar.cs" />
     <None Include="README.md" Pack="true" PackagePath="/" />
     <ProjectReference Include="..\LithoSharp\LithoSharp.csproj" />
     <ProjectReference Include="..\LithoSharp.Mdx\LithoSharp.Mdx.csproj" />

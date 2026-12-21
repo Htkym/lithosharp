@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Reflection;
 using LithoSharp.Diagnostics;
 using LithoSharp.Internal;
 
@@ -47,7 +46,8 @@ internal static class ProjectCompiler
                 capture is null ? CompilerDiagnosticReader.Read(null, build.ExitCode, workingDirectory)
                     : CompilerDiagnosticReader.ReadMany(capture.Reports(), build.ExitCode));
         }
-        WriteProcessOutput(build, logToStandardError);
+        if (!string.IsNullOrWhiteSpace(build.StandardError))
+            Console.Error.Write(build.StandardError);
         var target = build.StandardOutput.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries)
             .Select(static line => line.Trim()).LastOrDefault(static line => line.EndsWith(".dll", StringComparison.OrdinalIgnoreCase));
         if (target is null)
@@ -88,19 +88,6 @@ internal static class ProjectCompiler
             throw new IOException("The dotnet output pipes did not close after the process exited.");
         }
         return new ProcessResult(process.ExitCode, await output, await error);
-    }
-
-    internal static ProcessStartInfo SelfStartInfo()
-    {
-        var entry = Assembly.GetEntryAssembly()?.Location;
-        if (!string.IsNullOrEmpty(entry))
-        {
-            var start = new ProcessStartInfo("dotnet");
-            start.ArgumentList.Add(entry);
-            return start;
-        }
-        return new ProcessStartInfo(Environment.ProcessPath
-            ?? throw new InvalidOperationException("The tool executable path is unavailable."));
     }
 
     internal static void WriteProcessOutput(ProcessResult result, bool allToStandardError = false)

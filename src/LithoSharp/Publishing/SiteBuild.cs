@@ -20,9 +20,9 @@ internal sealed class SiteBuild
     private string? lastStructure;
     private readonly SearchSession search = new();
     private readonly bool preview;
-    private readonly Func<string, string, string, CancellationToken, Task<HtmlNode>>? mdx;
+    private readonly IMarkdownRenderer? mdx;
 
-    internal SiteBuild(bool preview = false, Func<string, string, string, CancellationToken, Task<HtmlNode>>? mdx = null)
+    internal SiteBuild(bool preview = false, IMarkdownRenderer? mdx = null)
     {
         this.preview = preview;
         this.mdx = mdx;
@@ -43,7 +43,7 @@ internal sealed class SiteBuild
         var inputs = new Dictionary<string, byte[]>(StringComparer.Ordinal);
         foreach (var directory in new[] { content, assets })
         {
-            if (!Directory.Exists(directory))
+            if (!Directory.Exists(directory) || directory == content && site.Pages.Count > 0)
                 continue;
             GeneratedSiteInspector.EnsureSafeAncestors(directory);
             foreach (var file in AtomicPublisher.Files(directory))
@@ -51,6 +51,9 @@ internal sealed class SiteBuild
                 if (directory == content && file.Extension.ToLowerInvariant() is not (".md" or ".mdx"))
                     continue;
                 var name = Path.GetRelativePath(directory, file.FullName).Replace('\\', '/');
+                if (directory == content && file.Extension.Equals(".mdx", StringComparison.OrdinalIgnoreCase)
+                    && name.Split('/').Any(part => part.StartsWith('_')))
+                    continue;
                 RouteGraph.ValidatePath(name);
                 if (directory == assets && name.Split('/').Any(s => s.StartsWith('.') && s != ".well-known"))
                     throw new InvalidDataException($"Hidden public input '{name}'.");
@@ -65,6 +68,12 @@ internal sealed class SiteBuild
             if (!inputs.ContainsKey("p/" + css))
                 inputs.Add("p/" + css, File.ReadAllBytes(Input(css)));
         }
+        foreach (var (name, bytes) in site.Assets)
+        {
+            RouteGraph.ValidatePath(name);
+            inputs.Add("p/" + name, bytes);
+        }
+        var definitions = site.Pages.ToDictionary(p => p.Path, StringComparer.Ordinal);
         foreach (var page in site.Pages)
             inputs.Add("c/" + page.Path, Strict.GetBytes(page.Markdown));
         var sources = inputs.Keys.Where(k => k.StartsWith("c/", StringComparison.Ordinal)).Order(StringComparer.Ordinal).ToArray();
@@ -80,7 +89,7 @@ internal sealed class SiteBuild
             fingerprint.Append(key.Length).Append(':').Append(key).Append(hash);
         }
         var stamp = AtomicPublisher.Hash(Encoding.UTF8.GetBytes(fingerprint.ToString()));
-        var cacheable = request.Definition is null && site.Api.Projects.Length == 0 &&
+        var cacheable = site.Cards is null && request.Definition is null && site.Api.Projects.Length == 0 &&
             sources.All(k => !k.EndsWith(".mdx", StringComparison.OrdinalIgnoreCase));
         using var publisher = preview || request.DryRun ? null : new AtomicPublisher(root, output, state, request.DeployManifest);
         if (publisher?.Check(cacheable ? stamp : null) is { } previous)
@@ -97,7 +106,10 @@ internal sealed class SiteBuild
                 return;
             }
             var text = Strict.GetString(inputs[key]).TrimStart('\uFEFF');
-            pages[i] = ContentLoader.Load(key[2..], text, token);
+            var definition = definitions.GetValueOrDefault(key[2..]);
+            var page = ContentLoader.Load(key[2..], text, token, definition?.Title);
+            pages[i] = page is null || definition is null ? page :
+                page with { Source = definition, Route = definition.Route ?? page.Route };
         });
         if (preview)
         {
@@ -106,16 +118,6 @@ internal sealed class SiteBuild
                 parsed.Add(sources[i], (hashes[sources[i]], pages[i]));
         }
         var active = pages.OfType<GuidePage>().ToList();
-        for (var i = 0; i < active.Count; i++)
-        {
-            var page = active[i];
-            if (page.Path.EndsWith(".mdx", StringComparison.OrdinalIgnoreCase))
-            {
-                if (mdx is null)
-                    throw new InvalidDataException($"{page.Path}: Configure the MDX renderer.");
-                active[i] = page with { Component = await mdx(root, Path.Combine(content, page.Path), page.Body, token) };
-            }
-        }
         var (excerpts, compiled) = await CompilerBridge.ExpandAsync(root, site, active, token);
         if (compiled || !cacheable)
         {
@@ -123,6 +125,28 @@ internal sealed class SiteBuild
             cacheable = false;
         }
         var routes = new RouteGraph(site, active);
+        var renderer = active.Any(p => p.Path.EndsWith(".mdx", StringComparison.OrdinalIgnoreCase))
+            ? site.Renderer ?? mdx : null;
+        renderer?.Configure(basePath, active.ToDictionary(p => Path.GetFullPath(p.Path, content), p => routes[p].PublicPath));
+        for (var i = 0; i < active.Count; i++)
+        {
+            var page = active[i];
+            if (!page.Path.EndsWith(".mdx", StringComparison.OrdinalIgnoreCase))
+                continue;
+            if (renderer is null)
+                throw new InvalidDataException($"{page.Path}: Configure the MDX renderer.");
+            var body = page.Body;
+            if (page.MainId is not null && (site.StripLeadingH1 || page.Headings[(Syntamark.Compilation.LithoHeading)page.Blocks[0]].Text == page.Title))
+            {
+                var span = page.Blocks[0].Span;
+                var chars = body.ToCharArray();
+                for (var n = span.Start; n < span.Start + span.Length; n++)
+                    if (!char.IsWhiteSpace(chars[n]))
+                        chars[n] = ' ';
+                body = new string(chars);
+            }
+            active[i] = page with { Component = await renderer.RenderAsync(root, Path.GetFullPath(page.Path, content), body, token) };
+        }
         var pipeline = new RenderPipeline(site, routes, excerpts);
         var structure = string.Join("\n", routes.Entries.Select(e => e.Url + "\0" + e.Title));
         var reuse = preview && cacheable && configurationHash == configHash && lastStructure == structure;
@@ -137,8 +161,15 @@ internal sealed class SiteBuild
         foreach (var (key, value) in inputs)
             if (key.StartsWith("p/", StringComparison.Ordinal))
                 files.Add(key[2..], value);
+        if (renderer is not null)
+            foreach (var (name, data) in renderer.Assets)
+            {
+                RouteGraph.ValidatePath(name);
+                files.Add(name, data);
+            }
         var guides = articles.SelectMany(a => a.Facts.Related.Values.Select(url => (Url: url.Split('#')[0], Page: a.Source)))
             .ToLookup(pair => pair.Url, pair => new NavigationEntry(routes[pair.Page].PublicPath, pair.Page.Title, ""));
+        var cards = new Dictionary<string, string>();
         var urls = new List<string>();
         var html = new byte[articles.Length][];
         Parallel.For(0, articles.Length, parallel, i =>
@@ -165,6 +196,8 @@ internal sealed class SiteBuild
             if (name == "index.html")
                 urls.Add(url);
         }
+        if (site.Cards is not null)
+            await Cards.RasterizeAsync(Input(site.Cards.Font), site.Cards.Format, site.Site.Title, cards, files, token);
         var index = search.Build(articles.SelectMany(a => a.Facts.Sections).ToArray(), articles.Length);
         foreach (var (key, value) in index)
             files.Add(key, value);
@@ -190,7 +223,12 @@ internal sealed class SiteBuild
             publisher!.Publish(stamp, files, warnings, Validate, false, token);
         return new(output, basePath, files.Keys.Order(StringComparer.Ordinal).ToArray(), warnings, false, preview ? files : null);
 
-        void AddCard(string url, string title) => files.Add(Cards.Path(url), Cards.Create(site.Site.Title, title));
+        void AddCard(string url, string title)
+        {
+            var path = Cards.Path(url);
+            files.Add(path, Cards.Create(site.Site.Title, title));
+            cards.Add(path, title);
+        }
 
         string Input(string path)
         {

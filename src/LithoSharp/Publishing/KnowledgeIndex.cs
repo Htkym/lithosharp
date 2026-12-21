@@ -24,7 +24,7 @@ internal static class KnowledgeIndex
             var bytes = Encoding.UTF8.GetBytes(text);
             if (config.Okf)
             {
-                var okf = "---\ntype: Reference\ntitle: " + JsonEncodedText.Encode(page.Title) + "\n---\n" + text;
+                var okf = "---\ntype: Reference\ntitle: \"" + JsonEncodedText.Encode(page.Title) + "\"\n---\n" + text;
                 files.Add("knowledge/" + mirror, Encoding.UTF8.GetBytes(okf));
             }
             if (!config.AgentReady)

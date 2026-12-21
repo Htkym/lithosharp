@@ -126,10 +126,6 @@ Info: selected, registered documentation producer contributions require runtime 
 
 Both lists must be explicit arrays/collection expressions in directly constructed `SiteDefinition.Options`. Unchanged local identities/aliases are supported and repeats count once, with at most 64 items. The recognized Deferred producer is `LithoSharp.Mdx.DocumentationSite` with a preceding `AddCollection(new DocumentationCollection(...))` on that instance. A source producer whose exact `PrepareAsync` returns `Task.FromResult(new SiteBuildContribution(...))` with provably empty `ContentCollections` needs no Deferred item. Unregistered selections, getters/factories, ambiguity, other producer bodies and exceeded limits remain Unavailable. The count is not a page/route count, and missing Info does not imply Closed coverage. There is no CodeFix.
 
-### LSA1501
-
-Warning: a bound legacy `LithoSharp.Testing.SiteTestDocument.Document` getter returning `AngleSharp.Dom.IDocument` needs migration. Use the [Testing migration map](https://github.com/Htkym/lithosharp/blob/main/docs/Testing-v2-api.md#migration) to select `Snapshot.Query/QueryAll` or assertion helpers. Mutation, third-party casts/extensions and unsupported selectors require manual changes. Already-v2 snapshots, lookalikes and unresolved syntax are excluded. There is no automatic CodeFix.
-
 ### LSA9001
 
 RequireStaticCoverage is disabled by default. Enable it with `dotnet_diagnostic.LSA9001.severity = error` in `.editorconfig` or a per-ID compilation option. It reports the scope and reason when a requested `StaticSiteManifest.GetUrl(string)` lookup or explicit `StaticRouteGuaranteeProducers` selection is Open, Stale, Unavailable or unknown. Fresh Closed lookups with known strings and proven empty producer selections need no policy diagnostic.

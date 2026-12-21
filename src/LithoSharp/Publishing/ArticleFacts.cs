@@ -56,7 +56,9 @@ internal sealed class ArticleFacts(GuidePage page, RouteGraph routes)
                 markdown.Append("![").Append(node.Attribute("alt")).Append("](").Append(node.Attribute("src")).Append(')');
                 break;
             case "br": markdown.Append("  \n"); section.Append(' '); break;
+            case "tr": markdown.Append("| "); break;
             case "li": markdown.Append("- "); break;
+            case "button" when node.Attribute("role") == "tab": markdown.Append("\n**"); break;
             case "blockquote" or "aside": markdown.Append("\n> "); break;
             case "strong": markdown.Append("**"); break;
             case "em": markdown.Append('*'); break;
@@ -94,7 +96,14 @@ internal sealed class ArticleFacts(GuidePage page, RouteGraph routes)
             case "strong": markdown.Append("**"); break;
             case "em": markdown.Append('*'); break;
             case "th" or "td": markdown.Append(" | "); section.Append(' '); break;
-            case "li" or "tr": markdown.Append('\n'); section.Append(' '); break;
+            case "button" when node.Attribute("role") == "tab": markdown.Append("**\n"); break;
+            case "tr":
+                markdown.Append('\n');
+                if (node.Children is { Length: > 0 } cells && cells.All(c => c.Tag == "th"))
+                    markdown.Append('|').Append(string.Concat(cells.Select(_ => " --- |"))).Append('\n');
+                section.Append(' ');
+                break;
+            case "li": markdown.Append('\n'); section.Append(' '); break;
             case "p" or "h1" or "h2" or "h3" or "h4" or "h5" or "h6" or "aside" or "blockquote" or "div":
                 markdown.Append("\n\n");
                 section.Append(' ');

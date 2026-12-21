@@ -38,6 +38,9 @@ internal sealed class MarkdownNodes(GuidePage page, RouteGraph routes, IReadOnly
                     .With(("id", $"fn-{foot.Number}")),
                 _ => throw new InvalidDataException($"{page.Path}: Unsupported Markdown block.")
             };
+            if (block is LithoHeading heading && page.Source is { } source)
+                foreach (var alias in source.AnchorAliases.Where(kv => kv.Value == page.Headings[heading].Id))
+                    yield return new HtmlNode("span").With(("id", alias.Key), ("aria-hidden", "true"));
             yield return node with { Offset = block.Span.Start, Length = block.Span.Length };
         }
     }

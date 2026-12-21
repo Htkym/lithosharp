@@ -26,7 +26,7 @@ public sealed class StaticUrlAnalyzer : DiagnosticAnalyzer
         helpLinkUri: "https://github.com/Htkym/lithosharp/blob/main/src/LithoSharp.Analyzers/README.md#" + id.ToLowerInvariant());
 
     /// <inheritdoc />
-    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => ImmutableArray.Create(Url, Route, Path, Option, GenerationOptionsAnalysis.Rule, TestingDomMigrationAnalysis.Rule).AddRange(HtmlTemplateAnalysis.Rules).AddRange(StaticManifestAnalysis.Rules).Add(StaticRouteGuaranteeAnalysis.Rule).Add(StaticCoveragePolicy.Rule).Add(StaticAssetInputAnalysis.Rule).Add(FixedHtmlAnchorAnalysis.Rule);
+    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => ImmutableArray.Create(Url, Route, Path, Option, GenerationOptionsAnalysis.Rule).AddRange(HtmlTemplateAnalysis.Rules).AddRange(StaticManifestAnalysis.Rules).Add(StaticRouteGuaranteeAnalysis.Rule).Add(StaticCoveragePolicy.Rule).Add(StaticAssetInputAnalysis.Rule).Add(FixedHtmlAnchorAnalysis.Rule);
 
     /// <inheritdoc />
     public override void Initialize(AnalysisContext context)
@@ -36,7 +36,6 @@ public sealed class StaticUrlAnalyzer : DiagnosticAnalyzer
         context.RegisterCompilationStartAction(start =>
         {
             // Legacy Testing consumers may have no registered Core URL/HTML/manifest sinks.
-            TestingDomMigrationAnalysis.Register(start);
             start.RegisterCompilationEndAction(FixedHtmlAnchorAnalysis.Analyze);
             var assetInputs = StaticAssetInputAnalysis.Create(start.Compilation);
             if (assetInputs is not null)

@@ -39,50 +39,34 @@ public sealed class SiteTestHost : IAsyncDisposable
         cancellationToken.ThrowIfCancellationRequested();
         var definition = await factory.CreateAsync(context, cancellationToken).ConfigureAwait(false)
             ?? throw new InvalidOperationException("The site factory returned null.");
-        return await CreateAsync(definition, cancellationToken).ConfigureAwait(false);
+        return await GenerateAsync(definition, context.ProjectDirectory, cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>Generates a definition with isolated output and caches, and quality checks enabled by default.</summary>
-    /// <exception cref="ArgumentNullException">The definition is null.</exception>
-    /// <remarks>Uses Unix epoch if no timestamp is supplied. Explicit quality options are honored; network checks remain off by default.
-    /// Structured route, build-plan, and quality failures return a failed host with diagnostics. Other exceptions propagate after cleanup.</remarks>
-    public static async Task<SiteTestHost> CreateAsync(SiteDefinition definition, CancellationToken cancellationToken = default)
+    public static Task<SiteTestHost> CreateAsync(DocsSite definition, CancellationToken cancellationToken = default) =>
+        GenerateAsync(definition, Directory.GetCurrentDirectory(), cancellationToken);
+
+    private static async Task<SiteTestHost> GenerateAsync(DocsSite definition, string project, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(definition);
         cancellationToken.ThrowIfCancellationRequested();
-        var host = new SiteTestHost(SiteGenerator.CreateTemporaryDirectory("lithosharp-test-"));
+        var host = new SiteTestHost(Directory.CreateTempSubdirectory("lithosharp-test-").FullName);
         try
         {
-            var quality = definition.Options.Quality ?? new SiteQualityOptions();
-            if (quality.ExternalLinks is { } external)
-                quality = new SiteQualityOptions(quality.FailureThreshold, quality.CheckOrphans,
-                    new ExternalLinkCheckOptions(Path.Combine(host.root, "external-links.json"),
-                        external.CacheDuration, external.MinimumRequestInterval, external.RequestTimeout));
-            var options = definition.Options with
-            {
-                BuildCacheDirectory = Path.Combine(host.root, "build-cache"),
-                AssetCacheDirectory = definition.Options.AssetCacheDirectory is null ? null : Path.Combine(host.root, "asset-cache"),
-                BuildTimestamp = definition.Options.BuildTimestamp ?? DateTimeOffset.UnixEpoch,
-                Quality = quality,
-            };
-            try
-            {
-                host.Result = await new SiteGenerator().GenerateWithOptionsAsync(definition.Site, definition.Posts,
-                    host.OutputDirectory, false, definition.Customization, options, cancellationToken).ConfigureAwait(false);
-                host.Diagnostics = host.Result.BuildReport.Diagnostics;
-            }
-            catch (SiteRouteValidationException exception)
-            {
-                host.Diagnostics = exception.Diagnostics;
-            }
-            catch (SiteBuildPlanValidationException exception)
-            {
-                host.Diagnostics = exception.Diagnostics;
-            }
-            catch (SiteQualityValidationException exception)
-            {
-                host.Diagnostics = exception.Diagnostics;
-            }
+            var request = new BuildRequest(Path.Combine(project, "lithosharp.json"), host.OutputDirectory,
+                Path.Combine(host.root, ".lithosharp"), Definition: definition);
+            var result = await new SiteBuild(mdx: definition.Renderer).RunAsync(request, cancellationToken).ConfigureAwait(false);
+            var routes = result.Files.Select(name => name == "index.html" || name.EndsWith("/index.html", StringComparison.Ordinal)
+                ? SiteRoute.ForDirectoryIndex(name[..^10], definition.Site.BaseUrl)
+                : SiteRoute.ForFile(name, definition.Site.BaseUrl)).ToArray();
+            host.Result = new SiteGenerationResult(host.OutputDirectory,
+                routes.Count(r => r.RelativeOutputPath.EndsWith(".html", StringComparison.Ordinal)), result.Files)
+                { Routes = routes };
+            host.Diagnostics = result.Warnings.Select(w => new SiteDiagnostic("LMD101", SiteDiagnosticSeverity.Warning, w)).ToArray();
+            return host;
+        }
+        catch (InvalidDataException error)
+        {
+            host.Diagnostics = [new SiteDiagnostic("LMD", SiteDiagnosticSeverity.Error, error.Message)];
             return host;
         }
         catch

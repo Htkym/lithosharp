@@ -11,6 +11,7 @@ internal sealed record GuidePage(string Path, string Title, string? Route, strin
     IReadOnlyDictionary<LithoHeading, Heading> Headings, string[] Aliases, string[] Symbols)
 {
     internal Dictionary<string, string>? ApiSymbols { get; init; }
+    internal GuideSource? Source { get; init; }
     internal HtmlNode? Component { get; init; }
     internal string? MainId => Blocks.FirstOrDefault() is LithoHeading { Level: 1 } h ? Headings[h].Id : null;
 

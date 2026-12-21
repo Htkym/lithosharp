@@ -2,14 +2,14 @@ using System.Text;
 
 namespace LithoSharp;
 
-internal sealed record HtmlNode(string Tag, string? Value = null, HtmlNode[]? Children = null,
+public sealed record HtmlNode(string Tag, string? Value = null, HtmlNode[]? Children = null,
     (string Name, string? Value)[]? Attributes = null, int Offset = -1, int Length = 0)
 {
-    internal static HtmlNode Text(string value) => new("", value);
-    internal static HtmlNode Element(string tag, params HtmlNode[] children) => new(tag, Children: children);
-    internal HtmlNode With(params (string Name, string? Value)[] attributes) => this with { Attributes = attributes };
+    public static HtmlNode Text(string value) => new("", value);
+    public static HtmlNode Element(string tag, params HtmlNode[] children) => new(tag, Children: children);
+    public HtmlNode With(params (string Name, string? Value)[] attributes) => this with { Attributes = attributes };
     internal string? Attribute(string name) => Attributes?.FirstOrDefault(a => a.Name == name).Value;
-    internal string ToHtml()
+    public string ToHtml()
     {
         var builder = new StringBuilder();
         Write(builder, null);
@@ -25,6 +25,8 @@ internal sealed record HtmlNode(string Tag, string? Value = null, HtmlNode[]? Ch
                 builder.Append(Html.Encode(Value));
                 facts?.Text(Value);
             }
+            else
+                builder.Append("<!-- -->");
             return;
         }
         facts?.Enter(this);

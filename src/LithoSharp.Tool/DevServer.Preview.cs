@@ -1,4 +1,7 @@
 using System.Text.Json.Nodes;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using LithoSharp.Internal;
 using System.Threading.Channels;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -9,7 +12,7 @@ namespace LithoSharp.Tool;
 
 internal static partial class DevServer
 {
-    internal static async Task<int> PreviewAsync(BuildRequest request, CommandOptions options, CancellationToken token)
+    internal static async Task<int> PreviewAsync(BuildRequest request, CommandOptions options, CancellationToken token, IProjectSite? project)
     {
         var root = Path.GetDirectoryName(request.Project)!;
         var machine = options.Value("format") == "json";
@@ -21,14 +24,43 @@ internal static partial class DevServer
         {
             SingleReader = true, FullMode = BoundedChannelFullMode.DropWrite
         });
-        var compiler = new SiteBuild(preview: true);
+        var compiler = new SiteBuild(preview: true, mdx: new Mdx.MdxRenderer());
         var hub = new ReloadHub();
         var error = "";
         var generation = 1;
         var ignored = new[] { Path.GetFullPath(request.StateDir ?? ".lithosharp", root), Path.GetFullPath(request.Output ?? "dist", root) };
-        await using var queue = new WatchEventQueue(root, (_, _, _) => changes.Writer.TryWrite(true), stop.Cancel);
+        var publicRoot = Path.Combine(root, "public");
+        async Task<BuildOutput> BuildAsync(bool rebuild)
+        {
+            var input = request;
+            if (project is not null)
+            {
+                var site = await project.CreateAsync(rebuild || project.RoutesChanged(stop.Token), stop.Token);
+                Volatile.Write(ref publicRoot, Path.GetFullPath(site.PublicDir, root));
+                input = request with { Definition = site };
+            }
+            return await compiler.RunAsync(input, stop.Token);
+        }
+        var progress = new WatchBuildProgress();
+        var owner = Guid.NewGuid();
+        await using var queue = new WatchEventQueue(root, (path, change, _) =>
+        {
+            if (stop.IsCancellationRequested)
+                return;
+            var reasons = project is null ? 0 : change == WatcherChangeTypes.All ? WatchRestartReason.WatcherError :
+                IsWithin(Volatile.Read(ref publicRoot), path) ? 0 : Path.GetExtension(path).ToLowerInvariant() switch
+                {
+                    ".cs" => WatchRestartReason.CSharp,
+                    ".csproj" or ".props" or ".targets" => WatchRestartReason.Project,
+                    _ => 0
+                };
+            progress.Invalidate((int)reasons);
+            changes.Writer.TryWrite(true);
+        }, stop.Cancel);
         using var watcher = CreateWatcher(root, () => ignored, queue);
-        var current = await compiler.RunAsync(request, stop.Token);
+        var current = await BuildAsync(false);
+        var initial = progress.Witness(new(0, 0), project?.Id ?? owner, null);
+        progress.Complete(new(0, 0), generation, initial, true);
         ignored[1] = current.Directory;
         var port = ParsePort(options.Value("port"));
         var host = options.Value("host") ?? "127.0.0.1";
@@ -49,6 +81,16 @@ internal static partial class DevServer
             context.Response.ContentType = "application/json";
             await context.Response.WriteAsync(new JsonObject { ["error"] = Volatile.Read(ref error) }.ToJsonString(), context.RequestAborted);
         });
+        if (machine)
+            app.MapPost("/_lithosharp/watch-barrier", async context =>
+            {
+                using var deadline = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted, stop.Token);
+                deadline.CancelAfter(TimeSpan.FromSeconds(60));
+                await queue.FlushAsync(deadline.Token);
+                var barrier = await progress.BarrierAsync(deadline.Token);
+                context.Response.ContentType = "application/json";
+                await JsonSerializer.SerializeAsync(context.Response.Body, barrier, PreviewJson.Default.WatchBarrier, deadline.Token);
+            });
         app.MapFallback("/{**path}", async context =>
         {
             var snapshot = Volatile.Read(ref current);
@@ -72,6 +114,7 @@ internal static partial class DevServer
         await app.StartAsync(stop.Token);
         var url = app.Urls.First();
         var startup = Event("startup");
+        startup["watch"] = JsonSerializer.SerializeToNode(initial, PreviewJson.Default.WatchGeneration);
         startup["url"] = url;
         startup["host"] = host;
         startup["requestedPort"] = port;
@@ -86,43 +129,54 @@ internal static partial class DevServer
             Console.WriteLine($"Serving {current.Directory} at {url}{current.BasePath}");
         if (options.Has("open"))
             OpenBrowser(url + current.BasePath);
-        var controller = new ServeController(machine, stop) { Generation = generation };
+        var controller = new ServeController(stop);
         if (control)
             _ = Task.Run(() => ControlLoop(controller, stop.Token));
         try
         {
-            await foreach (var _ in changes.Reader.ReadAllAsync(stop.Token))
+            await foreach (var signal in changes.Reader.ReadAllAsync(stop.Token))
             {
+                while (changes.Reader.TryRead(out _)) { }
+                var batch = progress.BeginBuild();
+                var previous = project?.Id ?? owner;
+                var success = false;
+                generation++;
                 try
                 {
                     if (machine)
                         Console.WriteLine(Event("rebuild-started").ToJsonString());
-                    var next = await compiler.RunAsync(request, stop.Token);
+                    var next = await BuildAsync(batch.RestartReasons != 0);
                     Volatile.Write(ref current, next);
                     Volatile.Write(ref error, "");
                     hub.Publish("reload");
-                    controller.Generation = ++generation;
-                    if (machine)
-                        Console.WriteLine(Event("rebuild-succeeded").ToJsonString());
+                    success = true;
                 }
                 catch (Exception e) when (e is not OperationCanceledException)
                 {
                     Volatile.Write(ref error, SiteCommands.Message(e));
                     hub.Publish("error");
                     Console.Error.WriteLine(error);
-                    if (machine)
-                    {
-                        var failure = Event("rebuild-failed", false);
-                        failure["error"] = error;
-                        Console.WriteLine(failure.ToJsonString());
-                    }
+                    progress.RememberRestart(batch.RestartReasons);
                 }
+                var witness = progress.Witness(batch, project?.Id ?? owner, previous);
+                if (machine)
+                {
+                    var line = Event(success ? "rebuild-succeeded" : "rebuild-failed", success);
+                    line["watch"] = JsonSerializer.SerializeToNode(witness, PreviewJson.Default.WatchGeneration);
+                    line["routeCount"] = current.Files.Length;
+                    if (!success)
+                        line["error"] = error;
+                    Console.WriteLine(line.ToJsonString());
+                }
+                progress.Complete(batch, generation, witness, success);
             }
         }
         catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
         finally
         {
+            controller.CompleteControl();
             watcher.EnableRaisingEvents = false;
+            queue.Stop();
             stop.Cancel();
             await app.StopAsync();
         }
@@ -140,3 +194,8 @@ internal static partial class DevServer
         }
     }
 }
+
+[JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
+[JsonSerializable(typeof(WatchBarrier))]
+[JsonSerializable(typeof(WatchGeneration))]
+internal partial class PreviewJson : JsonSerializerContext;

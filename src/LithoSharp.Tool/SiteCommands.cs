@@ -4,6 +4,13 @@ using LithoSharp.Internal;
 
 namespace LithoSharp.Tool;
 
+internal interface IProjectSite
+{
+    Guid Id { get; }
+    Task<DocsSite> CreateAsync(bool rebuild, CancellationToken token, string? assembly = null);
+    bool RoutesChanged(CancellationToken token);
+}
+
 internal static class SiteCommands
 {
     internal static BuildRequest? Resolve(CommandOptions options)
@@ -48,14 +55,16 @@ internal static class SiteCommands
         return 0;
     }
 
-    internal static async Task<int> RunAsync(BuildRequest request, string[] args, CancellationToken token)
+    internal static async Task<int> RunAsync(BuildRequest request, string[] args, CancellationToken token, IProjectSite? project = null)
     {
         var options = CommandOptions.Parse(args[1..]);
         if (args[0] == "serve")
-            return await DevServer.PreviewAsync(request, options, token);
+            return await DevServer.PreviewAsync(request, options, token, project);
         if (args[0] == "inspect")
             request = request with { DryRun = true };
-        var result = await new SiteBuild().RunAsync(request, token);
+        if (project is not null)
+            request = request with { Definition = await project.CreateAsync(false, token) };
+        var result = await new SiteBuild(mdx: new Mdx.MdxRenderer()).RunAsync(request, token);
         if (options.Value("format") == "json")
         {
             var response = Envelope(true, 0);

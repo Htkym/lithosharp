@@ -47,7 +47,7 @@ internal sealed class RenderPipeline(DocsSite site, RouteGraph routes, IReadOnly
         var toc = facts.Toc.Count == 0 ? "" : Element("nav", facts.Toc.Select(h =>
             new HtmlNode("a", h.Text).With(("href", "#" + h.Id), ("class", "level-" + h.Level))).ToArray())
             .With(("class", "docs-toc"), ("aria-label", japanese ? "目次" : "On this page")).ToHtml();
-        return Layout(path, page.Title, page.Description, content.ToString(), toc);
+        return Layout(path, page.Title, page.Description, content.ToString(), toc, page.Source?.Language);
 
         void Related(string label, IEnumerable<(string Url, string Text)> items) =>
             content.Append(Element("aside", [new("strong", label), .. items.Select(i => new HtmlNode("a", i.Text)
@@ -101,11 +101,12 @@ internal sealed class RenderPipeline(DocsSite site, RouteGraph routes, IReadOnly
                 ("action", root + "search.html"), ("data-index", root + "search-index.json")).ToHtml();
     }
 
-    private byte[] Layout(string url, string title, string description, string body, string toc)
+    private byte[] Layout(string url, string title, string description, string body, string toc, string? language = null)
     {
+        language ??= site.Site.Language;
         var home = root;
-        var nav = site.Navigation?.Invoke(new(url, site.Site.Language, routes.Entries)).ToHtml() ?? menu;
-        var social = new Uri(site.BaseUri, Cards.Path(url)).AbsoluteUri;
+        var nav = site.Navigation?.Invoke(new(url, language, routes.Entries)).ToHtml() ?? menu;
+        var social = new Uri(site.BaseUri, Path.ChangeExtension(Cards.Path(url), site.Cards?.Format ?? "svg")).AbsoluteUri;
         var canonical = new Uri(site.BaseUri, url).AbsoluteUri;
         var styles = string.Concat(site.Theme.CssFiles.Select(css => new HtmlNode("link")
             .With(("rel", "stylesheet"), ("href", root + css)).ToHtml()));
@@ -113,7 +114,7 @@ internal sealed class RenderPipeline(DocsSite site, RouteGraph routes, IReadOnly
             : new HtmlNode("a", japanese ? "検索" : "Search").With(("href", root + "search.html")).ToHtml();
         return Encoding.UTF8.GetBytes($"""
             <!doctype html>
-            <html lang="{Html.Encode(site.Site.Language)}"><head>
+            <html lang="{Html.Encode(language)}"><head>
             <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
             <title>{Html.Encode(title)} | {Html.Encode(site.Site.Title)}</title>
             <link rel="canonical" href="{Html.Encode(canonical)}">

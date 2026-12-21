@@ -126,10 +126,6 @@ Info：選択され、登録済みのドキュメントプロデューサーの�
 
 両方のリストは直接構築した `SiteDefinition.Options` 内の明示的な配列／コレクション式である必要があります。変更されていないローカル変数の同一性と別名参照に対応し、重複は1回として数え、上限は64項目です。認識する Deferred プロデューサーは `LithoSharp.Mdx.DocumentationSite` で、同じインスタンスに先行する `AddCollection(new DocumentationCollection(...))` 呼び出しがあるものです。ソース内のプロデューサーで、正確な `PrepareAsync` が、`ContentCollections` が空だと証明できる `Task.FromResult(new SiteBuildContribution(...))` を返す場合は Deferred 項目を必要としません。未登録の選択、getter／ファクトリー、曖昧な値、その他のプロデューサー本体、上限を超えた入力は Unavailable のままです。この数はページ数やルート数ではなく、Info がないことも Closed の証明にはなりません。CodeFix はありません。
 
-### LSA1501
-
-Warning：戻り値が `AngleSharp.Dom.IDocument` の、旧 `LithoSharp.Testing.SiteTestDocument.Document` getter に結び付いた使用箇所は移行が必要です。[Testing の移行対応表](https://github.com/Htkym/lithosharp/blob/main/docs/Testing-v2-api.ja.md#移行)を使い、`Snapshot.Query/QueryAll` またはアサーション用ヘルパーを選んでください。変更操作、サードパーティーのキャスト／拡張、未対応のセレクターは手動で変更する必要があります。v2 のスナップショット、同名の別 API、未解決の構文は対象外です。自動 CodeFix はありません。
-
 ### LSA9001
 
 RequireStaticCoverage は既定で無効です。`.editorconfig` に `dotnet_diagnostic.LSA9001.severity = error` を設定するか、診断 ID ごとのコンパイルオプションで有効にします。要求された `StaticSiteManifest.GetUrl(string)` の検索、または明示的な `StaticRouteGuaranteeProducers` の選択が Open、Stale、Unavailable、不明である場合に、その範囲と理由を報告します。最新の Closed な検索対象で文字列が既知の場合と、選択したプロデューサー群が空だと証明できる場合は、このポリシー診断を必要としません。

@@ -8,7 +8,7 @@ namespace LithoSharp.Tool;
 
 internal static class CheckOutputCommand
 {
-    private const string Usage = "Usage: lithosharp check-output --output <existing-directory> --base-url <published-url> [--format text|json|sarif] [--http] [--site-id <identity> [--baseline <published-manifest> | --initialize-baseline <new-manifest>] [--require-publication-compatibility] [--exclude-output <exact-file-path>] [--allow-removals <url-to-reason.json>]]";
+    private const string Usage = "Usage: lithosharp verify-dist --output <existing-directory> --base-url <published-url> [--format text|json|sarif] [--http] [--site-id <identity> [--baseline <published-manifest> | --initialize-baseline <new-manifest>] [--require-publication-compatibility] [--exclude-output <exact-file-path>] [--allow-removals <url-to-reason.json>]]";
 
     internal static async Task<int> RunAsync(string[] args, CancellationToken cancellationToken)
     {

@@ -3,7 +3,7 @@ using LithoSharp.Configuration;
 
 namespace LithoSharp;
 
-internal sealed record DocsSite
+public sealed record DocsSite
 {
     [JsonPropertyName("$schema")] public string? Schema { get; init; }
     public SiteSettings Site { get; init; } = new();
@@ -19,11 +19,22 @@ internal sealed record DocsSite
     public bool RewriteRelativeMarkdownLinks { get; init; } = true;
     public ApiProjects Api { get; init; } = new();
     public bool AgentReady { get; init; } = true;
+    public SocialCards? Cards { get; init; }
     public bool Blog { get; init; }
     public bool Okf { get; init; }
     [JsonIgnore] public IReadOnlyList<GuideSource> Pages { get; init; } = [];
+    [JsonIgnore] public IReadOnlyDictionary<string, byte[]> Assets { get; init; } = new Dictionary<string, byte[]>();
     [JsonIgnore] public Func<NavigationContext, HtmlNode>? Navigation { get; init; }
     [JsonIgnore] internal Uri BaseUri => new(Site.BaseUrl.TrimEnd('/') + "/");
+
+    public async Task<IReadOnlyList<string>> BuildAsync(string projectDirectory, CancellationToken cancellationToken = default)
+    {
+        var path = Path.GetFullPath("lithosharp.json", projectDirectory);
+        var output = await new SiteBuild(mdx: Renderer).RunAsync(new(path, Definition: this), cancellationToken);
+        return output.Files;
+    }
+
+    [JsonIgnore] public IMarkdownRenderer? Renderer { get; init; }
 
     internal void Validate()
     {
@@ -34,6 +45,8 @@ internal sealed record DocsSite
         if (Template is null || Theme?.CssFiles is null || Api?.Projects is null || Footer is null || RoutePrefix is null
             || string.IsNullOrWhiteSpace(ContentDir) || string.IsNullOrWhiteSpace(PublicDir) || string.IsNullOrWhiteSpace(OutputDir))
             throw new InvalidDataException("Invalid or null site configuration.");
+        if (Cards is not null && (Cards.Format is not ("png" or "webp") || string.IsNullOrWhiteSpace(Cards.Font)))
+            throw new InvalidDataException("Raster cards require a font and a png or webp format.");
         if (UrlStyle is not ("html" or "clean"))
             throw new InvalidDataException("urlStyle must be html or clean.");
         if (RoutePrefix.Length != 0)
@@ -41,19 +54,34 @@ internal sealed record DocsSite
     }
 }
 
-internal sealed record SiteStyles
+public sealed record SiteStyles
 {
     public string[] CssFiles { get; init; } = [];
 }
 
-internal sealed record ApiProjects
+public sealed record ApiProjects
 {
     public string[] Projects { get; init; } = [];
 }
 
-internal sealed record GuideSource(string Path, string Markdown);
-internal sealed record NavigationEntry(string Url, string Title, string Group);
-internal sealed record NavigationContext(string Url, string Language, IReadOnlyList<NavigationEntry> Entries);
+public sealed record SocialCards(string Font, string Format);
+public sealed record GuideSource(string Path, string Markdown)
+{
+    public string? Route { get; init; }
+    public string? Title { get; init; }
+    public string? Language { get; init; }
+    public IReadOnlyDictionary<string, string> AnchorAliases { get; init; } = new Dictionary<string, string>();
+}
+
+public interface IMarkdownRenderer
+{
+    void Configure(string basePath, IReadOnlyDictionary<string, string> routes);
+    Task<HtmlNode> RenderAsync(string root, string path, string body, CancellationToken token);
+    IReadOnlyDictionary<string, byte[]> Assets { get; }
+}
+
+public sealed record NavigationEntry(string Url, string Title, string Group);
+public sealed record NavigationContext(string Url, string Language, IReadOnlyList<NavigationEntry> Entries);
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
     UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow)]

@@ -63,12 +63,6 @@ internal static class ContentCommands
             }
             return process.ExitCode;
         }
-        if (args[0] == "migrate-docusaurus")
-        {
-            if (args.Length != 2)
-                throw new CliUsageException("Usage: migrate-docusaurus <source>");
-            return await MigrateAsync(args[1], null, null, new(), cancellationToken);
-        }
         if (args[0] == "migrate")
         {
             if (args.Length < 3 || args[1] != "docusaurus")
