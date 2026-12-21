@@ -84,7 +84,7 @@ internal static class ReferenceDocumentAnalyzer
                     blocks.Add(new SyntaxBlock(BlockKind.ThematicBreak, span, 0));
                     break;
                 case LinkReferenceDefinitionGroup:
-                case Markdig.Extensions.AutoIdentifiers.HeadingLinkReferenceDefinition:
+                case LinkReferenceDefinition:
                     // Reference definitions carry no rendered content.
                     break;
                 default:

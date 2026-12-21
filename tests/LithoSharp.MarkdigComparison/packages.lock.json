@@ -21,6 +21,11 @@
           "TUnit.Engine": "1.95.9"
         }
       },
+      "AngleSharp": {
+        "type": "Transitive",
+        "resolved": "1.11.2",
+        "contentHash": "Ny7ABb9kPRu93VQj53mjrQ1fhymWaFtYRg2ZqaV3CKEOYrqe5NLKhJSp0MluU3Hj0edPkqbG8XwHezYpnGvVIQ=="
+      },
       "Microsoft.ApplicationInsights": {
         "type": "Transitive",
         "resolved": "2.23.0",
@@ -120,6 +125,7 @@
       "lithosharp": {
         "type": "Project",
         "dependencies": {
+          "AngleSharp": "[1.11.2, 1.11.2]",
           "Syntamark": "[3.0.0, 3.0.0]"
         }
       }
@@ -144,6 +150,11 @@
           "TUnit.Engine": "1.95.9"
         }
       },
+      "AngleSharp": {
+        "type": "Transitive",
+        "resolved": "1.11.2",
+        "contentHash": "Ny7ABb9kPRu93VQj53mjrQ1fhymWaFtYRg2ZqaV3CKEOYrqe5NLKhJSp0MluU3Hj0edPkqbG8XwHezYpnGvVIQ=="
+      },
       "Microsoft.ApplicationInsights": {
         "type": "Transitive",
         "resolved": "2.23.0",
@@ -243,6 +254,7 @@
       "lithosharp": {
         "type": "Project",
         "dependencies": {
+          "AngleSharp": "[1.11.2, 1.11.2]",
           "Syntamark": "[3.0.0, 3.0.0]"
         }
       }

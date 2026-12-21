@@ -201,6 +201,12 @@ jobs:
         shell: pwsh
         run: ./eng/markdown/Test-FixedPairConsumers.ps1
 
+      - name: Compare supported Markdown with the isolated reference renderer
+        if: matrix.lane == 'Source and CLI'
+        run: |
+          dotnet restore tests/LithoSharp.MarkdigComparison --locked-mode
+          dotnet test --project tests/LithoSharp.MarkdigComparison --configuration Release --no-restore
+
       - name: Preserve runtime and Source consumer evidence
         if: matrix.lane == 'Source and CLI' && (always())
         uses: actions/upload-artifact@v7.0.2

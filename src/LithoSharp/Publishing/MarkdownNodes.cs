@@ -63,9 +63,18 @@ internal sealed class MarkdownNodes(DocsSite site, GuidePage page, RouteGraph ro
         }
         else
             url = routes.Link(page, url, offset);
-        return new HtmlNode(link.Image ? "img" : "a").With(
-            (link.Image ? "src" : "href", url), ("title", link.Title),
-            ("alt", link.Image ? LithoLegacyTextPolicy.Label(link.Label) : null));
+        return link.Image
+            ? new HtmlNode("img").With(("src", url), ("title", link.Title), ("alt", LithoLegacyTextPolicy.Label(link.Label)))
+            : Anchor(url, link.Title);
+    }
+
+    private HtmlNode Anchor(string url, string? title = null, string? text = null)
+    {
+        var origin = site.BaseUri;
+        var external = Uri.TryCreate(origin, url, out var target) && target.Scheme is "http" or "https"
+            && (target.Authority != origin.Authority || target.Scheme != origin.Scheme);
+        return new HtmlNode("a", text).With(("href", url), ("title", title),
+            ("target", external ? "_blank" : null), ("rel", external ? "noopener noreferrer" : null));
     }
 
     private HtmlNode Component(LithoDirective node)
@@ -106,7 +115,7 @@ internal sealed class MarkdownNodes(DocsSite site, GuidePage page, RouteGraph ro
                 LithoStrike => new("del"),
                 LithoLineBreak b => b.Hard ? new("br") : Text("\n"),
                 LithoLink l => Link(l, offset),
-                LithoAutolink a => new HtmlNode("a", a.Text).With(("href", routes.Link(page, a.Href, offset))),
+                LithoAutolink a => Anchor(routes.Link(page, a.Href, offset), text: a.Text),
                 LithoMathInline math => new HtmlNode("span", math.Content).With(("class", "math")),
                 LithoFootnoteReference foot => new HtmlNode("a", foot.Label).With(("href", "#fn-" + foot.Number)),
                 LithoHtmlInline html => Text(html.Text),
