@@ -5,19 +5,8 @@ namespace LithoSharp.Content.Compilation;
 
 internal readonly record struct MarkdownLinkProjection(string? Url, string? OriginalTarget);
 
-/// <summary>
-/// HTML and plain-text renderer for the Litho node tree. Text encoding matches
-/// the reference output (&amp;, &lt;, &gt;, &quot;; apostrophes stay literal).
-/// </summary>
-internal static class LithoHtmlRenderer
+internal static partial class LithoHtmlRenderer
 {
-    /// <summary>Renders blocks to HTML.</summary>
-    /// <param name="blocks">Blocks in document order.</param>
-    /// <param name="headingIds">Pre-assigned heading ids in pre-order document order.</param>
-    /// <param name="resolveLink">Optional resolved document and asset targets.</param>
-    /// <param name="componentHtml">Prepared component HTML indexed by directive start.</param>
-    /// <param name="footnotes">Prepared footnote identities and references.</param>
-    /// <param name="origins">Optional collection of emitted source ranges.</param>
     public static string RenderHtml(IReadOnlyList<LithoBlock> blocks, IReadOnlyList<string> headingIds,
         Func<string, bool, MarkdownLinkProjection?>? resolveLink = null,
         IReadOnlyDictionary<int, string>? componentHtml = null, MarkdownFootnoteRenderPlan? footnotes = null,
@@ -62,7 +51,6 @@ internal static class LithoHtmlRenderer
         internal string IdFor(LithoHeading heading) => headingIds.GetValueOrDefault(heading, "section");
     }
 
-    /// <summary>Renders inlines to HTML.</summary>
     public static string RenderInlines(IReadOnlyList<LithoInline> inlines)
     {
         ArgumentNullException.ThrowIfNull(inlines);
@@ -72,10 +60,6 @@ internal static class LithoHtmlRenderer
         return writer.ToString();
     }
 
-    /// <summary>Renders blocks to plain text (search content).</summary>
-    /// <remarks>Mirrors the reference plain renderer: paragraphs, headings, and
-    /// code append LF; containers concatenate children; tables concatenate cells
-    /// with a trailing space each; breaks and thematic breaks append nothing.</remarks>
     public static string RenderPlainText(IReadOnlyList<LithoBlock> blocks) => LithoLegacyTextPolicy.Plain(blocks);
 
     private static void RenderBlock(LithoBlock block, StringBuilder writer, RenderState state)
@@ -103,8 +87,6 @@ internal static class LithoHtmlRenderer
                 RenderCode(code, writer);
                 break;
             case LithoAdmonition admonition:
-                // Static shape mirrors the MDX runtime Admonition (aside with a
-                // strong title defaulting to the kind); no Node.js involved.
                 writer.Append($"<aside class=\"mdx-admonition mdx-{admonition.Kind}\" role=\"note\">");
                 writer.Append("<strong>");
                 AppendEncoded(writer, admonition.Title);
@@ -124,7 +106,6 @@ internal static class LithoHtmlRenderer
                     MarkdownRenderOrigin.Capture(state.Origins, componentStart, writer.Length, directive.Span, generatedCause: true);
                     break;
                 }
-                // Unrecognized container names render as plain divs (Markdig parity).
                 if (directive.Name.Length == 0)
                 {
                     writer.Append("<div>\n");
@@ -196,10 +177,6 @@ internal static class LithoHtmlRenderer
 
     private static void RenderCode(LithoCode code, StringBuilder writer)
     {
-        // Diagram languages have dedicated static shapes with minimally escaped
-        // content (Markdig parity: only & and < are escaped, so tags cannot be
-        // injected while diagram syntax stays readable); rendering them needs
-        // browser-side mermaid.js, which is not bundled.
         if (string.Equals(code.Info, "mermaid", StringComparison.Ordinal))
         {
             writer.Append("<pre class=\"mermaid\">");
@@ -219,7 +196,6 @@ internal static class LithoHtmlRenderer
         writer.Append("<pre");
         if (code.Meta is { } meta)
         {
-            // Attribute names mirror the MDX worker's data-* code metadata.
             if (!string.IsNullOrEmpty(meta.Title))
             {
                 writer.Append(" data-title=\"");
@@ -325,7 +301,6 @@ internal static class LithoHtmlRenderer
         writer.Append("</li>\n");
     }
 
-
     private static void RenderRow(
         IReadOnlyList<IReadOnlyList<LithoInline>> cells,
         IReadOnlyList<string> align,
@@ -339,303 +314,6 @@ internal static class LithoHtmlRenderer
             RenderInlineTree(cells[i], writer, state.ResolveLink, state.Footnotes, state.Origins);
 
             writer.Append(header ? "</th>\n" : "</td>\n");
-        }
-    }
-
-    private static void RenderInlineTree(IReadOnlyList<LithoInline> inlines, StringBuilder writer,
-        Func<string, bool, MarkdownLinkProjection?>? resolveLink = null, MarkdownFootnoteRenderPlan? footnotes = null,
-        ICollection<MarkdownRenderOrigin>? origins = null)
-    {
-        var linkClosings = new Stack<string>();
-        var deferredFootnotes = new Stack<List<LithoFootnoteReference>>();
-        foreach (var (inline, exit) in LithoInline.Walk(inlines, includeImageLabels: false))
-        {
-            if (exit)
-            {
-                if (inline is LithoLink)
-                {
-                    writer.Append(linkClosings.Pop());
-                    var references = deferredFootnotes.Pop();
-                    if (deferredFootnotes.TryPeek(out var outer))
-                        outer.AddRange(references);
-                    else
-                        foreach (var reference in references)
-                            RenderFootnoteReference(reference, writer, footnotes);
-                    continue;
-                }
-                writer.Append(inline switch
-                {
-                    LithoEmphasis { Level: 2 } => "</strong>",
-                    LithoEmphasis => "</em>",
-                    LithoStrike => "</del>",
-                    _ => string.Empty,
-                });
-                continue;
-            }
-            switch (inline)
-            {
-                case LithoText text:
-                    AppendEncoded(writer, text.Text);
-                    break;
-                case LithoEmphasis emphasis:
-                    writer.Append(emphasis.Level == 2 ? "<strong>" : "<em>");
-                    break;
-                case LithoStrike strike:
-                    writer.Append("<del>");
-                    break;
-                case LithoCodeSpan code:
-                    writer.Append("<code>");
-                    AppendEncoded(writer, code.Code);
-                    writer.Append("</code>");
-                    break;
-                case LithoLink link:
-                    var projection = resolveLink?.Invoke(link.Url, link.Image);
-                    if (projection is { Url: null } unavailable)
-                    {
-                        writer.Append("<span class=\"okf-unresolved\" data-okf-target=\"");
-                        AppendEncoded(writer, unavailable.OriginalTarget ?? link.Url);
-                        writer.Append("\">");
-                        if (link.Image)
-                        {
-                            AppendEncoded(writer, RenderLabelText(link.Label));
-                            writer.Append("</span>");
-                        }
-                        else
-                        {
-                            linkClosings.Push("</span>");
-                            deferredFootnotes.Push([]);
-                        }
-                        break;
-                    }
-                    var target = projection?.Url ?? link.Url;
-                    if (link.Image)
-                    {
-                        writer.Append("<img src=\"");
-                        var sourceStart = writer.Length;
-                        AppendEncoded(writer, target);
-                        MarkdownRenderOrigin.Capture(origins, sourceStart, writer.Length,
-                            link.LinkSyntax?.Target is { Length: > 0 } imageTarget ? imageTarget : link.Span,
-                            tokenOnly: link.LinkSyntax?.Target is not { Length: > 0 });
-                        writer.Append("\" alt=\"");
-                        AppendEncoded(writer, RenderLabelText(link.Label));
-                        writer.Append('"');
-                        if (link.Title is not null)
-                        {
-                            writer.Append(" title=\"");
-                            AppendEncoded(writer, link.Title);
-                            writer.Append('"');
-                        }
-
-                        writer.Append(" />");
-                    }
-                    else
-                    {
-                        linkClosings.Push("</a>");
-                        deferredFootnotes.Push([]);
-                        writer.Append("<a href=\"");
-                        var targetStart = writer.Length;
-                        AppendEncoded(writer, target);
-                        MarkdownRenderOrigin.Capture(origins, targetStart, writer.Length,
-                            link.LinkSyntax?.Target is { Length: > 0 } linkTarget ? linkTarget : link.Span,
-                            tokenOnly: link.LinkSyntax?.Target is not { Length: > 0 });
-                        writer.Append('"');
-                        if (link.Title is not null)
-                        {
-                            writer.Append(" title=\"");
-                            AppendEncoded(writer, link.Title);
-                            writer.Append('"');
-                        }
-
-                        writer.Append('>');
-                    }
-
-                    break;
-                case LithoAutolink autolink:
-                    var autolinkProjection = resolveLink?.Invoke(autolink.Href, false);
-                    if (autolinkProjection is { Url: null } unavailableAutolink)
-                    {
-                        writer.Append("<span class=\"okf-unresolved\" data-okf-target=\"");
-                        AppendEncoded(writer, unavailableAutolink.OriginalTarget ?? autolink.Href);
-                        writer.Append("\">");
-                        AppendEncoded(writer, autolink.Text);
-                        writer.Append("</span>");
-                        break;
-                    }
-                    writer.Append("<a href=\"");
-                    var autolinkStart = writer.Length;
-                    AppendEncoded(writer, autolinkProjection?.Url ?? autolink.Href);
-                    MarkdownRenderOrigin.Capture(origins, autolinkStart, writer.Length, autolink.Span, tokenOnly: true);
-                    writer.Append("\">");
-                    AppendEncoded(writer, autolink.Text);
-                    writer.Append("</a>");
-                    break;
-                case LithoMathInline math:
-                    writer.Append("<span class=\"math\">\\(");
-                    AppendEncoded(writer, math.Content);
-                    writer.Append("\\)</span>");
-                    break;
-                case LithoLineBreak lineBreak:
-                    writer.Append(lineBreak.Hard ? "<br />\n" : "\n");
-                    break;
-                case LithoFootnoteReference reference:
-                    if (reference.Number is { } number && footnotes?.ReferenceId(number, reference.Occurrence) is not null
-                        && deferredFootnotes.TryPeek(out var deferred))
-                        deferred.Add(reference);
-                    else
-                        RenderFootnoteReference(reference, writer, footnotes);
-                    break;
-                case LithoHtmlInline html:
-                    AppendEncoded(writer, html.Text);
-                    break;
-                case LithoRawText:
-                    throw new InvalidOperationException("Unresolved raw text reached the renderer.");
-            }
-        }
-    }
-
-    private static string RenderLabelText(IReadOnlyList<LithoInline> label) => LithoLegacyTextPolicy.Label(label);
-
-    private static void RenderFootnoteReference(LithoFootnoteReference reference, StringBuilder writer,
-        MarkdownFootnoteRenderPlan? footnotes)
-    {
-        if (reference.Number is { } number && footnotes?.DefinitionId(number) is { } definitionId
-            && footnotes.ReferenceId(number, reference.Occurrence) is { } referenceId)
-        {
-            writer.Append("<sup class=\"footnote-ref\" id=\"").Append(referenceId)
-                .Append("\"><a href=\"#").Append(definitionId).Append("\" role=\"doc-noteref\">")
-                .Append(MarkdownFootnoteRenderPlan.Number(number)).Append("</a></sup>");
-        }
-        else
-        {
-            writer.Append("[^");
-            AppendEncoded(writer, reference.Label);
-            writer.Append(']');
-        }
-    }
-
-    private static void RenderFootnotes(StringBuilder writer, RenderState state)
-    {
-        if (state.Footnotes.Definitions.Count == 0)
-            return;
-        writer.Append("<section class=\"footnotes\" role=\"doc-endnotes\">\n<ol>\n");
-        foreach (var definition in state.Footnotes.Definitions)
-        {
-            var number = definition.Number!.Value;
-            writer.Append("<li id=\"").Append(state.Footnotes.DefinitionId(number)).Append("\" value=\"")
-                .Append(MarkdownFootnoteRenderPlan.Number(number)).Append("\">\n");
-            foreach (var child in definition.Children)
-                RenderBlock(child, writer, state);
-            var backlinks = state.Footnotes.ReferencesFor(number);
-            if (backlinks.Count != 0)
-            {
-                writer.Append("<p class=\"footnote-backlinks\">");
-                foreach (var reference in backlinks)
-                {
-                    writer.Append("<a href=\"#").Append(state.Footnotes.ReferenceId(number, reference.Occurrence))
-                        .Append("\" role=\"doc-backlink\" aria-label=\"Back to reference ")
-                        .Append(MarkdownFootnoteRenderPlan.Number(number)).Append('-')
-                        .Append(MarkdownFootnoteRenderPlan.Number(reference.Occurrence)).Append("\">&#8617;</a> ");
-                }
-                writer.Append("</p>\n");
-            }
-            writer.Append("</li>\n");
-        }
-        writer.Append("</ol>\n</section>\n");
-    }
-
-    private static void AppendEncodedDiagram(StringBuilder writer, string text)
-    {
-        if (text.Length == 0)
-        {
-            return;
-        }
-
-        var start = 0;
-        for (var i = 0; i < text.Length; i++)
-        {
-            var replacement = text[i] switch
-            {
-                '&' => "&amp;",
-                '<' => "&lt;",
-                _ => null
-            };
-            if (replacement is null)
-            {
-                continue;
-            }
-
-            var length = i - start;
-            if (length != 0)
-            {
-                if (length == 1)
-                {
-                    writer.Append(text[start]);
-                }
-                else
-                {
-                    writer.Append(text, start, length);
-                }
-            }
-            writer.Append(replacement);
-            start = i + 1;
-        }
-        var remaining = text.Length - start;
-        if (remaining == 1)
-        {
-            writer.Append(text[start]);
-        }
-        else if (remaining > 1)
-        {
-            writer.Append(text, start, remaining);
-        }
-    }
-
-    private static void AppendEncoded(StringBuilder writer, string text)
-    {
-        if (text.Length == 0)
-        {
-            return;
-        }
-
-        var start = 0;
-        for (var i = 0; i < text.Length; i++)
-        {
-            var replacement = text[i] switch
-            {
-                '&' => "&amp;",
-                '<' => "&lt;",
-                '>' => "&gt;",
-                '"' => "&quot;",
-                _ => null
-            };
-            if (replacement is null)
-            {
-                continue;
-            }
-
-            var length = i - start;
-            if (length != 0)
-            {
-                if (length == 1)
-                {
-                    writer.Append(text[start]);
-                }
-                else
-                {
-                    writer.Append(text, start, length);
-                }
-            }
-            writer.Append(replacement);
-            start = i + 1;
-        }
-        var remaining = text.Length - start;
-        if (remaining == 1)
-        {
-            writer.Append(text[start]);
-        }
-        else if (remaining > 1)
-        {
-            writer.Append(text, start, remaining);
         }
     }
 }

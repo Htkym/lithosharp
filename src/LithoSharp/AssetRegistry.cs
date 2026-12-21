@@ -8,87 +8,7 @@ using LithoSharp.Routing;
 
 namespace LithoSharp;
 
-/// <summary>Declares an input file that is published as a site asset.</summary>
-internal sealed class SiteAsset
-{
-    /// <summary>Creates an asset declaration.</summary>
-    /// <param name="id">A stable, nonempty identifier without surrounding whitespace or control characters.</param>
-    /// <param name="inputRoot">The directory containing the source file.</param>
-    /// <param name="relativeInputPath">A literal filesystem path beneath the input root.</param>
-    /// <param name="relativeOutputPath">A literal relative output path before fingerprinting.</param>
-    /// <exception cref="ArgumentNullException">A required argument is null.</exception>
-    /// <exception cref="ArgumentException">An identifier or path is invalid, rooted, or contains traversal segments.</exception>
-    /// <remarks>Registration reads a regular file beneath the input root and outside the output directory. Missing files and symbolic links fail before output is changed.</remarks>
-    public SiteAsset(string id, string inputRoot, string relativeInputPath, string relativeOutputPath)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(id);
-        ArgumentException.ThrowIfNullOrWhiteSpace(inputRoot);
-        ArgumentNullException.ThrowIfNull(relativeInputPath);
-        ArgumentNullException.ThrowIfNull(relativeOutputPath);
-        Id = new BuildNodeId(id).Value;
-        InputRoot = Path.GetFullPath(inputRoot);
-        RelativeInputPath = SiteRoute.NormalizeRelativeOutputPath(relativeInputPath);
-        RelativeOutputPath = SiteRoute.NormalizeRelativeOutputPath(relativeOutputPath);
-    }
-
-    /// <summary>Declares an existing image with caller supplied dimensions. Copying does not verify decoding.</summary>
-    public SiteAsset(string id, string inputRoot, string relativeInputPath, string relativeOutputPath, ImageMetadata imageMetadata)
-        : this(id, inputRoot, relativeInputPath, relativeOutputPath)
-    {
-        ArgumentNullException.ThrowIfNull(imageMetadata);
-        if (imageMetadata.Provenance != ImageMetadataProvenance.Declared)
-            throw new ArgumentException("Source declarations must use Declared image metadata.", nameof(imageMetadata));
-        ImageMetadata = imageMetadata;
-    }
-
-    /// <summary>Stable asset identifier.</summary>
-    public string Id { get; }
-    /// <summary>Directory containing the source file.</summary>
-    public string InputRoot { get; }
-    /// <summary>Source path relative to <see cref="InputRoot"/>.</summary>
-    public string RelativeInputPath { get; }
-    /// <summary>Output path before fingerprinting.</summary>
-    public string RelativeOutputPath { get; }
-    /// <summary>Caller declared image metadata, or null when unknown.</summary>
-    public ImageMetadata? ImageMetadata { get; }
-}
-
-/// <summary>A URL for a registered asset.</summary>
-internal sealed class AssetUrl
-{
-    internal AssetUrl(SiteAsset asset, SiteRoute route)
-    {
-        Asset = asset;
-        Route = route;
-    }
-
-    /// <summary>The registered asset. Transformed outputs use a synthetic declaration whose input path is not a source file.</summary>
-    public SiteAsset Asset { get; }
-    /// <summary>The asset route.</summary>
-    public SiteRoute Route { get; }
-    /// <summary>The public URL.</summary>
-    public string Value => Route.PublicPath;
-    /// <summary>Content fingerprint used in the published path.</summary>
-    public string Fingerprint { get; internal init; } = string.Empty;
-    /// <summary>Integrity hash for the published bytes.</summary>
-    public string Integrity { get; internal init; } = string.Empty;
-    /// <summary>Converts this URL to a quoted HTML attribute value.</summary>
-    public HtmlAttributeValue ToAttributeValue() => new(Value);
-    /// <inheritdoc />
-    public override string ToString() => Value;
-}
-
-/// <summary>Reports a stable asset reference diagnostic.</summary>
-internal sealed class AssetRegistryException : InvalidOperationException
-{
-    internal AssetRegistryException(SiteDiagnostic diagnostic) : base(diagnostic.Message) => Diagnostic = diagnostic;
-    /// <summary>The diagnostic associated with this failure.</summary>
-    public SiteDiagnostic Diagnostic { get; }
-}
-
-/// <summary>Registers and fingerprints source assets for one site build.</summary>
-/// <remarks>Obtain this instance from a rendering context. Declare assets through the asset registry. Duplicate identifiers fail registration.</remarks>
-internal sealed class AssetRegistry
+internal sealed partial class AssetRegistry
 {
     private readonly IReadOnlyDictionary<string, RegisteredAsset> assets;
     private readonly IReadOnlyList<BuildNode>? additionalNodes;
@@ -305,9 +225,6 @@ internal sealed class AssetRegistry
         this.additionalNodes = additionalNodes;
     }
 
-    /// <summary>Gets a registered asset URL.</summary>
-    /// <exception cref="ArgumentNullException"><paramref name="asset"/> is <see langword="null"/>.</exception>
-    /// <exception cref="AssetRegistryException">The asset is not registered in this build. The diagnostic ID is <c>LSA001</c>.</exception>
     public AssetUrl GetUrl(SiteAsset asset)
     {
         ArgumentNullException.ThrowIfNull(asset);
@@ -318,18 +235,12 @@ internal sealed class AssetRegistry
                 $"Asset '{asset.Id}' is not registered."));
     }
 
-    /// <summary>Opens a read-only snapshot of a registered transformed output.</summary>
-    /// <exception cref="ArgumentNullException">The output is null.</exception>
-    /// <exception cref="AssetRegistryException">The same output declaration is not registered in this build.</exception>
     public Stream OpenRead(SiteAssetOutput output)
     {
         ArgumentNullException.ThrowIfNull(output);
         return assets.TryGetValue(output.Id, out var value) && ReferenceEquals(value.Output, output) ? new MemoryStream(value.Bytes, writable: false) : throw new AssetRegistryException(new SiteDiagnostic("LSA001", SiteDiagnosticSeverity.Error, $"Asset output '{output.Id}' is not registered."));
     }
 
-    /// <summary>Gets a registered transformed output URL.</summary>
-    /// <exception cref="ArgumentNullException">The output is null.</exception>
-    /// <exception cref="AssetRegistryException">The same output declaration is not registered in this build.</exception>
     public AssetUrl GetUrl(SiteAssetOutput output)
     {
         ArgumentNullException.ThrowIfNull(output);
@@ -338,122 +249,17 @@ internal sealed class AssetRegistry
             : throw new AssetRegistryException(new SiteDiagnostic("LSA001", SiteDiagnosticSeverity.Error, $"Asset output '{output.Id}' is not registered."));
     }
 
-    /// <summary>Gets producer metadata for a registered asset, falling back to declared source facts, or null when unknown.</summary>
     public ImageMetadata? GetImageMetadata(SiteAsset asset)
     {
         _ = GetUrl(asset);
         return assets[asset.Id].Metadata ?? asset.ImageMetadata;
     }
 
-    /// <summary>Gets image metadata associated with the registered output bytes, or null when unknown.</summary>
     public ImageMetadata? GetImageMetadata(SiteAssetOutput output)
     {
         _ = GetUrl(output);
         return assets[output.Id].Metadata;
     }
 
-    /// <summary>Read-only copy, fingerprint and transform build nodes.</summary>
     public IReadOnlyList<BuildNode> BuildNodes => CreateBuildNodes();
-
-    internal IReadOnlyList<BuildNode> CreateBuildNodes()
-    {
-        if (additionalNodes is not null)
-            return additionalNodes;
-        return Array.AsReadOnly(assets.Values.Select(CopyNode).ToArray());
-    }
-
-    internal IReadOnlyList<(string RelativePath, byte[] Bytes)> Files =>
-        assets.Values.OrderBy(value => value.Route.RelativeOutputPath, StringComparer.Ordinal)
-            .Select(value => (value.Route.RelativeOutputPath, value.Bytes))
-            .ToArray();
-
-    private static string FingerprintedPath(string path, string hash)
-    {
-        var directory = Path.GetDirectoryName(path)?.Replace('\\', '/') ?? string.Empty;
-        var file = Path.GetFileName(path);
-        var extension = Path.GetExtension(file);
-        var stem = extension.Length == 0 ? file : file[..^extension.Length];
-        var fingerprinted = $"{stem}.{hash}{extension}";
-        return directory.Length == 0 ? fingerprinted : $"{directory}/{fingerprinted}";
-    }
-
-    private static string EscapeRoutePath(string path) =>
-        string.Join('/', path.Split('/', StringSplitOptions.RemoveEmptyEntries).Select(Uri.EscapeDataString));
-
-    internal IEnumerable<(SiteAsset Asset, SiteRoute Route)> RegisteredRoutes =>
-        assets.Values.Select(value => (value.Asset, value.Route));
-
-    private sealed record RegisteredAsset(SiteAsset Asset, byte[] Bytes, string Fingerprint, SiteRoute Route, SiteAssetOutput? Output = null, ImageMetadata? Metadata = null)
-    {
-        public string Integrity => "sha256-" + Convert.ToBase64String(Convert.FromHexString(Fingerprint));
-    }
-
-    private sealed record CachedImageMetadata(int? Width, int? Height, string? MediaType, ImageMetadataProvenance? Provenance)
-    {
-        public static CachedImageMetadata? From(ImageMetadata? value) => value is null ? null
-            : new(value.Width, value.Height, value.MediaType, value.Provenance);
-        public ImageMetadata ToMetadata() => new(Width ?? throw new ArgumentException("Missing image width."),
-            Height ?? throw new ArgumentException("Missing image height."), MediaType ?? throw new ArgumentException("Missing image media type."),
-            Provenance ?? throw new ArgumentException("Missing image provenance."));
-    }
-    private sealed record CachedOutput(string Id, byte[] Bytes, string Hash, CachedImageMetadata? Metadata, string AssociationHash);
-    private sealed record TransformCache(int Version, string Key, Dictionary<string, CachedOutput> Outputs);
-
-    private static Dictionary<string, CachedOutput>? ReadTransformCache(string path, string key, SiteAssetTransform transform)
-    {
-        SiteFiles.EnsureContainedPathHasNoNameSurrogateReparsePoints(Path.GetPathRoot(path)!, path);
-        try
-        {
-            using var stream = BuildInputFingerprint.OpenVerifiedContainedRead(Path.GetDirectoryName(path)!, path);
-            var cache = JsonSerializer.Deserialize<TransformCache>(stream);
-            if (cache is null || cache.Version != 2 || cache.Key != key || cache.Outputs is null || cache.Outputs.Count != transform.Outputs.Count)
-                return null;
-            var result = new Dictionary<string, CachedOutput>(StringComparer.Ordinal);
-            foreach (var output in transform.Outputs)
-            {
-                if (!cache.Outputs.TryGetValue(output.Id, out var entry) || entry is null || entry.Bytes is null || entry.Id != output.Id
-                    || entry.Hash != Convert.ToHexStringLower(SHA256.HashData(entry.Bytes))
-                    || output.MediaType is not null && entry.Metadata?.MediaType != output.MediaType
-                    || entry.AssociationHash != AssociationHash(key, entry))
-                    return null;
-                _ = entry.Metadata?.ToMetadata();
-                result.Add(output.Id, entry);
-            }
-            return result;
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException or ArgumentException)
-        {
-            return null;
-        }
-    }
-
-    private static string AssociationHash(string key, CachedOutput output) => Convert.ToHexStringLower(SHA256.HashData(
-        JsonSerializer.SerializeToUtf8Bytes(new { Version = 2, Key = key, output.Id, output.Hash, output.Metadata })));
-
-    private static void WriteTransformCache(string path, string key, IReadOnlyDictionary<string, CachedOutput> outputs)
-    {
-        SiteFiles.EnsureContainedPathHasNoNameSurrogateReparsePoints(Path.GetPathRoot(path)!, path);
-        var temp = path + ".tmp." + Guid.NewGuid().ToString("N");
-        try
-        {
-            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            SiteFiles.EnsureContainedPathHasNoNameSurrogateReparsePoints(Path.GetPathRoot(path)!, temp);
-            using (var stream = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-            {
-                JsonSerializer.Serialize(stream, new TransformCache(2, key, outputs.ToDictionary(pair => pair.Key,
-                    pair => pair.Value with { AssociationHash = AssociationHash(key, pair.Value) }, StringComparer.Ordinal)));
-                stream.Flush(flushToDisk: true);
-            }
-            File.Move(temp, path, overwrite: true);
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
-        finally
-        {
-            try
-            {
-                File.Delete(temp);
-            }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
-        }
-    }
 }

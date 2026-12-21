@@ -44,9 +44,7 @@ internal enum DocumentSemanticReferenceState
     Unknown
 }
 
-/// <summary>A collection/version/locale input universe covered by a complete capture.</summary>
 internal sealed record DocumentSemanticScope(string Collection, string Version, string Locale);
-/// <summary>A declarative constraint evaluated without executing document or component code.</summary>
 internal sealed class DocumentSemanticRule
 {
     private DocumentSemanticRule(DocumentSemanticRuleKind kind, string field, string? conditionField, string? expectedValue, bool sameVersion, bool sameLocale, bool publishedTarget, bool publishedSourceOnly)
@@ -76,7 +74,6 @@ internal sealed class DocumentSemanticRule
     public bool PublishedSourceOnly { get; }
     public DocumentSemanticStage Stage => Kind == DocumentSemanticRuleKind.RequiredWhen ? DocumentSemanticStage.Static : Kind == DocumentSemanticRuleKind.Reference ? DocumentSemanticStage.Catalog : DocumentSemanticStage.Runtime;
 
-    /// <summary>Requires a nonempty field when another field equals the decoded literal text.</summary>
     public static DocumentSemanticRule RequiredWhen(string field, string conditionField, string expectedValue)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(conditionField);
@@ -84,13 +81,10 @@ internal sealed class DocumentSemanticRule
         return new(DocumentSemanticRuleKind.RequiredWhen, field, conditionField, expectedValue, false, false, false, false);
     }
 
-    /// <summary>Requires a nonempty field when the real publication policy selects this document.</summary>
     public static DocumentSemanticRule RequiredWhenPublished(string field) => new(DocumentSemanticRuleKind.RequiredWhenPublished, field, null, null, false, false, false, true);
-    /// <summary>Checks document IDs or explicit collection/version/locale/id objects. Published sources require published targets when requested.</summary>
     public static DocumentSemanticRule Reference(string field, bool sameVersion = true, bool sameLocale = true, bool publishedTarget = true, bool publishedSourceOnly = false) => new(DocumentSemanticRuleKind.Reference, field, null, null, sameVersion, sameLocale, publishedTarget, publishedSourceOnly);
 }
 
-/// <summary>Immutable metadata evidence, separate from the catalog of published routes.</summary>
 internal sealed class DocumentSemanticDocument
 {
     public DocumentSemanticDocument(DocumentKey key, string sourcePath, IReadOnlyDictionary<string, object?> values, DocumentSemanticPublication publication, bool isComplete, IReadOnlyDictionary<string, SiteSourceLocation>? locations = null)
@@ -201,7 +195,6 @@ internal sealed class DocumentSemanticDocument
     };
 }
 
-/// <summary>The result of resolving one declared document identity against captured catalog evidence.</summary>
 internal sealed class DocumentSemanticReference
 {
     internal DocumentSemanticReference(DocumentKey key, DocumentSemanticReferenceState state, SiteRoute? route, SiteSourceLocation? location)
@@ -218,7 +211,6 @@ internal sealed class DocumentSemanticReference
     public SiteSourceLocation? Location { get; }
 }
 
-/// <summary>Published routing plus captured metadata. Completeness must cover the entire declared reference universe.</summary>
 internal sealed partial class DocumentSemanticSnapshot
 {
     private readonly IReadOnlyDictionary<DocumentKey, DocumentSemanticDocument> documents;
@@ -246,7 +238,6 @@ internal sealed partial class DocumentSemanticSnapshot
     public DocumentCatalog Catalog { get; }
     public IReadOnlyList<DocumentSemanticDocument> Documents => Array.AsReadOnly(documents.Values.OrderBy(document => document.Key.ToString(), StringComparer.Ordinal).ToArray());
     public bool IsComplete { get; }
-    /// <summary>Null explicitly asserts a global universe; otherwise absence is proved only within these scopes.</summary>
     public IReadOnlyList<DocumentSemanticScope>? CompleteScopes { get; }
 
     public DocumentSemanticReference Resolve(DocumentKey key)
@@ -287,121 +278,4 @@ internal sealed class DocumentSemanticAssessment
     public DocumentSemanticRule Rule { get; }
     public DocumentSemanticState State { get; }
     public IReadOnlyList<SiteDiagnostic> Diagnostics { get; }
-}
-
-/// <summary>One evaluator for editor metadata and real builds. Deferred is never a successful validation.</summary>
-internal sealed partial class DocumentSemanticRuleSet
-{
-    /// <summary>Requires an explicit supported version and published prerequisites for published documentation.</summary>
-    public static DocumentSemanticRuleSet Documentation { get; } = new([DocumentSemanticRule.RequiredWhenPublished("supported_version"), DocumentSemanticRule.Reference("prerequisites")]);
-
-    public DocumentSemanticRuleSet(IEnumerable<DocumentSemanticRule> rules)
-    {
-        ArgumentNullException.ThrowIfNull(rules);
-        Rules = Array.AsReadOnly(rules.Select(rule => rule ?? throw new ArgumentException("Rules must not contain null.", nameof(rules))).ToArray());
-        if (Rules.GroupBy(rule => (rule.Kind, rule.Field, rule.ConditionField, rule.ExpectedValue)).Any(group => group.Skip(1).Any()))
-            throw new ArgumentException("Duplicate semantic rules are not allowed.", nameof(rules));
-    }
-
-    public IReadOnlyList<DocumentSemanticRule> Rules { get; }
-
-    public IReadOnlyList<DocumentSemanticAssessment> Evaluate(DocumentSemanticDocument document, DocumentSemanticSnapshot? snapshot = null)
-    {
-        ArgumentNullException.ThrowIfNull(document);
-        return Array.AsReadOnly(Rules.Select(rule => EvaluateRule(document, snapshot, rule)).ToArray());
-    }
-
-    private static DocumentSemanticAssessment EvaluateRule(DocumentSemanticDocument document, DocumentSemanticSnapshot? snapshot, DocumentSemanticRule rule)
-    {
-        DocumentSemanticAssessment Result(DocumentSemanticState state, params SiteDiagnostic[] diagnostics) => new(document.Key, rule, state, diagnostics);
-        SiteDiagnostic Diagnostic(string id, string message, SiteDiagnosticSeverity severity = SiteDiagnosticSeverity.Error, SiteSourceLocation? related = null) => new(id, severity, message, document.Location(rule.Field), "document-semantics", related is null ? [] : [related]);
-        DocumentSemanticAssessment Deferred(string message) => Result(DocumentSemanticState.Deferred, Diagnostic("LSDOC214", message, SiteDiagnosticSeverity.Info));
-        if (!document.IsComplete)
-            return Deferred("Document metadata is incomplete; this semantic constraint was not validated.");
-        if (rule.PublishedSourceOnly)
-        {
-            if (document.Publication == DocumentSemanticPublication.Unknown)
-                return Deferred("Publication depends on the build policy; this semantic constraint requires a captured publication decision.");
-            if (document.Publication == DocumentSemanticPublication.Unpublished)
-                return Result(DocumentSemanticState.NotApplicable);
-        }
-
-        if (rule.Kind == DocumentSemanticRuleKind.RequiredWhen)
-        {
-            if (!document.TryValue(rule.ConditionField!, out var condition) || !GeneratedContentBindingContext.ConditionalMatches(condition, rule.ExpectedValue!))
-                return Result(DocumentSemanticState.NotApplicable);
-        }
-
-        document.TryValue(rule.Field, out var value);
-        if (rule.Kind != DocumentSemanticRuleKind.Reference)
-            return Missing(value) ? Result(DocumentSemanticState.Failed, Diagnostic("LSDOC210", $"Field '{rule.Field}' is required by the declared document constraint.")) : Result(DocumentSemanticState.Passed);
-        if (Missing(value))
-            return Result(DocumentSemanticState.NotApplicable);
-        if (snapshot is null)
-            return Deferred("The document catalog is unavailable; referenced documents were not validated.");
-        var targets = value is IReadOnlyList<object?> list ? list : [value];
-        var diagnostics = new List<SiteDiagnostic>();
-        var deferred = false;
-        for (var index = 0; index < targets.Count; index++)
-        {
-            var target = targets[index];
-            var location = document.Location(value is IReadOnlyList<object?> ? rule.Field + "[" + index.ToString(CultureInfo.InvariantCulture) + "]" : rule.Field);
-            SiteDiagnostic ReferenceDiagnostic(string id, string message, SiteDiagnosticSeverity severity = SiteDiagnosticSeverity.Error, SiteSourceLocation? related = null) => new(id, severity, message, location, "document-semantics", related is null ? [] : [related]);
-            if (!TryTarget(document.Key, target, out var key))
-            {
-                diagnostics.Add(ReferenceDiagnostic("LSDOC211", $"Field '{rule.Field}' requires document IDs or explicit collection/version/locale/id references."));
-                continue;
-            }
-
-            var reference = snapshot.Resolve(key!);
-            if (rule.SameVersion && key!.Version != document.Key.Version)
-                diagnostics.Add(ReferenceDiagnostic("LSDOC213", $"Document reference '{key}' must use version '{document.Key.Version}'.", related: reference.Location));
-            if (rule.SameLocale && key!.Locale != document.Key.Locale)
-                diagnostics.Add(ReferenceDiagnostic("LSDOC213", $"Document reference '{key}' must use locale '{document.Key.Locale}'.", related: reference.Location));
-            switch (reference.State)
-            {
-                case DocumentSemanticReferenceState.Missing:
-                    diagnostics.Add(ReferenceDiagnostic("LSDOC211", $"Referenced document '{key}' is absent from the complete input catalog."));
-                    break;
-                case DocumentSemanticReferenceState.Unpublished when rule.PublishedTarget && document.Publication == DocumentSemanticPublication.Published:
-                    diagnostics.Add(ReferenceDiagnostic("LSDOC212", $"Published document '{document.Key}' must not reference unpublished document '{key}'.", related: reference.Location));
-                    break;
-                case DocumentSemanticReferenceState.Unpublished when rule.PublishedTarget && document.Publication == DocumentSemanticPublication.Unknown:
-                    deferred = true;
-                    diagnostics.Add(ReferenceDiagnostic("LSDOC214", $"Reference '{key}' exists, but checking its publication requires the source document's build publication decision.", SiteDiagnosticSeverity.Info, reference.Location));
-                    break;
-                case DocumentSemanticReferenceState.Unknown:
-                    deferred = true;
-                    diagnostics.Add(ReferenceDiagnostic("LSDOC214", $"Referenced document '{key}' cannot be confirmed from the captured catalog.", SiteDiagnosticSeverity.Info, reference.Location));
-                    break;
-            }
-        }
-
-        return new(document.Key, rule, diagnostics.Any(diagnostic => diagnostic.Severity == SiteDiagnosticSeverity.Error) ? DocumentSemanticState.Failed : deferred ? DocumentSemanticState.Deferred : DocumentSemanticState.Passed, diagnostics);
-    }
-
-    private static bool Missing(object? value) => GeneratedContentBindingContext.ConditionalMissing(value);
-    private static bool TryTarget(DocumentKey source, object? value, out DocumentKey? key)
-    {
-        key = value as DocumentKey;
-        if (key is null && value is string id && !string.IsNullOrWhiteSpace(id))
-            key = source with
-            {
-                Id = id
-            };
-        if (key is null && value is IReadOnlyDictionary<string, object?> map && map.Count == 4 && map.TryGetValue("collection", out var collection) && collection is string c && map.TryGetValue("version", out var version) && version is string v && map.TryGetValue("locale", out var locale) && locale is string l && map.TryGetValue("id", out var documentId) && documentId is string i)
-            key = new(c, v, l, i);
-        if (key is null)
-            return false;
-        try
-        {
-            DocumentSemanticDocument.ValidateKey(key);
-            return true;
-        }
-        catch (ArgumentException)
-        {
-            key = null;
-            return false;
-        }
-    }
 }
