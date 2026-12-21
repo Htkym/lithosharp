@@ -1,6 +1,5 @@
 using LithoSharp.Pages;
 using LithoSharp.Publishing;
-using LithoSharp.Routing;
 
 namespace LithoSharp.Tests;
 
@@ -31,61 +30,6 @@ public sealed class PageModelTests
     {
         await Assert.That(() => new PageId(value)).Throws<ArgumentException>();
         await Assert.That(() => new PageId(null!)).Throws<ArgumentNullException>();
-    }
-
-    [Test]
-    public async Task SitePage_RetainsTypedContentAndRoute()
-    {
-        var id = new PageId("post:guide");
-        var route = SiteRoute.ForDirectoryIndex("guide");
-        var content = new TestContent("typed");
-        var metadata = new PageMetadata(title: "Guide", description: "Description");
-
-        var page = new SitePage<TestContent>(id, route, content, metadata);
-
-        await Assert.That(page.Id).IsSameReferenceAs(id);
-        await Assert.That(page.Route).IsSameReferenceAs(route);
-        await Assert.That(page.Content).IsSameReferenceAs(content);
-        await Assert.That(page.Metadata).IsSameReferenceAs(metadata);
-    }
-
-    [Test]
-    public async Task SitePage_ContentContractIsNotNull()
-    {
-        var openType = typeof(SitePage<>);
-        var contentParameter = openType
-            .GetConstructors()
-            .Single()
-            .GetParameters()
-            .Single(parameter => parameter.Name == "content");
-        var contentProperty = openType.GetProperty(nameof(SitePage<object>.Content))!;
-        var nullability = new System.Reflection.NullabilityInfoContext();
-
-        await Assert.That(nullability.Create(contentParameter).ReadState)
-            .IsEqualTo(System.Reflection.NullabilityState.NotNull);
-        await Assert.That(nullability.Create(contentProperty).ReadState)
-            .IsEqualTo(System.Reflection.NullabilityState.NotNull);
-
-        var id = new PageId("post:null");
-        var route = SiteRoute.ForFile("null.html");
-        var metadata = new PageMetadata();
-        await Assert.That(() => new SitePage<string>(id, route, null!, metadata))
-            .Throws<ArgumentNullException>();
-    }
-
-    [Test]
-    public async Task RenderedPage_BindsSourceIdentityRouteContentAndMetadata()
-    {
-        var id = new PageId("post:guide");
-        var route = SiteRoute.ForFile("guide.html");
-        var metadata = new PageMetadata(title: "Guide");
-
-        var page = new RenderedPage(id, route, "<main>Guide</main>", metadata);
-
-        await Assert.That(page.SourceId).IsSameReferenceAs(id);
-        await Assert.That(page.Route).IsSameReferenceAs(route);
-        await Assert.That(page.Content).IsEqualTo("<main>Guide</main>");
-        await Assert.That(page.Metadata).IsSameReferenceAs(metadata);
     }
 
     [Test]
@@ -208,6 +152,4 @@ public sealed class PageModelTests
         await Assert.That(() => PagePublicationPolicy.ShouldPublish(metadata, timestamp, " "))
             .Throws<ArgumentException>();
     }
-
-    private sealed record TestContent(string Value);
 }

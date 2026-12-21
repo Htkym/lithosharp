@@ -2,6 +2,14 @@ namespace LithoSharp;
 
 internal static class QualityVerifier
 {
+    internal static void CheckPaths(Dictionary<string, byte[]> files)
+    {
+        foreach (var path in files.Keys)
+            for (var end = path.IndexOf('/'); end >= 0; end = path.IndexOf('/', end + 1))
+                if (files.ContainsKey(path[..end]))
+                    throw new InvalidDataException($"Output '{path[..end]}' is both a file and a directory in '{path}'.");
+    }
+
     internal static void Verify(DocsSite site, RouteGraph routes, IEnumerable<Article> articles,
         IReadOnlyDictionary<string, byte[]> output)
     {

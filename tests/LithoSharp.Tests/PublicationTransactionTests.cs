@@ -39,6 +39,29 @@ public sealed class PublicationTransactionTests
     }
 
     [Test]
+    [Arguments("a.html/log.txt")]
+    [Arguments("A.HTML/log.txt")]
+    [Arguments("ASSETS")]
+    public async Task FileDirectoryConflictCannotBePublishedOrPreviewed(string asset)
+    {
+        using var work = new TemporaryWorkspace();
+        var request = Setup(work);
+        var first = await new SiteBuild().RunAsync(request, default);
+        var path = Path.Combine(first.Directory, "a.html");
+        var original = File.ReadAllBytes(path);
+        var conflicting = request with
+        {
+            Definition = new DocsSite { Assets = new Dictionary<string, byte[]> { [asset] = [42] } }
+        };
+        foreach (var preview in new[] { true, false })
+        {
+            var error = await Assert.That(() => new SiteBuild(preview).RunAsync(conflicting, default)).Throws<InvalidDataException>();
+            await Assert.That(error!.Message).Contains("directory");
+        }
+        await Assert.That(File.ReadAllBytes(path).SequenceEqual(original)).IsTrue();
+    }
+
+    [Test]
     public async Task RenameRemovesTheOldRouteAndMirrorOnlyWhenTheyAreStillOwned()
     {
         using var work = new TemporaryWorkspace();

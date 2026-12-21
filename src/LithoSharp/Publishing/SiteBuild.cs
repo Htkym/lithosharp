@@ -214,6 +214,7 @@ internal sealed class SiteBuild
             string.Concat(urls.Select(url => "<url><loc>" + Html.Encode(new Uri(site.BaseUri, url).AbsoluteUri) + "</loc></url>")) + "</urlset>"));
         if (site.AgentReady || site.Okf)
             KnowledgeIndex.Write(site, routes, articles, files);
+        QualityVerifier.CheckPaths(files);
         var warnings = articles.SelectMany(a => a.Warnings).ToArray();
         void Validate() => QualityVerifier.Verify(site, routes, articles, files);
         if (preview)
