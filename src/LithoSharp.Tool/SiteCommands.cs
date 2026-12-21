@@ -8,7 +8,7 @@ internal interface IProjectSite
 {
     Guid Id { get; }
     Task<DocsSite> CreateAsync(bool rebuild, CancellationToken token, string? assembly = null);
-    bool RoutesChanged(CancellationToken token);
+    ValueTask<bool> RoutesChangedAsync(CancellationToken token);
 }
 
 internal sealed class FactoryOutput : IDisposable

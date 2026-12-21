@@ -93,7 +93,7 @@ internal static partial class DevServer
             var input = request;
             if (project is not null)
             {
-                var site = await project.CreateAsync(rebuild || project.RoutesChanged(stop.Token), stop.Token);
+                var site = await project.CreateAsync(rebuild || await project.RoutesChangedAsync(stop.Token), stop.Token);
                 Volatile.Write(ref publicRoot, Path.GetFullPath(site.PublicDir, root));
                 input = request with { Definition = site };
             }

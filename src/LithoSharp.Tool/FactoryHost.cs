@@ -33,7 +33,7 @@ internal sealed class FactoryHost(string project, string configuration, bool mac
             strictRoots = types.Select(t => t.GetCustomAttribute<StaticContentCollectionAttribute>())
                 .OfType<StaticContentCollectionAttribute>()
                 .Select(a => Path.GetFullPath(string.IsNullOrEmpty(a.InputRoot) ? "." : a.InputRoot, root)).Distinct().ToArray();
-            routeHeaders = Routes(token);
+            routeHeaders = await RoutesAsync(token);
             Id = Guid.NewGuid();
         }
         var site = await factory.CreateAsync(new SiteFactoryContext(root), token)
@@ -42,16 +42,16 @@ internal sealed class FactoryHost(string project, string configuration, bool mac
         return site;
     }
 
-    public bool RoutesChanged(CancellationToken token)
+    public async ValueTask<bool> RoutesChangedAsync(CancellationToken token)
     {
         if (strictRoots.Length == 0)
             return false;
-        var current = Routes(token);
+        var current = await RoutesAsync(token);
         return current.Count != routeHeaders.Count ||
             current.Any(p => !routeHeaders.TryGetValue(p.Key, out var old) || old != p.Value);
     }
 
-    private Dictionary<string, string?> Routes(CancellationToken token)
+    private async Task<Dictionary<string, string?>> RoutesAsync(CancellationToken token)
     {
         var result = new Dictionary<string, string?>(StringComparer.Ordinal);
         foreach (var directory in strictRoots.Where(Directory.Exists))
@@ -59,7 +59,8 @@ internal sealed class FactoryHost(string project, string configuration, bool mac
             foreach (var input in ContentPath.Discover(directory, [".md"], token).Files)
             {
                 var path = input.FullPath;
-                var header = FrontMatterSplitter.TrySplit(File.ReadAllText(path), token);
+                var bytes = await SiteBuild.ReadSnapshotAsync(path, token);
+                var header = FrontMatterSplitter.TrySplit(System.Text.Encoding.UTF8.GetString(bytes), token);
                 result[path] = ContentLoader.Metadata(header.Yaml, path, token).GetValueOrDefault("route") as string;
             }
         }

@@ -265,25 +265,32 @@ internal sealed class SiteBuild
         }
     }
 
-    private async ValueTask<byte[]> ReadAsync(string path, CancellationToken token)
+    private ValueTask<byte[]> ReadAsync(string path, CancellationToken token) =>
+        preview ? ReadSnapshotAsync(path, token) : ValueTask.FromResult(File.ReadAllBytes(path));
+
+    internal static async ValueTask<byte[]> ReadSnapshotAsync(string path, CancellationToken token)
     {
-        if (!preview || !OperatingSystem.IsWindows())
-            return File.ReadAllBytes(path);
         var start = Stopwatch.GetTimestamp();
         for (var attempt = 0; ; attempt++)
         {
             token.ThrowIfCancellationRequested();
             try
             {
-                return File.ReadAllBytes(path);
+                using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1);
+                var data = GC.AllocateUninitializedArray<byte>(checked((int)file.Length));
+                if (file.ReadAtLeast(data, data.Length, throwOnEndOfStream: false) == data.Length && file.Length == data.Length)
+                    return data;
+                if (Stopwatch.GetElapsedTime(start).TotalMilliseconds >= 500)
+                    throw new IOException($"Input changed while reading '{path}'.");
             }
-            catch (IOException e) when ((e.HResult & 0xffff) is 32 or 33 && Stopwatch.GetElapsedTime(start).TotalMilliseconds < 500)
+            catch (IOException e) when (OperatingSystem.IsWindows() && (e.HResult & 0xffff) is 32 or 33
+                && Stopwatch.GetElapsedTime(start).TotalMilliseconds < 500)
             {
-                if (attempt < 3)
-                    await Task.Yield();
-                else
-                    await Task.Delay(Math.Min(attempt, 10), token);
             }
+            if (attempt < 3)
+                await Task.Yield();
+            else
+                await Task.Delay(Math.Min(attempt, 10), token);
         }
     }
 }
