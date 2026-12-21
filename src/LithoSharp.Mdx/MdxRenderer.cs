@@ -15,12 +15,12 @@ public sealed class MdxRenderer(string? workerDirectory = null, string nodeExecu
     private const int MaximumBytes = 128 * 1024 * 1024;
     private readonly string worker = Path.GetFullPath(workerDirectory ?? Path.Combine(CompilerBridge.CompanionRoot, "worker"));
     private string basePath = "/";
-    private IReadOnlyDictionary<string, string> routes = new Dictionary<string, string>();
+    private IReadOnlyDictionary<string, NavigationEntry> routes = new Dictionary<string, NavigationEntry>();
     private Dictionary<string, byte[]> assets = new(StringComparer.Ordinal);
 
     public IReadOnlyDictionary<string, byte[]> Assets => assets;
 
-    public void Configure(string basePath, IReadOnlyDictionary<string, string> routes)
+    public void Configure(string basePath, IReadOnlyDictionary<string, NavigationEntry> routes)
     {
         this.basePath = basePath.TrimEnd('/') + "/";
         this.routes = routes;
@@ -32,13 +32,17 @@ public sealed class MdxRenderer(string? workerDirectory = null, string nodeExecu
         token.ThrowIfCancellationRequested();
         var target = assets;
         var source = Relative(path);
-        var links = routes.ToDictionary(item => Relative(item.Key), item => item.Value, StringComparer.Ordinal);
+        var links = routes.ToDictionary(item => Relative(item.Key), item => item.Value.Url, StringComparer.Ordinal);
+        var folder = Path.GetDirectoryName(path);
+        var siblings = routes.Where(item => Path.GetDirectoryName(item.Key) == folder)
+            .Select(item => new CardEntry(Relative(item.Key), item.Value.Url, item.Value.Title, item.Value.Description))
+            .OrderBy(item => item.Source, StringComparer.Ordinal).ToArray();
         if (!links.ContainsKey(source))
             throw new InvalidDataException($"{source}: Missing published MDX route.");
         var scratch = Directory.CreateTempSubdirectory("lithosharp-mdx-");
         try
         {
-            var request = new RenderRequest(root, scratch.FullName, source, new() { [source] = body }, new(), links, basePath);
+            var request = new RenderRequest(root, scratch.FullName, source, new() { [source] = body }, new(), links, basePath, siblings);
             while (true)
             {
                 CheckGeneration();
@@ -241,8 +245,9 @@ public sealed class MdxRenderer(string? workerDirectory = null, string nodeExecu
     }
 }
 
+internal sealed record CardEntry(string Source, string Url, string Title, string Description);
 internal sealed record RenderRequest(string Root, string WorkRoot, string Source,
-    Dictionary<string, string> Sources, Dictionary<string, string> CapturedInputs, Dictionary<string, string> Links, string BasePath);
+    Dictionary<string, string> Sources, Dictionary<string, string> CapturedInputs, Dictionary<string, string> Links, string BasePath, CardEntry[] Siblings);
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
 [JsonSerializable(typeof(RenderRequest))]

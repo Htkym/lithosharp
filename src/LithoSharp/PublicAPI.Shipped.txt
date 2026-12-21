@@ -2,21 +2,21 @@
 LithoSharp.ApiProjects
 LithoSharp.ApiProjects.ApiProjects() -> void
 LithoSharp.ApiProjects.Projects.get -> string![]!
-LithoSharp.ApiProjects.Projects.init -> void
+LithoSharp.ApiProjects.Projects.set -> void
 LithoSharp.BlogSiteTemplate
 LithoSharp.BlogSiteTemplate.BlogSiteTemplate() -> void
 LithoSharp.Configuration.SiteSettings
 LithoSharp.Configuration.SiteSettings.BaseUrl.get -> string!
-LithoSharp.Configuration.SiteSettings.BaseUrl.init -> void
+LithoSharp.Configuration.SiteSettings.BaseUrl.set -> void
 LithoSharp.Configuration.SiteSettings.Description.get -> string!
-LithoSharp.Configuration.SiteSettings.Description.init -> void
+LithoSharp.Configuration.SiteSettings.Description.set -> void
 LithoSharp.Configuration.SiteSettings.Language.get -> string!
-LithoSharp.Configuration.SiteSettings.Language.init -> void
+LithoSharp.Configuration.SiteSettings.Language.set -> void
 LithoSharp.Configuration.SiteSettings.SiteSettings() -> void
 LithoSharp.Configuration.SiteSettings.TimeZone.get -> string!
-LithoSharp.Configuration.SiteSettings.TimeZone.init -> void
+LithoSharp.Configuration.SiteSettings.TimeZone.set -> void
 LithoSharp.Configuration.SiteSettings.Title.get -> string!
-LithoSharp.Configuration.SiteSettings.Title.init -> void
+LithoSharp.Configuration.SiteSettings.Title.set -> void
 LithoSharp.Content.ContentCollection<TFrontMatter, TBody>
 LithoSharp.Content.ContentCollection<TFrontMatter, TBody>.ContentCollection(LithoSharp.Content.ContentCollectionId! id, string! inputRoot, System.Collections.Generic.IEnumerable<LithoSharp.Content.ContentEntry<TFrontMatter, TBody>!>! entries, LithoSharp.Content.ContentRouteConvention<TFrontMatter, TBody>! routeConvention, LithoSharp.Content.ContentPublicationMapper<TFrontMatter, TBody>! publicationMapper) -> void
 LithoSharp.Content.ContentCollection<TFrontMatter, TBody>.Entries.get -> System.Collections.Generic.IReadOnlyList<LithoSharp.Content.ContentEntry<TFrontMatter, TBody>!>!
@@ -101,6 +101,10 @@ LithoSharp.Content.IContentFrontMatterSchemaProvider
 LithoSharp.Content.IContentFrontMatterSchemaProvider.SchemaJson.get -> string!
 LithoSharp.Content.MarkdownContentCollectionLoader<TFrontMatter>
 LithoSharp.Content.MarkdownContentCollectionLoader<TFrontMatter>.LoadAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<LithoSharp.Content.ContentLoadResult<TFrontMatter, string!>!>
+LithoSharp.Content.ReflectionContentFrontMatterBinder<TFrontMatter>
+LithoSharp.Content.ReflectionContentFrontMatterBinder<TFrontMatter>.Bind(System.Collections.Generic.IReadOnlyDictionary<string!, object?>! values, LithoSharp.Diagnostics.SiteSourceLocation? sourceLocation = null) -> LithoSharp.Content.ContentParseResult<TFrontMatter>!
+LithoSharp.Content.ReflectionContentFrontMatterBinder<TFrontMatter>.ReflectionContentFrontMatterBinder(bool rejectUnknownFields = true) -> void
+LithoSharp.Content.ReflectionContentFrontMatterBinder<TFrontMatter>.RejectUnknownFields.get -> bool
 LithoSharp.Content.SlugHelper
 LithoSharp.Content.StaticContentCatalog
 LithoSharp.Content.StaticContentCatalog.CollectionId.get -> LithoSharp.Content.ContentCollectionId!
@@ -187,63 +191,63 @@ LithoSharp.Diagnostics.SiteSourceLocation.SiteSourceLocation(string! filePath, i
 LithoSharp.Diagnostics.SiteSourceLocation.SiteSourceLocation(string! filePath, int? line, int? column, int? endLine, int? endColumn) -> void
 LithoSharp.DocsSite
 LithoSharp.DocsSite.AgentReady.get -> bool
-LithoSharp.DocsSite.AgentReady.init -> void
+LithoSharp.DocsSite.AgentReady.set -> void
 LithoSharp.DocsSite.Api.get -> LithoSharp.ApiProjects!
-LithoSharp.DocsSite.Api.init -> void
+LithoSharp.DocsSite.Api.set -> void
 LithoSharp.DocsSite.Assets.get -> System.Collections.Generic.IReadOnlyDictionary<string!, byte[]!>!
 LithoSharp.DocsSite.Assets.init -> void
 LithoSharp.DocsSite.Blog.get -> bool
-LithoSharp.DocsSite.Blog.init -> void
+LithoSharp.DocsSite.Blog.set -> void
 LithoSharp.DocsSite.BuildAsync(string! projectDirectory, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<string!>!>!
 LithoSharp.DocsSite.Cards.get -> LithoSharp.SocialCards?
-LithoSharp.DocsSite.Cards.init -> void
+LithoSharp.DocsSite.Cards.set -> void
 LithoSharp.DocsSite.Component.get -> System.Func<string!, System.Collections.Generic.IReadOnlyDictionary<string!, object?>!, LithoSharp.HtmlNode!>?
 LithoSharp.DocsSite.Component.init -> void
 LithoSharp.DocsSite.ContentDir.get -> string!
-LithoSharp.DocsSite.ContentDir.init -> void
+LithoSharp.DocsSite.ContentDir.set -> void
 LithoSharp.DocsSite.DocsSite() -> void
 LithoSharp.DocsSite.Footer.get -> string!
-LithoSharp.DocsSite.Footer.init -> void
+LithoSharp.DocsSite.Footer.set -> void
 LithoSharp.DocsSite.Navigation.get -> System.Func<LithoSharp.NavigationContext!, LithoSharp.HtmlNode!>?
 LithoSharp.DocsSite.Navigation.init -> void
 LithoSharp.DocsSite.Okf.get -> bool
-LithoSharp.DocsSite.Okf.init -> void
+LithoSharp.DocsSite.Okf.set -> void
 LithoSharp.DocsSite.OutputDir.get -> string!
-LithoSharp.DocsSite.OutputDir.init -> void
+LithoSharp.DocsSite.OutputDir.set -> void
 LithoSharp.DocsSite.Pages.get -> System.Collections.Generic.IReadOnlyList<LithoSharp.GuideSource!>!
 LithoSharp.DocsSite.Pages.init -> void
 LithoSharp.DocsSite.PublicDir.get -> string!
-LithoSharp.DocsSite.PublicDir.init -> void
+LithoSharp.DocsSite.PublicDir.set -> void
 LithoSharp.DocsSite.Renderer.get -> LithoSharp.IMarkdownRenderer?
 LithoSharp.DocsSite.Renderer.init -> void
 LithoSharp.DocsSite.RewriteRelativeMarkdownLinks.get -> bool
-LithoSharp.DocsSite.RewriteRelativeMarkdownLinks.init -> void
+LithoSharp.DocsSite.RewriteRelativeMarkdownLinks.set -> void
 LithoSharp.DocsSite.RoutePrefix.get -> string!
-LithoSharp.DocsSite.RoutePrefix.init -> void
+LithoSharp.DocsSite.RoutePrefix.set -> void
 LithoSharp.DocsSite.Site.get -> LithoSharp.Configuration.SiteSettings!
-LithoSharp.DocsSite.Site.init -> void
+LithoSharp.DocsSite.Site.set -> void
 LithoSharp.DocsSite.StripLeadingH1.get -> bool
-LithoSharp.DocsSite.StripLeadingH1.init -> void
+LithoSharp.DocsSite.StripLeadingH1.set -> void
 LithoSharp.DocsSite.Template.get -> LithoSharp.DocsSiteTemplate!
-LithoSharp.DocsSite.Template.init -> void
+LithoSharp.DocsSite.Template.set -> void
 LithoSharp.DocsSite.Theme.get -> LithoSharp.SiteStyles!
-LithoSharp.DocsSite.Theme.init -> void
+LithoSharp.DocsSite.Theme.set -> void
 LithoSharp.DocsSite.UrlStyle.get -> string!
-LithoSharp.DocsSite.UrlStyle.init -> void
+LithoSharp.DocsSite.UrlStyle.set -> void
 LithoSharp.DocsSiteTemplate
 LithoSharp.DocsSiteTemplate.CollapseTopics.get -> bool
-LithoSharp.DocsSiteTemplate.CollapseTopics.init -> void
+LithoSharp.DocsSiteTemplate.CollapseTopics.set -> void
 LithoSharp.DocsSiteTemplate.CompactHome.get -> bool
-LithoSharp.DocsSiteTemplate.CompactHome.init -> void
+LithoSharp.DocsSiteTemplate.CompactHome.set -> void
 LithoSharp.DocsSiteTemplate.DeduplicateLeadingH1.get -> bool
-LithoSharp.DocsSiteTemplate.DeduplicateLeadingH1.init -> void
+LithoSharp.DocsSiteTemplate.DeduplicateLeadingH1.set -> void
 LithoSharp.DocsSiteTemplate.DocsSiteTemplate() -> void
 LithoSharp.DocsSiteTemplate.EnableHeaderSearch.get -> bool
-LithoSharp.DocsSiteTemplate.EnableHeaderSearch.init -> void
+LithoSharp.DocsSiteTemplate.EnableHeaderSearch.set -> void
 LithoSharp.DocsSiteTemplate.ShowStartLink.get -> bool
-LithoSharp.DocsSiteTemplate.ShowStartLink.init -> void
+LithoSharp.DocsSiteTemplate.ShowStartLink.set -> void
 LithoSharp.DocsSiteTemplate.ShowTopicCards.get -> bool
-LithoSharp.DocsSiteTemplate.ShowTopicCards.init -> void
+LithoSharp.DocsSiteTemplate.ShowTopicCards.set -> void
 LithoSharp.GuideSource
 LithoSharp.GuideSource.AnchorAliases.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
 LithoSharp.GuideSource.AnchorAliases.init -> void
@@ -271,7 +275,7 @@ LithoSharp.IHtmlContent
 LithoSharp.IHtmlContent.ToHtmlString() -> string!
 LithoSharp.IMarkdownRenderer
 LithoSharp.IMarkdownRenderer.Assets.get -> System.Collections.Generic.IReadOnlyDictionary<string!, byte[]!>!
-LithoSharp.IMarkdownRenderer.Configure(string! basePath, System.Collections.Generic.IReadOnlyDictionary<string!, string!>! routes) -> void
+LithoSharp.IMarkdownRenderer.Configure(string! basePath, System.Collections.Generic.IReadOnlyDictionary<string!, LithoSharp.NavigationEntry!>! routes) -> void
 LithoSharp.IMarkdownRenderer.RenderAsync(string! root, string! path, string! body, System.Threading.CancellationToken token) -> System.Threading.Tasks.Task<LithoSharp.HtmlNode!>!
 LithoSharp.ISiteFactory
 LithoSharp.ISiteFactory.CreateAsync(LithoSharp.SiteFactoryContext! context, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<LithoSharp.DocsSite!>!
@@ -281,6 +285,8 @@ LithoSharp.NavigationContext.Language.get -> string!
 LithoSharp.NavigationContext.NavigationContext(string! Url, string! Language, System.Collections.Generic.IReadOnlyList<LithoSharp.NavigationEntry!>! Entries) -> void
 LithoSharp.NavigationContext.Url.get -> string!
 LithoSharp.NavigationEntry
+LithoSharp.NavigationEntry.Description.get -> string!
+LithoSharp.NavigationEntry.Description.init -> void
 LithoSharp.NavigationEntry.Group.get -> string!
 LithoSharp.NavigationEntry.NavigationEntry(string! Url, string! Title, string! Group) -> void
 LithoSharp.NavigationEntry.Title.get -> string!
@@ -313,7 +319,7 @@ LithoSharp.SiteGenerationResult.OutputDirectory.get -> string!
 LithoSharp.SiteGenerationResult.Routes.get -> System.Collections.Generic.IReadOnlyList<LithoSharp.Routing.SiteRoute!>!
 LithoSharp.SiteStyles
 LithoSharp.SiteStyles.CssFiles.get -> string![]!
-LithoSharp.SiteStyles.CssFiles.init -> void
+LithoSharp.SiteStyles.CssFiles.set -> void
 LithoSharp.SiteStyles.SiteStyles() -> void
 LithoSharp.SiteUrl
 LithoSharp.SiteUrl.ToAttributeValue() -> LithoSharp.HtmlAttributeValue!
@@ -345,6 +351,7 @@ static LithoSharp.Content.MarkdownContentCollectionLoader<TFrontMatter>.FromCata
 static LithoSharp.Content.SlugHelper.ToSlug(string! value) -> string!
 static LithoSharp.Content.StaticSiteManifest.Create(LithoSharp.Content.StaticContentCatalog! catalog, string! sourceFingerprint) -> LithoSharp.Content.StaticSiteManifest!
 static LithoSharp.Content.StaticSiteManifest.Open(LithoSharp.Content.StaticContentCatalog! catalog, System.Func<string!, LithoSharp.SiteUrl!>? resolver = null) -> LithoSharp.Content.StaticSiteManifest!
+static LithoSharp.DocsSite.FromOpenKnowledgeAsync(string! inputDirectory, LithoSharp.Configuration.SiteSettings! site, System.DateTimeOffset? asOf = null, bool includeDrafts = true, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<LithoSharp.DocsSite!>!
 static LithoSharp.Html.Encode(string? value) -> string!
 static LithoSharp.Html.UnsafeRaw(string! html) -> LithoSharp.IHtmlContent!
 static LithoSharp.HtmlNode.Element(string! tag, params LithoSharp.HtmlNode![]! children) -> LithoSharp.HtmlNode!

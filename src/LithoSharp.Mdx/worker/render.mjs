@@ -53,7 +53,7 @@ function nodes(parent) {
   return result;
 }
 
-async function render({root, workRoot, source, sources, capturedInputs, links, basePath}) {
+async function render({root, workRoot, source, sources, capturedInputs, links, basePath, siblings}) {
   const projectRoot = await realpath(root);
   const id = 'mdx-' + hash(source).slice(0, 24);
   const anchors = Object.create(null);
@@ -61,7 +61,7 @@ async function render({root, workRoot, source, sources, capturedInputs, links, b
   const request = {
     projectRoot, workRoot, assetBaseUrl: basePath + '_mdx', basePath, sources, capturedInputs,
     pages: [{id, source, url: links[source], title: path.basename(source, '.mdx'), props: {}}],
-    linkMap: links, hydration: 'selective', timestamp: '1970-01-01T00:00:00Z',
+    linkMap: links, siblings, hydration: 'selective', timestamp: '1970-01-01T00:00:00Z',
     plugins: [{stage: 'remark', module: fileURLToPath(new URL('./guide.mjs', import.meta.url)),
       options: {root: projectRoot, links, basePath, anchors}}]
   };

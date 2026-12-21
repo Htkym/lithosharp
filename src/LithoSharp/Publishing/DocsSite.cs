@@ -5,28 +5,36 @@ namespace LithoSharp;
 
 public sealed class DocsSite
 {
-    [JsonInclude, JsonPropertyName("$schema")] internal string? Schema { get; init; }
-    public SiteSettings Site { get; init; } = new();
-    public DocsSiteTemplate Template { get; init; } = new();
-    public string Footer { get; init; } = "";
-    public SiteStyles Theme { get; init; } = new();
-    public string ContentDir { get; init; } = "content";
-    public string PublicDir { get; init; } = "public";
-    public string OutputDir { get; init; } = "dist";
-    public string RoutePrefix { get; init; } = "";
-    public string UrlStyle { get; init; } = "html";
-    public bool StripLeadingH1 { get; init; } = true;
-    public bool RewriteRelativeMarkdownLinks { get; init; } = true;
-    public ApiProjects Api { get; init; } = new();
-    public bool AgentReady { get; init; } = true;
-    public SocialCards? Cards { get; init; }
-    public bool Blog { get; init; }
-    public bool Okf { get; init; }
+    [JsonInclude, JsonPropertyName("$schema")] internal string? Schema { get; set; }
+    public SiteSettings Site { get; set; } = new();
+    public DocsSiteTemplate Template { get; set; } = new();
+    public string Footer { get; set; } = "";
+    public SiteStyles Theme { get; set; } = new();
+    public string ContentDir { get; set; } = "content";
+    public string PublicDir { get; set; } = "public";
+    public string OutputDir { get; set; } = "dist";
+    public string RoutePrefix { get; set; } = "";
+    public string UrlStyle { get; set; } = "html";
+    public bool StripLeadingH1 { get; set; } = true;
+    public bool RewriteRelativeMarkdownLinks { get; set; } = true;
+    public ApiProjects Api { get; set; } = new();
+    public bool AgentReady { get; set; } = true;
+    public SocialCards? Cards { get; set; }
+    public bool Blog { get; set; }
+    public bool Okf { get; set; }
     [JsonIgnore] public IReadOnlyList<GuideSource> Pages { get; init; } = [];
     [JsonIgnore] public IReadOnlyDictionary<string, byte[]> Assets { get; init; } = new Dictionary<string, byte[]>();
     [JsonIgnore] public Func<string, IReadOnlyDictionary<string, object?>, HtmlNode>? Component { get; init; }
     [JsonIgnore] public Func<NavigationContext, HtmlNode>? Navigation { get; init; }
     [JsonIgnore] internal Uri BaseUri => new(Site.BaseUrl.TrimEnd('/') + "/");
+
+    public static async Task<DocsSite> FromOpenKnowledgeAsync(string inputDirectory, SiteSettings site,
+        DateTimeOffset? asOf = null, bool includeDrafts = true, CancellationToken cancellationToken = default)
+    {
+        var bundle = await OpenKnowledge.OkfBundle.ReadAsync(inputDirectory,
+            new() { AsOf = asOf, BaseUrl = site.BaseUrl }, cancellationToken);
+        return bundle.CreateSite(site, includeDrafts);
+    }
 
     public async Task<IReadOnlyList<string>> BuildAsync(string projectDirectory, CancellationToken cancellationToken = default)
     {
@@ -63,12 +71,12 @@ public sealed class DocsSite
 
 public sealed class SiteStyles
 {
-    public string[] CssFiles { get; init; } = [];
+    public string[] CssFiles { get; set; } = [];
 }
 
 public sealed class ApiProjects
 {
-    public string[] Projects { get; init; } = [];
+    public string[] Projects { get; set; } = [];
 }
 
 public sealed class SocialCards(string Font, string Format)
@@ -80,6 +88,8 @@ public sealed class GuideSource(string Path, string Markdown)
 {
     public string Path { get; } = Path;
     public string Markdown { get; } = Markdown;
+    internal IReadOnlyDictionary<string, string?>? LinkTargets { get; init; }
+    internal HtmlNode? Appendix { get; init; }
     public string? Route { get; init; }
     public string? Title { get; init; }
     public string? Language { get; init; }
@@ -88,7 +98,7 @@ public sealed class GuideSource(string Path, string Markdown)
 
 public interface IMarkdownRenderer
 {
-    void Configure(string basePath, IReadOnlyDictionary<string, string> routes);
+    void Configure(string basePath, IReadOnlyDictionary<string, NavigationEntry> routes);
     Task<HtmlNode> RenderAsync(string root, string path, string body, CancellationToken token);
     IReadOnlyDictionary<string, byte[]> Assets { get; }
 }
@@ -98,6 +108,7 @@ public sealed class NavigationEntry(string Url, string Title, string Group)
     public string Url { get; } = Url;
     public string Title { get; } = Title;
     public string Group { get; } = Group;
+    public string Description { get; init; } = "";
 }
 public sealed class NavigationContext(string Url, string Language, IReadOnlyList<NavigationEntry> Entries)
 {

@@ -1,6 +1,6 @@
 #nullable enable
 LithoSharp.Mdx.MdxRenderer
 LithoSharp.Mdx.MdxRenderer.Assets.get -> System.Collections.Generic.IReadOnlyDictionary<string!, byte[]!>!
-LithoSharp.Mdx.MdxRenderer.Configure(string! basePath, System.Collections.Generic.IReadOnlyDictionary<string!, string!>! routes) -> void
+LithoSharp.Mdx.MdxRenderer.Configure(string! basePath, System.Collections.Generic.IReadOnlyDictionary<string!, LithoSharp.NavigationEntry!>! routes) -> void
 LithoSharp.Mdx.MdxRenderer.MdxRenderer(string? workerDirectory = null, string! nodeExecutable = "node") -> void
 LithoSharp.Mdx.MdxRenderer.RenderAsync(string! root, string! path, string! body, System.Threading.CancellationToken token) -> System.Threading.Tasks.Task<LithoSharp.HtmlNode!>!

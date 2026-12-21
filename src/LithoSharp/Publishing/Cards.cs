@@ -32,7 +32,7 @@ internal static class Cards
             var cards = new JsonArray();
             var paths = titles.ToDictionary(kv => System.IO.Path.ChangeExtension(kv.Key, format), kv => kv.Value);
             foreach (var (path, title) in paths)
-                cards.Add(new JsonObject
+                cards.Add((JsonNode)new JsonObject
                 {
                     ["site"] = site, ["title"] = title, ["path"] = System.IO.Path.Combine(folder.FullName, path)
                 });

@@ -62,7 +62,7 @@ internal static class ToolingContracts
 
     public static ToolingContract JsonEnvelopes { get; } = new(
         "JsonEnvelopes", ToolingContractMaturity.Stable, CurrentSchemaVersion,
-        "Machine-readable CLI envelopes and exit codes from T04. Fields grow additively.");
+        "Machine-readable CLI envelopes and exit codes. Fields grow additively.");
 
     public static ToolingContract Inspection { get; } = new(
         "Inspection", ToolingContractMaturity.Stable, CurrentSchemaVersion,

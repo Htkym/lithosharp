@@ -22,7 +22,7 @@ internal sealed class MarkdownNodes(DocsSite site, GuidePage page, RouteGraph ro
                 LithoHtmlBlock raw => Text(raw.Text),
                 LithoQuote quote => Element("blockquote", Convert(quote.Children, false).ToArray()),
                 LithoAdmonition notice => Element("aside", [new("strong", notice.Title), .. Convert(notice.Children, false)])
-                    .With(("role", "note"), ("class", notice.Kind)),
+                    .With(("role", "note"), ("class", "mdx-admonition mdx-" + notice.Kind)),
                 LithoDirective { Name: "component" } directive => Component(directive),
                 LithoDirective directive => Element("div", Convert(directive.Children, false).ToArray())
                     .With(("class", directive.Name)),
@@ -36,7 +36,7 @@ internal sealed class MarkdownNodes(DocsSite site, GuidePage page, RouteGraph ro
                     Element("tr", row.Select((cell, column) => Element(i == 0 ? "th" : "td", Inline(cell))
                         .With(("align", t.Align.ElementAtOrDefault(column)))).ToArray())).ToArray()),
                 LithoFootnoteDefinition foot => Element("aside", Convert(foot.Children, false).ToArray())
-                    .With(("id", $"fn-{foot.Number}")),
+                    .With(("class", "footnote"), ("id", $"fn-{foot.Number}")),
                 _ => throw new InvalidDataException($"{page.Path}: Unsupported Markdown block.")
             };
             if (block is LithoHeading heading)
@@ -49,6 +49,23 @@ internal sealed class MarkdownNodes(DocsSite site, GuidePage page, RouteGraph ro
             }
             yield return node.Located(block.Span.Start, block.Span.Length);
         }
+    }
+
+    private HtmlNode Link(LithoLink link, int offset)
+    {
+        var url = link.Url;
+        if (page.Source?.LinkTargets?.TryGetValue(url, out var captured) == true)
+        {
+            if (captured is null)
+                return new HtmlNode("span", link.Image ? LithoLegacyTextPolicy.Label(link.Label) : null)
+                    .With(("class", "okf-unresolved"), ("data-okf-target", url));
+            url = captured;
+        }
+        else
+            url = routes.Link(page, url, offset);
+        return new HtmlNode(link.Image ? "img" : "a").With(
+            (link.Image ? "src" : "href", url), ("title", link.Title),
+            ("alt", link.Image ? LithoLegacyTextPolicy.Label(link.Label) : null));
     }
 
     private HtmlNode Component(LithoDirective node)
@@ -88,9 +105,7 @@ internal sealed class MarkdownNodes(DocsSite site, GuidePage page, RouteGraph ro
                 LithoEmphasis e => new(e.Level == 2 ? "strong" : "em"),
                 LithoStrike => new("del"),
                 LithoLineBreak b => b.Hard ? new("br") : Text("\n"),
-                LithoLink l => new HtmlNode(l.Image ? "img" : "a").With(
-                    (l.Image ? "src" : "href", routes.Link(page, l.Url, offset)),
-                    ("title", l.Title), ("alt", l.Image ? LithoLegacyTextPolicy.Label(l.Label) : null)),
+                LithoLink l => Link(l, offset),
                 LithoAutolink a => new HtmlNode("a", a.Text).With(("href", routes.Link(page, a.Href, offset))),
                 LithoMathInline math => new HtmlNode("span", math.Content).With(("class", "math")),
                 LithoFootnoteReference foot => new HtmlNode("a", foot.Label).With(("href", "#fn-" + foot.Number)),

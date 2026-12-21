@@ -22,7 +22,7 @@ internal static class ContentFrontMatterDiagnosticIds
 }
 
 /// <summary>Requires a public parameterless constructor. Uses snake_case unless ContentName supplies a name; absent members keep constructor/initializer values.</summary>
-internal sealed class ReflectionContentFrontMatterBinder<TFrontMatter>
+public sealed class ReflectionContentFrontMatterBinder<TFrontMatter>
     : IContentFrontMatterBinder<TFrontMatter>
     where TFrontMatter : notnull
 {

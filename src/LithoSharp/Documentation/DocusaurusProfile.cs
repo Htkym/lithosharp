@@ -48,7 +48,7 @@ internal static class DocusaurusProfile
     /// <summary>The compared React release, also enforced by the worker.</summary>
     public const string ReactVersion = "19.3.1";
     /// <summary>The compared esbuild release.</summary>
-    public const string EsbuildVersion = "0.25.12";
+    public const string EsbuildVersion = "0.28.2";
     /// <summary>The compared Node.js release.</summary>
     public const string NodeVersion = "24.13.0";
     /// <summary>The compared npm release.</summary>

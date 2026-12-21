@@ -3,6 +3,7 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 using LithoSharp.Build;
+using LithoSharp.Configuration;
 using LithoSharp.Content;
 using LithoSharp.Content.Compilation;
 using LithoSharp.Pages;
@@ -93,6 +94,55 @@ internal sealed partial class OkfBundle
                     BuildInput.FromValue("content.collection", collectionId?.Value ?? string.Empty),
                     BuildInput.FromValue("content.inputProfile", ContentInputProfile.OpenKnowledgeFormat.ToString()),
                     BuildInput.FromValue("content.inputKind", ContentInputKind.Auxiliary.ToString())])).ToArray());
+    }
+
+    internal DocsSite CreateSite(SiteSettings settings, bool includeDrafts = true)
+    {
+        const string prefix = "knowledge";
+        var collection = CreateContentCollection(new(prefix), doc => new PageMetadata(
+            doc.Metadata?.Title ?? doc.ConceptId ?? doc.Path, draft: !includeDrafts && doc.Metadata?.Status == "draft"));
+        var pages = collection.ToPages(entry => entry.Body, AsOf).ToDictionary(page => page.Path);
+        if (pages.Count == 0)
+            throw new InvalidOperationException("No publishable OKF documents.");
+        var assets = CreateAuxiliaryAssets(prefix).ToDictionary(file => file.RelativeOutputPath, file => file.Bytes);
+        var references = Links.Where(link => link.IsConceptEdge).Select(link => (link.SourcePath, link.TargetPath))
+            .Concat(PathReferences.Where(link => link.IsConceptEdge).Select(link => (link.SourcePath, link.TargetPath)))
+            .Where(pair => pages.ContainsKey(pair.SourcePath))
+            .ToLookup(pair => pair.TargetPath, pair => pair.SourcePath, StringComparer.Ordinal);
+        var links = Links.ToLookup(link => link.SourcePath, StringComparer.Ordinal);
+        var origin = new Uri(settings.BaseUrl.TrimEnd('/') + "/");
+        string Url(string path) => new Uri(origin, PublicRoute(path, prefix).PublicPath.TrimStart('/')).AbsolutePath;
+        GuideSource Source(ContentEntry<OkfDocument, string> entry)
+        {
+            var page = pages[entry.SourcePath];
+            var related = references[page.Path].Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
+            var targets = new Dictionary<string, string?>(StringComparer.Ordinal);
+            foreach (var link in links[page.Path])
+            {
+                if (link.OriginalTarget is not { } value || value.StartsWith('#') || link.Kind == OkfLinkKind.External)
+                    continue;
+                var suffix = value.AsSpan().IndexOfAny('?', '#');
+                targets[value] = link.TargetPath is { } target && (pages.ContainsKey(target) || link.Kind == OkfLinkKind.Auxiliary)
+                    ? Url(target) + (suffix < 0 ? "" : value[suffix..]) : null;
+            }
+            return new GuideSource(page.Path, page.Markdown)
+            {
+                Route = page.Route,
+                Title = entry.FrontMatter.Metadata?.Title,
+                LinkTargets = targets,
+                Appendix = HtmlNode.Element("aside", [
+                    new HtmlNode("p", entry.FrontMatter.Metadata?.TrustTier.ToString()),
+                    .. related.Length == 0 ? Array.Empty<HtmlNode>() : [new HtmlNode("strong", "Referenced by")],
+                    .. related.Select(path => new HtmlNode("a", pages[path].Title).With(("href", Url(path))))
+                ])
+            };
+        }
+        return new DocsSite
+        {
+            Site = settings,
+            Pages = collection.Entries.Where(entry => pages.ContainsKey(entry.SourcePath)).Select(Source).ToArray(),
+            Assets = assets
+        };
     }
 
     private SiteRoute PublicRoute(string path, string outputPrefix)

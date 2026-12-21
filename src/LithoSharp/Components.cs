@@ -14,7 +14,7 @@ internal interface ISiteComponent<TProps>
 
 internal sealed class ComponentRenderingContext
 {
-    private ComponentRenderingContext(SiteSettings site) => Site = site;
+    internal ComponentRenderingContext(SiteSettings site) => Site = site;
     public SiteSettings Site { get; }
     public SiteText Text => SiteText.English;
     public SiteThemeOptions Theme { get; } = new();

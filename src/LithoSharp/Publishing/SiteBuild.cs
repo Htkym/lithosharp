@@ -132,7 +132,9 @@ internal sealed class SiteBuild
         var routes = new RouteGraph(site, active);
         var renderer = active.Any(p => p.Path.EndsWith(".mdx", StringComparison.OrdinalIgnoreCase))
             ? site.Renderer ?? mdx : null;
-        renderer?.Configure(basePath, active.ToDictionary(p => Path.GetFullPath(p.Path, content), p => routes[p].PublicPath));
+        if (renderer is not null)
+            renderer.Configure(basePath, active.Select((page, i) => (Path: Path.GetFullPath(page.Path, content), Entry: routes.Entries[i]))
+                .ToDictionary(p => p.Path, p => p.Entry, StringComparer.Ordinal));
         for (var i = 0; i < active.Count; i++)
         {
             var page = active[i];

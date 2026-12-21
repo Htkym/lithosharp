@@ -31,6 +31,7 @@ internal sealed class RenderPipeline(DocsSite site, RouteGraph routes, IReadOnly
         else
             foreach (var node in new MarkdownNodes(site, page, routes, excerpts).Convert(page.Blocks, strip))
                 node.Write(writer, facts);
+        page.Source?.Appendix?.Write(writer, facts);
         facts.Complete();
         return new(page, writer.ToString(), facts, warnings);
     }

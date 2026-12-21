@@ -39,7 +39,7 @@ internal static class CapabilitiesCommand
                 new("open-knowledge-format", "Preview", "0.3",
                     "Standalone OKF 0.2 and 0.3 bundle inspection, validation and export; no project evaluation or computation execution.", ["okf inspect", "okf validate", "okf export"]),
                 new("publication-compatibility", "Preview", "1.0",
-                    "Explicit published URL and anchor comparison against a verified manifest; no project evaluation or automatic baseline promotion.", ["check-output"]),
+                    "Explicit published URL and anchor comparison against a verified manifest; no project evaluation or automatic baseline promotion.", ["verify-dist"]),
                 new("preflight-static-inputs", "Preview", "1.0",
                     "Explicit source-only preflight without project evaluation; MDX requires a restored analysis worker.", ["markdown", "mdx"]),
                 new("preflight-trusted-catalog", "Preview", "1.0",

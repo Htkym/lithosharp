@@ -32,7 +32,7 @@ internal sealed class RouteGraph
                 }
         }
         Entries = pages.Select(p => new NavigationEntry(this[p].PublicPath, p.Title,
-            p.Path.Contains('/') ? p.Path[..p.Path.IndexOf('/')] : config.Site.Title)).ToArray();
+            p.Path.Contains('/') ? p.Path[..p.Path.IndexOf('/')] : config.Site.Title) { Description = p.Description }).ToArray();
     }
 
     internal IReadOnlyList<NavigationEntry> Entries { get; }
