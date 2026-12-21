@@ -6,17 +6,17 @@
         "type": "Direct",
         "requested": "[6.0.0, )",
         "resolved": "6.0.0",
-        "contentHash": "xcS1ib36DjuxRup/0AN3LZ+v3uf8sqfyom3Z5Ni9HCCfvS1saibNRpxUZPtxgrs/ltHi6dhRvIEnllg6xicULQ==",
+        "contentHash": "O2zzwV59ugfkcAMfMjwi9j0420y1myDAe2EewQ2MxV1fsMu3QDb6ZgONFfyLUoG7xstc/x8/jWP1znxVhBtsjQ==",
         "dependencies": {
           "AngleSharp": "[1.11.2]",
-          "Syntamark": "[3.0.0]"
+          "Syntamark": "[4.0.1]"
         }
       },
       "LithoSharp.Mdx": {
         "type": "Direct",
         "requested": "[6.0.0, )",
         "resolved": "6.0.0",
-        "contentHash": "UbDVQF3Qpfo9rFSCGzutqNQ75HSnMo3ocYrycF4PzYssxrgs+Dqeah3LICjRKN+yah5TU/uDx1tWVHtEzkSpxA==",
+        "contentHash": "4FST92+v1zncs6rfWYu7Dds8lmbi0K0OiKlS7NounT9sGAFJFIKbNFJ/nwWi+5zne0UskJmWP1jOoJQFwoT63g==",
         "dependencies": {
           "LithoSharp": "6.0.0"
         }
@@ -25,7 +25,7 @@
         "type": "Direct",
         "requested": "[6.0.0, )",
         "resolved": "6.0.0",
-        "contentHash": "i3poQ9ravmxlO2mD/T/ksVoWvJFRszDfFBPrJSlForIJBRMJjZPlHFyZ1+0fR+CKvOcOHGQ/gh7Hp84A0X7jnA==",
+        "contentHash": "xj59mad63dtFVjmWnCqIxFFY5wWHeN4MgdbiaL1SUSTjo9HEKBULTBajdQFYZlaa67DDmGwVvOECigFb+CiOpA==",
         "dependencies": {
           "LithoSharp": "6.0.0"
         }
@@ -60,8 +60,8 @@
       },
       "Syntamark": {
         "type": "Transitive",
-        "resolved": "3.0.0",
-        "contentHash": "oVku+xejiBI1+5F+gxU3FpdWtfhVUIOqwKUB6B4BsgkSfACqy0SfJle6w/hOX8K5Llc1DEUCNbMVnCW1D2w+/A=="
+        "resolved": "4.0.1",
+        "contentHash": "dMashh+TX6fspQI9FBIGQmYiu+HYHzqXgPn/pLynqMpLaLAFvba3LOMSWRg+1JuhnzKOEMRp7cyfBkCH6EXDpA=="
       }
     }
   }
