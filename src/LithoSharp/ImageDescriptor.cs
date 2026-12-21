@@ -50,7 +50,6 @@ internal sealed class ImageSource
 {
     private readonly string? url;
     private readonly SiteAsset? asset;
-    private readonly SiteAssetOutput? output;
     private readonly ImageMetadata? metadata;
 
     /// <summary>References an existing image. Optional caller supplied dimensions must have Declared provenance.</summary>
@@ -85,19 +84,17 @@ internal sealed class ImageSource
 
     /// <summary>References an existing registered source asset.</summary>
     public ImageSource(SiteAsset asset) => this.asset = asset ?? throw new ArgumentNullException(nameof(asset));
-    /// <summary>References an existing registered transformed output.</summary>
-    public ImageSource(SiteAssetOutput output) => this.output = output ?? throw new ArgumentNullException(nameof(output));
     /// <summary>Resolves the registered URL, or returns the explicit URL.</summary>
     public string GetUrl(AssetRegistry registry)
     {
         ArgumentNullException.ThrowIfNull(registry);
-        return url ?? (asset is not null ? registry.GetUrl(asset).Value : registry.GetUrl(output!).Value);
+        return url ?? registry.GetUrl(asset!).Value;
     }
     /// <summary>Returns associated image metadata, or null when dimensions are unknown.</summary>
     public ImageMetadata? GetMetadata(AssetRegistry registry)
     {
         ArgumentNullException.ThrowIfNull(registry);
-        return url is not null ? metadata : asset is not null ? registry.GetImageMetadata(asset) : registry.GetImageMetadata(output!);
+        return asset is null ? metadata : registry.GetImageMetadata(asset);
     }
 }
 

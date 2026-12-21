@@ -1,8 +1,3 @@
-using System.Buffers.Binary;
-using System.IO.Compression;
-using System.Text.Json.Nodes;
-using LithoSharp.Configuration;
-using LithoSharp.Images;
 using LithoSharp.Quality;
 using LithoSharp.Testing;
 
@@ -10,7 +5,6 @@ namespace LithoSharp.Tests;
 
 public sealed class ImageAssetTests
 {
-    // Existing independent fixture: 1x1 grayscale+alpha, opaque black; not produced by PngCodec.
     [Test]
     public async Task UnknownDimensionsAreOmittedAndInventedFactsAreRejected()
     {
@@ -32,11 +26,17 @@ public sealed class ImageAssetTests
             await Assert.That(() => new ImageSource(invalidUrl)).Throws<ArgumentException>();
         await Assert.That(() => new ImageSource("/image.png", new ImageMetadata(1, 1, "image/png", ImageMetadataProvenance.Decoded))).Throws<ArgumentException>();
         await Assert.That(() => new ImageDescriptor([unknown], new ImageSource("/other.png"))).Throws<ArgumentException>();
-        await Assert.That(() => new ImageVariant("bad", "bad.webp", 20)).Throws<ArgumentException>();
-#pragma warning disable CS0618
-        await Assert.That(() => new ImageVariant("legacy", "legacy.png", 20, ImageFormat.Png)).Throws<NotSupportedException>();
-        await Assert.That(() => new ImageVariant("legacy", "legacy.avif", 20, ImageFormat.Avif)).Throws<NotSupportedException>();
-#pragma warning restore CS0618
+    }
+
+    [Test]
+    [Arguments("logo.avif", "avif")]
+    [Arguments("", "webp")]
+    [Arguments("", "png")]
+    public async Task InvalidRasterRequestsFailBeforeRendering(string font, string format)
+    {
+        var site = new DocsSite { Cards = new SocialCards(font, format) };
+        var error = await Assert.That(site.Validate).Throws<InvalidDataException>();
+        await Assert.That(error!.Message).Contains("Raster cards");
     }
 
     [Test]
