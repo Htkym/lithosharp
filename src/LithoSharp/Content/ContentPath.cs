@@ -218,8 +218,7 @@ internal static partial class ContentPath
                         break;
                     }
                     using var stream = BuildInputFingerprint.OpenVerifiedContainedRead(
-                        fullRoot,
-                        fullPath);
+                        fullRoot, fullPath, share: FileShare.ReadWrite | FileShare.Delete);
                 }
                 catch (InvalidOperationException exception)
                 {

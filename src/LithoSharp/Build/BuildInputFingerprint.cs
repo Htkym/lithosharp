@@ -31,7 +31,8 @@ internal static class BuildInputFingerprint
     internal static FileStream OpenVerifiedContainedRead(
         string inputRoot,
         string path,
-        bool asynchronous = false)
+        bool asynchronous = false,
+        FileShare share = FileShare.Read)
     {
         var fullRoot = Path.TrimEndingDirectorySeparator(Path.GetFullPath(inputRoot));
         var fullPath = Path.GetFullPath(path);
@@ -39,7 +40,7 @@ internal static class BuildInputFingerprint
             fullRoot,
             fullPath);
 
-        var stream = OpenRead(fullPath, asynchronous);
+        var stream = OpenRead(fullPath, asynchronous, share);
         var verified = false;
         try
         {
@@ -67,12 +68,12 @@ internal static class BuildInputFingerprint
             GetFinalPath(handle));
     }
 
-    private static FileStream OpenRead(string path, bool asynchronous = false) =>
+    private static FileStream OpenRead(string path, bool asynchronous = false, FileShare share = FileShare.Read) =>
         new(
             path,
             FileMode.Open,
             FileAccess.Read,
-            FileShare.Read,
+            share,
             bufferSize: asynchronous ? 4096 : 81920,
             FileOptions.SequentialScan
                 | (asynchronous ? FileOptions.Asynchronous : FileOptions.None));

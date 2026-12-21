@@ -1,4 +1,5 @@
 using System.Text;
+using LithoSharp.Content;
 using TUnit.Core.Enums;
 
 namespace LithoSharp.Tests;
@@ -13,6 +14,17 @@ public sealed class PreviewBuildTests
         File.WriteAllText(file, "# Start\n\n## Scope\n\nSee [the end](b.md#answer).");
         File.WriteAllText(Path.Combine(work.Root, "content", "b.md"), "# End\n\n## Answer\n\nOld");
         return new(config);
+    }
+
+    [Test, RunOn(OS.Windows)]
+    public async Task RouteDiscoveryAllowsAnEditorToReplaceTheFile()
+    {
+        using var work = new TemporaryWorkspace();
+        Create(work, out var file);
+        using var editor = File.OpenHandle(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, FileOptions.DeleteOnClose);
+        var discovery = ContentPath.Discover(Path.GetDirectoryName(file)!, ContentInputProfile.Markdown, default);
+        await Assert.That(discovery.Diagnostics).IsEmpty();
+        await Assert.That(discovery.Files.Select(input => input.FullPath)).Contains(file);
     }
 
     [Test, RunOn(OS.Windows)]
