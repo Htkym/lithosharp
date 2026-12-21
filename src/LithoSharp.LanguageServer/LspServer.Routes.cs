@@ -37,7 +37,7 @@ public sealed partial class LspServer
         {
             try
             {
-                using var config = BuildInputFingerprint.OpenVerifiedContainedRead(root, path);
+                using var config = BuildInputFingerprint.OpenVerifiedContainedRead(root, path, share: FileShare.Read | FileShare.Delete);
                 if (config.Length <= 1024 * 1024 && JsonSerializer.Deserialize(config, SiteJson.Default.DocsSite) is { } site)
                 {
                     site.Validate();

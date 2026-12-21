@@ -241,6 +241,7 @@ public sealed class WorkspaceLinkTests
             client.SendNotification("textDocument/didClose", new { textDocument = new { uri = targetUri } });
             await Expect(1, "LMD005");
             await File.WriteAllTextAsync(config, json.Replace("clean", "html", StringComparison.Ordinal));
+            using var replacingConfig = Replacing(config);
             client.SendNotification("workspace/didChangeWatchedFiles", new
             {
                 changes = new[] { new { uri = new Uri(config).AbsoluteUri, type = 2 } },
@@ -254,9 +255,13 @@ public sealed class WorkspaceLinkTests
             Open(targetUri, saved);
             await Expect(3, "LMD005");
             await File.WriteAllTextAsync(target, saved);
+            using var replacingTarget = Replacing(target);
             client.SendNotification("textDocument/didSave", new { textDocument = new { uri = targetUri } });
             client.SendNotification("textDocument/didClose", new { textDocument = new { uri = targetUri } });
             await Expect(3, "LMD005");
+
+            static Microsoft.Win32.SafeHandles.SafeFileHandle Replacing(string path) =>
+                File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, FileOptions.DeleteOnClose);
 
             void Open(string uri, string text) => client.SendNotification("textDocument/didOpen", new
             {

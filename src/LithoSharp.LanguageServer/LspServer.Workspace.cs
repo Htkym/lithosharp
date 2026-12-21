@@ -152,7 +152,7 @@ public sealed partial class LspServer
         var exists = true;
         try
         {
-            using var file = BuildInputFingerprint.OpenVerifiedContainedRead(root, path);
+            using var file = BuildInputFingerprint.OpenVerifiedContainedRead(root, path, share: FileShare.Read | FileShare.Delete);
             if (file.Length <= 8 * 1024 * 1024)
             {
                 using var reader = new StreamReader(file, new UTF8Encoding(false, true));
