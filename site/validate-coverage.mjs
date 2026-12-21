@@ -80,6 +80,11 @@ assert(inventory.sourceSurfaces.cli.usage.length > 0);
 assert(inventory.sourceSurfaces.editor.commands.length > 0 && inventory.sourceSurfaces.editor.settings.length > 0);
 assert.deepEqual(inventory.sourceSurfaces.distribution.packages, ['LithoSharp', 'LithoSharp.Mdx', 'LithoSharp.Testing', 'LithoSharp.Tool']);
 assert(inventory.sourceSurfaces.diagnostics.ids.length > 0);
+for (const guide of Object.values(inventory.sourceSurfaces.diagnostics.guides)) {
+    const ids = readFileSync(path.join(repository, guide), 'utf8').match(/\bLMD\d{3}\b/g);
+    assert.deepEqual([...new Set(ids)].sort(), inventory.sourceSurfaces.diagnostics.ids.filter(id => id.startsWith('LMD')),
+        'Markdown diagnostics differ from ' + guide);
+}
 const apiReviews = JSON.parse(readFileSync(path.join(root, 'api/translation-reviews.json'), 'utf8'));
 for (const [pathKey, hashKey] of [['sourcePath', 'sourceSha256'], ['translationPath', 'translationSha256']])
     assert.equal(apiReviews.example[hashKey], sha256(readFileSync(path.join(root, apiReviews.example[pathKey]))), 'Example API translation review is stale.');

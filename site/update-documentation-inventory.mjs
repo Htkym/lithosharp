@@ -79,7 +79,7 @@ function scanDiagnostics(directory) {
         if (entry.isDirectory()) scanDiagnostics(relative);
         else if (entry.name.endsWith('.cs')) {
             const text = readFileSync(path.join(repository, relative), 'utf8');
-            const ids = [...text.matchAll(/"((?:LS[A-Z]*|LIT|OKF)\d{3})"/g)].map(match => match[1]);
+            const ids = [...text.matchAll(/\b((?:LS[A-Z]*|LIT|LMD|OKF)\d{3,4})\b/g)].map(match => match[1]);
             if (ids.length) {
                 diagnosticSources.push(receipt(relative));
                 for (const id of ids) diagnosticIds.add(id);
