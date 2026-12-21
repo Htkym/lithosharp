@@ -295,4 +295,51 @@ public sealed class IncrementalLanguageServerTests
                 await Assert.That(result.Diagnostics.Any(item => item.Id == "LIT001")).IsTrue();
         }
     }
+
+    [Test]
+    public async Task BrowserAssetDiagnosticMovesBetweenNestedInlineMathAndDiagram()
+    {
+        await using var client = LspTestClient.Start();
+        var initialize = client.NextId();
+        client.SendRequest(initialize, "initialize", new { capabilities = new { } });
+        await client.WaitForAsync(message => message.TryGetProperty("id", out var value) && value.GetString() == initialize);
+        client.SendNotification("initialized", new { });
+        const string uri = "file:///proj/math.md";
+        const string prefix = "> 😀 ";
+        const string literal = @"\(a\)";
+        const string text = "---\ntitle: Guide\n---\n# 案内\n\n" + prefix + literal + "\n\n```nomnoml\n[A]\n```\n";
+        client.SendNotification("textDocument/didOpen", new
+        {
+            textDocument = new { uri, version = 1, text, languageId = "markdown" },
+        });
+        await Verify(1, 7, 0);
+        Edit(2, literal, "$a$");
+        await Verify(2, 5, prefix.Length);
+        Edit(3, "$a$", "$$a$$");
+        await Verify(3, 5, prefix.Length);
+        Edit(4, "$$a$$", literal);
+        await Verify(4, 7, 0);
+
+        void Edit(int version, string before, string replacement)
+        {
+            var range = new { start = new { line = 5, character = prefix.Length }, end = new { line = 5, character = prefix.Length + before.Length } };
+            client.SendNotification("textDocument/didChange", new
+            {
+                textDocument = new { uri, version },
+                contentChanges = new[] { new { range, text = replacement } },
+            });
+        }
+
+        async Task Verify(int version, int line, int column)
+        {
+            var publication = await client.WaitForAsync(message => message.TryGetProperty("method", out var method)
+                && method.GetString() == "textDocument/publishDiagnostics"
+                && message.GetProperty("params").GetProperty("version").GetInt32() == version);
+            var diagnostic = publication.GetProperty("params").GetProperty("diagnostics").EnumerateArray().Single();
+            await Assert.That(diagnostic.GetProperty("code").GetString()).IsEqualTo("LIT002");
+            var start = diagnostic.GetProperty("range").GetProperty("start");
+            await Assert.That(start.GetProperty("line").GetInt32()).IsEqualTo(line);
+            await Assert.That(start.GetProperty("character").GetInt32()).IsEqualTo(column);
+        }
+    }
 }

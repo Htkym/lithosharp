@@ -11,16 +11,20 @@ internal static partial class LithoLimits
     {
         ArgumentNullException.ThrowIfNull(analysis);
         cancellationToken.ThrowIfCancellationRequested();
+        var browserOffset = BrowserAssetOffset(analysis, cancellationToken);
+        if (browserOffset is null && analysis.Diagnostics.Count == 0 && analysis.UnsupportedSyntax is not { Count: > 0 })
+            return [];
         var result = new List<SiteDiagnostics.SiteDiagnostic>();
         var advisories = new List<(int Offset, SiteDiagnostics.SiteDiagnostic Diagnostic)>();
         var seen = new HashSet<MdUnsupportedSyntaxKind>();
-        var source = new SourceText(analysis.RawText);
+        SourceText? source = null;
         foreach (var diagnostic in analysis.Diagnostics.Where(static item => item.Origin == "footnote"))
         {
             cancellationToken.ThrowIfCancellationRequested();
             SiteDiagnostics.SiteSourceLocation? location = null;
             if (!string.IsNullOrWhiteSpace(filePath) && diagnostic.RawSpan is { } range)
             {
+                source ??= new SourceText(analysis.RawText);
                 var (line, column) = source.GetLineAndColumn(range.Start);
                 var (endLine, endColumn) = source.GetLineAndColumn(range.End);
                 location = new SiteDiagnostics.SiteSourceLocation(filePath, bodyStartLine + line - 1, column,
@@ -39,6 +43,7 @@ internal static partial class LithoLimits
             foreach (var candidate in candidates)
             {
                 cancellationToken.ThrowIfCancellationRequested();
+                source ??= new SourceText(analysis.RawText);
                 var diagnostic = UnsupportedDiagnostic(candidate, source, filePath, bodyStartLine);
                 if (diagnostic is null || !seen.Add(candidate.Kind))
                     continue;
@@ -49,7 +54,7 @@ internal static partial class LithoLimits
             }
         }
 
-        if (BrowserAssetOffset(analysis, cancellationToken) is { } offset)
+        if (browserOffset is { } offset)
             result.Add(BrowserAsset(analysis.RawText, filePath, offset, bodyStartLine));
         advisories.Sort(static (left, right) => left.Offset.CompareTo(right.Offset));
         result.AddRange(advisories.Select(static item => item.Diagnostic));
@@ -92,10 +97,13 @@ internal static partial class LithoLimits
         void Consider(int start) => offset = offset is { } previous ? Math.Min(previous, start) : start;
         if (analysis.Blocks is { } blocks && analysis.BodySpan is { } body)
         {
+            var mayHaveInlineMath = analysis.RawText.Contains('$');
             foreach (var block in WalkDiagnosticBlocks(blocks, cancellationToken))
             {
                 if (block is LithoMath or LithoCode { Fenced: true, Info: "mermaid" or "nomnoml" })
                     Consider(checked(body.Start + block.Span.Start));
+                if (!mayHaveInlineMath)
+                    continue;
                 IEnumerable<IReadOnlyList<LithoInline>> inlines = block switch
                 {
                     LithoParagraph paragraph => [paragraph.Inlines],
