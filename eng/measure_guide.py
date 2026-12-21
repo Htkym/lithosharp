@@ -26,7 +26,7 @@ def snapshot(site):
     files = {}
     for path in dist.rglob("*"):
         name = path.relative_to(dist).as_posix()
-        assert ".lithosharp" not in name
+        assert not any(part.startswith(".") for part in path.relative_to(dist).parts), name
         if not path.is_file():
             continue
         data = path.read_bytes()
@@ -92,7 +92,17 @@ def preview(tool, site, count):
     return times
 
 
+def tree_hash(files):
+    sha = hashlib.sha256()
+    for name, digest in sorted(files.items()):
+        sha.update(name.encode("utf-8") + b"\0" + bytes.fromhex(digest))
+    return sha.hexdigest()
+
+
 def measure(tool, source, count, interval):
+    inputs = {p.relative_to(source).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
+              for p in [source / "lithosharp.json", *(source / "content").rglob("*")] if p.is_file()}
+    assert len(inputs) == 46, "Expected 45 manuscripts and one configuration"
     samples = {"cold": [], "warm": [], "sse": [], "http": []}
     baseline = None
     with tempfile.TemporaryDirectory(dir=source.parent) as temp:
@@ -113,10 +123,14 @@ def measure(tool, source, count, interval):
         for sse, http in preview(tool, site, count):
             samples["sse"].append(sse)
             samples["http"].append(http)
-    print(json.dumps({key: {"median": statistics.median(values), "ms": values}
-                      for key, values in samples.items()}, indent=2))
+    report = {key: {"median": statistics.median(values), "ms": values} for key, values in samples.items()}
+    report["evidence"] = {"toolSha256": hashlib.sha256(tool.read_bytes()).hexdigest(),
+                          "inputSha256": tree_hash(inputs), "outputSha256": tree_hash(baseline),
+                          "files": len(baseline), "intervalSeconds": interval}
+    print(json.dumps(report, indent=2))
     assert statistics.median(samples["cold"]) <= 150
     assert statistics.median(samples["warm"]) <= 20
+    assert statistics.median(samples["sse"]) <= 30
     assert statistics.median(samples["http"]) <= 30
 
 

@@ -4,10 +4,12 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 if (Test-Path -LiteralPath $Root) { throw "Choose a new fixture directory: $Root" }
-$inputFiles = Get-ChildItem "$PSScriptRoot/../docs" -Recurse -File -Filter '*.ja.md' | Sort-Object FullName
+[string[]]$inputFiles = Get-ChildItem "$PSScriptRoot/../docs" -Recurse -File -Filter '*.ja.md' |
+    ForEach-Object { $_.FullName.Replace('\', '/') }
+[Array]::Sort($inputFiles, [StringComparer]::Ordinal)
 $paragraphs = @(
     foreach ($file in $inputFiles) {
-        foreach ($line in [IO.File]::ReadLines($file.FullName)) {
+        foreach ($line in [IO.File]::ReadLines($file)) {
             if ($line.Length -ge 40 -and $line -match '[ぁ-ん]' -and $line -notmatch '^\s*[#|<>]') {
                 $line -replace '[\[\]<>*_~\\]|^[-+> ]+', '' -replace '\x60', ''
             }
@@ -17,11 +19,12 @@ $paragraphs = @(
 if ($paragraphs.Count -lt 20) { throw 'The Japanese documentation corpus is missing.' }
 $content = Join-Path $Root 'content/guide'
 New-Item -ItemType Directory -Path $content -Force | Out-Null
-@{
-    site = @{ title = '配信ガイド'; baseUrl = 'https://guide.example.org/'; language = 'ja'; timeZone = 'Asia/Tokyo' }
-    template = @{ compactHome = $true; showTopicCards = $true; collapseTopics = $true; enableHeaderSearch = $true }
+$config = [ordered]@{
+    site = [ordered]@{ title = '配信ガイド'; baseUrl = 'https://guide.example.org/'; language = 'ja'; timeZone = 'Asia/Tokyo' }
+    template = [ordered]@{ compactHome = $true; showTopicCards = $true; collapseTopics = $true; enableHeaderSearch = $true }
     footer = '配信管理チーム'
-} | ConvertTo-Json | Set-Content (Join-Path $Root 'lithosharp.json')
+} | ConvertTo-Json
+[IO.File]::WriteAllText((Join-Path $Root 'lithosharp.json'), $config.ReplaceLineEndings("`n") + "`n")
 $index = 0
 for ($page = 1; $page -le $Count; $page++) {
     $title = "配信画面の設定 $page"
@@ -35,7 +38,7 @@ for ($page = 1; $page -le $Count; $page++) {
         [void]$text.AppendLine("### $section`n")
         $start = $text.Length
         while ($text.Length - $start -lt 930) {
-            [void]$text.AppendLine($paragraphs[$index++ % $paragraphs.Count]).AppendLine()
+            [void]$text.Append($paragraphs[$index++ % $paragraphs.Count]).Append("`n`n")
         }
     }
     [IO.File]::WriteAllText((Join-Path $content "$page.md"), $text.ToString().ReplaceLineEndings("`n"))

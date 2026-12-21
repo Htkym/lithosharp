@@ -30,6 +30,24 @@ Build `benchmarks/LithoSharp.Performance` with `-p:EnableMajorAcceptanceBenchmar
 
 The `--mode generator` substage measures the embedded Source header scan, including reflection. The `--mode agent-ready` workload compares the same 100 linked pages with public Markdown export disabled and enabled. It validates the mirror files and metadata after timing. Use `-DistributionPath` to record package sizes and hashes separately from runtime allocations.
 
+## Native CLI and live preview
+
+Use a published NativeAOT executable and a fresh directory for each corpus. The fixture draws on the Japanese documentation in this checkout. It includes relative links, duplicate leading titles, deep links and technical terms. Run the commands from the repository root with PowerShell, Python 3, Node 24 and the Playwright browsers installed for `tests/fixtures/mdx-browser`.
+
+```powershell
+$cli = (Get-Command lithosharp).Source
+./eng/New-GuideFixture.ps1 -Root .tmp/guide45
+python eng/measure_guide.py $cli .tmp/guide45 --count 15
+node tests/fixtures/mdx-browser/measure-preview.mjs $cli .tmp/guide45 15
+./eng/New-GuideFixture.ps1 -Root .tmp/guide5000 -Count 5000
+& $cli build .tmp/guide5000
+node eng/Measure-SectionSearch.mjs .tmp/guide5000/dist
+```
+
+Each cold sample starts a new process with no prior output or cache. A second process checks the same site without edits. The timer includes process startup and exit. The harness compares every output hash after both runs, checks the 48 HTML files and reports the executable and tree hashes. To measure separate launches on a busy volume, pass `--interval 1` and report this series separately. The interval precedes the cold timer. It never separates a cold build from its warm build.
+
+The preview samples time a single Markdown save through SSE delivery and the HTTP response. The browser test times a separate series until the changed text is visible in the document. Set `LS_BROWSER=firefox` to repeat it in Firefox. Keep the individual measurements, including the first save. The median limits are 150 ms cold, 20 ms warm and 30 ms for preview.
+
 ## Search
 
 Run `node --expose-gc eng/Measure-SearchRuntime.mjs --query-policy core-browser --index dist/search-index.json --query "レイアウト作成" --output <new-report.json>` with Node 24.13.0. The script checks the published client against the source, loads each requested local index chunk, counts bytes, and times a repeat query against the same client. It excludes network and DOM rendering. The default `fixture` policy measures the separate scoped document search helper on its fixed examples or scaled input.
