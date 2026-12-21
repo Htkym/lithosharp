@@ -129,7 +129,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        lane: [Source and CLI, MDX worker, Sample and browser]
+        lane: [Source and CLI, CLI integration, MDX worker, Sample and browser]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -249,42 +249,42 @@ jobs:
       # Separate stages identify a stuck validation script; each has an outer
       # deadline even if an owned process or redirected stream never completes.
       - name: Check CLI tool (net10.0)
-        if: matrix.lane == 'Source and CLI'
+        if: matrix.lane == 'CLI integration'
         timeout-minutes: 10
         shell: pwsh
         run: ./eng/Test-Tool.ps1 -Framework net10.0
 
       - name: Check CLI tool (net11.0)
-        if: matrix.lane == 'Source and CLI'
+        if: matrix.lane == 'CLI integration'
         timeout-minutes: 10
         shell: pwsh
         run: ./eng/Test-Tool.ps1 -Framework net11.0
 
       - name: Check development server control
-        if: matrix.lane == 'Source and CLI'
+        if: matrix.lane == 'CLI integration'
         timeout-minutes: 10
         shell: pwsh
         run: ./eng/Test-ServeControl.ps1
 
       - name: Check MDX watch
-        if: matrix.lane == 'Source and CLI'
+        if: matrix.lane == 'CLI integration'
         timeout-minutes: 10
         shell: pwsh
         run: ./eng/Test-MdxWatch.ps1
 
       - name: Check documentation verification
-        if: matrix.lane == 'Source and CLI'
+        if: matrix.lane == 'CLI integration'
         timeout-minutes: 10
         shell: pwsh
         run: ./eng/Test-DocumentationVerification.ps1
 
       - name: Check OKF CLI
-        if: matrix.lane == 'Source and CLI'
+        if: matrix.lane == 'CLI integration'
         shell: pwsh
         run: ./eng/Test-Okf.ps1 -EvidenceDirectory (Join-Path $env:RUNNER_TEMP 'ls-okf-candidate')
 
       - name: Preserve OKF CLI evidence
-        if: matrix.lane == 'Source and CLI' && (always())
+        if: matrix.lane == 'CLI integration' && (always())
         uses: actions/upload-artifact@v7.0.2
         with:
           name: okf-cli-ubuntu-24.04
@@ -292,7 +292,7 @@ jobs:
           if-no-files-found: ignore
 
       - name: Preserve sanitized MDX watch diagnostics
-        if: matrix.lane == 'Source and CLI' && (always())
+        if: matrix.lane == 'CLI integration' && (always())
         uses: actions/upload-artifact@v7.0.2
         with:
           name: mdx-watch-diagnostics-ubuntu-24.04
@@ -300,16 +300,24 @@ jobs:
           if-no-files-found: ignore
 
       - name: Migration smoke
-        if: matrix.lane == 'Source and CLI'
+        if: matrix.lane == 'CLI integration'
         shell: pwsh
         run: ./eng/Test-MigrationSmoke.ps1
 
       - name: Check migration normalization controls
-        if: matrix.lane == 'Source and CLI'
+        if: matrix.lane == 'CLI integration'
         shell: pwsh
         run: |
           ./eng/Test-MigrationNormalizationGate.ps1 -Output (Join-Path $env:RUNNER_TEMP 'migration-normalization-gate')
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Check served MDX and blog migration
+        if: matrix.lane == 'CLI integration'
+        shell: pwsh
+        run: |
+          dotnet build eng/MigrationReplay/MigrationReplay.csproj -c Release -p:RestoreLockedMode=true
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ./eng/Test-MigrationReplay.ps1
 
       - name: Generate both samples and check copied public assets
         if: matrix.lane == 'Sample and browser'
