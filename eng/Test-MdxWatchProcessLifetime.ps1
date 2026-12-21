@@ -23,14 +23,18 @@ function Assert-True([bool] $Condition, [string] $Message) {
 function Start-Case([string] $Name, [string] $Command, [string] $Scenario) {
     $root = Join-Path $fixture $Name
     $null = New-Item -ItemType Directory -Path $root
+    $null = New-Item -ItemType Directory -Path (Join-Path $root 'node_modules')
+    Copy-Item -LiteralPath (Join-Path $repo 'tests/fixtures/process-lifetime/worker.mjs') -Destination (Join-Path $root 'render.mjs')
+    [IO.File]::WriteAllText((Join-Path $root 'scenario.txt'), $Scenario)
     $start = [Diagnostics.ProcessStartInfo]::new('dotnet')
+    $start.UseShellExecute = $false
+    $start.WindowStyle = 'Hidden'
     $start.CreateNoWindow = $true
     $start.RedirectStandardInput = $true
     $start.RedirectStandardOutput = $true
     $start.RedirectStandardError = $true
     $start.WorkingDirectory = $site
     $start.Environment['LITHOSHARP_PROCESS_FIXTURE'] = $root
-    $start.Environment['LITHOSHARP_PROCESS_CASE'] = $Scenario
     $start.Environment['MSBUILDDISABLENODEREUSE'] = '1'
     foreach ($argument in @($ToolPath, $Command, $project, '-c', 'Release', '-o', (Join-Path $root 'output'), '--format', 'json')) {
         $start.ArgumentList.Add($argument)
@@ -70,7 +74,7 @@ function Wait-WatchEvent($Case, [string] $Name, [int] $Seconds) {
         $line = $Case.Output.ReadLineAsync().WaitAsync($remaining).GetAwaiter().GetResult()
         if ($null -eq $line) { break }
         $event = $line | ConvertFrom-Json
-        if ($event.event -eq $Name) { return }
+        if ($event.event -eq $Name) { return $event }
         if ($event.event -in 'startup-failed', 'rebuild-failed') {
             throw "$($Case.Name) failed: $($line.Substring(0, [Math]::Min(4096, $line.Length)))"
         }
@@ -89,6 +93,27 @@ function Wait-ToolExit($Case, [int] $Code, [int] $Seconds) {
 function Request-Shutdown($Case) {
     $Case.Process.StandardInput.WriteLine('{"schemaVersion":"1.0","command":"shutdown","requestId":"fixture"}')
     $Case.Process.StandardInput.Flush()
+    $ack = Wait-WatchEvent $Case 'control-ack' 10
+    Assert-True ($ack.requestId -ceq 'fixture' -and $ack.success) "$($Case.Name) rejected shutdown."
+    $null = Wait-WatchEvent $Case 'shutdown' 15
+    Wait-ToolExit $Case 0 15
+}
+
+function Assert-FactoryOwner($Case) {
+    $ownerId = [int][IO.File]::ReadAllText((Join-Path $Case.Root 'host.pid'))
+    Assert-True ($ownerId -eq $Case.Process.Id) "$($Case.Name) ran the factory outside the managed CLI."
+}
+
+function Assert-FactoryLogs($Case) {
+    $logs = $Case.Error.WaitAsync([TimeSpan]::FromSeconds(5)).GetAwaiter().GetResult()
+    Assert-True ($logs.Contains('fixture stdout') -and $logs.Contains('fixture stderr')) 'The CLI lost factory output.'
+    Assert-True (!$logs.Contains('beyond the limit') -and $logs.Length -lt 16KB) 'The CLI leaked oversized worker diagnostics.'
+}
+
+function Get-Preview($Startup) {
+    $body = (Invoke-WebRequest "$($Startup.url)/fixture.html" -NoProxy -TimeoutSec 5).Content
+    Assert-True ($body.Contains('Rendered fixture') -and $body -match '<footer[^>]*>([a-f0-9]{32})</footer>') 'Expected rendered content and factory identity.'
+    return $Matches[1]
 }
 
 function Assert-ParentExit($Parent, $Child, [string] $Name) {
@@ -106,7 +131,7 @@ function Assert-ParentExit($Parent, $Child, [string] $Name) {
 
 try {
     $null = New-Item -ItemType Directory -Path $site
-    Copy-Item -LiteralPath (Join-Path $repo 'tests/fixtures/process-lifetime/Factory.cs'), (Join-Path $repo 'tests/fixtures/process-lifetime/worker.mjs') -Destination $site
+    Copy-Item -LiteralPath (Join-Path $repo 'tests/fixtures/process-lifetime/Factory.cs') -Destination $site
     $references = foreach ($assembly in 'LithoSharp', 'LithoSharp.Mdx') {
         $hint = [Security.SecurityElement]::Escape((Join-Path $toolDirectory ($assembly + '.dll')))
         "<Reference Include=`"$assembly`"><HintPath>$hint</HintPath></Reference>"
@@ -121,62 +146,78 @@ try {
 </Project>
 "@)
 
-    if ($framework -eq 'net11.0') {
-        $build = Start-Case 'build-pipes' 'build' 'capture'
-        $response = $build.Output.ReadToEndAsync()
-        $holder = Wait-FixtureProcess $build 'holder'
-        $timer = [Diagnostics.Stopwatch]::StartNew()
-        Wait-ToolExit $build 0 15
-        $result = $response.WaitAsync([TimeSpan]::FromSeconds(5)).GetAwaiter().GetResult() | ConvertFrom-Json
-        Assert-True $result.success 'The CLI did not return the successful site response.'
-        $logs = $build.Error.WaitAsync([TimeSpan]::FromSeconds(5)).GetAwaiter().GetResult()
-        Assert-True ($logs.Contains('fixture stdout') -and $logs.Contains('fixture stderr')) 'The CLI lost output already read from the host.'
-        Assert-True (!$logs.Contains('beyond the limit') -and $logs.Length -lt (2MB + 16KB)) 'The CLI captured more than its diagnostic output limit.'
-        Write-Host "$platform $framework build completed $($timer.ElapsedMilliseconds) ms after the inherited pipes were observed."
-    }
+    $build = Start-Case 'build-capture' 'build' 'capture'
+    $response = $build.Output.ReadToEndAsync()
+    Wait-ToolExit $build 0 90
+    $result = $response.WaitAsync([TimeSpan]::FromSeconds(5)).GetAwaiter().GetResult() | ConvertFrom-Json
+    Assert-True $result.success 'The CLI did not return the successful site response.'
+    Assert-FactoryOwner $build
+    Assert-FactoryLogs $build
+    Assert-True ([IO.File]::ReadAllText((Join-Path $build.Root 'output/fixture.html')).Contains('Rendered fixture')) 'Missing worker output.'
 
-    foreach ($scenario in 'pipes', 'timeout') {
-        if ($scenario -eq 'pipes' -and $framework -ne 'net11.0') { continue }
-        $watch = Start-Case "watch-$scenario" 'serve' $scenario
-        Wait-WatchEvent $watch 'startup' 90
-        $hostProcess = Wait-FixtureProcess $watch 'host'
-        $holder = Wait-FixtureProcess $watch 'holder'
-        $timer = [Diagnostics.Stopwatch]::StartNew()
-        [IO.File]::WriteAllText((Join-Path $site 'Restart.cs'), "internal class Restart_$scenario { }")
-        Wait-WatchEvent $watch 'rebuild-succeeded' 30
-        Assert-True ($hostProcess.HasExited -and !$watch.Process.HasExited) 'Watch did not replace the original host while serving.'
-        if ($scenario -eq 'timeout') {
-            Assert-True ($holder.HasExited -and $timer.Elapsed.TotalSeconds -ge 4.5) 'The watch stop timeout did not terminate the full tree.'
-        } else {
-            Assert-True (!$holder.HasExited) 'The holder must still own both inherited pipes when the rebuild returns.'
-            $holder.Kill()
+    $watch = Start-Case 'watch-restart' 'serve' 'ordinary'
+    $startup = Wait-WatchEvent $watch 'startup' 90
+    Assert-FactoryOwner $watch
+    $identity = Get-Preview $startup
+    $barrier = Invoke-RestMethod "$($startup.url)/_lithosharp/watch-barrier" -Method Post -NoProxy -TimeoutSec 15
+    [IO.File]::WriteAllText((Join-Path $site 'Restart.cs'), 'internal sealed class Restart { }')
+    $restart = Wait-WatchEvent $watch 'rebuild-succeeded' 45
+    Assert-True ($restart.generation -gt $barrier.generation -and $restart.watch.inputRevision -gt $barrier.watch.inputRevision -and
+        $restart.watch.ownerId -ceq $barrier.watch.ownerId -and $restart.watch.previousHostId -ceq $barrier.watch.hostId -and
+        $restart.watch.hostId -cne $barrier.watch.hostId -and ($restart.watch.restartReasons -band 32) -and
+        !$watch.Process.HasExited -and (Get-Preview $startup) -cne $identity) 'The recompile did not replace the factory while serving.'
+    Request-Shutdown $watch
+    Assert-FactoryLogs $watch
+    Write-Host "$platform $framework in-process watch factory replacement verified."
+
+    foreach ($scenario in 'cancel', 'rebuild') {
+        $cancelled = Start-Case "watch-$scenario" 'serve' $scenario
+        if ($scenario -eq 'rebuild') {
+            $startup = Wait-WatchEvent $cancelled 'startup' 90
+            $identity = Get-Preview $startup
+            [IO.File]::WriteAllText((Join-Path $site 'Trigger.txt'), 'rebuild')
+            $null = Wait-WatchEvent $cancelled 'rebuild-started' 30
         }
-        Write-Host "$platform $framework watch $scenario completed $($timer.ElapsedMilliseconds) ms after the recompile request."
-        Request-Shutdown $watch
-        Wait-ToolExit $watch 0 15
-        $logs = $watch.Error.WaitAsync([TimeSpan]::FromSeconds(5)).GetAwaiter().GetResult()
-        Assert-True ($logs.Contains('fixture stdout') -and $logs.Contains('fixture stderr')) 'Watch lost output already read from the host.'
+        $worker = Wait-FixtureProcess $cancelled 'worker'
+        $holder = Wait-FixtureProcess $cancelled 'holder'
+        Assert-FactoryOwner $cancelled
+        if ($scenario -eq 'rebuild') {
+            Assert-True ((Get-Preview $startup) -ceq $identity) 'The in-flight render displaced the last good preview.'
+        }
+        $timer = [Diagnostics.Stopwatch]::StartNew()
+        Request-Shutdown $cancelled
+        Assert-True ($worker.WaitForExit(10000) -and $holder.WaitForExit(10000)) 'Watch cancellation left part of its tree running.'
+        Write-Host "$platform $framework watch $scenario cancelled and its tree exited in $($timer.ElapsedMilliseconds) ms."
     }
-
-    $cancelled = Start-Case 'watch-cancel' 'serve' 'cancel'
-    $hostProcess = Wait-FixtureProcess $cancelled 'host'
-    $holder = Wait-FixtureProcess $cancelled 'holder'
-    $timer = [Diagnostics.Stopwatch]::StartNew()
-    Request-Shutdown $cancelled
-    Wait-ToolExit $cancelled 0 15
-    Assert-True ($hostProcess.WaitForExit(10000) -and $holder.WaitForExit(10000)) 'Watch cancellation left part of its tree running.'
-    Write-Host "$platform $framework active watch build cancelled and its tree exited in $($timer.ElapsedMilliseconds) ms."
 
     foreach ($command in 'build', 'serve') {
         $owner = Start-Case "$command-parent-exit" $command 'owner'
-        $hostProcess = Wait-FixtureProcess $owner 'host'
-        Assert-ParentExit $owner.Process $hostProcess "$command host"
+        $worker = Wait-FixtureProcess $owner 'worker'
+        Assert-FactoryOwner $owner
+        Assert-ParentExit $owner.Process $worker "$command MDX worker"
     }
-    $workerCase = Start-Case 'worker-parent-exit' 'build' 'worker'
-    $hostProcess = Wait-FixtureProcess $workerCase 'host'
-    $worker = Wait-FixtureProcess $workerCase 'worker'
-    Assert-ParentExit $hostProcess $worker 'MDX worker'
-    Wait-ToolExit $workerCase 1 15
+
+    $failed = Start-Case 'worker-exit' 'build' 'owner'
+    $response = $failed.Output.ReadToEndAsync()
+    $worker = Wait-FixtureProcess $failed 'worker'
+    $worker.Kill()
+    Wait-ToolExit $failed 1 15
+    $failure = $response.WaitAsync([TimeSpan]::FromSeconds(5)).GetAwaiter().GetResult()
+    Assert-True ($failure.Contains('LSMDX002') -and !($failure | ConvertFrom-Json).success) 'The CLI did not report the unexpected worker exit.'
+    Assert-True (!(Test-Path -LiteralPath (Join-Path $failed.Root 'output/fixture.html'))) 'A failed worker published content.'
+
+    if ($framework -eq 'net11.0') {
+        $pipes = Start-Case 'build-pipes' 'build' 'pipes'
+        $response = $pipes.Output.ReadToEndAsync()
+        $holder = Wait-FixtureProcess $pipes 'holder'
+        $timer = [Diagnostics.Stopwatch]::StartNew()
+        [IO.File]::WriteAllText((Join-Path $pipes.Root 'release'), 'complete')
+        Wait-ToolExit $pipes 0 15
+        $result = $response.WaitAsync([TimeSpan]::FromSeconds(5)).GetAwaiter().GetResult() | ConvertFrom-Json
+        Assert-True $result.success 'The CLI lost the worker response with inherited pipes.'
+        Assert-FactoryLogs $pipes
+        Write-Host "$platform $framework build completed $($timer.ElapsedMilliseconds) ms after the inherited pipes were observed."
+    }
 } finally {
     $cleanup = foreach ($running in $processes) {
         try {
