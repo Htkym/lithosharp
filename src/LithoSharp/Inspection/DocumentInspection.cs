@@ -15,6 +15,8 @@ internal static partial class InspectionPosts;
 
 internal static class DocumentInspection
 {
+    private static readonly MdOptions HeaderOptions = new();
+
     /// <summary>Inspects unsaved text without publishing. Without explicit project context, syntax inspection does not establish build-equivalent binding or route resolution.</summary>
     /// <remarks>Does not run MSBuild or a factory on startup or keystrokes.</remarks>
     public static DocumentInfo Inspect(string sourcePath, string text, DocumentInspectionOptions? options = null, CancellationToken cancellationToken = default)
@@ -30,18 +32,19 @@ internal static class DocumentInspection
         if (previous.MarkdownSyntax is not { Status: MdParseStatus.Complete, ProfileId: MarkdownOptions.LegacyProfile,
             Blocks: { } blocks } analysis)
             return null;
-        var scan = MdParser.ScanFrontMatter(headerText, new MdOptions(), default);
+        var scan = MdParser.ScanFrontMatter(headerText, HeaderOptions, default);
         if (scan.State != MdFrontMatterScanState.Closed || scan.Status != MdParseStatus.Complete
             || scan.BodySpan?.Start != headerText.Length || scan.YamlSpan is null || scan.ClosingSpan is null)
             return null;
         var retained = new IncrementalInspectionAnalysis(analysis, new("HeaderDelta", "None", blocks.Count, 0, 0, 0, 0));
-        var result = InspectCore(previous.SourcePath, headerText, null, null, default, previous, retained);
+        var result = InspectCore(previous.SourcePath, headerText, null, null, default, previous, retained, scan);
         return ReferenceEquals(result.Body, previous.Body) ? result : null;
     }
 
     private static DocumentInfo InspectCore(string sourcePath, string text, DocumentInspectionOptions? options,
         Func<string, int, MarkdownOptions, CancellationToken, IncrementalInspectionAnalysis>? analyzeBody,
-        CancellationToken cancellationToken, DocumentInfo? previous, IncrementalInspectionAnalysis? retained = null)
+        CancellationToken cancellationToken, DocumentInfo? previous, IncrementalInspectionAnalysis? retained = null,
+        MdFrontMatterScanResult? scannedHeader = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sourcePath);
         ArgumentNullException.ThrowIfNull(text);
@@ -57,7 +60,7 @@ internal static class DocumentInspection
         var yamlOffset = 0;
         var bodyOffset = 0;
         var body = text;
-        var header = MdParser.ScanFrontMatter(text, new MdOptions(), cancellationToken);
+        var header = scannedHeader ?? MdParser.ScanFrontMatter(text, HeaderOptions, cancellationToken);
         if (header.State == MdFrontMatterScanState.Closed && header.Status == MdParseStatus.Complete
             && header.YamlSpan is { } yaml && header.BodySpan is { } bodySpan && header.ClosingSpan is not null)
         {
@@ -255,15 +258,22 @@ internal static class DocumentInspection
     {
         var headings = MarkdownAnalysisAdapter.InspectionHeadings(analysis, cancellationToken, bodyOffset);
         var links = MarkdownAnalysisAdapter.InspectionLinks(analysis, cancellationToken, bodyOffset);
+        var locatedLinks = new List<DocumentLinkInfo>(links.Count);
+        var assets = new List<DocumentAssetInfo>();
+        foreach (var link in links)
+        {
+            var location = Locate(locator, sourcePath, link.Span);
+            locatedLinks.Add(new(link.RawText, link.Url, link.Title, link.IsImage, location));
+            if (link.IsImage)
+                assets.Add(new(link.Url, location));
+        }
         return new DocumentBodyInfo(
             DocumentSemantics.TitleOf(headings),
             headings.Select(heading => new DocumentHeadingInfo(heading.Text, heading.Id, heading.RawLevel, heading.OutputLevel,
                 Locate(locator, sourcePath, heading.Span))
             { LocalKey = heading.LocalKey }).ToList().AsReadOnly(),
-            links.Select(link => new DocumentLinkInfo(link.RawText, link.Url, link.Title, link.IsImage,
-                Locate(locator, sourcePath, link.Span))).ToList().AsReadOnly(),
-            links.Where(link => link.IsImage).Select(link => new DocumentAssetInfo(link.Url,
-                Locate(locator, sourcePath, link.Span))).ToList().AsReadOnly(),
+            locatedLinks.AsReadOnly(),
+            assets.AsReadOnly(),
             (analysis.Sections ?? []).Select(section => new DocumentSectionInfo(section.LocalKey,
                 section.ParentLocalKey, section.HeadingLocalKey, section.SubtreeSpan is { } span
                     ? Locate(locator, sourcePath, new SourceSpan(span.Start + bodyOffset, span.Length)) : null)).ToList().AsReadOnly(),

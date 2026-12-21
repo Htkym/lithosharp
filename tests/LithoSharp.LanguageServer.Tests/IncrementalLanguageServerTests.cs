@@ -1,4 +1,7 @@
 using System.Text.Json;
+using LithoSharp.Content;
+using LithoSharp.Documentation;
+using LithoSharp.Inspection;
 
 namespace LithoSharp.Tests;
 
@@ -257,6 +260,39 @@ public sealed class IncrementalLanguageServerTests
                 await Assert.That(range.GetProperty("end").GetProperty("line").GetInt32()).IsEqualTo(expected[i].Line);
                 await Assert.That(range.GetProperty("end").GetProperty("character").GetInt32()).IsEqualTo(expected[i].Character + 8);
             }
+        }
+    }
+
+    [Test]
+    public async Task ConcurrentProjectsKeepTheirOwnMetadataRoutesAndMarkdownProfiles()
+    {
+        await using var workspace = new DocumentWorkspace();
+        const string path = "shared.md";
+        var profiles = new[] { MarkdownOptions.LegacyProfile, MarkdownOptions.DocumentationProfile, MarkdownOptions.CommonMarkProfile };
+        var results = await Task.WhenAll(Enumerable.Range(0, 12).Select(async index =>
+        {
+            var name = $"project-{index}";
+            var project = ProjectInspectionSnapshot.Create(name, 1, "docs", "markdown", "document", "v1", "ja",
+                [new ProjectRouteCandidate(path, $"/{name}/", name, "docs", "v1", "ja", DocumentPublicationState.Published)])
+                .WithMarkdownProfile(profiles[index % profiles.Length]);
+            var text = $"---\ntitle: {name}\n---\n# {name}\n\nSee [^a] and ![図]({name}.png).\n\n[^a]: Text\n";
+            var options = new DocumentInspectionOptions { Project = project };
+            await workspace.InspectVersionedAsync(path, text, 1, 1, options);
+            return await workspace.InspectVersionedEditsAsync(path, text.Replace("title: ", "title: 最新-"), 2, 1,
+                new DocumentChangeSet(1, text, [new(11, 0, "最新-")]), options);
+        }));
+        for (var index = 0; index < results.Length; index++)
+        {
+            var name = $"project-{index}";
+            var profile = profiles[index % profiles.Length];
+            var result = results[index];
+            await Assert.That(result.Route).IsEqualTo($"/{name}/");
+            await Assert.That(result.Title).IsEqualTo(name);
+            await Assert.That(result.FrontMatter["title"]?.ToString()).IsEqualTo("最新-" + name);
+            await Assert.That(result.Assets.Single().Url).IsEqualTo(name + ".png");
+            await Assert.That(result.Links.Any(item => item.Url == "#fn-1")).IsEqualTo(profile == MarkdownOptions.DocumentationProfile);
+            if (profile == MarkdownOptions.LegacyProfile)
+                await Assert.That(result.Diagnostics.Any(item => item.Id == "LIT001")).IsTrue();
         }
     }
 }

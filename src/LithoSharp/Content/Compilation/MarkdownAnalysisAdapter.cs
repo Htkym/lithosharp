@@ -31,8 +31,12 @@ internal static class MarkdownAnalysisAdapter
     // Eager public-reader warnings inspect the original, pre-inclusion body. Choose
     // its budget up front so larger accepted originals do not inherit the final
     // compiler's stricter input limit or require a second recognition attempt.
-    private static readonly MdOptions OriginalBodyOptions = new(MdInputKind.Body,
-        maxInputUtf16: 8 * 1024 * 1024, maxOutputItems: 1024 * 1024, maxScanUnits: 512 * 1024 * 1024);
+    private static readonly MdOptions OriginalBodyOptions = CreateEditorBodyOptions(MarkdownOptions.LegacyProfile);
+    private static readonly MdOptions CommonMarkEditorOptions = CreateEditorBodyOptions(MarkdownOptions.CommonMarkProfile);
+    private static readonly MdOptions DocumentationEditorOptions = CreateEditorBodyOptions(MarkdownOptions.DocumentationProfile);
+
+    private static MdOptions CreateEditorBodyOptions(string profileId) => new(MdInputKind.Body,
+        maxInputUtf16: 8 * 1024 * 1024, maxOutputItems: 1024 * 1024, maxScanUnits: 512 * 1024 * 1024, profileId: profileId);
 
     // Editor snapshots already support multi-megabyte documents; compiler hosts keep their stricter defaults.
     private static readonly MdOptions EditorOptions = new(MdFrontMatterRecovery.TreatAsBody,
@@ -49,8 +53,13 @@ internal static class MarkdownAnalysisAdapter
     internal static MdOptions EditorBodyOptionsFor(MarkdownOptions options)
     {
         options.Validate();
-        return new MdOptions(MdInputKind.Body, maxInputUtf16: 8 * 1024 * 1024,
-            maxOutputItems: 1024 * 1024, maxScanUnits: 512 * 1024 * 1024, profileId: options.ProfileId);
+        return options.ProfileId switch
+        {
+            MarkdownOptions.LegacyProfile => OriginalBodyOptions,
+            MarkdownOptions.CommonMarkProfile => CommonMarkEditorOptions,
+            MarkdownOptions.DocumentationProfile => DocumentationEditorOptions,
+            _ => CreateEditorBodyOptions(options.ProfileId),
+        };
     }
 
     internal static MdAnalysisParts InspectionPartsFor(MarkdownOptions options) => InspectionParts
@@ -166,7 +175,7 @@ internal static class MarkdownAnalysisAdapter
         var ids = LithoSlug.Assign(texts);
         var byStart = headings.Select((heading, index) => (Start: body.Start + heading.Span.Start, Index: index))
             .ToDictionary(heading => heading.Start, heading => heading.Index);
-        var result = new List<DocumentHeading>();
+        var result = new List<DocumentHeading>(facts.Count);
         foreach (var heading in facts)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -189,7 +198,7 @@ internal static class MarkdownAnalysisAdapter
     internal static IReadOnlyList<DocumentLink> InspectionLinks(MdAnalysisResult analysis, CancellationToken cancellationToken,
         int rawOffset = 0)
     {
-        var result = new List<DocumentLink>();
+        var result = new List<DocumentLink>(analysis.Links?.Count ?? 0);
         foreach (var link in analysis.Links ?? [])
         {
             cancellationToken.ThrowIfCancellationRequested();
