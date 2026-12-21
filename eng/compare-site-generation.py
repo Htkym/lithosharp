@@ -106,12 +106,12 @@ def summarize(report):
     if paired:
         lines += [f"Baseline: `{report.get('baseline', 'unresolved')}`",
                   f"Baseline selection: {report.get('baselineSelection', 'unresolved')}",
-                  "Both revisions use the candidate's measurement sources and their own project and dependency lock.",
+                  "Each revision uses its own project and dependency lock. Pre-v6 revisions keep their compatible measurement sources.",
                   "Each observation records feature scope, including whether 404.html was generated.",
                   "Order A/B/B/A."]
     lines += [f"{report['framework']} with SDK {report['sdk']} and runtime {report['runtime']}. {report['pages']} Blog pages.",
               f"Acceptance: {report['acceptance']}.",
-              "Generation time excludes restore, compilation and corpus parsing.", ""]
+              "Generation time excludes restore and compilation. The v6 pipeline includes input reading, parsing and quality checks.", ""]
     if report.get("error"):
         lines += ["Failure: " + report["error"], "No failed observation was replaced or retried.", ""]
     if report.get("comparison"):
@@ -181,17 +181,23 @@ def main():
             harness = tree / HARNESS
             if not (tree / "src/LithoSharp/LithoSharp.csproj").is_file():
                 raise RuntimeError(f"{label} does not contain the compatible LithoSharp project")
-            lock = overlay_harness(harness, common, framework)
+            legacy = (tree / "src/LithoSharp/SiteGenerator.cs").is_file()
+            sources = {p.name: p.read_bytes() for p in harness.glob("*.cs")} if legacy else common
+            if not legacy:
+                shutil.copytree(shared, tree / "eng/performance", dirs_exist_ok=True)
+            lock = overlay_harness(harness, sources, framework)
             lock_hash = sha(lock)
             lock_evidence = output / f"{label}-packages.lock.json"
             shutil.copyfile(lock, lock_evidence)
             report["setup"][label] = {
                 "status": "prepared", "commit": commit,
+                "harnessSource": "selected-revision" if legacy else "candidate",
+                "sourceHashes": {name: hashlib.sha256(data).hexdigest() for name, data in sources.items()},
+                "sharedSourceHashes": files_manifest(tree / "eng/performance"),
                 "lockSource": "selected revision's committed harness lock",
                 "lockSha256": lock_hash, "lockEvidence": lock_evidence.name,
                 "restoreMode": "locked"}
             write_json(output / "comparison.json", report)
-            shutil.copytree(shared, tree / "eng/performance", dirs_exist_ok=True)
             global_path = tree / "global.json"
             config = json.loads(global_path.read_text()) if global_path.exists() else {}
             config["sdk"] = {"version": sdk, "rollForward": "disable"}
@@ -242,7 +248,9 @@ def main():
             write_json(run_dir / "final-output-files.json", generated)
             observation.update(status="completed", workloads=data["Workloads"], finalInputFiles=inputs,
                                finalOutputFiles=generated, provenance=data["Provenance"], identity=data.get("Identity"),
-                               featureScope={"profile": "blog", "quality": "disabled",
+                               featureScope={"profile": "blog",
+                                             "quality": data.get("Profile", {}).get("Quality", "disabled"),
+                                             "measurementScope": data.get("Scope"),
                                              "automaticNotFoundPage": "404.html" in generated,
                                              "finalArtifactCount": len(generated)},
                                rawResult=str(result.relative_to(output)))
