@@ -151,25 +151,8 @@ internal sealed class SiteBuild
         if (renderer is not null)
             renderer.Configure(basePath, active.Select((page, i) => (Path: Path.GetFullPath(page.Path, content), Entry: routes.Entries[i]))
                 .ToDictionary(p => p.Path, p => p.Entry, StringComparer.Ordinal));
-        for (var i = 0; i < active.Count; i++)
-        {
-            var page = active[i];
-            if (!page.Path.EndsWith(".mdx", StringComparison.OrdinalIgnoreCase))
-                continue;
-            if (renderer is null)
-                throw new InvalidDataException($"{page.Path}: Configure the MDX renderer.");
-            var body = page.Body;
-            if (page.MainId is not null && (site.StripLeadingH1 && site.Template.DeduplicateLeadingH1 || page.Headings[(Syntamark.Compilation.LithoHeading)page.Blocks[0]].Text == page.Title))
-            {
-                var span = page.Blocks[0].Span;
-                var chars = body.ToCharArray();
-                for (var n = span.Start; n < span.Start + span.Length; n++)
-                    if (!char.IsWhiteSpace(chars[n]))
-                        chars[n] = ' ';
-                body = new string(chars);
-            }
-            active[i] = page with { Component = await renderer.RenderAsync(root, Path.GetFullPath(page.Path, content), body, token) };
-        }
+        await MarkdownRendering.RenderAsync(renderer, root, content,
+            site.StripLeadingH1 && site.Template.DeduplicateLeadingH1, active, token);
         var pipeline = new RenderPipeline(site, routes, excerpts);
         var structure = string.Join("\n", routes.Entries.Select(e => e.Url + "\0" + e.Title));
         var reuse = preview && cacheable && configurationHash == configHash && lastStructure == structure;

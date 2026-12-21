@@ -750,6 +750,18 @@ export async function compileSite(request, workMetrics = {}) {
   const serverStarted = performance.now();
   const server = await invokeBuild({...common, entryPoints: entries, outdir: serverDir, platform: 'node', splitting: true, publicPath: '', plugins: [virtualPlugin(virtualServer), plugin('node')]}, 'serverBundleMilliseconds');
   const serverBundleMilliseconds = performance.now() - serverStarted;
+  const published = request.enforceMarkdownPartials ? new Set([...bySource.keys()].map(comparablePath)) : null;
+  function checkMarkdownImports(graph) {
+    if (!published) return;
+    for (const [file, info] of Object.entries(graph.metafile.inputs)) {
+      if (file.startsWith('virtual:')) continue;
+      for (const item of info.imports) {
+        if (!item.external && published.has(comparablePath(path.resolve(projectRoot, item.path))))
+          throw new Error(file + ': LSMDX006 Import only underscore-prefixed Markdown partials: ' + item.path);
+      }
+    }
+  }
+  checkMarkdownImports(server);
   const serverOutputs = new Map(Object.entries(server.metafile.outputs).map(([file, info]) => [path.resolve(projectRoot, file), info]));
   const serverEntries = new Map([...serverOutputs].filter(([, info]) => info.entryPoint).map(([file, info]) => [info.entryPoint.replace(/^virtual:virtual:/, 'virtual:'), file]));
   const serverAssets = server.outputFiles.filter(file => !/\.(?:js|css)$/.test(file.path));
@@ -1135,6 +1147,7 @@ export async function compileSite(request, workMetrics = {}) {
   const publishedRuntime = {outputFiles: runtime.outputFiles.filter(file => runtimeRetained.has(relative(browserDir, file.path))), metafile: {inputs: runtime.metafile.inputs,
     outputs: Object.fromEntries(Object.entries(runtime.metafile.outputs).filter(([file]) => runtimeRetained.has(relative(browserDir, path.resolve(projectRoot, file)))))}};
   const browser = mergeBrowsers(publishedRuntime, main);
+  checkMarkdownImports(browser);
   const dependencies = new Map([...records.values()].flatMap(record => [...record.dependencies].map(file => [file, currentHashes.get(file)])));
   for (const file of dependencies.keys()) requiredInputs.add(file);
   const resolutions = [...runtimeResolutions, ...[...records.values()].flatMap(record => record.resolutions)];

@@ -10,7 +10,7 @@ using LithoSharp.Routing;
 
 namespace LithoSharp.Mdx;
 
-public sealed class MdxRenderer(string? workerDirectory = null, string nodeExecutable = "node") : IMarkdownRenderer
+public sealed class MdxRenderer(string? workerDirectory = null, string nodeExecutable = "node") : IBatchMarkdownRenderer
 {
     private const int MaximumBytes = 128 * 1024 * 1024;
     private readonly string worker = Path.GetFullPath(workerDirectory ?? Path.Combine(CompilerBridge.CompanionRoot, "worker"));
@@ -30,29 +30,54 @@ public sealed class MdxRenderer(string? workerDirectory = null, string nodeExecu
 
     public async Task<HtmlNode> RenderAsync(string root, string path, string body, CancellationToken token)
     {
+        var pages = await RenderManyAsync(root, new Dictionary<string, string> { [path] = body }, token).ConfigureAwait(false);
+        return pages[path];
+    }
+
+    Task<IReadOnlyDictionary<string, HtmlNode>> IBatchMarkdownRenderer.RenderBatchAsync(
+        string root, IReadOnlyDictionary<string, string> pages, CancellationToken token) =>
+        RenderManyAsync(root, pages, token);
+
+    private async Task<IReadOnlyDictionary<string, HtmlNode>> RenderManyAsync(
+        string root, IReadOnlyDictionary<string, string> pages, CancellationToken token)
+    {
         token.ThrowIfCancellationRequested();
         var target = assets;
-        var source = Relative(path);
-        var links = routes.ToDictionary(item => Relative(item.Key), item => item.Value.Url, StringComparer.Ordinal);
-        var folder = Path.GetDirectoryName(path);
-        var siblings = routes.Where(item => Path.GetDirectoryName(item.Key) == folder)
-            .Select(item => new CardEntry(Relative(item.Key), item.Value.Url, item.Value.Title, item.Value.Description))
+        var prefix = basePath;
+        var siblings = routes.Select(item => new CardEntry(Relative(item.Key), item.Value.Url, item.Value.Title, item.Value.Description))
             .OrderBy(item => item.Source, StringComparer.Ordinal).ToArray();
-        if (!links.ContainsKey(source))
-            throw new InvalidDataException($"{source}: Missing published MDX route.");
+        var known = siblings.Select(s => s.Source).ToHashSet(StringComparer.Ordinal);
+        var sources = new Dictionary<string, string>(StringComparer.Ordinal);
+        var requested = new Dictionary<string, string>(StringComparer.Ordinal);
+        var paths = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var (path, body) in pages)
+        {
+            token.ThrowIfCancellationRequested();
+            var source = Relative(path);
+            if (!known.Contains(source))
+                throw new InvalidDataException($"{source}: Missing published MDX route.");
+            var id = "mdx-" + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(source)))[..24];
+            requested.Add(id, source);
+            paths.Add(id, path);
+            sources.Add(source, body);
+        }
         var scratch = Directory.CreateTempSubdirectory("lithosharp-mdx-");
         try
         {
-            var request = new RenderRequest(root, scratch.FullName, source, new() { [source] = body }, new(), links, basePath, siblings);
+            var request = new RenderRequest(root, scratch.FullName, requested, sources, new(), prefix, siblings);
             while (true)
             {
                 CheckGeneration();
                 var started = ObserveWorker is null ? 0 : Stopwatch.GetTimestamp();
                 using var response = await ExecuteAsync(request, token).ConfigureAwait(false);
                 CheckGeneration();
-                ObserveWorker?.Invoke(response.RootElement, Stopwatch.GetElapsedTime(started).TotalMilliseconds);
                 if (!response.RootElement.TryGetProperty("requiredSources", out var missing))
-                    return ReadPage(response.RootElement, target, basePath);
+                {
+                    ObserveWorker?.Invoke(response.RootElement, Stopwatch.GetElapsedTime(started).TotalMilliseconds);
+                    var rendered = ReadPages(response.RootElement, paths, target, prefix, token);
+                    CheckGeneration();
+                    return rendered;
+                }
                 if (missing.GetArrayLength() == 0 || request.Sources.Count + missing.GetArrayLength() > 10000)
                     throw new InvalidDataException("LSMDX003 Invalid MDX dependency request.");
                 foreach (var item in missing.EnumerateArray())
@@ -156,10 +181,11 @@ public sealed class MdxRenderer(string? workerDirectory = null, string nodeExecu
             var text = await output.ConfigureAwait(false);
             if (process.ExitCode != 0)
             {
+                var source = request.Pages.Count == 1 ? request.Pages.Values.Single() : "MDX";
                 if (string.IsNullOrWhiteSpace(text))
-                    throw new InvalidDataException($"{request.Source}: LSMDX002 Worker startup failed. Check Node.js 24.13.0 and npm ci.");
+                    throw new InvalidDataException($"{source}: LSMDX002 Worker startup failed. Check Node.js 24.13.0 and npm ci.");
                 using var failure = JsonDocument.Parse(text);
-                throw new InvalidDataException($"{request.Source}: LSMDX001 {failure.RootElement.GetProperty("error").GetString()}");
+                throw new InvalidDataException($"{source}: LSMDX001 {failure.RootElement.GetProperty("error").GetString()}");
             }
             if (Encoding.UTF8.GetByteCount(text) > MaximumBytes)
                 throw new InvalidDataException("LSMDX003 MDX response exceeds the message size limit.");
@@ -176,13 +202,15 @@ public sealed class MdxRenderer(string? workerDirectory = null, string nodeExecu
         }
     }
 
-    private static HtmlNode ReadPage(JsonElement result, Dictionary<string, byte[]> target, string basePath)
+    private static IReadOnlyDictionary<string, HtmlNode> ReadPages(JsonElement result, Dictionary<string, string> paths,
+        Dictionary<string, byte[]> target, string basePath, CancellationToken token)
     {
         var additions = new Dictionary<string, byte[]>(StringComparer.Ordinal);
         var imports = new HashSet<string>(StringComparer.Ordinal);
         string? license = null;
         foreach (var file in result.GetProperty("assets").EnumerateArray())
         {
+            token.ThrowIfCancellationRequested();
             var path = file.GetProperty("path").GetString()!;
             var bytes = file.GetProperty("bytes").GetBytesFromBase64();
             var hash = Convert.ToHexStringLower(SHA256.HashData(bytes));
@@ -197,16 +225,35 @@ public sealed class MdxRenderer(string? workerDirectory = null, string nodeExecu
         }
         if (!imports.IsSubsetOf(additions.Keys) || license is null)
             throw new InvalidDataException("LSMDX003 Incomplete MDX assets.");
-        var children = new List<HtmlNode> { Link("license", license) };
-        foreach (var style in result.GetProperty("css").EnumerateArray())
-            children.Add(Link("stylesheet", style.GetString()!));
-        children.Add(HtmlNode.Element("div", result.GetProperty("nodes").EnumerateArray().Select(ReadNode).ToArray())
-            .With(("id", result.GetProperty("id").GetString())));
-        if (result.GetProperty("entry").GetString() is { } script)
-            children.Add(new HtmlNode("script").With(("type", "module"), ("src", Url(script))));
+        var rendered = new Dictionary<string, HtmlNode>(StringComparer.Ordinal);
+        foreach (var page in result.GetProperty("pages").EnumerateArray())
+        {
+            token.ThrowIfCancellationRequested();
+            var id = page.GetProperty("id").GetString()!;
+            if (!paths.TryGetValue(id, out var source) || rendered.ContainsKey(source))
+                throw new InvalidDataException($"LSMDX003 Unexpected MDX page '{id}'.");
+            try
+            {
+                var children = new List<HtmlNode> { Link("license", license) };
+                foreach (var style in page.GetProperty("css").EnumerateArray())
+                    children.Add(Link("stylesheet", style.GetString()!));
+                children.Add(HtmlNode.Element("div", page.GetProperty("nodes").EnumerateArray().Select(ReadNode).ToArray())
+                    .With(("id", id)));
+                if (page.GetProperty("entry").GetString() is { } script)
+                    children.Add(new HtmlNode("script").With(("type", "module"), ("src", Url(script))));
+                rendered.Add(source, HtmlNode.Element("div", children.ToArray()).With(("class", "mdx")));
+            }
+            catch (InvalidDataException error)
+            {
+                throw new InvalidDataException($"{source}: {error.Message}", error);
+            }
+        }
+        if (rendered.Count != paths.Count)
+            throw new InvalidDataException("LSMDX003 Missing MDX pages.");
+        token.ThrowIfCancellationRequested();
         foreach (var (path, data) in additions)
             target.TryAdd("_mdx/" + path, data);
-        return HtmlNode.Element("div", children.ToArray()).With(("class", "mdx"));
+        return rendered;
 
         HtmlNode Link(string rel, string path) => new HtmlNode("link").With(("rel", rel), ("href", Url(path)));
         string Url(string path) => additions.ContainsKey(path) ? basePath + "_mdx/" + path
@@ -251,8 +298,8 @@ public sealed class MdxRenderer(string? workerDirectory = null, string nodeExecu
 }
 
 internal sealed record CardEntry(string Source, string Url, string Title, string Description);
-internal sealed record RenderRequest(string Root, string WorkRoot, string Source,
-    Dictionary<string, string> Sources, Dictionary<string, string> CapturedInputs, Dictionary<string, string> Links, string BasePath, CardEntry[] Siblings);
+internal sealed record RenderRequest(string Root, string WorkRoot, Dictionary<string, string> Pages,
+    Dictionary<string, string> Sources, Dictionary<string, string> CapturedInputs, string BasePath, CardEntry[] Siblings);
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
 [JsonSerializable(typeof(RenderRequest))]

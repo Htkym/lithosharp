@@ -54,14 +54,16 @@ function nodes(parent) {
   return result;
 }
 
-async function render({root, workRoot, source, sources, capturedInputs, links, basePath, siblings}) {
+async function render({root, workRoot, pages: requested, sources, capturedInputs, basePath, siblings}) {
   const projectRoot = await realpath(root);
-  const id = 'mdx-' + hash(source).slice(0, 24);
+  const routes = new Map(siblings.map(entry => [entry.source, entry]));
+  const links = Object.fromEntries(siblings.map(entry => [entry.source, entry.url]));
   const anchors = Object.create(null);
   for (const key of Object.keys(sources)) sources[key] = prepare(sources[key], anchors[key] = {});
   const request = {
     projectRoot, workRoot, assetBaseUrl: basePath + '_mdx', basePath, sources, capturedInputs,
-    pages: [{id, source, url: links[source], title: path.basename(source, '.mdx'), props: {}}],
+    pages: Object.entries(requested).map(([id, source]) => ({...routes.get(source), id, props: {}})),
+    enforceMarkdownPartials: true,
     linkMap: links, siblings, hydration: 'selective', timestamp: '1970-01-01T00:00:00Z',
     plugins: [{stage: 'remark', module: fileURLToPath(new URL('./guide.mjs', import.meta.url)),
       options: {root: projectRoot, links, basePath, anchors}}]
@@ -73,10 +75,9 @@ async function render({root, workRoot, source, sources, capturedInputs, links, b
         if (input.hash !== hash(await readFile(input.file))) throw new Error('An MDX input changed during compilation.');
       }));
     }
-    const page = pages[0];
     return {
       ...(ready === null ? {} : {metrics: {ready, workMetrics, bundledPages, heapUsed: memory.heapUsed}}),
-      id, nodes: nodes(parseFragment(page.html)), css: page.css, entry: page.entry,
+      pages: pages.map(page => ({id: page.id, nodes: nodes(parseFragment(page.html)), css: page.css, entry: page.entry})),
       assets: assets.map(({path, bytes, hash, imports}) => ({path, bytes, hash, imports}))
     };
   } catch (error) {
@@ -99,7 +100,7 @@ try {
 } catch (error) {
   const diagnostic = error.errors?.[0];
   const location = diagnostic?.location;
-  const where = location ? location.file + '(' + location.line + ',' + (location.column + 1) + '): ' : '';
+  const where = location ? location.file + '(' + location.line + ',' + (location.column + 1) + '): ' : error.file ? error.file + ': ' : '';
   process.stdout.write(JSON.stringify({error: where + (diagnostic?.text ?? error.message ?? 'MDX worker failure')}));
   process.exitCode = 1;
 } finally {
