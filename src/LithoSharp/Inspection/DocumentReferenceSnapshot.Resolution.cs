@@ -132,10 +132,24 @@ internal sealed partial class DocumentReferenceSnapshot
         var heading = document.Anchors.GetValueOrDefault(id);
         if (heading is null)
             return new(route, id, null);
-        var span = heading.TextRawSpan ?? heading.RawSpan;
+        var span = HeadingContent(document, heading);
         var published = document.Headings[heading];
-        return new(route, published.Id, new DocumentReferenceLocation(document.Document.SourcePath, span.Start,
-            published.Explicit ? published.Text.Length : span.Length));
+        return new(route, published.Id, new DocumentReferenceLocation(document.Document.SourcePath, span.Start, span.Length))
+        {
+            RenameText = document.Document.Text.AsSpan(span.Start, span.Length).SequenceEqual(published.Text) ? published.Text : null,
+        };
+    }
+
+    private static SourceSpan HeadingContent(Parsed document, MarkdownHeading heading)
+    {
+        var span = heading.TextRawSpan ?? heading.RawSpan;
+        if (document.Headings[heading] is { Explicit: true } published)
+        {
+            var suffix = " {#" + published.Id + "}";
+            if (document.Document.Text.AsSpan(span.Start, span.Length).EndsWith(suffix, StringComparison.Ordinal))
+                return new SourceSpan(span.Start, span.Length - suffix.Length);
+        }
+        return span;
     }
 
     private ProjectRouteCandidate RouteFor(Documentation.DocumentPage page) => Project.Routes.FirstOrDefault(route =>

@@ -219,6 +219,41 @@ public sealed class DocumentReferenceTests
     }
 
     [Test]
+    public async Task RenamingAndMovingDoNotRewriteACharacterReferenceAsAFragmentSeparator()
+    {
+        var source = Document("source.md", "[go](target.md&#35;old)");
+        var target = Document("target.md", "## Old\n");
+        var project = Project(Route("content/source.md", "/source/"), Route("content/target.md", "/target/"));
+        var snapshot = new DocumentReferenceSnapshot(project, [source, target], catalogComplete: true);
+        await Assert.That(snapshot.ResolveAt(source.SourcePath, 1).State).IsEqualTo(DocumentReferenceState.Resolved);
+        var rename = snapshot.PlanHeadingRename(target.SourcePath, 3, "New");
+        var move = snapshot.PlanMove(target.SourcePath, "C:/site/content/next.md", "/next/", "content/next.md");
+        foreach (var plan in new[] { rename, move })
+        {
+            await Assert.That(plan.CanApply).IsFalse();
+            await Assert.That(plan.Edits).IsEmpty();
+        }
+    }
+
+    [Test]
+    public async Task ExplicitAnchorSuggestionsAndRenamesPreserveLinkBoundariesAndRawDefinitionRanges()
+    {
+        var source = Document("source.md", "[Alias](target.md#install) [Help](target.md#help)");
+        var target = Document("target.md", "## Install {#a)b}\n\n## **A &amp; B** {#help}\n");
+        var project = Project(Route("content/source.md", "/source/"), Route("content/target.md", "/target/"));
+        var snapshot = new DocumentReferenceSnapshot(project, [source, target], catalogComplete: true);
+        var location = snapshot.ResolveAt(source.SourcePath, source.Text.IndexOf("Help", StringComparison.Ordinal)).Candidates.Single().Location!;
+        await Assert.That(target.Text.Substring(location.Start, location.Length)).IsEqualTo("**A &amp; B**");
+        await Assert.That(snapshot.Complete(source.SourcePath, "target.md#").Select(s => s.InsertText)).Contains("target.md#a%29b");
+        var plan = snapshot.PlanHeadingRename(target.SourcePath, 3, "準備");
+        await Assert.That(plan.TryApply([source, target], out var changed)).IsTrue();
+        await Assert.That(changed[source.SourcePath]).IsEqualTo("[Alias](target.md#a%29b) [Help](target.md#help)");
+        var updated = new DocumentReferenceSnapshot(project,
+            [Document("source.md", changed[source.SourcePath]), Document("target.md", changed[target.SourcePath])], catalogComplete: true);
+        await Assert.That(updated.ResolveAt(source.SourcePath, 1).State).IsEqualTo(DocumentReferenceState.Resolved);
+    }
+
+    [Test]
     public async Task MovesPreserveLabelsEscapingNewlinesAndRebaseOutgoingRelativePaths()
     {
         var source = Document("source.md", "---\r\ntitle: Source\r\n---\r\n[Label](./target.md#details \"Title\")\r\n[Public](/target/#details)\r\n");

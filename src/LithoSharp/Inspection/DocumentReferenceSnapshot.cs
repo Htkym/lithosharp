@@ -211,7 +211,7 @@ internal sealed partial class DocumentReferenceSnapshot
                 foreach (var heading in document.Headings.Values)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
-                    var text = destination + "#" + heading.Id;
+                    var text = destination + "#" + EncodeAnchor(heading.Id);
                     if (text.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
                         suggestions.Add(new(heading.Text, text, Target(target.Route, Uri.EscapeDataString(heading.Id))));
                 }

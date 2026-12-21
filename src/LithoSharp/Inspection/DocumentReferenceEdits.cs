@@ -28,8 +28,7 @@ internal sealed partial class DocumentReferenceSnapshot
             || textMap.RawFragments[0] != content)
             return Blocked("Formatted or decoded heading content requires manual review; no imprecise text edit was proposed.");
         var current = source.Headings[selected];
-        if (current.Explicit)
-            content = new SourceSpan(content.Start, current.Text.Length);
+        content = HeadingContent(source, selected);
         var replacement = EscapeHeading(newText);
         var updated = source.Document.Text.Remove(content.Start, content.Length).Insert(content.Start, replacement);
         var revised = new DocumentReferenceDocument(source.Document.SourcePath, updated, source.Document.Version, source.Document.ProjectPath);
@@ -74,13 +73,15 @@ internal sealed partial class DocumentReferenceSnapshot
                     continue;
                 }
                 var raw = document.Document.Text.Substring(span.Start, span.Length);
+                if (AmbiguousDelimiters(raw, link.Target!))
+                    return Blocked("The link uses an encoded delimiter and needs manual review: " + document.Document.SourcePath);
                 var marker = raw.IndexOf('#');
                 if (marker < 0)
                 {
                     manual.Add("The escaped fragment requires an explicit source mapping: " + document.Document.SourcePath);
                     continue;
                 }
-                var encoded = raw[(marker + 1)..].Contains('%') ? Uri.EscapeDataString(renamed) : renamed;
+                var encoded = EncodeAnchor(renamed, raw.AsSpan(marker + 1).Contains('%'));
                 edits.Add(new(document.Document, span, raw[..(marker + 1)] + encoded));
             }
         return Plan(edits, [], manual);
@@ -169,6 +170,8 @@ internal sealed partial class DocumentReferenceSnapshot
                 if (targetPath.StartsWith("xref:", StringComparison.Ordinal))
                     continue;
                 var raw = document.Document.Text.Substring(span.Start, span.Length);
+                if (AmbiguousDelimiters(raw, link.Target))
+                    return Blocked("The link uses an encoded delimiter and needs manual review: " + document.Document.SourcePath);
                 var rawSuffix = RawSuffix(raw);
                 var rawPath = raw[..(raw.Length - rawSuffix.Length)];
                 var fromRoutes = SourceRoutes(document.Document);
@@ -276,6 +279,14 @@ internal sealed partial class DocumentReferenceSnapshot
         .Replace("\"", "%22", StringComparison.Ordinal).Replace("[", "%5B", StringComparison.Ordinal).Replace("]", "%5D", StringComparison.Ordinal);
     private static string EscapeDestination(string value) => NormalizeDestination(value).Replace("&", "&amp;", StringComparison.Ordinal)
         .Replace("\\", "\\\\", StringComparison.Ordinal).Replace("(", "\\(", StringComparison.Ordinal).Replace(")", "\\)", StringComparison.Ordinal);
+    private static bool AmbiguousDelimiters(string raw, string decoded) =>
+        raw != decoded && (raw.Contains("&#", StringComparison.Ordinal)
+            || raw.AsSpan().Count('#') != decoded.AsSpan().Count('#') || raw.AsSpan().Count('?') != decoded.AsSpan().Count('?'));
+
+    private static string EncodeAnchor(string id, bool escape = false) =>
+        escape || id.Any(c => char.IsAscii(c) && !char.IsAsciiLetterOrDigit(c) && c is not ('-' or '_' or '.' or '~'))
+            ? Uri.EscapeDataString(id) : id;
+
     private static string RawSuffix(string raw)
     {
         var marker = raw.IndexOfAny(['?', '#']);

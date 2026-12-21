@@ -105,14 +105,15 @@ public sealed partial class LspServer
                 }
                 else if (method == "textDocument/prepareRename")
                 {
-                    var range = resolution.Reference?.Heading?.TextRawSpan ?? resolution.Reference?.TargetSpan;
                     var target = resolution.State == DocumentReferenceState.Resolved && resolution.Candidates.Count == 1
                         ? resolution.Candidates[0] : null;
-                    response = target?.Anchor is null || range is null ? null
+                    var range = resolution.Reference?.Heading is not null && target?.Location is { } declaration
+                        ? new Syntamark.SourceSpan(declaration.Start, declaration.Length) : resolution.Reference?.TargetSpan;
+                    response = target?.RenameText is null || range is null ? null
                         : new JsonObject
                         {
                             ["range"] = OffsetRange(capture.Source.Text, range.Value.Start, range.Value.Length),
-                            ["placeholder"] = resolution.Reference?.Heading?.Text.Text ?? target.Anchor,
+                            ["placeholder"] = target.RenameText,
                         };
                 }
                 else

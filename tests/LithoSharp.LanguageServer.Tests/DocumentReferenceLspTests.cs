@@ -40,6 +40,21 @@ public sealed class DocumentReferenceLspTests
     }
 
     [Test]
+    public async Task PrepareRenameUsesOnlyTheVisibleHeadingAndPreservesItsIdOnce()
+    {
+        await using var fixture = await ReferenceFixture.CreateAsync(versioned: true);
+        await fixture.Change("target.md", "---\ntitle: Target\n---\n# Intro {#setup}\n");
+        var prepared = (await fixture.Request("textDocument/prepareRename", "target.md", fixture.HeadingOffset)).GetProperty("result");
+        await Assert.That(prepared.GetProperty("placeholder").GetString()).IsEqualTo("Intro");
+        var range = prepared.GetProperty("range");
+        await Assert.That(range.GetProperty("start").GetProperty("character").GetInt32()).IsEqualTo(2);
+        await Assert.That(range.GetProperty("end").GetProperty("character").GetInt32()).IsEqualTo(7);
+        var renamed = (await fixture.Request("textDocument/rename", "target.md", fixture.HeadingOffset, "準備")).GetProperty("result");
+        await fixture.Apply(renamed);
+        await Assert.That(fixture.Text("target.md")).EndsWith("# 準備 {#setup}\n");
+    }
+
+    [Test]
     public async Task RenameReturnsVersionedConfirmedEditsAndRejectsAnObsoleteExpectedVersion()
     {
         await using var fixture = await ReferenceFixture.CreateAsync(versioned: true);

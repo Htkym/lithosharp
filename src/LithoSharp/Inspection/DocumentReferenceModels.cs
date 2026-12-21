@@ -50,6 +50,7 @@ internal sealed class DocumentReferenceTarget
     public ProjectRouteCandidate Route { get; }
     public ContentInputKind InputKind => Route.InputKind;
     public string? Anchor { get; }
+    internal string? RenameText { get; init; }
     public DocumentReferenceLocation? Location { get; }
 }
 
