@@ -79,10 +79,11 @@ public sealed class IncrementalInspectionTests
             if (Interlocked.Increment(ref publications) == 1)
             {
                 ready.SetResult();
-                release.Wait();
+                if (!release.Wait(TimeSpan.FromSeconds(10)))
+                    throw new TimeoutException("The obsolete inspection was not released before publication.");
             }
         });
-        var old = workspace.InspectVersionedAsync("guide.md", Original, 1, 1);
+        var old = Task.Run(() => workspace.InspectVersionedAsync("guide.md", Original, 1, 1));
         try
         {
             await ready.Task.WaitAsync(TimeSpan.FromSeconds(10));
