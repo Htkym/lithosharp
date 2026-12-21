@@ -2,18 +2,17 @@
 title: "Configuration"
 date: "2026-01-04T09:00:00Z"
 summary: "Configure site metadata and documentation navigation."
-sidebar_position: 2
-sidebar_label: "Configure a site"
 tags:
   - guide
 ---
 
 ## Site settings
 
-Set the site title, description, base URL, language, author, and time zone with
-`SiteSettings`.
+Set the title, description, base URL, language and time zone in `DocsSite.Site`.
+With the CLI, the same settings live under `site` in `lithosharp.json`.
 
-## Sidebar metadata
+## Navigation
 
-Use `sidebar_position` for order within a folder. Use `sidebar_label` when the
-sidebar needs a shorter label than the page title.
+Use `Template.CollapseTopics` to group links under expandable headings.
+For a custom sidebar, return an `HtmlNode` from `DocsSite.Navigation`.
+The callback receives the page URL, language and published entries.

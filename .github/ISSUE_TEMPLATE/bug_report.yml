@@ -20,7 +20,7 @@ body:
       label: Steps to reproduce
       description: Minimal steps, configuration, or a small project that reproduces the issue.
       placeholder: |
-        1. Configure SiteGenerator with '...'
+        1. Configure DocsSite with '...'
         2. Run '...'
         3. See error
     validations:

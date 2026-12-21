@@ -2,20 +2,18 @@
 title: "Introduction"
 date: "2026-01-02T09:00:00Z"
 summary: "An introduction to the LithoSharp documentation sample."
-sidebar_position: 1
-sidebar_label: "Introduction"
 tags:
   - intro
 ---
 
-## Documentation-first static sites
+## Find a page
 
-LithoSharp renders Markdown into a static documentation site. The Docs template
-shows a directory-based sidebar, the current page in the center, and a table of
-contents on the right.
+Use the menu to open [Installation](getting-started/installation.md).
+The table of contents links directly to each section.
+Use the search field to look up a page or a section heading.
 
-## Content organization
+## Organize the content
 
-Folders under `content` become sidebar sections. Each Markdown file becomes a page.
-Set `sidebar_position` to control order and `sidebar_label` to use a label other than
-the page title.
+This sample combines Markdown under `content/` with two entries from a typed catalog.
+The first directory in each source path determines the default menu group.
+The [public asset](asset-demo.txt) keeps its path relative to `public/`.

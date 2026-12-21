@@ -12,17 +12,15 @@ sources:
 
 ## What is LithoSharp
 
-LithoSharp is a small, batteries-included static site generator for .NET. You give
-it Markdown files and a bit of site configuration, and it renders a complete static
-blog with listing, archive, tags, search, and post pages.
+LithoSharp publishes Markdown as a static website. This sample uses the blog listing
+and header search. Every post has its own URL, social card and Markdown mirror.
 
-## Why another generator
+## Write another post
 
-Most .NET options are either low-level or lean heavily on plugins. LithoSharp aims to
-cover the common publishing case directly, while staying easy to embed in your
-own console app or build pipeline.
+Add a Markdown file under `content/`. Use a first-level heading for its title
+and second-level headings for sections. See [Getting started](getting-started.md).
 
-## Next steps
+## Preview the blog
 
-Edit the files under `content/`, run the sample, and open the generated `_site`
-folder in a browser.
+Run `lithosharp serve LithoSharp.Sample.csproj` in this sample directory.
+Save a post and watch the open page update.

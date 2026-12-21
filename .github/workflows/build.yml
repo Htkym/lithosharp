@@ -311,15 +311,20 @@ jobs:
           ./eng/Test-MigrationNormalizationGate.ps1 -Output (Join-Path $env:RUNNER_TEMP 'migration-normalization-gate')
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - name: Check asset sample
+      - name: Generate both samples and check copied public assets
         if: matrix.lane == 'Sample and browser'
-        run: dotnet run --project samples/LithoSharp.DocsSample --configuration Release --no-build -- --asset-demo --check --output artifacts/assets-sample-site
-
-      - name: Run sample
-        if: matrix.lane == 'Sample and browser'
+        shell: pwsh
         run: |
-          dotnet run --project samples/LithoSharp.DocsSample --configuration Release --no-build -- --check --output artifacts/docs-sample-site
-          dotnet run --project samples/LithoSharp.Sample --configuration Release --no-build -- --output artifacts/blog-sample-site
+          foreach ($sample in @('LithoSharp.DocsSample', 'LithoSharp.Sample')) {
+            Push-Location "samples/$sample"
+            try {
+              dotnet run --configuration Release --no-build
+              if ($LASTEXITCODE) { exit $LASTEXITCODE }
+              if (!(Test-Path 'dist/index.html') -or !(Test-Path 'dist/search-index.json')) { throw "Missing output for $sample" }
+              if ($sample -eq 'LithoSharp.DocsSample' -and
+                (Get-FileHash 'public/asset-demo.txt').Hash -ne (Get-FileHash 'dist/asset-demo.txt').Hash) { throw 'Changed public asset' }
+            } finally { Pop-Location }
+          }
 
       - name: Performance reference export checks
         if: matrix.lane == 'Sample and browser'
@@ -360,39 +365,7 @@ jobs:
       - name: Check production MDX browser behavior
         if: matrix.lane == 'Sample and browser'
         shell: pwsh
-        run: |
-          dotnet run --project samples/LithoSharp.MdxSample --configuration Release --no-build
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          dotnet run --project samples/LithoSharp.MdxSample --configuration Release --no-build -- --next-revision --output .artifacts/next
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          dotnet run --project samples/LithoSharp.MdxSample --configuration Release --no-build -- --offline-disabled --output .artifacts/retired
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $start = [Diagnostics.ProcessStartInfo]::new('node')
-          $start.UseShellExecute = $false
-          $start.CreateNoWindow = $true
-          $start.WindowStyle = [Diagnostics.ProcessWindowStyle]::Hidden
-          $start.ArgumentList.Add('tests/fixtures/mdx-browser/serve.mjs')
-          $start.ArgumentList.Add('samples/LithoSharp.MdxSample/.artifacts/site')
-          $start.ArgumentList.Add('4317')
-          $start.ArgumentList.Add('samples/LithoSharp.MdxSample/.artifacts/next')
-          $start.ArgumentList.Add('samples/LithoSharp.MdxSample/.artifacts/retired')
-          $server = [Diagnostics.Process]::Start($start)
-          try {
-            $ready = $false
-            for ($attempt = 0; $attempt -lt 40; $attempt++) {
-              try { $null = Invoke-WebRequest http://127.0.0.1:4317/guide/static/ -NoProxy; $ready = $true; break }
-              catch { Start-Sleep -Milliseconds 100 }
-            }
-            if (!$ready) { throw 'Static fixture server did not start.' }
-            foreach ($browser in @('chromium', 'firefox')) {
-              $env:LS_BROWSER = $browser
-              node tests/fixtures/mdx-browser/run.mjs
-              if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-            }
-            $env:LS_BROWSER = 'chromium'
-            node tests/fixtures/mdx-browser/offline-update.mjs http://127.0.0.1:4317
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          } finally { if (!$server.HasExited) { $server.Kill($true); $server.WaitForExit() }; $server.Dispose() }
+        run: ./eng/Test-MdxBrowser.ps1
 
       - name: Check sub-path deployment
         if: matrix.lane == 'Sample and browser'
@@ -405,8 +378,8 @@ jobs:
         with:
           name: sample-site-ubuntu-24.04
           path: |
-            artifacts/docs-sample-site
-            artifacts/blog-sample-site
+            samples/LithoSharp.DocsSample/dist
+            samples/LithoSharp.Sample/dist
 
   solution-tests:
     name: Solution tests (ubuntu-24.04, ${{ matrix.framework }}, full)
@@ -432,6 +405,10 @@ jobs:
           $projects = @('tests/LithoSharp.Tests/LithoSharp.Tests.csproj',
             'tests/LithoSharp.LanguageServer.Tests/LithoSharp.LanguageServer.Tests.csproj',
             'src/LithoSharp.Tool/LithoSharp.Tool.csproj')
+          if ($framework -eq 'net11.0') {
+            $projects += @('tests/LithoSharp.Cards.Tests/LithoSharp.Cards.Tests.csproj',
+              'tests/LithoSharp.Compiler.Tests/LithoSharp.Compiler.Tests.csproj')
+          }
           foreach ($project in $projects) {
             dotnet build $project --no-restore --configuration Release --framework $framework
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -451,12 +428,15 @@ jobs:
           $env:LITHOSHARP_T06_OUTPUT = Join-Path $diagnostics 'workspace-resource-series.json'
           $env:LITHOSHARP_WORKSPACE_CANCELLATION_OUTPUT = Join-Path $diagnostics 'workspace-cancellation.json'
           $env:LITHOSHARP_CACHE_WAIT_OBSERVATIONS = Join-Path $diagnostics 'cache-wait'
-          $arguments = @('test', '--solution', 'LithoSharp.slnx', '--no-build', '--configuration', 'Release',
+          $arguments = @('--no-build', '--configuration', 'Release',
             '--framework', $framework, '--verbosity', 'minimal', '--report-trx', '--results-directory', (Join-Path $diagnostics 'solution-trx'))
           if ($framework -eq 'net11.0') {
-            python3 .github/scripts/watch-net11-tests.py (Join-Path $diagnostics 'progress') @arguments
+            python3 .github/scripts/watch-net11-tests.py (Join-Path $diagnostics 'progress') test --solution LithoSharp.slnx @arguments
           } else {
-            dotnet @arguments
+            foreach ($project in @('LithoSharp.Tests', 'LithoSharp.LanguageServer.Tests')) {
+              dotnet test --project "tests/$project/$project.csproj" @arguments
+              if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            }
           }
           exit $LASTEXITCODE
 
@@ -601,7 +581,7 @@ jobs:
           if-no-files-found: ignore
 
   candidate-firefox-delivery:
-    name: Candidate Firefox delivery (ubuntu-latest)
+    name: Candidate browser delivery (ubuntu-latest)
     needs: build-ubuntu
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -611,29 +591,31 @@ jobs:
       - *dotnet
       - *node
       - *platform
-      - *worker
-
       - *candidate-packages
 
-      - name: Restore candidate delivery Firefox
+      - name: Restore candidate delivery browsers
         working-directory: tests/fixtures/mdx-browser
         run: |
           npm ci --ignore-scripts --no-audit --no-fund
-          npx playwright install --with-deps firefox
+          npx playwright install --with-deps chromium firefox
 
       - name: Generate candidate delivery fixtures
         shell: pwsh
         run: ./eng/New-DeliveryBrowserFixture.ps1 -PackageDirectory artifacts/packages -CandidateVersion $env:LITHOSHARP_CANDIDATE_VERSION -WorkerDirectory src/LithoSharp.Mdx/worker -OutputDirectory artifacts/delivery-fixture
 
+      - name: Check candidate Chromium delivery
+        run: node eng/Test-SafariDelivery.mjs --fixture artifacts/delivery-fixture --output artifacts/chromium-delivery --chromium-only
+
       - name: Check candidate Firefox delivery
         run: node eng/Test-SafariDelivery.mjs --fixture artifacts/delivery-fixture --output artifacts/firefox-delivery --firefox-only
 
-      - name: Preserve candidate Firefox delivery evidence
+      - name: Preserve candidate browser delivery evidence
         if: always()
         uses: actions/upload-artifact@v7.0.2
         with:
           name: firefox-delivery-ubuntu-24.04
           path: |
             artifacts/firefox-delivery
+            artifacts/chromium-delivery
             artifacts/delivery-fixture/fixture.json
           if-no-files-found: ignore
