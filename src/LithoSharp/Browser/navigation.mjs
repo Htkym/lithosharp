@@ -163,7 +163,8 @@ export async function prepareNavigationStyles(document, next, url, signal) {
       const index = available.findIndex(link => key(link, document.baseURI) === sourceKey);
       if (index >= 0) {
         const link = available.splice(index, 1)[0];
-        link.setAttribute('href', new URL(link.getAttribute('href'), document.baseURI).href);
+        if (key(link, url) !== sourceKey)
+          link.setAttribute('href', new URL(link.getAttribute('href'), document.baseURI).href);
         desired.push(link); continue;
       }
       const link = document.importNode(source, true);

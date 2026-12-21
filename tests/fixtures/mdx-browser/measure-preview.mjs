@@ -43,6 +43,10 @@ try {
       });
       await page.goto(startup.url + startup.basePath + 'guide/1.html');
       await page.waitForFunction(() => globalThis.previewConnected && globalThis[Symbol.for('lithosharp.client')]);
+      const stylesheets = [];
+      page.on('request', request => {
+        if (request.resourceType() === 'stylesheet') stylesheets.push(request.url());
+      });
       const times = [];
       const origin = await page.evaluate(() => performance.timeOrigin);
       for (let i = 0; i < +count; i++) {
@@ -68,6 +72,7 @@ try {
       }
       const median = times.toSorted((a,b) => a - b)[Math.floor(times.length / 2)];
       console.log(JSON.stringify({browser:browserName,median,ms:times}));
+      assert.deepEqual(stylesheets, [], 'Saving Markdown fetched unchanged stylesheets again');
       const barrier = async () => {
         const response = await fetch(startup.url + '/_lithosharp/watch-barrier', {method:'POST',signal:AbortSignal.timeout(10000)});
         assert.equal(response.status, 200);
