@@ -7,7 +7,7 @@ using System.Text;
 using System.Text.Json;
 using LithoSharp;
 
-var product = typeof(SiteGenerator).Assembly;
+var product = typeof(DocsSite).Assembly;
 var runtime = typeof(Syntamark.MarkdownParser).Assembly;
 var runtimeTarget = runtime.GetCustomAttribute<TargetFrameworkAttribute>()?.FrameworkName;
 var hostTarget = typeof(Program).Assembly.GetCustomAttribute<TargetFrameworkAttribute>()?.FrameworkName;
@@ -21,7 +21,7 @@ var portableTarget = portable.GetCustomAttribute<TargetFrameworkAttribute>()?.Fr
 Check(portableTarget == ".NETStandard,Version=v2.0", "Portable assembly must really target netstandard2.0.");
 Check(!portable.GetReferencedAssemblies().Any(reference => reference.Name == "LithoSharp"),
     "The standalone parser must not reference the product assembly.");
-Check(!portable.GetTypes().Any(type => type.Name is "LithoHtmlRenderer" or "SiteDiagnostic" or "SiteGenerator"),
+Check(!portable.GetTypes().Any(type => type.Name is "LithoHtmlRenderer" or "SiteDiagnostic" or "DocsSite"),
     "Rendering/site types must remain outside the parse-only assembly.");
 
 var cases = new (string Id, string Input)[]
@@ -73,13 +73,12 @@ foreach (var (id, input) in cases)
     }));
 }
 
-var generator = new SiteGenerator();
+var compiler = new LithoSharp.Content.Compilation.LithoMarkdownCompiler();
 const string smallMarkdown = "## Shared\n\nBody text.";
-var render = typeof(SiteGenerator).GetMethod("RenderMarkdown", BindingFlags.Instance | BindingFlags.NonPublic, [typeof(string)])!;
-var html = (string)render.Invoke(generator, new object[] { smallMarkdown })!;
+var html = compiler.Compile(smallMarkdown).Html;
 Check(html.Contains("<h2", StringComparison.Ordinal) && html.Contains("id=\"", StringComparison.Ordinal)
     && html.Contains("Body text.", StringComparison.Ordinal), "Existing compiler output changed.");
-Check(html == (string)render.Invoke(generator, new object[] { smallMarkdown })!, "Existing compiler output is not deterministic.");
+Check(html == compiler.Compile(smallMarkdown).Html, "Existing compiler output is not deterministic.");
 Check(!AppDomain.CurrentDomain.GetAssemblies().Any(assembly => assembly.GetName().Name == "Markdig"),
     "The normal product path must not load the isolated oracle.");
 Console.WriteLine("PASS existing C01 compiler assertions / NoMarkdigAssemblyLoads");
