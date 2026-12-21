@@ -11,6 +11,7 @@ $repo = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 if (!$ToolPath) { $ToolPath = Join-Path $repo 'src/LithoSharp.Tool/bin/Release/net10.0/LithoSharp.Tool.dll' }
 $ToolPath = [IO.Path]::GetFullPath($ToolPath)
 if (!(Test-Path -LiteralPath $ToolPath -PathType Leaf)) { throw "Build the Release tool first: $ToolPath" }
+$runtime = Get-Content -LiteralPath ([IO.Path]::ChangeExtension($ToolPath, '.runtimeconfig.json')) -Raw | ConvertFrom-Json
 $temporaryParent = [IO.Path]::GetFullPath((Join-Path $repo '.tmp'))
 $fixture = Join-Path $temporaryParent ('serve-control-' + [Guid]::NewGuid().ToString('N'))
 $site = Join-Path $fixture 'site'
@@ -120,7 +121,8 @@ function Get-WatchBarrier([string] $Url) {
 function Test-SameCompletedGeneration($Barrier, $Event) {
     return $Barrier.generation -eq $Event.generation -and $Barrier.success -eq $Event.success -and
         $Barrier.watch.ownerId -ceq $Event.watch.ownerId -and $Barrier.watch.hostId -ceq $Event.watch.hostId -and
-        $Barrier.watch.inputRevision -eq $Event.watch.inputRevision
+        $Barrier.watch.previousHostId -ceq $Event.watch.previousHostId -and
+        $Barrier.watch.restartReasons -eq $Event.watch.restartReasons -and $Barrier.watch.inputRevision -eq $Event.watch.inputRevision
 }
 
 function Wait-Rebuild($Serve, [string] $Url, [string] $EventName, $Baseline, [string] $PageText, [string] $ExpectedError) {
@@ -131,6 +133,7 @@ function Wait-Rebuild($Serve, [string] $Url, [string] $EventName, $Baseline, [st
             $event.watch.ownerId -cne $Baseline.watch.ownerId -or $event.watch.inputRevision -le $Baseline.watch.inputRevision) {
             return $false
         }
+        Assert-True ($event.watch.hostId -ceq $Baseline.watch.hostId -and $event.watch.restartReasons -eq 0) 'A text edit restarted the C# factory.'
         $before = Get-WatchBarrier $Url
         if (!(Test-SameCompletedGeneration $before $event)) { return $false }
         $state = (Get-Http "$Url/_lithosharp/diagnostics").Content | ConvertFrom-Json
@@ -156,7 +159,7 @@ function Stop-Serve($Serve) {
 }
 
 try {
-    & (Join-Path $PSScriptRoot 'New-ToolFixture.ps1') -Site $site
+    & (Join-Path $PSScriptRoot 'New-ToolFixture.ps1') -Site $site -Framework $runtime.runtimeOptions.tfm
     $project = Join-Path $site 'ToolFixture.csproj'
     $common = @($project, '-c', 'Release')
     $cliOutput = Join-Path $fixture 'control-output'
@@ -231,6 +234,7 @@ try {
         $ack1 = Wait-Event $serve 'control-ack' { param($e) $e.requestId -eq 'stop-1' }
         Assert-True ($ack1.success -eq $true) 'First shutdown was not acked.'
         $ack2 = Wait-Event $serve 'control-ack' { param($e) $e.requestId -eq 'stop-2' }
+        Assert-True ($ack2.success -eq $true) 'Second shutdown was rejected.'
         $exit = Wait-Exit $serve
         Assert-True ($exit -eq 0) "Structured shutdown exited $exit instead of 0."
         $events = @(Get-Events $serve)
