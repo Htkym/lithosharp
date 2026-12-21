@@ -120,13 +120,8 @@ ReadRebuildWake ==
     /\ rebuild.phase = "waiting"
     /\ wake
     /\ wake' = FALSE
-    /\ rebuild' = IdleRebuild("debounce")
-    /\ UNCHANGED <<queue, reader, fence, progress>>
-
-DebounceElapsed ==
-    /\ rebuild.phase = "debounce"
     /\ rebuild' = IdleRebuild("drain")
-    /\ UNCHANGED <<queue, reader, fence, wake, progress>>
+    /\ UNCHANGED <<queue, reader, fence, progress>>
 
 DrainRebuildWake ==
     /\ rebuild.phase = "drain"
@@ -176,7 +171,6 @@ Next ==
     \/ RejectFlush
     \/ CompleteInitialBuild
     \/ ReadRebuildWake
-    \/ DebounceElapsed
     \/ DrainRebuildWake
     \/ BeginBuild
     \/ CompleteBuild
@@ -208,6 +202,6 @@ TypeOK ==
                      earlierLoss : Revisions, returnedLoss : Revisions]
        /\ wake \in BOOLEAN
        /\ progress \in [admitted : Revisions, completed : Revisions, admittedLoss : Revisions, completedLoss : Revisions]
-       /\ rebuild \in [phase : {"initial", "waiting", "debounce", "drain", "begin", "building"},
+       /\ rebuild \in [phase : {"initial", "waiting", "drain", "begin", "building"},
                        revision : Revisions, loss : Revisions]
 =============================================================================
