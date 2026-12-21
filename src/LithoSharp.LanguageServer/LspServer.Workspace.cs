@@ -244,7 +244,8 @@ public sealed partial class LspServer
         liveDocuments.TryGetValue(path, out var previous);
         HashSet<string>? ids;
         SiteDiagnostic[] errors;
-        if (previous is not null && ReferenceEquals(previous.Facts, info))
+        if (previous is not null && ReferenceEquals(previous.Facts.Body, info.Body)
+            && Equals(previous.Facts.FrontMatter.GetValueOrDefault("aliases"), info.FrontMatter.GetValueOrDefault("aliases")))
         {
             ids = previous.Headings;
             errors = previous.Errors;
@@ -338,9 +339,12 @@ public sealed partial class LspServer
             return;
         var noHeaderRequired = buffer.InspectionContext is null && declarativeRoots.Count != 0
             && FileName(buffer.Uri) is { } path && WorkspaceRoot(path) is { } root && declarativeRoots.Contains(root);
-        var diagnostics = buffer.Facts!.Diagnostics.Where(item => item.Location?.Line is not null
-            && item.Location.FilePath == buffer.Facts.SourcePath
-            && (!noHeaderRequired || item.Id != MarkdownContentDiagnosticIds.MissingFrontMatter)).Concat(document.Errors).ToList();
+        List<SiteDiagnostic> diagnostics = [];
+        foreach (var item in document.Facts.Diagnostics)
+            if (item.Location?.Line is not null && item.Location.FilePath == document.Facts.SourcePath
+                && (!noHeaderRequired || item.Id != MarkdownContentDiagnosticIds.MissingFrontMatter))
+                diagnostics.Add(item);
+        diagnostics.AddRange(document.Errors);
         if (buffer.Proofreading is { } result)
             diagnostics.AddRange(result.Findings.Select(item => item.Diagnostic).Where(item => item.Location?.Line is not null));
         foreach (var edge in document.Links.Values)
@@ -369,6 +373,6 @@ public sealed partial class LspServer
                     diagnostics.Add(new SiteDiagnostic("LMD005", SiteDiagnosticSeverity.Error,
                         $"Missing heading anchor '{link.Url}'.", link.Location));
         }
-        Publish(buffer.Uri, buffer.Version, diagnostics.Select(ToLspDiagnostic).ToArray(), buffer.OpenGeneration, clientContextGeneration);
+        Publish(buffer.Uri, buffer.Version, diagnostics, buffer.OpenGeneration, clientContextGeneration);
     }
 }

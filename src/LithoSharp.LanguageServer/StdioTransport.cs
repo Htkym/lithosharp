@@ -50,17 +50,7 @@ internal sealed class StdioTransport
                 continue;
             }
 
-            byte[]? body;
-            try
-            {
-                body = await ReadExactAsync(length.Value, cancellationToken).ConfigureAwait(false);
-            }
-            catch (SkippedMessageException)
-            {
-                Log("Discarding an overlong LSP message.");
-                continue;
-            }
-
+            var body = await ReadExactAsync(length.Value, cancellationToken).ConfigureAwait(false);
             if (body is null)
             {
                 return null;
@@ -168,31 +158,19 @@ internal sealed class StdioTransport
         }
     }
 
-    private sealed class SkippedMessageException : Exception;
-
-    private async Task<byte[]?> ReadExactAsync(int count, CancellationToken cancellationToken)
+    private async ValueTask<byte[]?> ReadExactAsync(int count, CancellationToken cancellationToken)
     {
-        // The line reader may have already buffered body bytes; drain those first.
-        while (linePending.Count < count)
+        var body = GC.AllocateUninitializedArray<byte>(count);
+        var filled = Math.Min(count, linePending.Count);
+        CollectionsMarshal.AsSpan(linePending)[..filled].CopyTo(body);
+        linePending.RemoveRange(0, filled);
+        while (filled < count)
         {
-            if (linePending.Count > maxMessageBytes)
-            {
-                linePending.Clear();
-                await DrainAsync(count, cancellationToken).ConfigureAwait(false);
-                throw new SkippedMessageException();
-            }
-
-            var read = await input.ReadAsync(lineBuffer.AsMemory(), cancellationToken).ConfigureAwait(false);
+            var read = await input.ReadAsync(body.AsMemory(filled), cancellationToken).ConfigureAwait(false);
             if (read == 0)
-            {
                 return null;
-            }
-
-            linePending.AddRange(lineBuffer.AsSpan(0, read));
+            filled += read;
         }
-
-        var body = CollectionsMarshal.AsSpan(linePending)[..count].ToArray();
-        linePending.RemoveRange(0, count);
         return body;
     }
 

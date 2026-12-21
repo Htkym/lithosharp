@@ -109,7 +109,8 @@ public sealed partial class LspServer
                     {
                         ["kind"] = "quickfix",
                         ["title"] = title,
-                        ["diagnostics"] = new JsonArray(ToLspDiagnostic(finding.Diagnostic)),
+                        ["diagnostics"] = new JsonArray(JsonValue.Create(ProtocolDiagnostic.From(finding.Diagnostic),
+                            DiagnosticJson.Default.ProtocolDiagnostic)),
                         ["data"] = new JsonObject { ["expectedText"] = edit.OriginalText },
                         ["edit"] = new JsonObject
                         {

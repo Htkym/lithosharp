@@ -154,11 +154,16 @@ public sealed partial class LspServer
     private void PublishMarkdown(DocumentBuffer buffer, long contextGeneration)
     {
         var info = buffer.Facts!;
-        var documentDiagnostics = info.Diagnostics.Where(item =>
-            item.Location is null || item.Location.FilePath == info.SourcePath).ToArray();
-        foreach (var diagnostic in documentDiagnostics.Where(item => item.Location?.Line is null))
-            StdioTransport.Log($"Diagnostic {diagnostic.Id} for '{buffer.Uri}' has no reliable source position and was not published to Problems.");
-        var incomplete = documentDiagnostics.FirstOrDefault(item => item.Id == MarkdownAnalysisAdapter.IncompleteAnalysisDiagnosticId);
+        SiteDiagnostic? incomplete = null;
+        foreach (var diagnostic in info.Diagnostics)
+        {
+            if (diagnostic.Location is { } location && location.FilePath != info.SourcePath)
+                continue;
+            if (diagnostic.Location?.Line is null)
+                StdioTransport.Log($"Diagnostic {diagnostic.Id} for '{buffer.Uri}' has no reliable source position and was not published to Problems.");
+            if (diagnostic.Id == MarkdownAnalysisAdapter.IncompleteAnalysisDiagnosticId)
+                incomplete ??= diagnostic;
+        }
         UpdateLinks(buffer);
         PublishAnalysisStatus(buffer, contextGeneration, incomplete is null ? "ready" : "unavailable",
             incomplete?.Message ?? "Markdown syntax analysis completed.");
@@ -223,8 +228,7 @@ public sealed partial class LspServer
             StdioTransport.Log($"MDX diagnostic {diagnostic.Id} for '{buffer.Uri}' has no reliable source position and was not published to Problems.");
         }
 
-        var diagnostics = result.Diagnostics.Where(diagnostic => diagnostic.Location?.Line is not null)
-            .Select(ToLspDiagnostic).ToArray();
+        var diagnostics = result.Diagnostics.Where(diagnostic => diagnostic.Location?.Line is not null).ToArray();
         lock (stateGate)
         {
             cancellationToken.ThrowIfCancellationRequested();
