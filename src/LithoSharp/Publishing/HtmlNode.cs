@@ -48,7 +48,7 @@ public sealed class HtmlNode
         return true;
     }
 
-    internal string? Attribute(string name) => Attributes?.FirstOrDefault(a => a.Name == name).Value;
+    internal string? Attribute(string name) => Attributes?.FirstOrDefault(a => a.Name.Equals(name, StringComparison.OrdinalIgnoreCase)).Value;
     public string ToHtml()
     {
         var builder = new StringBuilder();
@@ -56,7 +56,7 @@ public sealed class HtmlNode
         return builder.ToString();
     }
 
-    internal void Write(StringBuilder builder, ArticleFacts? facts)
+    internal void Write(StringBuilder builder, ArticleFacts? facts, PageReferences? navigation = null)
     {
         if (Tag.Length == 0)
         {
@@ -70,6 +70,7 @@ public sealed class HtmlNode
             return;
         }
         facts?.Enter(this);
+        navigation?.Capture(this);
         builder.Append('<').Append(Tag);
         if (Attributes is not null)
             foreach (var (key, value) in Attributes)
@@ -85,7 +86,7 @@ public sealed class HtmlNode
         }
         if (Children is not null)
             foreach (var child in Children)
-                child.Write(builder, facts);
+                child.Write(builder, facts, navigation);
         builder.Append("</").Append(Tag).Append('>');
         facts?.Exit(this);
     }

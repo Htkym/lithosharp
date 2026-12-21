@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Text;
 using LithoSharp.Searching;
 using Syntamark.Compilation;
@@ -9,6 +10,7 @@ internal sealed record Article(GuidePage Source, string Body, ArticleFacts Facts
 
 internal sealed class RenderPipeline(DocsSite site, RouteGraph routes, IReadOnlyDictionary<LithoCode, string> excerpts)
 {
+    internal ConcurrentDictionary<string, PageReferences>? Menus { get; } = site.Navigation is null ? null : new();
     private readonly string root = site.BaseUri.AbsolutePath;
     private readonly bool japanese = site.Site.Language.StartsWith("ja", StringComparison.OrdinalIgnoreCase);
     private readonly string menu = routes.Entries.Count <= 100 ? Navigation(site, routes.Entries) :
@@ -110,7 +112,16 @@ internal sealed class RenderPipeline(DocsSite site, RouteGraph routes, IReadOnly
     {
         language ??= site.Site.Language;
         var home = root;
-        var nav = site.Navigation?.Invoke(new(url, language, routes.Entries)).ToHtml() ?? menu;
+        var nav = menu;
+        if (site.Navigation is not null)
+        {
+            var writer = new StringBuilder();
+            var path = article ?? (url == root ? "index.html" : url[root.Length..]);
+            var references = new PageReferences(path);
+            site.Navigation(new(url, language, routes.Entries)).Write(writer, null, references);
+            Menus![path] = references;
+            nav = writer.ToString();
+        }
         var social = new Uri(site.BaseUri, Path.ChangeExtension(Cards.Path(url), site.Cards?.Format ?? "svg")).AbsoluteUri;
         var canonical = new Uri(site.BaseUri, url).AbsoluteUri;
         var styles = string.Concat(site.Theme.CssFiles.Select(css => new HtmlNode("link")

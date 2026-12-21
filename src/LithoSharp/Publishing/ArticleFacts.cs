@@ -1,11 +1,48 @@
 using System.Text;
 using LithoSharp.Searching;
+using LithoSharp.Quality;
 
 namespace LithoSharp;
 
-internal sealed record Reference(string Value, int Offset);
+internal sealed record Reference(string Value, int Offset, bool Embedded = false);
 
-internal sealed class ArticleFacts(GuidePage page, RouteGraph routes)
+internal class PageReferences(string source)
+{
+    internal HashSet<string> Ids { get; } = new(StringComparer.Ordinal);
+    internal List<Reference> Links { get; } = [];
+
+    internal string? Capture(HtmlNode node, GuidePage? document = null)
+    {
+        var id = node.Attribute("id");
+        if (id is not null && (string.IsNullOrWhiteSpace(id) || id.Any(char.IsWhiteSpace) || id == "docs-main" || !Ids.Add(id)))
+        {
+            var where = document?.Position(Math.Max(0, node.Offset)) ?? source;
+            throw new InvalidDataException($"{where}: LMD004 Invalid or duplicate id '{id}'.");
+        }
+        foreach (var (name, value) in node.Attributes ?? [])
+        {
+            if (value is null)
+                continue;
+            switch (name.ToLowerInvariant())
+            {
+                case "href" or "src" or "poster" or "action" or "formaction":
+                    Links.Add(new(value, node.Offset, node.Tag is "img" or "source"));
+                    break;
+                case "srcset":
+                    foreach (var image in SrcsetUrlScanner.Read(value, default))
+                        Links.Add(new(image, node.Offset, true));
+                    break;
+                case "style":
+                    foreach (var asset in CssUrlScanner.Read(value, default))
+                        Links.Add(new(asset, node.Offset, true));
+                    break;
+            }
+        }
+        return id;
+    }
+}
+
+internal sealed class ArticleFacts(GuidePage page, RouteGraph routes) : PageReferences(page.Path)
 {
     private readonly StringBuilder section = new();
     private readonly StringBuilder markdown = new();
@@ -18,8 +55,6 @@ internal sealed class ArticleFacts(GuidePage page, RouteGraph routes)
     private bool inCode;
     private bool tableCell;
     private int codeStart = -1;
-    internal HashSet<string> Ids { get; } = new(StringComparer.Ordinal);
-    internal List<Reference> Links { get; } = [];
     internal List<Heading> Toc { get; } = [];
     internal List<SearchSection> Sections { get; } = [];
     internal Dictionary<string, string> Related { get; } = new(StringComparer.Ordinal);
@@ -27,12 +62,7 @@ internal sealed class ArticleFacts(GuidePage page, RouteGraph routes)
 
     internal void Enter(HtmlNode node)
     {
-        var id = node.Attribute("id");
-        if (id is not null && (string.IsNullOrWhiteSpace(id) || id.Any(char.IsWhiteSpace) || !Ids.Add(id)))
-            throw new InvalidDataException($"{page.Position(Math.Max(0, node.Offset))}: LMD004 Invalid or duplicate id '{id}'.");
-        foreach (var (name, value) in node.Attributes ?? [])
-            if (name is "href" or "src" or "poster" && value is not null)
-                Links.Add(new(value, node.Offset));
+        var id = Capture(node, page);
         if (codeStart >= 0)
             return;
         switch (node.Tag)

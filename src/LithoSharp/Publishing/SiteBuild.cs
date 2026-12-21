@@ -90,7 +90,7 @@ internal sealed class SiteBuild
             ValidateAsset(css);
             if (!css.EndsWith(".css", StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException($"Expected a CSS file: {css}");
-            if (!disk.Any(file => file.Name == "p/" + css))
+            if (!site.Assets.ContainsKey(css) && !disk.Any(file => file.Name == "p/" + css))
                 disk.Add(("p/" + css, Input(css)));
         }
         var font = site.Cards is null ? null : Input(site.Cards.Font);
@@ -242,7 +242,7 @@ internal sealed class SiteBuild
             KnowledgeIndex.Write(site, routes, articles, files);
         QualityVerifier.CheckPaths(files);
         var warnings = articles.SelectMany(a => a.Warnings).ToArray();
-        void Validate() => QualityVerifier.Verify(site, routes, articles, files);
+        void Validate() => QualityVerifier.Verify(site, routes, articles, files, pipeline.Menus, token);
         if (preview)
         {
             Validate();
