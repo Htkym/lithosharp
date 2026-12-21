@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text.Json;
+using LithoSharp.Build;
 using LithoSharp.Quality;
 
 namespace LithoSharp;
@@ -195,7 +196,7 @@ internal sealed class AtomicPublisher : IDisposable
             return false;
         return Parallel.ForEach(candidates, (file, loop) =>
         {
-            if (Hash(File.ReadAllBytes(file.Path)) != file.Hash)
+            if (BuildInputFingerprint.FromFile(file.Path) != file.Hash)
                 loop.Stop();
         }).IsCompleted;
     }
@@ -208,7 +209,7 @@ internal sealed class AtomicPublisher : IDisposable
             var name = Path.GetRelativePath(directory, file.FullName).Replace('\\', '/');
             if (expected is null || !expected.TryGetValue(name, out var saved))
                 throw new IOException($"Refusing to replace unmanaged output '{file.FullName}'. Choose an empty output directory.");
-            if (!replacing.ContainsKey(name) && (file.Length != saved.Size || Hash(File.ReadAllBytes(file.FullName)) != saved.Sha256))
+            if (!replacing.ContainsKey(name) && (file.Length != saved.Size || BuildInputFingerprint.FromFile(file.FullName) != saved.Sha256))
                 throw new IOException($"Refusing to delete modified file '{name}'.");
         }
     }

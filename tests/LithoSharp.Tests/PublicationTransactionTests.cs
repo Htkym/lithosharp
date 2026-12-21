@@ -33,6 +33,14 @@ public sealed class PublicationTransactionTests
         await Assert.That(next.Cached).IsFalse();
         await Assert.That(File.ReadAllText(html)).Contains("Modified");
         await Assert.That(File.ReadAllBytes(Path.Combine(first.Directory, "assets/search.js")).SequenceEqual(script)).IsTrue();
+        var published = File.ReadAllBytes(html);
+        timestamp = File.GetLastWriteTimeUtc(html);
+        var modified = published.ToArray();
+        modified[^1] ^= 1;
+        File.WriteAllBytes(html, modified);
+        File.SetLastWriteTimeUtc(html, timestamp);
+        await Assert.That((await new SiteBuild().RunAsync(request, default)).Cached).IsFalse();
+        await Assert.That(File.ReadAllBytes(html).SequenceEqual(published)).IsTrue();
         File.Delete(html);
         await Assert.That((await new SiteBuild().RunAsync(request, default)).Cached).IsFalse();
         await Assert.That(File.ReadAllText(html)).Contains("Modified");

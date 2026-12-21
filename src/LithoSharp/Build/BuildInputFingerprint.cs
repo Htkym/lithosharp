@@ -13,7 +13,7 @@ internal static class BuildInputFingerprint
 
     public static string FromFile(string path)
     {
-        using var stream = OpenRead(path);
+        using var stream = File.OpenRead(path);
         EnsureRegularFile(stream.SafeFileHandle, path);
         return Convert.ToHexStringLower(SHA256.HashData(stream));
     }
@@ -40,7 +40,9 @@ internal static class BuildInputFingerprint
             fullRoot,
             fullPath);
 
-        var stream = OpenRead(fullPath, asynchronous, share);
+        var stream = new FileStream(fullPath, FileMode.Open, FileAccess.Read, share,
+            bufferSize: asynchronous ? 4096 : 81920,
+            FileOptions.SequentialScan | (asynchronous ? FileOptions.Asynchronous : FileOptions.None));
         var verified = false;
         try
         {
@@ -67,16 +69,6 @@ internal static class BuildInputFingerprint
             SiteFiles.NormalizePathComparisonIdentity(fullPath),
             GetFinalPath(handle));
     }
-
-    private static FileStream OpenRead(string path, bool asynchronous = false, FileShare share = FileShare.Read) =>
-        new(
-            path,
-            FileMode.Open,
-            FileAccess.Read,
-            share,
-            bufferSize: asynchronous ? 4096 : 81920,
-            FileOptions.SequentialScan
-                | (asynchronous ? FileOptions.Asynchronous : FileOptions.None));
 
     private static void EnsureRegularFile(SafeFileHandle handle, string path)
     {
