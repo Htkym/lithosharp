@@ -77,8 +77,10 @@ public sealed class DevServerLifecycleTests
             """);
         var articles = Directory.CreateDirectory(Path.Combine(root, "articles")).FullName;
         var assets = Directory.CreateDirectory(Path.Combine(root, "public")).FullName;
-        var page = Path.Combine(articles, "one.md");
+        var page = Path.Combine(articles, "one\u0301.md");
         await File.WriteAllTextAsync(page, "---\nroute: /one/\n---\n# One", System.Text.Encoding.UTF8);
+        var nested = Directory.CreateDirectory(Path.Combine(articles, "sub"));
+        await File.WriteAllTextAsync(Path.Combine(nested.FullName, "notes.md"), "---\nroute: [\n---\n# Unregistered");
         var initial = Path.Combine(articles, "initial.md");
         await File.WriteAllTextAsync(initial, "---\nroute: /initial/\n---\n# Initial");
         await using var serve = ServeProcess.Start(fixture);

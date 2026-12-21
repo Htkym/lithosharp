@@ -9,7 +9,8 @@ namespace LithoSharp.Tool;
 internal interface IProjectSite
 {
     Guid Id { get; }
-    Task<DocsSite> CreateAsync(bool rebuild, CancellationToken token, string? assembly = null);
+    Task<DocsSite> CreateAsync(bool rebuild, CancellationToken token, string? assembly = null,
+        IReadOnlySet<string>? addedMarkdown = null);
 }
 
 internal sealed class FactoryOutput : IDisposable

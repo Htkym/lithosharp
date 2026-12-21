@@ -91,12 +91,12 @@ internal static partial class DevServer
         var generation = 1;
         var ignored = new[] { Path.GetFullPath(request.StateDir ?? ".lithosharp", root), Path.GetFullPath(request.Output ?? "dist", root) };
         var publicRoot = Path.Combine(root, "public");
-        async Task<BuildOutput> BuildAsync(bool rebuild)
+        async Task<BuildOutput> BuildAsync(WatchBuildBatch batch)
         {
             var input = request;
             if (project is not null)
             {
-                var site = await project.CreateAsync(rebuild, stop.Token);
+                var site = await project.CreateAsync(batch.RestartReasons != 0, stop.Token, addedMarkdown: batch.AddedMarkdown);
                 Volatile.Write(ref publicRoot, Path.GetFullPath(site.PublicDir, root));
                 input = request with { Definition = site };
             }
@@ -116,11 +116,13 @@ internal static partial class DevServer
                     ".csproj" or ".props" or ".targets" => WatchRestartReason.Project,
                     _ => 0
                 };
-            progress.Invalidate((int)reasons);
+            var added = project is not null && change is WatcherChangeTypes.Created or WatcherChangeTypes.Renamed
+                && path.EndsWith(".md", StringComparison.OrdinalIgnoreCase);
+            progress.Invalidate((int)reasons, added ? path.Normalize() : null);
             changes.Writer.TryWrite(true);
         }, stop.Cancel);
         using var watcher = CreateWatcher(root, () => ignored, queue);
-        var current = new PreviewState(await BuildAsync(false), generation);
+        var current = new PreviewState(await BuildAsync(default), generation);
         var initial = progress.Witness(new(0, 0), project?.Id ?? owner, null);
         progress.Complete(new(0, 0), generation, initial, true);
         Volatile.Write(ref ignored[1], current.Site.Directory);
@@ -205,7 +207,7 @@ internal static partial class DevServer
                 {
                     if (machine)
                         Console.WriteLine(Event("rebuild-started").ToJsonString());
-                    var next = await BuildAsync(batch.RestartReasons != 0);
+                    var next = await BuildAsync(batch);
                     var refresh = !next.Cached || current.Error.Length != 0;
                     Volatile.Write(ref current, new PreviewState(next, generation));
                     if (refresh)
