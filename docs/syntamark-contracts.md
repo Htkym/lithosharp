@@ -2,7 +2,7 @@
 
 [日本語](syntamark-contracts.ja.md)
 
-LithoSharp consumes a fixed Syntamark runtime/Source pair.
+LithoSharp 6.0 pins both Syntamark runtime and Source to 3.0.0.
 The runtime provides public analysis APIs; Source embeds the portable parser in
 compiler hosts. Source is not a second copy of the runtime's public facade.
 Do not mix versions or substitute a Source package merely because its name matches.
@@ -11,8 +11,7 @@ standalone API reference and installation guide.
 
 ## Profiles and rendering
 
-`lithosharp-markdown/1` remains LithoSharp's default. `commonmark/0.31.2` and
-`syntamark-docs/2` are explicit choices. The docs profile enables native footnotes
+The Docs renderer uses `syntamark-docs/2`. The docs profile enables native footnotes
 and directive syntax. LithoSharp owns HTML rendering, heading slugs, routes and
 registered typed component execution; a parser fact does not authorize executable
 expressions or arbitrary user components. MDX has its separate trusted worker.
@@ -74,15 +73,6 @@ conformance policy and preserves unknown/raw input independently of DTO binding.
 
 The docs profile resolves footnote definitions and references from one snapshot;
 other profiles preserve their literal behavior. Duplicate definitions, unresolved
-uses and original labels remain available to the caller. LithoSharp renders the
-resolved numbers and backlinks without introducing another Markdown lexer.
+uses and original labels remain available to the caller. LithoSharp links a footnote reference to its definition in the article.
 
-Proofreading consumes explicit text regions and source mapping. It does not run
-a remote model during parsing, and a suggested change is not applied merely
-because analysis completed. The CLI requires explicit proofreading execution and
-can return an edit preview; it does not write back to a file. An applicable edit
-requires an exact native range. Line-only findings are at most `CoveringTokens`
-and do not authorize automatic replacement. The API's explicit `Apply` checks source
-identity, version, text hash and expected raw text before returning a new string.
-It does not write a file either. See [proofreading](proofreading.md),
-[reference editing](reference-editing.md) and [known limits](known-limitations.md).
+Proofreading maps findings back to source text. Run `proofread` explicitly in the CLI or review an editor quick fix when one exact current source range is available. A line-only result requires manual review. See [proofreading](proofreading.md), [reference editing](reference-editing.md) and [known limits](known-limitations.md).

@@ -72,7 +72,7 @@ and review every manual-action and unsupported entry in the report. Restore
 the MDX worker explicitly before building. No Docusaurus plugin or C# site
 factory is inferred and executed by migration.
 
-After building that project, run [`check-output`](generated-output-checks.md)
+After building that project, run [`verify-dist`](generated-output-checks.md)
 with its actual output directory and published base URL. This checks the local
 HTML/CSS, links and anchors. It does not prove route equivalence with the source
 site, recreate missing interactions, or replace browser testing of components.
