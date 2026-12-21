@@ -3,6 +3,7 @@
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { performance } from 'node:perf_hooks';
@@ -18,7 +19,7 @@ const { LspClient } = require('../out/src/lspClient.js');
 const { spawnProcess } = require('../out/src/process.js');
 const repoRoot = path.resolve(import.meta.dirname, '..', '..', '..');
 const options = { out: path.join(repoRoot, '.local', 'performance', 'editor'),
-  server: path.join(repoRoot, 'src/LithoSharp.LanguageServer/bin/Release/net10.0/LithoSharp.LanguageServer.dll'),
+  cli: '', server: path.join(repoRoot, 'src/LithoSharp.LanguageServer/bin/Release/net10.0/LithoSharp.LanguageServer.dll'),
   worker: path.join(repoRoot, 'src/LithoSharp.Mdx/worker'), samples: 100, warmup: 10,
   soak: 1000, gap: 300, timeout: 60000, languages: 'md,mdx' };
 for (let index = 2; index < process.argv.length; index++) {
@@ -32,6 +33,9 @@ for (let index = 2; index < process.argv.length; index++) {
 for (const name of ['samples', 'warmup', 'soak', 'gap', 'timeout']) {
   if (!Number.isSafeInteger(options[name]) || options[name] < 0 || (name === 'timeout' && options[name] === 0)) throw new Error(`Invalid --${name}`);
 }
+if (options.cli) options.server = options.cli;
+const serverCommand = options.server.endsWith('.dll') ? ['dotnet', path.resolve(options.server)] : [path.resolve(options.server)];
+if (options.cli) serverCommand.push('lsp');
 const languages = options.languages.split(',');
 if (!languages.length || languages.some(kind => !['md', 'mdx'].includes(kind))) throw new Error('Use --languages md,mdx');
 if (!fs.existsSync(options.server)) throw new Error(`Build the Release language server: ${options.server}`);
@@ -44,7 +48,7 @@ for (const name of ['editor-latency.json', 'editor-soak.json']) {
 const hash = file => fs.existsSync(file) ? createHash('sha256').update(fs.readFileSync(file)).digest('hex') : null;
 const command = (file, args) => { try { return execFileSync(file, args, { encoding: 'utf8', windowsHide: true, timeout: 5000 }).trim(); } catch { return null; } };
 const identity = {
-  serverSha256: hash(options.server), clientSha256: hash(clientFile), clientSourceSha256: hash(clientSource),
+  serverCommand, serverSha256: hash(options.server), clientSha256: hash(clientFile), clientSourceSha256: hash(clientSource),
   harnessSha256: hash(import.meta.filename), sourceCommit: command('git', ['-C', repoRoot, 'rev-parse', 'HEAD']),
   dotnetSdk: command('dotnet', ['--version']), node: process.version,
   workerLockSha256: languages.includes('mdx') ? hash(path.join(options.worker, 'package-lock.json')) : null,
@@ -77,25 +81,44 @@ function save() {
 function summary(samples) {
   const sorted = samples.map(sample => sample.elapsedMilliseconds).sort((a, b) => a - b);
   const p = value => sorted.length ? sorted[Math.min(sorted.length - 1, Math.ceil(value * sorted.length) - 1)] : null;
-  return { count: sorted.length, p50: p(.5), p95: p(.95), max: sorted.at(-1) ?? null, unit: 'ms' };
+  return { count: sorted.length, p50: p(.5), p95: p(.95), p99: p(.99), over5ms: sorted.filter(value => value > 5).length, max: sorted.at(-1) ?? null, unit: 'ms' };
 }
-function document(kind, size) {
+function indexedWorkspace() {
+  const root = fs.mkdtempSync(path.join(options.out, 'workspace-'));
+  fs.writeFileSync(path.join(root, 'lithosharp.json'), '{}');
+  const names = Array.from({length: 128}, (_, i) => 'chapter-' + i + '.md');
+  for (const name of names) fs.writeFileSync(path.join(root, name), '# Soak Title\n');
+  return {uri: pathToFileURL(root).href, name: 'chapters', names};
+}
+function document(kind, size, workspace) {
   const header = '---\ntitle: Soak\n---\n# Soak Title\n\n[edit](#soak-title)\n\n' + (kind === 'mdx' ? 'import Counter from "./Counter.jsx";\n\n<Counter />\n\n' : '');
-  const body = 'Paragraph with stable text and a [link](./other.md).\n\n';
-  return (header + body.repeat(Math.ceil(size / body.length))).slice(0, size);
+  const body = workspace ? workspace.names.map(name => 'Paragraph with [link](./' + name + '#soak-title).\n\n').join('')
+    : 'Paragraph with stable text and a [link](./other.md).\n\n';
+  const start = workspace ? header.replace('(#soak-title)', '(./chapter-0.md#soak-title)') : header;
+  return (start + body.repeat(Math.ceil(size / body.length))).slice(0, size);
 }
 async function growth(sink, uri, before) {
-  const start = performance.now();
-  while (!sink.sets.some(entry => entry.uri === uri && entry.seq > before)) {
-    if (performance.now() - start > options.timeout) { const error = new Error(`Timed out waiting for diagnostics: ${uri}`); error.code = 'TIMEOUT'; throw error; }
-    await new Promise(resolve => setTimeout(resolve, 5));
-  }
-  return sink.sets.find(entry => entry.uri === uri && entry.seq > before).at;
+  if (sink.latest?.uri === uri && sink.latest.seq > before) return sink.latest;
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      sink.waiter = null;
+      const error = new Error('Timed out waiting for diagnostics: ' + uri);
+      error.code = 'TIMEOUT';
+      reject(error);
+    }, options.timeout);
+    sink.waiter = event => {
+      if (event.uri !== uri || event.seq <= before) return;
+      clearTimeout(timer);
+      sink.waiter = null;
+      resolve(event);
+    };
+  });
 }
-async function open() {
-  const sink = { sets: [], logs: [], seq: 0 };
+async function open(workspace) {
+  const sink = { latest: null, waiter: null, logs: [], seq: 0 };
   let owned;
-  const client = new LspClient({ serverCommand: options.server.endsWith('.dll') ? ['dotnet', options.server] : [path.resolve(options.server)], cwd: repoRoot,
+  const client = new LspClient({ serverCommand, cwd: repoRoot,
+    workspaceFolders: workspace ? [{uri: workspace.uri, name: workspace.name}] : undefined,
     spawn: (args, cwd) => {
       const child = spawnProcess(args, cwd);
       const record = { pid: child.pid ?? null, role: 'language-server', status: 'running', rssAtStart: rss(child.pid), rssBeforeStop: null };
@@ -105,8 +128,15 @@ async function open() {
       processes.push(record); owned = record; return child;
     }, debounceMs: 0, initializationOptions: { workerDirectory: options.worker }, isTrusted: () => true,
     onLog: line => sink.logs.push(line), onState: state => sink.logs.push(`state: ${state}`),
-    onCapabilities: value => { identity.serverInitializeResult = value; } },
-  { set: (uri, diagnostics) => sink.sets.push({ uri, count: diagnostics.length, codes: diagnostics.map(item => item.code), at: performance.now(), seq: ++sink.seq }), delete: () => {}, clear: () => {} });
+    onCapabilities: value => {
+      identity.serverInitializeResult = value;
+      const version = value.capabilities?.experimental?.lithosharp?.syntamarkVersion;
+      if (version) identity.loadedSyntamark = {status: 'reported-by-server', assemblyVersion: version};
+    } },
+  { set: (uri, diagnostics) => {
+    sink.latest = {uri, codes: diagnostics.map(item => item.code), at: performance.now(), seq: ++sink.seq};
+    sink.waiter?.(sink.latest);
+  }, delete: () => {}, clear: () => {} });
   clients.push({ client, get owned() { return owned; } });
   let timer;
   try { await Promise.race([client.start(), new Promise((_, reject) => { timer = setTimeout(() => { const error = new Error('LSP initialization timeout'); error.code = 'TIMEOUT'; reject(error); }, options.timeout); })]); }
@@ -121,14 +151,25 @@ function stop(opened) {
 
 save();
 try {
-  for (const kind of languages) for (const shape of [{ name: 'burst', gap: 0 }, { name: 'spaced', gap: options.gap }, ...(kind === 'md' ? [{name: 'header', gap: 0}] : [])]) {
-    const opened = await open(); const { client, sink } = opened;
-    const uri = `file:///soak/doc.${kind}`; const base = document(kind, 50 * 1024);
+  for (const kind of languages) for (const shape of [{ name: 'burst', gap: 0 }, { name: 'spaced', gap: options.gap }, ...(kind === 'md' ? [{name: 'header', gap: 0}, {name: 'workspace', gap: 0}] : [])]) {
+    const workspace = shape.name === 'workspace' ? indexedWorkspace() : undefined;
+    const opened = await open(workspace); const { client, sink } = opened;
+    if (workspace) {
+      const probe = workspace.uri + '/probe.md';
+      client.didOpen({uri: probe, languageId: 'markdown', version: 1, text: '[missing](./absent.md)\n'});
+      let publication = await growth(sink, probe, 0);
+      while (!publication.codes.includes('LMD003')) publication = await growth(sink, probe, publication.seq);
+      client.didClose(probe);
+    }
+    const uri = (workspace?.uri ?? 'file:///soak') + '/doc.' + kind;
+    const base = document(kind, 50 * 1024, workspace);
     const target = shape.name === 'header' ? 'frontmatter' : kind === 'md' ? 'anchor' : 'label';
-    const round = { kind, target, utf16Length: base.length, shape: shape.name, status: 'running', debounceMs: 0, rawSamples: [], summary: null };
+    const round = { kind, target, indexedFiles: workspace?.names.length ?? 0, utf16Length: base.length, shape: shape.name, status: 'running', debounceMs: 0, warmupSamples: [], rawSamples: [], summary: null };
     rounds.push(round);
+    const beforeOpen = sink.seq;
     client.didOpen({ uri, languageId: kind === 'md' ? 'markdown' : 'mdx', version: 1, text: base });
-    await growth(sink, uri, 0);
+    const initial = await growth(sink, uri, beforeOpen);
+    if (workspace && initial.codes.length) throw new Error('Unexpected initial diagnostics: ' + JSON.stringify(initial.codes));
     let version = 1;
     const change = () => {
       if (target === 'frontmatter') {
@@ -137,25 +178,26 @@ try {
         client.didChange(uri, ++version, base.replace('title: Soak', 'title: ' + text + 'oak'), [{range, text}]);
         return;
       }
-      const column = target === 'anchor' ? 8 : 1;
+      const column = target === 'anchor' ? base.split('\n', 6)[5].indexOf('#soak-title') + 1 : 1;
       const text = version % 2 ? 'x' : target === 'anchor' ? 's' : 'e';
       const range = {start: {line: 5, character: column}, end: {line: 5, character: column + 1}};
       const updated = target === 'anchor' ? base.replace('#soak-title', '#' + text + 'oak-title') : base.replace('[edit]', '[' + text + 'dit]');
       client.didChange(uri, ++version, updated, [{range, text}]);
     };
-    for (let warm = 0; warm < options.warmup; warm++) { const before = sink.seq; change(); await growth(sink, uri, before); }
-    for (let edit = 0; edit < options.samples; edit++) {
-      if (shape.gap) await new Promise(resolve => setTimeout(resolve, shape.gap));
+    for (let edit = -options.warmup; edit < options.samples; edit++) {
+      if (edit >= 0 && shape.gap) await new Promise(resolve => setTimeout(resolve, shape.gap));
       const before = sink.seq; const sent = performance.now();
       change();
       const published = await growth(sink, uri, before);
-      const diagnostics = sink.sets.find(entry => entry.uri === uri && entry.seq > before).codes;
-      if (target === 'anchor' && diagnostics.includes('LMD005') !== (version % 2 === 0))
+      const diagnostics = published.codes;
+      if (target === 'anchor' && (diagnostics.includes('LMD005') !== (version % 2 === 0) || diagnostics.includes('LMD003')))
         throw new Error('The changed anchor diagnostic does not match the edited destination: ' + JSON.stringify(diagnostics));
-      if (target === 'frontmatter' && diagnostics.some(code => code.startsWith('LSM')) !== (version % 2 === 0))
+      if (target === 'frontmatter' && diagnostics.includes('LSM004') !== (version % 2 === 0))
         throw new Error('Unexpected YAML diagnostics: ' + JSON.stringify(diagnostics));
-      round.rawSamples.push({ edit, version, elapsedMilliseconds: published - sent, diagnostics });
+      const samples = edit < 0 ? round.warmupSamples : round.rawSamples;
+      samples.push({ edit, version, elapsedMilliseconds: published.at - sent, diagnostics });
     }
+    round.includingWarmup = summary([...round.warmupSamples, ...round.rawSamples]);
     round.summary = summary(round.rawSamples); round.status = options.samples ? 'completed' : 'not-run';
     client.didClose(uri); stop(opened); save();
   }
