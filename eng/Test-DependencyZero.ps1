@@ -100,6 +100,14 @@ function Inspect-JsonNode($Node, [string] $Path) {
 function Inspect-Assembly([IO.Stream] $Stream, [string] $Path) {
     $reader = [Reflection.PortableExecutable.PEReader]::new($Stream, [Reflection.PortableExecutable.PEStreamOptions]::LeaveOpen)
     try {
+        if ($Path -match '!tools/[^/]+/any/(?:compiler/)?Microsoft\.CodeAnalysis(?:\.CSharp)?\.dll$') {
+            $headers = $reader.PEHeaders
+            if (!$reader.HasMetadata -or $headers.CoffHeader.Machine -ne 'I386' -or
+                !$headers.CorHeader.Flags.HasFlag([Reflection.PortableExecutable.CorFlags]::ILOnly) -or
+                $headers.CorHeader.Flags.HasFlag([Reflection.PortableExecutable.CorFlags]::Requires32Bit)) {
+                Finding $Path 'nonportable-roslyn' $headers.CoffHeader.Machine
+            }
+        }
         if (!$reader.HasMetadata) { return @{ kind = 'native'; assemblyDefinition = $null; assemblyReferences = @() } }
         $metadata = [Reflection.Metadata.PEReaderExtensions]::GetMetadataReader($reader)
         $definitionName = $null

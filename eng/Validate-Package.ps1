@@ -185,6 +185,7 @@ if ($PackageId -eq 'LithoSharp.Tool') {
         $files = @('DotnetToolSettings.xml', 'LithoSharp.Tool.dll', 'LithoSharp.Tool.deps.json', 'LithoSharp.Tool.runtimeconfig.json',
             'LithoSharp.dll', 'LithoSharp.Mdx.dll', 'Syntamark.dll', 'AngleSharp.dll',
             'licenses/Syntamark.LICENSE.txt', 'licenses/AngleSharp.LICENSE.txt', 'licenses/THIRD-PARTY-NOTICES.md',
+            'licenses/Roslyn.LICENSE.txt', 'licenses/Roslyn.ThirdPartyNotices.rtf',
             'compiler/LithoSharp.Compiler.dll', 'compiler/LithoSharp.Compiler.runtimeconfig.json', 'compiler/LithoSharp.Compiler.deps.json',
             'compiler/Microsoft.CodeAnalysis.dll', 'compiler/Microsoft.CodeAnalysis.CSharp.dll',
             'cards/LithoSharp.Cards.dll', 'cards/LithoSharp.Cards.runtimeconfig.json', 'cards/LithoSharp.Cards.deps.json',

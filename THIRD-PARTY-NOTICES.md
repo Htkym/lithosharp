@@ -18,6 +18,13 @@ The external HTML inspector uses [AngleSharp](https://github.com/AngleSharp/Angl
 under the MIT license. The packages include the original notice in
 `licenses/AngleSharp.LICENSE.txt`.
 
+## Roslyn
+
+The CLI and API compiler redistribute Microsoft.CodeAnalysis.Common and
+Microsoft.CodeAnalysis.CSharp. The tool includes the [upstream MIT license](https://github.com/dotnet/roslyn/blob/efce03834f5f09f0113627c85de5a2fab93c0950/License.txt)
+in `licenses/Roslyn.LICENSE.txt` and the packages’ original notices in
+`licenses/Roslyn.ThirdPartyNotices.rtf`.
+
 ## Historical YamlDotNet notices
 
 - License: MIT
