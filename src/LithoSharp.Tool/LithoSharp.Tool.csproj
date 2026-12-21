@@ -9,6 +9,7 @@
     <UseAppHost Condition="'$(RuntimeIdentifier)' == ''">false</UseAppHost>
     <PublishAot Condition="'$(RuntimeIdentifier)' != '' and '$(TargetFramework)' == 'net11.0'">true</PublishAot>
     <DefineConstants Condition="'$(PublishAot)' == 'true'">$(DefineConstants);NATIVE_CLI</DefineConstants>
+    <OptimizationPreference Condition="'$(PublishAot)' == 'true'">Speed</OptimizationPreference>
     <ToolCommandName>lithosharp</ToolCommandName>
     <PackageId>LithoSharp.Tool</PackageId>
     <Version>6.0.0</Version>
