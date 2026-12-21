@@ -39,8 +39,14 @@ public sealed partial class LspServer
     {
         if (!Uri.TryCreate(uri, UriKind.Absolute, out var value) || !value.IsFile || value.IsUnc)
             return null;
-        try { return Path.GetFullPath(UriPath(uri)); }
-        catch (Exception error) when (error is ArgumentException or NotSupportedException or IOException) { return null; }
+        try
+        {
+            return Path.GetFullPath(UriPath(uri));
+        }
+        catch (Exception error) when (error is ArgumentException or NotSupportedException or IOException)
+        {
+            return null;
+        }
     }
 
     private void ConfigureWorkspace(JsonElement parameters)
@@ -194,7 +200,10 @@ public sealed partial class LspServer
         var headings = new List<Heading>(info.Headings.Count);
         foreach (var heading in info.Headings)
         {
-            try { headings.Add(ContentLoader.CreateHeading(heading.Text, heading.RawLevel, ids)); }
+            try
+            {
+                headings.Add(ContentLoader.CreateHeading(heading.Text, heading.RawLevel, ids));
+            }
             catch (InvalidDataException error)
             {
                 errors.Add(new SiteDiagnostic("LMD004", SiteDiagnosticSeverity.Error, error.Message, heading.Location));
@@ -231,7 +240,10 @@ public sealed partial class LspServer
             var decoded = Uri.UnescapeDataString(destination);
             return Path.IsPathRooted(decoded) ? default : (new LinkTarget(Path.GetFullPath(decoded, Path.GetDirectoryName(source.Path)!)), anchor);
         }
-        catch (Exception error) when (error is ArgumentException or NotSupportedException or IOException) { return default; }
+        catch (Exception error) when (error is ArgumentException or NotSupportedException or IOException)
+        {
+            return default;
+        }
     }
 
     private void UpdateLinks(DocumentBuffer buffer)

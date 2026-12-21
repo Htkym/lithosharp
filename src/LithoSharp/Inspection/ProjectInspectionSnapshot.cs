@@ -159,7 +159,7 @@ internal sealed partial class ProjectInspectionSnapshot
     internal IEnumerable<ProjectRouteCandidate> RoutesForSource(string sourcePath)
     {
         var normalized = sourcePath.Replace('\\', '/');
-        for (var start = 0; ; )
+        for (var start = 0; ;)
         {
             foreach (var candidate in routesBySource[normalized[start..]])
                 yield return candidate;

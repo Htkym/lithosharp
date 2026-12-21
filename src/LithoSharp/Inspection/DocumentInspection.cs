@@ -29,8 +29,11 @@ internal static class DocumentInspection
 
     internal static DocumentInfo? TryInspectHeader(DocumentInfo previous, string headerText)
     {
-        if (previous.MarkdownSyntax is not { Status: MdParseStatus.Complete, ProfileId: MarkdownOptions.LegacyProfile,
-            Blocks: { } blocks } analysis)
+        if (previous.MarkdownSyntax is not
+            {
+                Status: MdParseStatus.Complete, ProfileId: MarkdownOptions.LegacyProfile,
+                Blocks: { } blocks
+            } analysis)
             return null;
         var scan = MdParser.ScanFrontMatter(headerText, HeaderOptions, default);
         if (scan.State != MdFrontMatterScanState.Closed || scan.Status != MdParseStatus.Complete

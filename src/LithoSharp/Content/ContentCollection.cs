@@ -101,7 +101,9 @@ public sealed class ContentCollection<TFrontMatter, TBody>
                 continue;
             yield return new GuideSource(entry.SourcePath, markdown(entry))
             {
-                Title = metadata.Title, Route = RouteConvention(entry).PublicPath, Language = metadata.Language
+                Title = metadata.Title,
+                Route = RouteConvention(entry).PublicPath,
+                Language = metadata.Language
             };
         }
     }

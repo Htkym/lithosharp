@@ -34,7 +34,9 @@ internal static class Cards
             foreach (var (path, title) in paths)
                 cards.Add((JsonNode)new JsonObject
                 {
-                    ["site"] = site, ["title"] = title, ["path"] = System.IO.Path.Combine(folder.FullName, path)
+                    ["site"] = site,
+                    ["title"] = title,
+                    ["path"] = System.IO.Path.Combine(folder.FullName, path)
                 });
             var request = new JsonObject { ["font"] = font, ["format"] = format, ["cards"] = cards };
             var (_, exit, error) = await CompilerBridge.RunAsync(folder.FullName, "cards", "Cards", request.ToJsonString(), token);

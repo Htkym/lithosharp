@@ -63,7 +63,9 @@ internal static class SiteWorkload
             Profile = new { Template = typed ? "Docs" : "Blog", Quality = "Build verification enabled", Typed = typed },
             Prepare = new
             {
-                clean.ElapsedMilliseconds, CacheHitCount = 0, CacheMissCount = clean.GeneratedNodeCount,
+                clean.ElapsedMilliseconds,
+                CacheHitCount = 0,
+                CacheMissCount = clean.GeneratedNodeCount,
                 GeneratedFileCount = clean.ArtifactCount
             },
             Corpus = new { PageCount = count, RootDirectory = corpus, CorpusGenerator.BuildTimestamp },
@@ -93,7 +95,10 @@ internal static class SiteWorkload
             var settings = new
             {
                 site = new { title = "LithoSharp Performance Corpus", baseUrl = "https://example.test/", language = "en", timeZone = "UTC" },
-                contentDir = corpusName, outputDir = siteName, blog = true, footer
+                contentDir = corpusName,
+                outputDir = siteName,
+                blog = true,
+                footer
             };
             File.WriteAllText(config, JsonSerializer.Serialize(settings));
         }

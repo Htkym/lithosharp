@@ -94,7 +94,8 @@ public sealed class MarkdownComponentTests
         public IHtmlContent Render(VersionBadgeProps props, ComponentRenderingContext context) =>
             Html.UnsafeRaw(DocsSampleComponents.Render("version-badge", new Dictionary<string, object?>
             {
-                ["version"] = props.Version, ["stability"] = props.Stability.ToString()
+                ["version"] = props.Version,
+                ["stability"] = props.Stability.ToString()
             }).ToHtml());
     }
 

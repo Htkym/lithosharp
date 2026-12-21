@@ -194,8 +194,11 @@ public sealed class DocusaurusCorpusTests
         return await new DocsSite
         {
             Site = new() { BaseUrl = "https://example.test/mig/" },
-            ContentDir = Path.GetFileName(directory), OutputDir = output, Pages = pages,
-            Assets = assets, Renderer = new MdxRenderer(worker)
+            ContentDir = Path.GetFileName(directory),
+            OutputDir = output,
+            Pages = pages,
+            Assets = assets,
+            Renderer = new MdxRenderer(worker)
         }.BuildAsync(Path.GetDirectoryName(directory)!);
     }
 

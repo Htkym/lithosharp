@@ -144,12 +144,17 @@ public sealed partial class LspServer
                                 ["csharpPreviewCommand"] = "lithosharp preview-csharp-rename",
                                 ["edits"] = new JsonArray(plan.Edits.Select(edit => new JsonObject
                                 {
-                                    ["sourcePath"] = edit.SourcePath, ["version"] = edit.Version, ["start"] = edit.Start,
-                                    ["length"] = edit.Length, ["expectedText"] = edit.ExpectedText, ["replacement"] = edit.Replacement,
+                                    ["sourcePath"] = edit.SourcePath,
+                                    ["version"] = edit.Version,
+                                    ["start"] = edit.Start,
+                                    ["length"] = edit.Length,
+                                    ["expectedText"] = edit.ExpectedText,
+                                    ["replacement"] = edit.Replacement,
                                 }).ToArray()),
                                 ["moves"] = new JsonArray(plan.Moves.Select(move => new JsonObject
                                 {
-                                    ["sourcePath"] = move.SourcePath, ["destinationPath"] = move.DestinationPath,
+                                    ["sourcePath"] = move.SourcePath,
+                                    ["destinationPath"] = move.DestinationPath,
                                 }).ToArray()),
                                 ["projectId"] = capture.Context.ProjectId,
                                 ["projectGeneration"] = capture.Context.Snapshot.ProjectGeneration,

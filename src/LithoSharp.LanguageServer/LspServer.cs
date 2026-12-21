@@ -299,7 +299,9 @@ public sealed partial class LspServer
                     ["preflightTrustedCatalog"] = false,
                     ["project"] = new JsonObject
                     {
-                        ["resolved"] = project.Resolved, ["coreVersion"] = project.CoreVersion, ["reason"] = project.Reason,
+                        ["resolved"] = project.Resolved,
+                        ["coreVersion"] = project.CoreVersion,
+                        ["reason"] = project.Reason,
                     },
                 },
             },

@@ -238,7 +238,8 @@ internal static partial class DevServer
             var id = Guid.NewGuid();
             var channel = Channel.CreateBounded<string>(new BoundedChannelOptions(1)
             {
-                SingleReader = true, FullMode = BoundedChannelFullMode.DropOldest
+                SingleReader = true,
+                FullMode = BoundedChannelFullMode.DropOldest
             });
             clients[id] = channel;
             using var linked = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted, stoppingToken);

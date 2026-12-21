@@ -82,7 +82,9 @@ internal sealed class ArticleFacts(GuidePage page, RouteGraph routes) : PageRefe
                 markdown.Append('\n');
                 codeStart = markdown.Length;
                 break;
-            case "code": codeStart = markdown.Length; break;
+            case "code":
+                codeStart = markdown.Length;
+                break;
             case "a" when node.Attribute("href") is { } href:
                 destinations.Push(Destination(href));
                 markdown.Append('[');
@@ -91,14 +93,31 @@ internal sealed class ArticleFacts(GuidePage page, RouteGraph routes) : PageRefe
                 markdown.Append("![").Append(node.Attribute("alt")?.Replace("]", "\\]", StringComparison.Ordinal))
                     .Append("](").Append(Destination(node.Attribute("src") ?? "")).Append(')');
                 break;
-            case "br": markdown.Append("  \n"); section.Append(' '); break;
-            case "tr": markdown.Append("| "); break;
-            case "th" or "td": tableCell = true; break;
-            case "li": markdown.Append("- "); break;
-            case "button" when node.Attribute("role") == "tab": markdown.Append("\n**"); break;
-            case "blockquote" or "aside": markdown.Append("\n> "); break;
-            case "strong": markdown.Append("**"); break;
-            case "em": markdown.Append('*'); break;
+            case "br":
+                markdown.Append("  \n");
+                section.Append(' ');
+                break;
+            case "tr":
+                markdown.Append("| ");
+                break;
+            case "th" or "td":
+                tableCell = true;
+                break;
+            case "li":
+                markdown.Append("- ");
+                break;
+            case "button" when node.Attribute("role") == "tab":
+                markdown.Append("\n**");
+                break;
+            case "blockquote" or "aside":
+                markdown.Append("\n> ");
+                break;
+            case "strong":
+                markdown.Append("**");
+                break;
+            case "em":
+                markdown.Append('*');
+                break;
         }
         if (node.Tag == "code" && !inCode && node.Value is { } symbol && routes.Symbol(symbol) is not null)
             inlineSymbols.Add(symbol);
@@ -173,17 +192,30 @@ internal sealed class ArticleFacts(GuidePage page, RouteGraph routes) : PageRefe
             case "a" when node.Attribute("href") is not null:
                 markdown.Append("](").Append(destinations.Pop()).Append(')');
                 break;
-            case "strong": markdown.Append("**"); break;
-            case "em": markdown.Append('*'); break;
-            case "th" or "td": tableCell = false; markdown.Append(" | "); section.Append(' '); break;
-            case "button" when node.Attribute("role") == "tab": markdown.Append("**\n"); break;
+            case "strong":
+                markdown.Append("**");
+                break;
+            case "em":
+                markdown.Append('*');
+                break;
+            case "th" or "td":
+                tableCell = false;
+                markdown.Append(" | ");
+                section.Append(' ');
+                break;
+            case "button" when node.Attribute("role") == "tab":
+                markdown.Append("**\n");
+                break;
             case "tr":
                 markdown.Append('\n');
                 if (node.Children is { Length: > 0 } cells && cells.All(c => c.Tag == "th"))
                     markdown.Append('|').Append(string.Concat(cells.Select(_ => " --- |"))).Append('\n');
                 section.Append(' ');
                 break;
-            case "li": markdown.Append('\n'); section.Append(' '); break;
+            case "li":
+                markdown.Append('\n');
+                section.Append(' ');
+                break;
             case "p" or "h1" or "h2" or "h3" or "h4" or "h5" or "h6" or "aside" or "blockquote" or "div":
                 markdown.Append("\n\n");
                 section.Append(' ');

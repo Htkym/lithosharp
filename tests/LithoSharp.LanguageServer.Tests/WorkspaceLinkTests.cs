@@ -265,7 +265,8 @@ public sealed class WorkspaceLinkTests
 
             void Change(string uri, int version, string text) => client.SendNotification("textDocument/didChange", new
             {
-                textDocument = new { uri, version }, contentChanges = new[] { new { text } },
+                textDocument = new { uri, version },
+                contentChanges = new[] { new { text } },
             });
 
             async Task Expect(int version, string? code)

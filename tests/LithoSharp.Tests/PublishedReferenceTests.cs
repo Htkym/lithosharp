@@ -71,7 +71,7 @@ public sealed class PublishedReferenceTests
         var files = await new DocsSite
         {
             Pages = [new("page.md", "# Guide\n\n[Menu](#site-menu)")],
-            Navigation = _ => Element("nav", new HtmlNode("a","Start").With(("href","page.html#guide")))
+            Navigation = _ => Element("nav", new HtmlNode("a", "Start").With(("href", "page.html#guide")))
                 .With(("id", "site-menu"))
         }.BuildAsync(workspace.Root);
         await Assert.That(files).Contains("page.html");

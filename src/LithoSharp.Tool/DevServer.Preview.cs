@@ -83,7 +83,8 @@ internal static partial class DevServer
         var root = Path.GetDirectoryName(request.Project)!;
         var changes = Channel.CreateBounded<bool>(new BoundedChannelOptions(1)
         {
-            SingleReader = true, FullMode = BoundedChannelFullMode.DropWrite
+            SingleReader = true,
+            FullMode = BoundedChannelFullMode.DropWrite
         });
         var compiler = new SiteBuild(preview: true, mdx: new Mdx.MdxRenderer());
         var hub = new ReloadHub();
@@ -182,7 +183,7 @@ internal static partial class DevServer
         startup["basePath"] = current.Site.BasePath;
         startup["siteBasePath"] = current.Site.BasePath;
         startup["routes"] = new JsonArray(current.Site.Files.Select(p => (JsonNode)new JsonObject
-            { ["path"] = p, ["publicPath"] = current.Site.BasePath + PublicPath(p) }).ToArray());
+        { ["path"] = p, ["publicPath"] = current.Site.BasePath + PublicPath(p) }).ToArray());
         if (machine)
             Console.WriteLine(startup.ToJsonString());
         else
@@ -193,7 +194,9 @@ internal static partial class DevServer
         {
             await foreach (var signal in changes.Reader.ReadAllAsync(stop.Token))
             {
-                while (changes.Reader.TryRead(out _)) { }
+                while (changes.Reader.TryRead(out _))
+                {
+                }
                 var batch = progress.BeginBuild();
                 var previous = project?.Id ?? owner;
                 var success = false;

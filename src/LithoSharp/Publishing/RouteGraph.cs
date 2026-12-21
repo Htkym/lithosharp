@@ -26,7 +26,8 @@ internal sealed class RouteGraph
                 }
         }
         Entries = pages.Select(p => new NavigationEntry(this[p].PublicPath, p.Title,
-            p.Path.Contains('/') ? p.Path[..p.Path.IndexOf('/')] : config.Site.Title) { Description = p.Description }).ToArray();
+            p.Path.Contains('/') ? p.Path[..p.Path.IndexOf('/')] : config.Site.Title)
+        { Description = p.Description }).ToArray();
     }
 
     internal Uri Origin => config.BaseUri;

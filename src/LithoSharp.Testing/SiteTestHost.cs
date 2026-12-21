@@ -59,7 +59,7 @@ public sealed class SiteTestHost : IAsyncDisposable
                 ? SiteRoute.ForDirectoryIndex(name[..^10], definition.Site.BaseUrl)
                 : SiteRoute.ForFile(name, definition.Site.BaseUrl)).ToArray();
             host.Result = new SiteGenerationResult(host.OutputDirectory, result.Files)
-                { Routes = routes };
+            { Routes = routes };
             host.Diagnostics = BuildDiagnostics.Read(string.Join('\n', result.Warnings), SiteDiagnosticSeverity.Warning);
             return host;
         }
