@@ -27,8 +27,7 @@ internal sealed class RenderPipeline(DocsSite site, RouteGraph routes, IReadOnly
         var writer = new StringBuilder();
         var facts = new ArticleFacts(page, routes);
         new HtmlNode("h1", page.Title).With(("id", top)).Write(writer, facts);
-        var topAliases = page.Source?.AnchorAliases.Where(pair => pair.Value == top).Select(pair => pair.Key) ?? [];
-        foreach (var alias in page.Aliases.Concat(topAliases).Concat(page.OldIds.Where(pair => pair.Value == top).Select(pair => pair.Key)).Select(a => a.TrimStart('#')).Where(a => a != top).Distinct(StringComparer.Ordinal))
+        foreach (var alias in page.Aliases.Concat(page.AliasesFor(top)).Select(a => a.TrimStart('#')).Where(a => a != top).Distinct(StringComparer.Ordinal))
             new HtmlNode("span").With(("id", alias), ("aria-hidden", "true")).Write(writer, facts);
         if (page.Component is { } component)
             component.Write(writer, facts);

@@ -7,7 +7,8 @@ namespace LithoSharp;
 internal sealed class MarkdownNodes(DocsSite site, GuidePage page, RouteGraph routes, IReadOnlyDictionary<MarkdownCodeNode, string> excerpts)
 {
     private MarkdownFootnoteRenderPlan Footnotes => field ??= MarkdownFootnoteRenderPlan.Create(page.Blocks,
-        page.Headings.Values.Select(h => h.Id).Concat(page.OldIds.Keys).Concat(page.Aliases).ToArray(), default);
+        page.Headings.Values.Select(h => h.Id).Concat(page.OldIds.Keys).Concat(page.Aliases)
+            .Concat(page.Source?.AnchorAliases.Keys ?? []).ToArray(), default);
 
     internal IEnumerable<HtmlNode> Convert(IReadOnlyList<MarkdownBlock> blocks, bool strip)
     {
@@ -46,9 +47,7 @@ internal sealed class MarkdownNodes(DocsSite site, GuidePage page, RouteGraph ro
             if (block is MarkdownHeadingNode heading)
             {
                 var id = page.Headings[heading].Id;
-                var aliases = page.Source?.AnchorAliases.AsEnumerable() ?? [];
-                foreach (var alias in aliases.Concat(page.OldIds).Where(kv => kv.Value == id)
-                    .Select(kv => kv.Key).Except(page.Aliases, StringComparer.Ordinal))
+                foreach (var alias in page.AliasesFor(id).Except(page.Aliases, StringComparer.Ordinal))
                     yield return new HtmlNode("span").With(("id", alias), ("aria-hidden", "true"));
             }
             yield return node.Located(block.Span.Start, block.Span.Length);

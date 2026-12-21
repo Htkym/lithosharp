@@ -89,6 +89,11 @@
     "generated-api--生成api": "generated-api",
     "static-content-source-generators--静的コンテンツのsource-generator": "static-content-source-generators"
   },
+  "reference/en/syntamark-contracts/": {
+    "incremental-sessions": "editing-and-proofreading",
+    "source-positions-and-selected-analysis": "source-positions-and-incomplete-results",
+    "yaml-footnotes-and-proofreading": "editing-and-proofreading"
+  },
   "reference/en/typed-yaml-collections/": {
     "typed-yaml-collections": "migrate-a-yaml-collection"
   },
@@ -96,7 +101,8 @@
     "ビルドグラフ": "ビルドの処理順"
   },
   "reference/ja/cli/": {
-    "構造化出力と-1x-の互換性": "構造化出力と1.xの互換性"
+    "構造化出力と-1x-の互換性": "構造化出力と1xの互換性",
+    "構造化出力と1.xの互換性": "構造化出力と1xの互換性"
   },
   "reference/ja/code-example-verification/": {
     "文書のコード例を検証する": "api-リファレンスを生成してコード例を検査する"
@@ -121,6 +127,15 @@
   "reference/ja/proofreading/": {
     "任意の校正": "日本語を校正する"
   },
+  "reference/ja/syntamark-contracts/": {
+    "section": "プロファイルと描画",
+    "section-1": "原文の位置と解析の中断",
+    "section-2": "編集と校正",
+    "yaml": "編集と校正",
+    "yaml脚注校正": "編集と校正",
+    "原文の位置と選択解析": "原文の位置と解析の中断",
+    "増分セッション": "編集と校正"
+  },
   "reference/ja/typed-markdown-collections/": {
     "リーダーライター属性の移行": "読み書きと属性の移行"
   },
@@ -128,39 +143,45 @@
     "型付き-yaml-コレクション": "yaml-コレクションの移行"
   },
   "samples/en/samples-lithosharp-docssample/": {
-    "lithosharp-docs-sample": "lithosharp.docssample",
+    "lithosharp-docs-sample": "lithosharpdocssample",
+    "lithosharp.docssample": "lithosharpdocssample",
     "testing": "from-a-c-model-to-checked-output",
     "what-it-shows": "from-a-c-model-to-checked-output"
   },
   "samples/en/samples-lithosharp-mdxsample/": {
-    "mdx-and-react-sample": "lithosharp.mdxsample"
+    "lithosharp.mdxsample": "lithosharpmdxsample",
+    "mdx-and-react-sample": "lithosharpmdxsample"
   },
   "samples/en/samples-lithosharp-sample/": {
-    "lithosharp-blog-sample": "lithosharp.sample",
-    "run-it": "lithosharp.sample",
-    "testing": "lithosharp.sample",
-    "what-it-shows": "lithosharp.sample"
+    "lithosharp-blog-sample": "lithosharpsample",
+    "lithosharp.sample": "lithosharpsample",
+    "run-it": "lithosharpsample",
+    "testing": "lithosharpsample",
+    "what-it-shows": "lithosharpsample"
   },
   "samples/ja/samples-lithosharp-docssample/": {
-    "lithosharp-docs": "lithosharp.docssample",
-    "lithosharp-docs-サンプル": "lithosharp.docssample",
+    "lithosharp-docs": "lithosharpdocssample",
+    "lithosharp-docs-サンプル": "lithosharpdocssample",
+    "lithosharp.docssample": "lithosharpdocssample",
     "section-1": "cの型定義から生成物の検査まで",
     "section-2": "cの型定義から生成物の検査まで",
     "このサンプルで示すもの": "cの型定義から生成物の検査まで",
     "ファクトリのテスト": "cの型定義から生成物の検査まで"
   },
   "samples/ja/samples-lithosharp-mdxsample/": {
-    "mdx-react": "lithosharp.mdxsample",
-    "mdx-と-react-のサンプル": "lithosharp.mdxsample"
+    "lithosharp.mdxsample": "lithosharpmdxsample",
+    "mdx-react": "lithosharpmdxsample",
+    "mdx-と-react-のサンプル": "lithosharpmdxsample"
   },
   "samples/ja/samples-lithosharp-sample/": {
-    "lithosharp-blog": "lithosharp.sample",
-    "lithosharp-blog-サンプル": "lithosharp.sample",
-    "section": "lithosharp.sample",
-    "section-1": "lithosharp.sample",
-    "section-2": "lithosharp.sample",
-    "サンプルで示すこと": "lithosharp.sample",
-    "ファクトリのテスト": "lithosharp.sample",
-    "実行": "lithosharp.sample"
+    "lithosharp-blog": "lithosharpsample",
+    "lithosharp-blog-サンプル": "lithosharpsample",
+    "lithosharp.sample": "lithosharpsample",
+    "section": "lithosharpsample",
+    "section-1": "lithosharpsample",
+    "section-2": "lithosharpsample",
+    "サンプルで示すこと": "lithosharpsample",
+    "ファクトリのテスト": "lithosharpsample",
+    "実行": "lithosharpsample"
   }
 }
