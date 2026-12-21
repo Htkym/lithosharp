@@ -118,12 +118,10 @@ internal static class DocumentInspection
         var bodyLine = locator.GetLineAndColumn(bodyOffset).Line;
         if (MarkdownAnalysisAdapter.IncompleteDiagnostic(analysis, sourcePath, bodyLine) is { } incomplete)
             diagnostics.Add(incomplete);
-        var headings = MarkdownAnalysisAdapter.InspectionHeadings(analysis, cancellationToken, bodyOffset);
-        var reuse = previous is not null && ReferenceEquals(analysis, previous.MarkdownSyntax) && previous.BodyStartLine == bodyLine
-            ? previous : null;
-        var links = reuse is null ? MarkdownAnalysisAdapter.InspectionLinks(analysis, cancellationToken, bodyOffset) : [];
-        diagnostics.AddRange(LithoLimits.MapDiagnostics(analysis, sourcePath, bodyLine,
-            includeCompatibilityAdvisories: options?.EnableCompatibilityAdvisory == true, cancellationToken: cancellationToken));
+        var facts = previous is not null && ReferenceEquals(analysis, previous.MarkdownSyntax) && previous.BodyStartLine == bodyLine
+            ? previous.Body : InspectBody(analysis, locator, sourcePath, bodyOffset, bodyLine,
+                options?.EnableCompatibilityAdvisory == true, cancellationToken);
+        diagnostics.AddRange(facts.Diagnostics);
         if (isOkf && header.Status == MdParseStatus.Complete && header.State is MdFrontMatterScanState.Absent or MdFrontMatterScanState.Closed)
         {
             _ = OkfDocumentValidation.FrontMatter(input!.InputKind, input.InputPath ?? sourcePath,
@@ -137,10 +135,10 @@ internal static class DocumentInspection
                     span is { } value ? Locate(locator, sourcePath, new SourceSpan(value.Start, value.Length)) : new SiteSourceLocation(sourcePath),
                     category.ToString(), null)));
             if (input.InputKind == ContentInputKind.Log)
-                foreach (var heading in headings.Where(static heading => heading.RawLevel == 2))
+                foreach (var heading in facts.Headings.Where(static heading => heading.RawLevel == 2))
                     if (!OkfDocumentValidation.IsLogDate(heading.Text))
                         diagnostics.Add(new SiteDiagnostic("OKF008", SiteDiagnosticSeverity.Error,
-                            "Log date headings must use a valid YYYY-MM-DD date.", Locate(locator, sourcePath, heading.Span), OkfDiagnosticCategory.Structure.ToString(), null));
+                            "Log date headings must use a valid YYYY-MM-DD date.", heading.Location, OkfDiagnosticCategory.Structure.ToString(), null));
         }
         var semanticDocument = isOkf ? null : CurrentSemanticDocument(project, sourcePath, parsedMapping);
         var componentSchemas = markdownOptions.Components?.Schemas ?? options?.Project?.MarkdownComponents ?? [];
@@ -212,12 +210,7 @@ internal static class DocumentInspection
         return new DocumentInfo(
             options?.DocumentId ?? sourcePath,
             sourcePath,
-            DocumentSemantics.TitleOf(headings),
-            headings.Select(heading => new DocumentHeadingInfo(heading.Text, heading.Id, heading.RawLevel, heading.OutputLevel,
-                Locate(locator, sourcePath, heading.Span))
-            { LocalKey = heading.LocalKey }).ToArray(),
-            reuse?.Links ?? links.Select(link => new DocumentLinkInfo(link.RawText, link.Url, link.Title, link.IsImage, Locate(locator, sourcePath, link.Span))).ToArray(),
-            reuse?.Assets ?? links.Where(link => link.IsImage).Select(link => new DocumentAssetInfo(link.Url, Locate(locator, sourcePath, link.Span))).ToArray(),
+            facts,
             route,
             components?.Components.Select(component => new DocumentComponentInfo(component.Name, Locate(locator, sourcePath, component.Span))).ToArray() ?? [],
             frontMatter,
@@ -239,10 +232,27 @@ internal static class DocumentInspection
             BodyStartLine = bodyLine,
             MarkdownComponents = componentSchemas,
             SemanticAssessments = semanticAssessments,
-            Sections = (analysis.Sections ?? []).Select(section => new DocumentSectionInfo(section.LocalKey,
-                section.ParentLocalKey, section.HeadingLocalKey, section.SubtreeSpan is { } span
-                    ? Locate(locator, sourcePath, new SourceSpan(span.Start + bodyOffset, span.Length)) : null)).ToArray(),
         };
+    }
+
+    private static DocumentBodyInfo InspectBody(MdAnalysisResult analysis, SourceText locator, string sourcePath,
+        int bodyOffset, int bodyLine, bool compatibilityAdvisories, CancellationToken cancellationToken)
+    {
+        var headings = MarkdownAnalysisAdapter.InspectionHeadings(analysis, cancellationToken, bodyOffset);
+        var links = MarkdownAnalysisAdapter.InspectionLinks(analysis, cancellationToken, bodyOffset);
+        return new DocumentBodyInfo(
+            DocumentSemantics.TitleOf(headings),
+            headings.Select(heading => new DocumentHeadingInfo(heading.Text, heading.Id, heading.RawLevel, heading.OutputLevel,
+                Locate(locator, sourcePath, heading.Span))
+            { LocalKey = heading.LocalKey }).ToList().AsReadOnly(),
+            links.Select(link => new DocumentLinkInfo(link.RawText, link.Url, link.Title, link.IsImage,
+                Locate(locator, sourcePath, link.Span))).ToList().AsReadOnly(),
+            links.Where(link => link.IsImage).Select(link => new DocumentAssetInfo(link.Url,
+                Locate(locator, sourcePath, link.Span))).ToList().AsReadOnly(),
+            (analysis.Sections ?? []).Select(section => new DocumentSectionInfo(section.LocalKey,
+                section.ParentLocalKey, section.HeadingLocalKey, section.SubtreeSpan is { } span
+                    ? Locate(locator, sourcePath, new SourceSpan(span.Start + bodyOffset, span.Length)) : null)).ToList().AsReadOnly(),
+            LithoLimits.MapDiagnostics(analysis, sourcePath, bodyLine, compatibilityAdvisories, cancellationToken));
     }
 
     private static DocumentSemanticDocument? CurrentSemanticDocument(ProjectInspectionSnapshot? project,

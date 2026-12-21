@@ -130,15 +130,20 @@ internal static class CompatibilityAdvisoryOption
     }
 }
 
+internal sealed record DocumentBodyInfo(
+    string? Title,
+    IReadOnlyList<DocumentHeadingInfo> Headings,
+    IReadOnlyList<DocumentLinkInfo> Links,
+    IReadOnlyList<DocumentAssetInfo> Assets,
+    IReadOnlyList<DocumentSectionInfo> Sections,
+    IReadOnlyList<SiteDiagnostic> Diagnostics);
+
 internal sealed class DocumentInfo
 {
     internal DocumentInfo(
         string documentId,
         string sourcePath,
-        string? title,
-        IReadOnlyList<DocumentHeadingInfo> headings,
-        IReadOnlyList<DocumentLinkInfo> links,
-        IReadOnlyList<DocumentAssetInfo> assets,
+        DocumentBodyInfo body,
         string? route,
         IReadOnlyList<DocumentComponentInfo> components,
         IReadOnlyDictionary<string, object?> frontMatter,
@@ -151,10 +156,7 @@ internal sealed class DocumentInfo
     {
         DocumentId = documentId;
         SourcePath = sourcePath;
-        Title = title;
-        Headings = Array.AsReadOnly(headings.ToArray());
-        Links = Array.AsReadOnly(links.ToArray());
-        Assets = Array.AsReadOnly(assets.ToArray());
+        Body = body;
         Route = route;
         Components = Array.AsReadOnly(components.ToArray());
         FrontMatter = frontMatter;
@@ -170,11 +172,13 @@ internal sealed class DocumentInfo
 
     public string SourcePath { get; }
 
-    public string? Title { get; }
+    internal DocumentBodyInfo Body { get; }
 
-    public IReadOnlyList<DocumentHeadingInfo> Headings { get; }
+    public string? Title => Body.Title;
 
-    internal IReadOnlyList<DocumentSectionInfo> Sections { get; init; } = [];
+    public IReadOnlyList<DocumentHeadingInfo> Headings => Body.Headings;
+
+    internal IReadOnlyList<DocumentSectionInfo> Sections => Body.Sections;
 
     internal Syntamark.YamlDocument? FrontMatterSyntax { get; init; }
 
@@ -193,9 +197,9 @@ internal sealed class DocumentInfo
 
     internal IReadOnlyList<LithoSharp.Documentation.DocumentSemanticAssessment> SemanticAssessments { get; init; } = [];
 
-    public IReadOnlyList<DocumentLinkInfo> Links { get; }
+    public IReadOnlyList<DocumentLinkInfo> Links => Body.Links;
 
-    public IReadOnlyList<DocumentAssetInfo> Assets { get; }
+    public IReadOnlyList<DocumentAssetInfo> Assets => Body.Assets;
 
     public string? Route { get; }
 

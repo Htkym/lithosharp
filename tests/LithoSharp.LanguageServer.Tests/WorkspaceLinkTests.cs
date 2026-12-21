@@ -171,4 +171,42 @@ public sealed class WorkspaceLinkTests
             return message.GetProperty("params").GetProperty("diagnostics");
         }
     }
+
+    [Test]
+    public async Task HeaderEditsRefreshAliasesAndOnlyRebaseUnchangedBodyWhenItsLineMoves()
+    {
+        await using var client = LspTestClient.Start();
+        var id = client.NextId();
+        client.SendRequest(id, "initialize", new { capabilities = new { } });
+        await client.WaitForAsync(message => message.TryGetProperty("id", out var value) && value.GetString() == id);
+        client.SendNotification("initialized", new { });
+        const string uri = "file:///proj/header.md";
+        const string text = "---\ntitle: Article\naliases: [old]\n---\n# Guide\n\n[link](#old)\n\nSee [^a]\n";
+        client.SendNotification("textDocument/didOpen", new { textDocument = new { uri, version = 1, text, languageId = "markdown" } });
+        await Verify(1, null, 8);
+        Edit(2, 10, 13, "different");
+        await Verify(2, 6, 8);
+        Edit(3, 0, 20, "title2: Value\naliases: [third]");
+        await Verify(3, 7, 9);
+        Edit(4, 10, 15, "old", 3);
+        await Verify(4, null, 9);
+
+        void Edit(int version, int start, int end, string text, int line = 2) => client.SendNotification("textDocument/didChange", new
+        {
+            textDocument = new { uri, version },
+            contentChanges = new[] { new { range = new { start = new { line, character = start }, end = new { line, character = end } }, text } },
+        });
+
+        async Task Verify(int version, int? missing, int footnote)
+        {
+            var message = await client.WaitForAsync(message => message.TryGetProperty("method", out var method)
+                && method.GetString() == "textDocument/publishDiagnostics"
+                && message.GetProperty("params").GetProperty("version").GetInt64() == version);
+            var diagnostics = message.GetProperty("params").GetProperty("diagnostics").EnumerateArray()
+                .ToDictionary(item => item.GetProperty("code").GetString()!,
+                    item => item.GetProperty("range").GetProperty("start").GetProperty("line").GetInt32());
+            await Assert.That(diagnostics["LIT001"]).IsEqualTo(footnote);
+            await Assert.That(diagnostics.GetValueOrDefault("LMD005", -1)).IsEqualTo(missing ?? -1);
+        }
+    }
 }

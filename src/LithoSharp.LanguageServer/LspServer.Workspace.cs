@@ -242,7 +242,7 @@ public sealed partial class LspServer
         }
         IndexedDocument current;
         if (previous is not null && ReferenceEquals(previous.Context, buffer.InspectionContext)
-            && ReferenceEquals(previous.Facts.Links, info.Links)
+            && ReferenceEquals(previous.Facts.Body, info.Body)
             && (previous.Paragraph is null || previous.Paragraph.Line == buffer.Paragraph?.Line))
         {
             current = new(buffer, ids, errors, previous.Links, previous.Targets);
