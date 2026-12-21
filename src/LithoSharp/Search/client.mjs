@@ -4,7 +4,8 @@
     if (!cache.has(url)) {
       const pending = fetch(url, {mode: 'same-origin', cache: 'no-cache'}).then(response => {
         if (!response.ok) throw new Error('Search unavailable');
-        return response.json();
+        return url.endsWith('.bin') ?
+          new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).json() : response.json();
       }).catch(error => {
         if (cache.get(url) === pending) cache.delete(url);
         throw error;
@@ -57,7 +58,8 @@
 
   function* matches(posting) {
     if (Array.isArray(posting)) {
-      yield* posting;
+      let packed = 0;
+      for (const delta of posting) yield packed += delta;
     } else {
       const bytes = atob(posting);
       for (let i = 0; i < bytes.length; i++) {
@@ -81,7 +83,7 @@
       if (occupied) {
         const id = bucket(token, occupied.length * 8);
         if (!(occupied.charCodeAt(id >> 3) & (1 << (id & 7)))) return undefined;
-        terms = await load(new URL('search/i' + id + '.json', index).href);
+        terms = await load(new URL('search/i' + id + '.bin', index).href);
       }
       return Object.hasOwn(terms, token) ? terms[token] : undefined;
     }));
@@ -99,7 +101,7 @@
     const ranked = [...scores].sort((a, b) => b[1] - a[1] || a[0] - b[0]);
     const hits = await Promise.all(ranked.slice(0, limit).map(async ([id]) => {
       const row = header.entries ? header.entries[id] :
-        (await load(new URL('search/s' + Math.floor(id / header.group) + '.json', index).href))[id % header.group];
+        (await load(new URL('search/s' + Math.floor(id / header.group) + '.bin', index).href))[id % header.group];
       const [url, title, heading, body] = row;
       return {url, title: heading && heading !== title ? title + ' · ' + heading : title, body};
     }));

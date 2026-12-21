@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.Globalization;
+using System.IO.Compression;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
@@ -9,10 +10,8 @@ namespace LithoSharp.Searching;
 
 internal sealed record SearchSection(string Url, string Title, string Heading, string Text);
 
-internal static partial class SearchIndexer
+internal static class SearchIndexer
 {
-    private const int GroupSize = 4;
-
     internal static string Script
     {
         get
@@ -22,21 +21,114 @@ internal static partial class SearchIndexer
         }
     }
 
-    internal static Dictionary<string, byte[]> Build(IReadOnlyList<SearchSection> sections, int pageCount)
+    internal static Dictionary<string, byte[]> Build(IReadOnlyList<SearchSection> sections, int pageCount) =>
+        new SearchSession().Build(sections, pageCount);
+}
+
+internal sealed partial class SearchSession
+{
+    private const int GroupSize = 4;
+    private readonly Dictionary<string, List<int>> terms = new(StringComparer.Ordinal);
+    private SearchSection[] previous = [];
+
+    internal Dictionary<string, byte[]> Build(IReadOnlyList<SearchSection> sections, int pageCount)
     {
         var rows = sections.OrderBy(s => s.Url, StringComparer.Ordinal).ToArray();
-        var terms = new Dictionary<string, List<int>>(StringComparer.Ordinal);
-        for (var id = 0; id < rows.Length; id++)
+        try
         {
-            var section = rows[id];
-            Index(terms, section.Heading, id * 4 + 3);
-            Index(terms, section.Title, id * 4 + 2);
-            Index(terms, section.Text, id * 4 + 1);
+            var changed = Remap(rows);
+            var partitions = Math.Clamp(changed.Count / 24, 1, Environment.ProcessorCount);
+            if (partitions == 1)
+            {
+                if (changed.Count != 0)
+                    Merge(Prepare(0));
+            }
+            else
+            {
+                var batches = new Dictionary<string, List<int>>[partitions];
+                Parallel.For(0, partitions, partition => batches[partition] = Prepare(partition));
+                foreach (var batch in batches)
+                    Merge(batch);
+            }
+            previous = rows;
+
+            Dictionary<string, List<int>> Prepare(int partition)
+            {
+                var batch = new Dictionary<string, List<int>>(StringComparer.Ordinal);
+                for (var i = partition * changed.Count / partitions; i < (partition + 1) * changed.Count / partitions; i++)
+                {
+                    var id = changed[i];
+                    var section = rows[id];
+                    Index(batch, section.Heading, id * 4 + 3);
+                    Index(batch, section.Title, id * 4 + 2);
+                    Index(batch, section.Text, id * 4 + 1);
+                }
+                return batch;
+            }
+        }
+        catch
+        {
+            previous = [];
+            terms.Clear();
+            throw;
         }
 
+        return Write(rows, pageCount);
+    }
+
+    private List<int> Remap(SearchSection[] rows)
+    {
+        var changed = new List<int>();
+        var ids = new int[previous.Length];
+        Array.Fill(ids, -1);
+        var old = 0;
+        for (var id = 0; id < rows.Length; id++)
+        {
+            while (old < previous.Length && string.CompareOrdinal(previous[old].Url, rows[id].Url) < 0)
+                old++;
+            if (old < previous.Length && previous[old] == rows[id])
+                ids[old++] = id;
+            else
+                changed.Add(id);
+        }
+        foreach (var (term, entries) in terms)
+        {
+            var next = 0;
+            for (var i = 0; i < entries.Count; i++)
+            {
+                var entry = entries[i];
+                var id = ids[entry >> 2];
+                if (id != -1)
+                    entries[next++] = id * 4 + (entry & 3);
+            }
+            if (next == 0)
+                terms.Remove(term);
+            else
+                entries.RemoveRange(next, entries.Count - next);
+        }
+        return changed;
+    }
+
+    private void Merge(Dictionary<string, List<int>> batch)
+    {
+        foreach (var (term, additions) in batch)
+        {
+            if (terms.TryAdd(term, additions))
+                continue;
+            var entries = terms[term];
+            var keepOrder = entries[^1] < additions[0];
+            entries.AddRange(additions);
+            if (!keepOrder)
+                entries.Sort();
+        }
+    }
+
+    private Dictionary<string, byte[]> Write(SearchSection[] rows, int pageCount)
+    {
         var files = new Dictionary<string, byte[]>(StringComparer.Ordinal);
         var output = new ArrayBufferWriter<byte>();
         using var writer = new Utf8JsonWriter(output, new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping });
+        using var compressed = new MemoryStream();
         if (pageCount <= 100)
         {
             writer.WriteStartObject();
@@ -50,7 +142,7 @@ internal static partial class SearchIndexer
         else
         {
             var bucketCount = 16;
-            while (bucketCount < 16384 && bucketCount * 8 < terms.Count)
+            while (bucketCount < 16384 && bucketCount * 4 < terms.Count)
                 bucketCount *= 2;
 
             var occupied = new byte[bucketCount / 8];
@@ -58,13 +150,13 @@ internal static partial class SearchIndexer
             {
                 occupied[group.Key / 8] |= (byte)(1 << (group.Key % 8));
                 WriteTerms(group);
-                Save($"search/i{group.Key}.json");
+                Save($"search/i{group.Key}.bin");
             }
 
             for (var first = 0; first < rows.Length; first += GroupSize)
             {
                 WriteEntries(rows.AsSpan(first, Math.Min(rows.Length - first, GroupSize)));
-                Save($"search/s{first / GroupSize}.json");
+                Save($"search/s{first / GroupSize}.bin");
             }
 
             writer.WriteStartObject();
@@ -80,7 +172,17 @@ internal static partial class SearchIndexer
         void Save(string name)
         {
             writer.Flush();
-            files.Add(name, output.WrittenSpan.ToArray());
+            if (name.EndsWith(".bin", StringComparison.Ordinal))
+            {
+                compressed.SetLength(0);
+                using (var gzip = new GZipStream(compressed, CompressionLevel.Fastest, leaveOpen: true))
+                    gzip.Write(output.WrittenSpan);
+                files.Add(name, compressed.ToArray());
+            }
+            else
+            {
+                files.Add(name, output.WrittenSpan.ToArray());
+            }
             output.ResetWrittenCount();
             writer.Reset(output);
         }
@@ -103,21 +205,29 @@ internal static partial class SearchIndexer
         void WriteTerms(IEnumerable<KeyValuePair<string, List<int>>> postings)
         {
             writer.WriteStartObject();
-            foreach (var (token, matches) in postings)
+            foreach (var (token, matches) in postings.OrderBy(pair => pair.Key, StringComparer.Ordinal))
             {
                 writer.WritePropertyName(token);
                 if (matches.Count * 8 >= rows.Length)
                 {
                     var weights = new byte[(rows.Length + 3) / 4];
                     foreach (var packed in matches)
-                        weights[packed >> 4] |= (byte)((packed & 3) << ((packed >> 1) & 6));
+                    {
+                        var id = packed / 4;
+                        var weight = packed % 4;
+                        weights[id / 4] |= (byte)(weight << (id % 4 * 2));
+                    }
                     writer.WriteBase64StringValue(weights);
                 }
                 else
                 {
                     writer.WriteStartArray();
+                    var last = 0;
                     foreach (var packed in matches)
-                        writer.WriteNumberValue(packed);
+                    {
+                        writer.WriteNumberValue(packed - last);
+                        last = packed;
+                    }
                     writer.WriteEndArray();
                 }
             }
@@ -161,8 +271,8 @@ internal static partial class SearchIndexer
                 var word = value.Slice(match.Index, match.Length);
                 Add(word);
                 var spelling = original.AsSpan(from + match.Index, match.Length);
-                var part = 0;
-                for (var i = 1; i < spelling.Length; i++)
+                var part = word.StartsWith("--", StringComparison.Ordinal) ? 2 : 0;
+                for (var i = part + 1; i < spelling.Length; i++)
                 {
                     var split = char.IsUpper(spelling[i]) && (char.IsLower(spelling[i - 1]) || char.IsDigit(spelling[i - 1])
                         || (i + 1 < spelling.Length && char.IsLower(spelling[i + 1]) && char.IsUpper(spelling[i - 1])));

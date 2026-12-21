@@ -17,16 +17,15 @@ for (const [query, target] of cases) {
   const requests = [];
   let header;
   const search = runInNewContext(source.toString('utf8'), {
-    atob, URL,
+    atob, URL, Response, DecompressionStream,
     async fetch(url) {
       assert.ok(url.startsWith(root), url);
       const file = url.slice(root.length);
-      assert.match(file, /^(?:search-index|search\/[is]\d+)\.json$/u);
+      assert.match(file, /^(?:search-index\.json|search\/[is]\d+\.bin)$/u);
       const bytes = await readFile(path.join(dist, file));
       requests.push({file, size: bytes.length});
-      const response = JSON.parse(bytes);
-      if (file === 'search-index.json') header = response;
-      return {ok: true, json: () => response};
+      if (file === 'search-index.json') header = JSON.parse(bytes);
+      return new Response(bytes);
     }
   });
   const index = root + 'search-index.json';
