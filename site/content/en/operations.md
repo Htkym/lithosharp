@@ -1,24 +1,24 @@
 ---
 title: Operations and verification
-supported_version: "5.0"
-prerequisites: [quickstart]
+supported_version: "6.0"
 ---
 
-Use `DocumentationVerification.VerifySnippetsAsync` to verify code examples with explicitly mapped tests.
+Use the same public URL for local generation and deployment. For a project hosted in `/manual/`, include that path in `site.baseUrl`.
 
-A snippet requires evidence of executed passing tests. A successful process exit,
-an inspection without execution, skipped tests or a stale previous result does
-not prove current success. Snippet and translation results
-do not create OKF trust attestations.
+## Publish a build
 
-Generated-output quality checks cover links, anchors and configured policies.
-Inspect diagnostics at the original source location and related include or target
-locations. Unknown source precision must remain unknown. Use JSON or SARIF
-diagnostics for CI according to the [diagnostic contract](../../reference/en/diagnostics/).
+```sh
+lithosharp build --emit-deploy-manifest deploy.json
+```
 
-The build graph tracks source, configuration, transformations and output owners.
-Compare full, warm and edited builds with the same declared inputs; a cache hit
-is not permission to omit a validation outcome. Output publication is transactional,
-but deploying files to a host is a separate operation.
+The CLI checks the staged output before replacing `dist/`. The manifest lists paths, byte counts, content types and SHA-256 checksums. Upload the files under `dist/`. Keep the manifest and the `.lithosharp/` state directory outside the public root.
 
-Use [migration](../migration/) when comparing an existing 2.x deployment.
+## Validate without replacing the current site
+
+Use `lithosharp build --dry-run` for a change you want to inspect before publishing. To inspect an existing directory after transferring it, run the following command.
+
+```sh
+lithosharp verify-dist -o dist --base-url https://example.org/manual/
+```
+
+Use `LithoSharp.Testing` to make assertions about selected pages in your own tests. Include a URL below the deployment path, a heading link and a page in each supported language.

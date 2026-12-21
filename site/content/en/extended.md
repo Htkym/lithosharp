@@ -1,18 +1,18 @@
 ---
 title: Extended workflows
-supported_version: "5.0"
-prerequisites: [quickstart]
+supported_version: "6.0"
 ---
 
-Use their actual sample projects and prerequisites before enabling them.
+Choose an extension according to the content you need to publish.
 
-| Workflow | Source and detailed guide | Boundary |
-|---|---|---|
-| Project templates | `LithoSharp.ProjectTemplates`, [distribution](../../reference/en/distribution/) | Choose docs/blog/MDX/empty; generated projects still require restore |
-| Blog and publication | `samples/LithoSharp.Sample`, [quickstart](../../reference/en/quickstart/) | Explicit dates, environments, feeds and output paths |
-| MDX/React and offline | `samples/LithoSharp.MdxSample`, [MDX](../../reference/en/mdx/) | Trusted Node/worker restoration and declared dependencies |
-| YAML collections | [typed YAML](../../reference/en/typed-yaml-collections/) | Dedicated typed mapping loader; not an arbitrary YAML serializer |
-| C# layout and theme | [layout contract](../../reference/en/layout-css-contract/) | Match layout/CSS regions and declared renderer identity |
-| Docusaurus import | [migration guide](../../reference/en/docusaurus-migration/) | Inspect the migration report; unresolved or unsupported constructs need review |
-| Output and testing | `LithoSharp.Testing`, [testing](../../reference/en/testing/) | Generated-output checks, isolated fixtures and explicit baselines |
-| Performance | [performance](../../reference/en/performance/) | Controlled same-machine measurements; no speed claim from a smoke check |
+| Workflow | Starting point |
+|---|---|
+| C# site | [Docs sample](/samples/en/samples-lithosharp-docssample/) |
+| Blog | Set `blog` to `true` and review the [sample](/samples/en/samples-lithosharp-sample/) |
+| Interactive React and MDX | [MDX sample](/samples/en/samples-lithosharp-mdxsample/) and [MDX guide](/reference/en/mdx/) |
+| Regression tests | [Testing library](/api/en/lithosharp.testing/) |
+| Editor | [VS Code and the language server](tooling.md) |
+
+## Enable MDX selectively
+
+Use `LithoSharp.Mdx` for documents that require MDX. The optional renderer uses a Node.js worker. Review the source and dependencies before authorizing restoration or execution. Ordinary Markdown pages use the built-in renderer.

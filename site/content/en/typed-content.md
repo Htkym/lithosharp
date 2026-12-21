@@ -1,30 +1,18 @@
 ---
 title: Typed content and references
-supported_version: "5.0"
-prerequisites: [quickstart]
+supported_version: "6.0"
 ---
 
-`WebsiteModels.cs` declares `ExampleFrontMatter` and a static collection with
-`InputRoot = "examples"`. The project supplies its Markdown inputs as
-`AdditionalFiles`, with one entry ID and one route per file. The generator emits
-the binder, schema, catalog and typed references. `FromCatalog` checks runtime
-membership against those declarations before loading the content.
+Use a C# model when a collection needs more structure than a title and a body. This site groups its two examples under one model, `ExampleFrontMatter`.
 
-The [running English example](../../examples/en/typed-content/) uses a required title,
-an enum and `ContentRequiredWhen("status", "Published")` on `SupportedVersion`.
-Member aliases use `ContentName`; ignored members use `ContentIgnore`.
-The reader rejects duplicate or colliding names, unsupported YAML constructs and
-invalid typed values. A partial parse does not prove a valid mapping.
+## Declare the input contract
 
-Ordinary handbook pages use `DocumentSemanticRuleSet.Documentation`: published
-pages require `supported_version`; `prerequisites` refer to documents in the same
-collection, version and locale. The `quickstart` prerequisite on this page is an
-actual reference. Missing or unpublished targets are diagnosed only with adequate
-evidence. Unknown publication or incomplete coverage can return `Deferred`.
-OKF metadata follows its separate policy.
+Add the `LithoSharp` package and pass your Markdown inputs to the compiler as `AdditionalFiles`. Set `LithoSharpCollection`, `LithoSharpId` and `LithoSharpRoute` for each file. Mark a partial class with `StaticContentCollection` to generate the catalog and binder.
 
-Do not instantiate content DTOs to produce editor completions. Explicit trusted
-inspection exports static schema descriptors; typing consumes those descriptors.
-Changing C# schema definitions or input membership invalidates the relevant evidence.
-The complete schema and catalog contract is in the repository's
-[generator guide](https://github.com/Htkym/lithosharp/blob/main/src/LithoSharp.Generators/README.md).
+The example schema requires a title and locale. A published example also needs a supported version. Compare the [C# model](https://github.com/Htkym/lithosharp/blob/main/site/WebsiteModels.cs) with the [published example](/examples/en/typed-content/).
+
+## Convert a collection to pages
+
+`MarkdownContentCollectionLoader<T>.FromCatalog` reads the catalog and invokes the generated binder. Check the result before using the collection. Call `ToPages` with a body selector and an explicit publication time, then add the returned sources to `DocsSite.Pages`.
+
+The snippet on the example page uses a `csharp verify` fence. The compiler reads the indicated C# file and checks it before publishing. The example tests compile the same source.

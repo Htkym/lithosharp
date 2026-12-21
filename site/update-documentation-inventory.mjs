@@ -9,7 +9,7 @@ const repository = path.dirname(site);
 const compare = (left, right) => left < right ? -1 : left > right ? 1 : 0;
 const files = [];
 function walk(directory, depth = 0) {
-    if (depth > 4) return;
+    if (depth > 4 || !existsSync(path.join(repository, directory))) return;
     for (const item of readdirSync(path.join(repository, directory), { withFileTypes: true })) {
         if (['bin', 'obj', 'node_modules', '.git', '.local', 'history'].includes(item.name)) continue;
         const relative = path.posix.join(directory, item.name);
@@ -68,19 +68,6 @@ function guide(id) {
 const editorPath = 'extensions/lithosharp-vscode/package.json';
 const editor = JSON.parse(readFileSync(path.join(repository, editorPath), 'utf8'));
 const configurations = [editor.contributes.configuration].flat().flatMap(item => Object.entries(item.properties));
-const templates = [];
-function scanTemplates(directory) {
-    for (const entry of readdirSync(path.join(repository, directory), { withFileTypes: true })) {
-        const relative = path.posix.join(directory, entry.name);
-        if (entry.isDirectory()) scanTemplates(relative);
-        else if (relative.endsWith('/.template.config/template.json')) {
-            const template = JSON.parse(readFileSync(path.join(repository, relative), 'utf8'));
-            templates.push({ ...receipt(relative), identity: template.identity, shortName: template.shortName,
-                symbols: Object.keys(template.symbols ?? {}).sort() });
-        }
-    }
-}
-scanTemplates('templates/LithoSharp.ProjectTemplates/content');
 const diagnosticSources = [];
 const diagnosticIds = new Set();
 function scanDiagnostics(directory) {
@@ -106,7 +93,7 @@ const sourceSurfaces = {
     cli: { source: receipt(cliPath), usage: [...help.matchAll(/^\s+lithosharp ([^\r\n]+)/gm)].map(match => match[1].trim()), guides: guide('cli') },
     editor: { source: receipt(editorPath), commands: editor.contributes.commands.map(command => command.command).sort(),
         settings: configurations.map(([id, definition]) => ({ id, type: definition.type, default: definition.default })).sort((a, b) => compare(a.id, b.id)), guides: guide('language-server') },
-    templates: { entries: templates.sort((a, b) => compare(a.identity, b.identity)), guides: guide('distribution') },
+    distribution: { packages: JSON.parse(readFileSync(path.join(repository, 'eng/release-packages.json'), 'utf8')).map(entry => entry.id).sort(), guides: guide('distribution') },
     diagnostics: { ids: [...diagnosticIds].sort(), sources: diagnosticSources.sort((a, b) => compare(a.path, b.path)), guides: guide('diagnostics') }
 };
 const historicalSources = files.filter(file => file.startsWith('docs/history/')).sort().map(file => ({ ...receipt(file),
@@ -114,7 +101,10 @@ const historicalSources = files.filter(file => file.startsWith('docs/history/'))
 const inventory = { schemaVersion: 1, sourceVersion: JSON.parse(readFileSync(path.join(repository, 'eng/version-matrix.json'), 'utf8')).lithosharpTarget.split('.').slice(0, 2).join('.'), locales: ['en', 'ja'], implementationHashEncoding: 'utf8-with-lf',
     entries, historicalSources, apiContracts, sourceSurfaces };
 const output = path.join(site, 'documentation-inventory.json');
-const serialized = JSON.stringify(inventory, null, 2) + '\n';
+const serialized = '{\n' + Object.entries(inventory).map(([key, value]) => {
+    const rows = Array.isArray(value) ? '[\n    ' + value.map(item => JSON.stringify(item)).join(',\n    ') + '\n  ]' : JSON.stringify(value);
+    return '  ' + JSON.stringify(key) + ': ' + rows;
+}).join(',\n') + '\n}\n';
 if (process.argv.includes('--write')) writeFileSync(output, serialized);
 else assert.equal(readFileSync(output, 'utf8'), serialized, 'Public documentation/API inventory changed; review the source pairs and explicitly regenerate with --write.');
 console.log(`Public documentation inventory: ${entries.length} paired sources; ${apiContracts.length} API contract files.`);

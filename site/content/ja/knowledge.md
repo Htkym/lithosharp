@@ -1,24 +1,13 @@
 ---
 title: Open Knowledge Format
-supported_version: "5.0"
-prerequisites: [quickstart]
+supported_version: "6.0"
 ---
 
-Open Knowledge Format（OKF）は、YAML メタデータを付けた Markdown 文書と関連ファイルをまとめる形式です。
-LithoSharp 4.0.0 では、ローカルにある OKF 0.2 と 0.3 のバンドルの調査、検証、エクスポート、サイト生成をプレビュー機能として利用できます。
+Open Knowledge Format（OKF）のバンドルでは、概念、出典、メタデータを Markdown で記述します。公開前にローカルのバンドルを検査できます。
 
 ## バンドルのバージョンを選ぶ
 
-バンドルのルートに `index.md` を置き、YAML フロントマターに
-`okf_version: "0.2"` または `okf_version: "0.3"` を記述してください。
-引用符は必須です。これは LithoSharp で OKF を検証してサイトを生成するときの要件です。
-通常の Markdown には必要ありません。既存の規則を保つには 0.2 を選びます。0.3 には次の違いがあります。
-
-- 信頼性は現在有効な検証記録から判定します。過去の検証記録は履歴として残ります。日付だけの値は UTC の 0 時として扱います。
-- 相対パスは、メタデータを記述した文書から解決します。バンドルのルートを再検索しません。
-  先頭にスラッシュがある場合はルートから解決します。概念同士の参照はグラフの辺となり、補助ファイルや出典の範囲を示す説明とは区別します。
-- 型を指定していない Markdown は概念として扱いません。名前がドットで始まるファイルとディレクトリはバンドルの対象外です。
-  予約ファイルの `log.md` にフロントマターは書けません。
+バンドル直下の `index.md` の YAML ヘッダーに、`okf_version: "0.2"` または `okf_version: "0.3"` を記入します。0.3 では、出典の相対パスを記載した文書の場所から解決します。先頭がスラッシュのパスはバンドルのルートを指します。
 
 ## ローカルのバンドルを確認する
 
@@ -27,15 +16,10 @@ lithosharp okf inspect --input knowledge --format json
 lithosharp okf validate --input knowledge --format sarif
 ```
 
-入力例、厳格な検査、元のバイト列を保持したエクスポートは[OKF ガイド](../../reference/ja/open-knowledge-format/)を参照してください。
-未対応のバージョンや YAML 機能は、仕様に適合したとは報告しません。エディター上の診断や参照編集には 0.3 の規則を適用しません。
-計算の実行、実行結果の証明、参照先 URL からの取得は行いません。
+この検査で確認するのは構造と参照先です。記載内容の根拠は別途確認してください。
 
 ## Docs にバンドルを表示する
 
-公式サイトの[ナレッジの例](../../knowledge/index.html)では 0.2 の規則を使います。
-サイトファクトリは `OkfBundle.ReadAsync` で読み込み、`RenderDocs` で文書と取得済みの補助ファイルを公開します。
-検証記録を読めても、記述内容が事実であるとは限りません。
+[サンプルのバンドル](/knowledge/index.html)には、バージョン 0.2 の英語と日本語の Markdown 原稿が含まれます。サイトのファクトリが各原稿に言語と公開先を指定し、`GuideSource` として登録します。
 
-Agent Ready は、公開済みのページの Markdown と発見用のリンクを配信する、別のオプションです。
-公開する内容は[Agent Ready ガイド](../../reference/ja/agent-ready/)で確認してください。
+公開した記事をバンドルとして出力するには、サイトの設定で `okf` を有効にします。`knowledge/` は出力用に空けてください。通常の Markdown ファイルについては[インデックスのガイド](/reference/ja/agent-ready/)をご覧ください。

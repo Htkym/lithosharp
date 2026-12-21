@@ -5,68 +5,68 @@
   "reviews": [
     {
       "id": "api",
-      "sourceSha256": "2a64b0d456e5ad737f132eaf51f95f8fa25a51024b533922340e43634bb06de1",
-      "translationSha256": "47e13ff7a7e123990164dd0b766985230c90c7e97323c0e7fbf678ca684baff4"
+      "sourceSha256": "ad845e1759981ce702103427a82242e237f1255cd57e0ddb186a9a429e18da4d",
+      "translationSha256": "ac9e66a279393ee29447a0915938247026a5545b6aed92eaffcf9dbac824234a"
     },
     {
       "id": "documentation",
-      "sourceSha256": "eb478cf974c38ac17a68e2ed8c4c4a50d058a7bf09fcba61937e213ab4a88c48",
-      "translationSha256": "05ed2cd5d19bb7d57bd273ea556d947181589b7846775679897adf552bbcd634"
+      "sourceSha256": "56a4d65cec52f9e0b270ef09d51085219a86808cf4d5891ac46f7ede97e23c86",
+      "translationSha256": "b64b43c91ab5448bea3ea12df811dabc17564649557ee4c7e5d6ecc9fa299070"
     },
     {
       "id": "extended",
-      "sourceSha256": "06c62c26a3ecdd6fa56f5ac9d6ac8baaef6a00bda5aa6e5465c725d3049c8c1a",
-      "translationSha256": "c42d5177a2ad223520d6373c83dfab5f0d2c81117d9f8367598333a3f9b53c77"
+      "sourceSha256": "7789ccecbfe937815e18b12b31671503f3ed61a33ae252ba1b7a67addfe6aa1f",
+      "translationSha256": "64bdda3a9018eebeca94601edcd673187a2521eec57d35cd238ddcb4d958bd80"
     },
     {
       "id": "features",
-      "sourceSha256": "84b4a05f6f6f3af77e9de5a8d053be4fff214b03dc2fec03253369dd424ef0a2",
-      "translationSha256": "781631981e932d2132211b4a523ef16461d7c859a9eef5f3e78e79c98a5e0223"
+      "sourceSha256": "eda634320765903895f6e3b0b2f557a737db8a0af95664fe508d98b918968a68",
+      "translationSha256": "b943854ab1fd344d4d142847f1182ffa31f4aa53bdfb1b420b719a6e66e7f3e5"
     },
     {
       "id": "images",
-      "sourceSha256": "010686c36fa9a41436f7961185979e8cb7ff7cb90017a5faa57f1a8d30ac0247",
-      "translationSha256": "0092e7ade5fa2eb0ee361137fe28f578cab7e02a730adc010578f773d27ac95f"
+      "sourceSha256": "0b5950d28f11d99d21d366b621176da49fbd6bda987dbea0283e0ba65c9e12a5",
+      "translationSha256": "ebe7e1b162af2b3e0b48307047652ee020a6e0bed809b1997bdd86ba364db648"
     },
     {
       "id": "introduction",
-      "sourceSha256": "fdfa3909ed392f32fd73c79a899006019bde15ec5c47f3c3bc1bce4317f5ab3e",
-      "translationSha256": "b4b002526e53b0cb05862b9e799e41ab235270658d4e8f0a520d4b5a3e09de21"
+      "sourceSha256": "28b4002169f6d2623574937f202768b51d50d7a7b47cd968e057c9792957d8a5",
+      "translationSha256": "72911899ce1de673a61ceada97e3eda4ba22db1f14aa4e3d8f485e4440e582a8"
     },
     {
       "id": "knowledge",
-      "sourceSha256": "996cee3b3038113d260d714f09f7a1a4f8000a893661e1fc3b732ec47ae1b6fa",
-      "translationSha256": "b9de535fe3c367bf4e1500aac1a682f334574c1a9d95e1a7850274db842948b0"
+      "sourceSha256": "fe543704688d640323d5aa6b420acdab228dd68a4138d084b8bd9603547e82c8",
+      "translationSha256": "c58d591e54daeb97c0f1c0dd5c5e0bc6cf4aa917dd575f24e62998302d5825ef"
     },
     {
       "id": "migration",
-      "sourceSha256": "6094952f38377852af73fa302cfec41a7c308ed1eea8930b0a3b0f6632df1df8",
-      "translationSha256": "f9268a46a7dba04aef09a5e323250dc48cbfdd1d514440745e1b5170f8018826"
+      "sourceSha256": "cd27c2f3851b215dd685765cba094322fc5a65433807caa5499ec684875cfb3b",
+      "translationSha256": "b1d6f41ff1592a7558521c72aef11674d993789e0827b1fe0c5a91961358132c"
     },
     {
       "id": "operations",
-      "sourceSha256": "ce75d5568fc53fc3d229a76dd51aa6b33a14cb031af9a9159c3b99dc805de8a9",
-      "translationSha256": "2982e80c541862222bc3faf5c017a2a399c844a845c5ae77672b6bd1da3ac7f1"
+      "sourceSha256": "1f0d6f92aa78fec6830db48ad138cd1db85af746a82faed21fb575979851dc64",
+      "translationSha256": "523a055da712f0554873596f514fe191b820b687591f42e4b9cf51e6bc11882f"
     },
     {
       "id": "profiles",
-      "sourceSha256": "529702f341bb6ef6257501d622bbd18e350af41fd23f472246f8919ba0ff72e3",
-      "translationSha256": "7060a2f903b9fdab75ea7320c816416cdd7ba6be2e3a267910a641e809040a96"
+      "sourceSha256": "2a44eaacf1368d559cb7d04cfbe016d054f0e0de560bef5fc9388133e2063c61",
+      "translationSha256": "4abeb71709c04a346fae372fde99c8fbaddcea1674ec34f6563545949f8cef0a"
     },
     {
       "id": "quickstart",
-      "sourceSha256": "b76828ad1a76c27db301e8aa107af0519d25684a7110c80d948be444120dc2a0",
-      "translationSha256": "4cd183c8db774f948cc05cff97a76090e3d9d9328ac7fddc4426c96b373a5a9f"
+      "sourceSha256": "fabf9e1793487ac275807cde8eb711337725a6474994994881695293d2c6d7e2",
+      "translationSha256": "d3857c92953d8773eebb06c1c615b829b2979ea1540cdf77822155328a69a152"
     },
     {
       "id": "tooling",
-      "sourceSha256": "f907299ca811878ac7e21e06aa37e1294b1bfe244ad206a2a7eee8d88248133a",
-      "translationSha256": "142b6861c610cbf2d509c42d6241df33119a17c7c900b2413ad7b727a691bacd"
+      "sourceSha256": "d05f7d1b6992e964ee7894b061fa812f503757ba1bc4d9614b1491d9e8f1c998",
+      "translationSha256": "fe58474c1a60b3037e8b66f41233ba25f561ef348ff5276b302aa057958a843d"
     },
     {
       "id": "typed-content",
-      "sourceSha256": "0a3fb762344e8ca6a23586328a8c3ad23b2f0c4a473f2dfcf89624d1e4f1f139",
-      "translationSha256": "7060b437391766c30bf923ec4d086eddeec7cb8824fa23aba913a8576026ce0e"
+      "sourceSha256": "41355e48984dbd801ee60e821011cb8fe9dcdaae71383dd4c45c789173cb819e",
+      "translationSha256": "193728999b4115f7bb00465fab11eb1ef5c16978cd13876621159c0b767b2f8a"
     }
   ],
   "reviewUpdates": [
@@ -79,5 +79,6 @@
       "translationSha256": "0834705ebab4a83f5bcf7c594cad244b1a4c1ebecbb1fa223fe1106601e440ec",
       "scope": "Removed internal coverage IDs and revision/source-inventory review mechanics from the final two paragraphs. Kept guide/example navigation, API origin and the non-exhaustive-test caveat. The changed EN/JP text was independently compared; local Yomiyasu source/material checks and final-byte verification completed. Unchanged text retains its prior review. AGY proofreading remains a separate pending publication gate."
     }
-  ]
+  ],
+  "comparison": "v6 English and Japanese handbook checked together by the authoring agent"
 }

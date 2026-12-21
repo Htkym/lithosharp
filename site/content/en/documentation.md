@@ -1,27 +1,16 @@
 ---
 title: Documentation, languages and search
-supported_version: "5.0"
-prerequisites: [quickstart]
+supported_version: "6.0"
 ---
 
-`DocumentationSite` registers a `handbook` collection with two `DocumentVariant`
-inputs: `4.0/en` under `en/`, and `4.0/ja` under `ja/`. Shared document IDs connect
-language targets; an explicit `MissingDocumentPolicy.Error` rejects missing pairs.
-Adding a version requires its own source input and route prefix. A label does not
-turn current text into archived documentation.
+Set `site.language` to the site's default language. A C# factory can set `GuideSource.Language` on individual pages. Here, `en/quickstart/` and `ja/quickstart/` are two complete documents. The language control uses the shared document ID to find the other translation.
 
-`DocsSiteTemplate` and `DocsPageLayout` supply navigation and the page structure.
-`Browser.Search = true` enables local partitions for the current collection,
-version and locale. Search data derives from the final published page bodies,
-including rendered component and included-source text. It does not expose draft
-content merely because the input was discovered.
+## Navigation and aliases
 
-Use the language control to visit the same document in Japanese. Use the sidebar,
-table of contents and normal links to navigate; the published HTML remains usable
-without progressive JavaScript navigation. Check search and keyboard behavior in
-the generated output as part of accessibility review.
+`DocsSite.Navigation` receives the current URL, language and all resolved entries. The menu groups those entries by collection. It uses `HtmlNode` to mark the current page, open its group and link to the matching language.
 
-`translation-reviews.json` records the exact reviewed English and Japanese byte
-hashes. `DocumentTranslationReview` consumes those records; the build never
-refreshes them. A later source or translation edit makes the record stale until
-another explicit review. These records do not attest to technical correctness.
+A heading such as `## First steps {#setup}` fixes its anchor at `setup`. Assign an older ID to that anchor through `GuideSource.AnchorAliases` when moving an existing document. The link check catches a missing target during generation.
+
+## Search
+
+Set `template.enableHeaderSearch` to `true`. Local search opens a matching section within a published article. To check a translated site, test a heading in each language and follow its result from the public base path.

@@ -24,8 +24,15 @@ public sealed class VersionBadgeProps
     public required string Version { get; init; }
 }
 
-public sealed class VersionBadge : ISiteComponent<VersionBadgeProps>
+internal static class WebsiteComponents
 {
-    public IHtmlContent Render(VersionBadgeProps props, ComponentRenderingContext context) =>
-        Html.UnsafeRaw("<span class=\"version-badge\">" + Html.Encode(props.Version) + "</span>");
+    internal static HtmlNode Render(string name, IReadOnlyDictionary<string, object?> attributes)
+    {
+        if (name != "version-badge")
+            throw new InvalidDataException($"Unknown component '{name}'.");
+        var result = GeneratedBadges.Binder.Bind(attributes);
+        if (!result.IsSuccess || result.Value is not { } badge)
+            throw new InvalidDataException(string.Join("\n", result.Diagnostics.Select(d => d.Message)));
+        return new HtmlNode("span", "v" + badge.Version).With(("class", "website-version"));
+    }
 }

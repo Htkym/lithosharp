@@ -53,8 +53,9 @@
   ],
   "example": {
     "sourcePath": "examples/source/WebsiteExamples.cs",
-    "sourceSha256": "56671dbe4f6103909b32d21a092f1a6d2fe796f6f81a5da8d1d155adbb2b856a",
+    "sourceSha256": "0a3a6a1f09e7d3369121bafc8339072285b52d175d99153e6b871fe8c37d61e7",
     "translationPath": "api/ja/WebsiteExamples.xml",
-    "translationSha256": "f8d41316f727b29f93f3b0edd83cac1446bbafeeb8c0f98bd6d7a93fb17b014c"
+    "translationSha256": "f8d41316f727b29f93f3b0edd83cac1446bbafeeb8c0f98bd6d7a93fb17b014c",
+    "comparison": "v6 agent review against compiler XML"
   }
 }

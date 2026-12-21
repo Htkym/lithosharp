@@ -1,57 +1,31 @@
-# LithoSharp のサイトソース
+# LithoSharp 公式サイトのソース
 
 [English](README.md)
 
-このパッケージ利用プロジェクトは、英日ハンドブック、詳細ガイド、パッケージとサンプルの文書、実行時ライブラリの API リファレンスを生成します。
+公式サイトは、英日版ハンドブック、リポジトリの文書、実例、ナレッジ記事、API リファレンスを 1 つの `DocsSite` にまとめています。自分のサイトを作成する場合は、[クイックスタート](../docs/quickstart.ja.md)をご覧ください。
 
-## サイトをビルドする
+## 公式サイトをビルドする
 
-この手順は公式サイトを開発する方向けです。
-公開済みパッケージで自分のサイトを作る場合は、[クイックスタート](../docs/quickstart.ja.md)を参照してください。
-
-`site/global.json` の SDK、宣言検査に使う Node、PowerShell 7 を用意します。
+`site/global.json` で指定した SDK、Node.js、PowerShell 7 を用意します。NuGet で 6.0.0 が公開された後は、リポジトリのルートで次のコマンドを実行できます。
 
 ```powershell
-node site/validate-coverage.mjs
-./site/Build.ps1 -Output <new-directory>
+./site/Build.ps1 -BaseUrl https://htkym.github.io/lithosharp/
 ```
 
-選択した Syntamark の組が別のフィードにある場合、`PackageFeed` には配列を渡せます。
-スクリプトは NuGet の配布物と、その Generator のメタデータを使い、実装プロジェクトは参照しません。
-Windows では短い `-WorkDirectory` を使います。復元の前に、展開後のパスの長さを検査します。
+手元で作成したパッケージを試す場合は、フィードとバージョンを指定します。パッケージの組ごとに、サイトの外にある短いパスを新しい作業ディレクトリとして指定してください。
 
-スクリプトは利用プロジェクトと対応付けたテストをビルドし、生成出力の品質を検査します。
-さらに、ソースを取り込む二つのフェンスを、実行したテストで検証します。
-デプロイや、公開・翻訳レビューの基準の更新は行いません。
-ホストやサブパスを明示して検査するには、`-BaseUrl` を渡します。
-`example.invalid` は、プレビュー用に予約した既定値です。
-生成器は出力をトランザクションで更新し、ソースツリーの再帰的な削除は行いません。
+```powershell
+./site/Build.ps1 -LithoSharpVersion 6.0.0 -PackageFeed @('artifacts/packages', 'eng/markdown/feed') -WorkDirectory .tmp/site-work -Output .tmp/site-output -BaseUrl https://htkym.github.io/lithosharp/
+```
 
-`feature-coverage.json` は、機能 ID を公開 API、英日ページ、サンプル、制約に対応付けます。
-既存サンプルや参照だけのワークフローには、個別の検証が必要です。
-`documentation-inventory.json` には、正式な英日原稿、公開 API の契約ファイル、
-CLI の使い方、エディターのコマンドと設定、テンプレート、診断 ID を記録します。
-`PublicDocumentation` は同じ原稿をサイトへ投影し、別に管理するガイドの複製は作りません。
+スクリプトは、サイトとテストの依存関係を個別のロックファイルで復元し、指定した CLI をインストールします。実例のテストに続いて `lithosharp build` を 1 回実行します。ビルド時には掲載するコード例をコンパイルし、一時出力を検査します。ナビゲーション、言語の対応、旧アンカー、API の翻訳、Markdown の出力、配信マニフェストの全項目も検査します。公開は Pages のワークフローが担当します。
 
-API リファレンスは選択した Core、MDX、Images、Testing のパッケージにある、
-公開する型の public と protected の宣言をすべて読みます。
-対応するコンパイラーの XML を英語の説明に使い、内容のハッシュで識別したレビュー済みの翻訳を日本語に使います。
-XML ID とインライン要素は維持します。
-メタデータは選択したライブラリを実行せずに読みます。
-宣言固有のコメントがない場合は、両言語で明示します。
-外部依存先の参照カードは実際に参照する宣言に限ります。
-共有する実行用サンプルも、コンパイラーの XML と明示した日本語の表示用入力を使います。
-このサイトは Markdown を使い、任意の MDX worker は起動しません。
+## 翻訳を更新する
 
-ビルドでは最初に、最新の `english-units.json` と `public-symbols.json` を作業ディレクトリへ出力します。
-`validate-api-localization.mjs` は、翻訳がない説明を拒否します。
-続いて `validate-generated-site.mjs` が実際の出力の網羅性と、API の両言語の表示を検査します。
-パッケージの説明が変わった場合は、新しい説明を翻訳・レビューしてから再実行してください。
-日本語ページで英語へフォールバックさせるために、この検査を弱めてはいけません。
+`content/en` のページと、対応する `content/ja` のページを一緒に編集します。両方の内容を比較し、確認方法を明記した上で `translation-reviews.json` のハッシュを更新します。改行コードは LF に統一してください。
 
-`translation-reviews.json` は、明示的にレビューした原稿の正確なバイト列のハッシュを記録します。
-両言語のファイルを確認した後だけ更新してください。ビルドは書き換えません。
-`reference-translation-reviews.json` は、リポジトリの正式な原稿について同じ役割を持ちます。
-ステージングでも、この記録を更新しません。
-原稿のペアを明示的にレビューした後、`node site/update-documentation-inventory.mjs --write` で現在の一覧を記録します。
-日本語の校正記録は公開入力ルートの外へ置きます。
+リポジトリ内のガイドは、英日両方の原稿を確認してから `node site/update-documentation-inventory.mjs --write` を実行します。`reference-translation-reviews.json` にファイルのパスとハッシュを記録します。公式サイトは原稿を直接利用します。
+
+`PublicApiDocumentation` は、選択したパッケージとコンパイル済みの実例から公開宣言を取得します。宣言の説明には対応する XML を使います。ビルドすると、対象の英文が作業ディレクトリの `api/english-units.json` に出力されます。新しい項目は `api/ja` で翻訳し、パラメーター名、コード、XML のプレースホルダーを維持します。英語と日本語を照合してから `api/translation-reviews.json` を更新してください。
+
+ビルドは確認記録を読み取るだけです。認証情報、非公開の校正結果、NuGet のキャッシュは、公開用の入力ディレクトリの外に置きます。

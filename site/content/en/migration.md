@@ -1,41 +1,30 @@
 ---
-title: Upgrade to LithoSharp 5.0
-supported_version: "5.0"
-prerequisites: [introduction]
+title: Upgrade to LithoSharp 6.0
+supported_version: "6.0"
 ---
+
+Upgrade the CLI and the packages a site uses together. Use a new output directory until you have compared the published URLs and anchors with the previous release.
+
+## Upgrade from 5.x
+
+| Previous setup | Change for 6.0 |
+|---|---|
+| Project template | Run `lithosharp init` for a Markdown project |
+| Separate generator, analyzer, code fix or image packages | Reference `LithoSharp` |
+| `SiteDefinition` or `DocumentationSite` | Return `DocsSite` from `ISiteFactory.CreateAsync` |
+| Published links under `/posts/` | Set `routePrefix` to `"posts"` if those addresses must remain stable |
+| Build followed by a second generation for validation | Run `lithosharp build` once |
+
+Review the first heading of each article. A leading H1 supplies a missing title and keeps its anchor. Set `stripLeadingH1` to `false` if a different leading H1 belongs in the article body.
 
 ## Upgrade from 4.x
 
-Update the LithoSharp packages your site uses, the CLI and the project
-templates to 5.0.0 together. The templates keep `net10.0` as the default and
-offer `--framework net11.0` when creating a site. An existing `net10.0`
-site can keep using the .NET 10 SDK. Retargeting to `net11.0` requires the
-.NET 11 SDK and runtime.
-
-LithoSharp uses the published Syntamark 3.0.0 runtime and matching Source
-package. If your own project compiles `Syntamark.Source` directly, use
-C# 14 or later. Review .NET 11 hardware and runtime changes before retargeting.
-See the [complete 5.0 migration guide](https://github.com/Htkym/lithosharp/blob/main/docs/migration-5.0.md).
+Check the [5.0 migration notes](/reference/en/migration-5.0/) for SDK and renderer changes. Version 6.0 still uses Syntamark 3.0.0.
 
 ## Upgrade from 3.x
 
-LithoSharp 4.0 introduced a required version declaration for OKF bundles. For
-each bundle, add a root `index.md` with quoted `okf_version: "0.2"` to keep the
-previous rules. Choose `"0.3"` only after reviewing changes to relative paths,
-verification and timestamps. Run `lithosharp okf validate --input knowledge`
-before generating the site. Ordinary Markdown does not require this declaration.
-See the [OKF guide](../knowledge/) for details.
+Add the explicit version to any OKF bundle before it is validated. See [knowledge](knowledge.md).
 
 ## Upgrade from 2.x or earlier
 
-Use the [complete 3.0 migration guide](../../reference/en/migration-3.0/)
-before upgrading an existing site. The guide covers the fixed Syntamark pair,
-native YAML and content attributes, strict DTO binding, optional PNG processing,
-explicit social images, Markdown profiles, typed components, acquired editor
-schemas, cache compatibility and verification evidence.
-
-The migration replaces YamlDotNet attributes with `ContentName` and `ContentIgnore`.
-Core image registration becomes separate from optional image processing. The
-legacy Markdown profile remains the default; select the documentation profile
-explicitly when adopting directives. Keep a new output directory and compare URLs
-and anchors against a successful published baseline.
+Review [the earlier migration guide](/reference/en/migration-3.0/) before converting a collection. Check old YAML field names and public routes.

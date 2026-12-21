@@ -16,7 +16,7 @@ assert.equal(displayVersion, matrix.lithosharpTarget);
 assert.equal(documentVersion, displayVersion.split('.').slice(0, 2).join('.'));
 assert.equal(coverage.version, documentVersion);
 assert.deepEqual(coverage.locales, ['en', 'ja']);
-assert.deepEqual(coverage.publicApiPackages, ['LithoSharp', 'LithoSharp.Mdx', 'LithoSharp.Images', 'LithoSharp.Testing']);
+assert.deepEqual(coverage.publicApiPackages, ['LithoSharp', 'LithoSharp.Mdx', 'LithoSharp.Testing']);
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 const ids = new Set();
 const pages = new Map();
@@ -46,9 +46,6 @@ for (const feature of coverage.features) {
         assert(existsSync(path.join(repository, source)), `Missing example ${source}`);
 }
 const reviews = JSON.parse(readFileSync(path.join(root, 'translation-reviews.json'), 'utf8'));
-const messages = JSON.parse(readFileSync(path.join(root, 'ui-messages.json'), 'utf8'));
-assert.deepEqual(Object.keys(messages.en).sort(), Object.keys(messages.ja).sort());
-assert.equal(messages.en.results.includes('{count}'), messages.ja.results.includes('{count}'));
 assert.deepEqual(reviews.reviews.map(review => `${review.id}.md`).sort(), pages.get('en'));
 for (const review of reviews.reviews) {
     assert.match(review.sourceSha256, /^[0-9a-f]{64}$/);
@@ -59,6 +56,7 @@ for (const review of reviews.reviews) {
 const inventory = JSON.parse(readFileSync(path.join(root, coverage.sourceInventory), 'utf8'));
 const referenceReviews = JSON.parse(readFileSync(path.join(root, 'reference-translation-reviews.json'), 'utf8'));
 assert.equal(referenceReviews.schemaVersion, 1);
+assert.equal(inventory.sourceVersion, documentVersion);
 assert.equal(referenceReviews.reviews.length, inventory.entries.length);
 const reviewed = new Set();
 for (const entry of inventory.entries) {
@@ -78,7 +76,7 @@ for (const entry of inventory.entries) {
 }
 assert(inventory.sourceSurfaces.cli.usage.length > 0);
 assert(inventory.sourceSurfaces.editor.commands.length > 0 && inventory.sourceSurfaces.editor.settings.length > 0);
-assert.equal(inventory.sourceSurfaces.templates.entries.length, 4);
+assert.deepEqual(inventory.sourceSurfaces.distribution.packages, ['LithoSharp', 'LithoSharp.Mdx', 'LithoSharp.Testing', 'LithoSharp.Tool']);
 assert(inventory.sourceSurfaces.diagnostics.ids.length > 0);
 const apiReviews = JSON.parse(readFileSync(path.join(root, 'api/translation-reviews.json'), 'utf8'));
 for (const [pathKey, hashKey] of [['sourcePath', 'sourceSha256'], ['translationPath', 'translationSha256']])

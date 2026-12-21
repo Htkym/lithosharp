@@ -7,8 +7,7 @@ sources:
 ---
 # Typed site inputs
 
-The website reads this bundle using `OkfBundle.ReadAsync` and publishes its captured
-documents using `RenderDocs`. The source entry identifies implementation material;
-it does not record a trust attestation.[^implementation]
+The site factory loads this article as a `GuideSource` and sets its language and public route.
+The source field identifies the file that implements the factory.[^implementation]
 
-[^implementation]: The website factory in this repository.
+[^implementation]: [WebsiteFactory.cs](https://github.com/Htkym/lithosharp/blob/main/site/WebsiteFactory.cs)

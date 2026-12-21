@@ -4,9 +4,9 @@
     "net11.0": {
       "LithoSharp": {
         "type": "Direct",
-        "requested": "[5.0.0, )",
-        "resolved": "5.0.0",
-        "contentHash": "eQ73rexO+ZbWt/Q+ocp4vxDRchs7LDERlaX73p41HP5xrNG0gGilPdQGNbQmpu327eYZT2dCoOAhYdTOBVsm9w==",
+        "requested": "[6.0.0, )",
+        "resolved": "6.0.0",
+        "contentHash": "ON0aApT2TUZFK4wvvclKVE/degyFXz8qRs4x5jCRAifAlFvxiqoKQvT2jcj0wE/6GCVBtuyNztjSfqbR+aesAg==",
         "dependencies": {
           "Syntamark": "[3.0.0]"
         }

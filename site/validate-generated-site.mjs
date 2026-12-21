@@ -1,142 +1,132 @@
-import { readFileSync, existsSync, readdirSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 
 const site = path.dirname(fileURLToPath(import.meta.url));
 function argument(name) {
-    const index = process.argv.indexOf(name);
-    assert(index >= 0 && process.argv[index + 1], `Pass ${name}.`);
-    return path.resolve(process.argv[index + 1]);
+    const position = process.argv.indexOf(name);
+    assert(position >= 0 && process.argv[position + 1], `Pass ${name}.`);
+    return process.argv[position + 1];
 }
-const inputs = argument('--inputs');
-const output = argument('--output');
-const versionMatrix = JSON.parse(readFileSync(path.join(site, '../eng/version-matrix.json'), 'utf8'));
-function verifyVersionBadges(directory) {
-    for (const entry of readdirSync(directory, { withFileTypes: true })) {
-        const file = path.join(directory, entry.name);
-        if (entry.isDirectory()) verifyVersionBadges(file);
-        else if (entry.name.endsWith('.html')) {
-            const html = readFileSync(file, 'utf8');
-            const header = html.match(/<header[\s\S]*?<\/header>/)?.[0];
-            assert(header, `Missing site header: ${file}`);
-            const relative = path.relative(output, file).replaceAll('\\', '/');
-            // RenderDocs examples use shared chrome, including the optional shared search.
-            if (relative.startsWith('examples/') || relative.startsWith('knowledge/')) {
-                assert(/<header class="docs-header(?:\s|")/.test(header), `Missing standard example header: ${file}`);
-                assert(!header.includes('website-version'), `Official-only branding leaked into example: ${file}`);
-                continue;
-            }
-            const badges = [...header.matchAll(/<span class="website-version">([^<]+)<\/span>/g)];
-            assert.equal(badges.length, 1, `Expected one version badge: ${file}`);
-            assert.equal(badges[0][1], versionMatrix.lithosharpTarget, `Version badge mismatch: ${file}`);
+const inputs = path.resolve(argument('--inputs'));
+const output = path.resolve(argument('--output'));
+const base = new URL(argument('--base-url').replace(/\/?$/, '/'));
+const version = readFileSync(path.join(site, 'WebsiteVersion.cs'), 'utf8').match(/Display = "([^"]+)"/)[1];
+const json = file => JSON.parse(readFileSync(file, 'utf8'));
+const files = readdirSync(output, { recursive: true, withFileTypes: true }).filter(entry => entry.isFile())
+    .map(entry => path.relative(output, path.join(entry.parentPath, entry.name)).replaceAll('\\', '/'));
+const html = new Map(files.filter(file => file.endsWith('.html')).map(file => [file, readFileSync(path.join(output, file), 'utf8')]));
+const manifest = json(path.join(inputs, 'deploy.json'));
+assert.deepEqual(manifest.map(item => item.path).sort(), [...files].sort(), 'Deployment manifest coverage');
+for (const item of manifest) {
+    assert(!item.path.split('/').some(part => part.startsWith('.lithosharp')), `Internal state was published: ${item.path}`);
+    const bytes = readFileSync(path.join(output, item.path));
+    assert.equal(item.size, bytes.length, item.path);
+    assert.equal(item.sha256, createHash('sha256').update(bytes).digest('hex'), item.path);
+    assert(item.contentType?.length, `Missing content type for ${item.path}`);
+}
+
+function page(route, language) {
+    const name = route.endsWith('/') ? route + 'index.html' : route;
+    const body = html.get(name);
+    assert(body?.includes(`<html lang="${language}"`), `Missing ${language} page: ${name}`);
+    return body;
+}
+
+for (const [file, body] of html) {
+    const ids = [...body.matchAll(/\sid="([^"]+)"/g)].map(match => match[1]);
+    assert.equal(ids.length, new Set(ids).size, `Duplicate HTML id: ${file}`);
+    assert.equal((body.match(/<h1\b/g) ?? []).length, 1, `Single title: ${file}`);
+    assert(body.includes(`class="website-version">v${version}<`), `Wrong version badge: ${file}`);
+    assert(body.includes(`href="${base.pathname}website.css"`), `Missing stylesheet: ${file}`);
+    assert.equal((body.match(/type="search"/g) ?? []).length, 1, `One search input: ${file}`);
+    assert.equal((body.match(/src="[^"]*\/assets\/search\.js"/g) ?? []).length, 1, `One search script: ${file}`);
+    const ja = body.includes('<html lang="ja"');
+    assert(body.includes(ja ? '本文へ移動' : 'Skip to content'), `Skip label: ${file}`);
+    assert(body.includes(ja ? 'aria-label="検索"' : 'aria-label="Search"'), `Search label: ${file}`);
+    const toc = body.match(/<nav class="docs-toc"[\s\S]*?<\/nav>/)?.[0];
+    const headings = [...body.matchAll(/<h[23]\s+id="([^"]+)"/g)].map(match => match[1]);
+    if (headings.length === 0) assert(!toc, `Empty table of contents: ${file}`);
+    else {
+        assert(toc?.includes(ja ? 'aria-label="目次"' : 'aria-label="On this page"'), `Table of contents label: ${file}`);
+        assert.deepEqual([...toc.matchAll(/href="#([^"]+)"/g)].map(match => match[1]), headings, `Table of contents: ${file}`);
+    }
+}
+assert(page('404.html', 'en').includes('noindex,follow'));
+
+const inventory = json(path.join(site, 'documentation-inventory.json'));
+for (const entry of inventory.entries)
+    for (const locale of ['en', 'ja']) page([entry.collection, locale, entry.id, ''].join('/'), locale);
+
+const metadata = json(path.join(inputs, 'api/public-symbols.json'));
+assert.equal(metadata.source, 'selected-package-metadata-and-xml');
+const assemblies = [...json(path.join(site, 'feature-coverage.json')).publicApiPackages, 'LithoSharp.Website'];
+assert.deepEqual(metadata.coverage.map(item => item.assembly).sort(), [...assemblies, ...assemblies].sort());
+const apiRoutes = new Set();
+for (const assembly of assemblies) {
+    const variants = metadata.coverage.filter(item => item.assembly === assembly);
+    assert.deepEqual(variants.map(v => v.locale).sort(), ['en', 'ja']);
+    const ids = variant => variant.symbols.map(symbol => symbol.id).sort();
+    assert.deepEqual(ids(variants[0]), ids(variants[1]), `API translation coverage: ${assembly}`);
+    for (const variant of variants) {
+        const families = new Map();
+        assert(variant.symbols.length > 0, `Empty package catalog: ${assembly}`);
+        for (const { id, route, anchor } of variant.symbols) {
+            const body = page(route, variant.locale);
+            apiRoutes.add(route);
+            assert(body.includes(`<h2 id="${anchor}"`), `Missing API signature: ${id}`);
+            if (!id.startsWith('M:')) continue;
+            const family = id.split('(')[0];
+            if (families.has(family)) assert.equal(families.get(family), route, `Split overloads: ${family}`);
+            families.set(family, route);
         }
     }
 }
-verifyVersionBadges(output);
-const metadata = JSON.parse(readFileSync(path.join(inputs, 'api/public-symbols.json'), 'utf8'));
-const coverage = JSON.parse(readFileSync(path.join(inputs, 'api/api-coverage.json'), 'utf8'));
-assert.equal(coverage.source, 'selected-package-assembly-metadata-and-compiler-xml');
-let apiPages = 0;
-for (const assembly of metadata.assemblies) {
-    const variants = coverage.variants.filter(variant => variant.assembly === assembly.assembly && variant.collection === assembly.assembly);
-    assert.deepEqual(variants.map(variant => variant.locale).sort(), ['en', 'ja']);
-    for (const variant of variants) assert.deepEqual(variant.ids, assembly.ids, `Public API IDs differ: ${assembly.assembly}/${variant.locale}`);
-}
-for (const variant of coverage.variants) {
-    const counterpart = coverage.variants.find(candidate => candidate.collection === variant.collection && candidate.assembly === variant.assembly && candidate.locale !== variant.locale);
-    assert(counterpart, `Missing API counterpart: ${variant.collection}/${variant.locale}`);
-    assert.deepEqual(variant.ids, counterpart.ids);
-    assert.equal(variant.pages.length, variant.ids.length);
-    for (const page of variant.pages) {
-        const file = path.resolve(output, page.output);
-        assert(file.startsWith(output + path.sep), `API output leaves its root: ${page.output}`);
-        const html = readFileSync(file, 'utf8');
-        assert(html.includes(`<html lang="${variant.locale}"`), `API language: ${page.output}`);
-        assert(/<main\b[^>]*id="docs-main"/.test(html) && html.includes('href="#docs-main"'), `Missing API main landmark or skip target: ${page.output}`);
-        assert(html.includes(variant.locale === 'ja' ? '本文へ移動' : 'Skip to main content'), `API skip link: ${page.output}`);
-        if (variant.locale === 'ja') assert(!html.includes('>Skip to main content</a>'), `English API shell: ${page.output}`);
-        assert(html.includes('website-search-form') && html.includes('type="search"'), `API site search: ${page.output}`);
-        assert(html.includes('class="website-language"'), `API language control: ${page.output}`);
-        const header = html.match(/<header[\s\S]*?<\/header>/)?.[0] ?? '';
-        for (const language of ['en', 'ja']) assert(header.includes(`/api/${language}/`), `API counterpart header: ${page.output}/${language}`);
-        apiPages++;
-    }
-}
-const inventory = JSON.parse(readFileSync(path.join(site, 'documentation-inventory.json'), 'utf8'));
-for (const entry of inventory.entries)
-    for (const locale of ['en', 'ja']) {
-        const file = path.join(output, entry.collection, locale, entry.id, 'index.html');
-        assert(existsSync(file), `Missing canonical document: ${entry.source[locale].path}`);
-        const html = readFileSync(file, 'utf8');
-        assert(html.includes(`<html lang="${locale}"`), `Canonical document language: ${entry.source[locale].path}`);
-    }
-const notFound = readFileSync(path.join(output, '404.html'), 'utf8');
-const fragmentBindings = [
-    ['samples/ja/samples-lithosharp-docssample', 'c', 'C#の型定義から生成物の検査まで', 'cの型定義から生成物の検査まで'],
-    ['reference/ja/Testing-v2-api', 'section-2', '移行', '移行'],
-    ['history/ja/migration-2.0', 'docs', '既存Docsを型付きコンテンツへ移す', '既存docsを型付きコンテンツへ移す'],
-    ['reference/ja/typed-markdown-collections', 'section-4', 'コードの取り込みと本文解析', 'コードの取り込みと本文解析'],
-    ['reference/en/layout-css-contract', 'theme-switching', 'Theme switching', 'theme-switching--テーマ切り替え', true],
-    ['reference/ja/layout-css-contract', 'section', 'テーマの切り替え', 'テーマ切り替え', true],
-    ['reference/ja/quickstart', 'docsci', 'このDocsプロジェクトのCI', 'このdocsプロジェクトのci'],
-    ['reference/ja/quickstart', 'section-3', '使用例と次の手順', '使用例と次の手順'],
-    ['reference/ja/known-limitations', 'markdown', 'Markdown の互換性', 'markdown-の互換性'],
+
+const bindings = [
+    ['samples/ja/samples-lithosharp-docssample', 'c', 'cの型定義から生成物の検査まで'],
+    ['reference/ja/Testing-v2-api', 'section-2', '移行'],
+    ['history/ja/migration-2.0', 'docs', '既存docsを型付きコンテンツへ移す'],
+    ['reference/ja/typed-markdown-collections', 'section-4', 'コードの取り込みと本文解析'],
+    ['reference/en/layout-css-contract', 'theme-switching--テーマ切り替え', 'theme-switching'],
+    ['reference/ja/layout-css-contract', 'テーマ切り替え', 'テーマの切り替え'],
+    ['reference/ja/quickstart', 'docsci', 'このdocsプロジェクトのci'],
+    ['reference/ja/quickstart', 'section-3', '使用例と次の手順'],
+    ['reference/ja/known-limitations', 'markdown', 'markdown-の互換性'],
+    ['en/features', 'check-the-output-not-just-the-source', 'verify-the-published-files']
 ];
-for (const [route, nativeId, heading, alias, declaredMarker] of fragmentBindings) {
-    const html = readFileSync(path.join(output, route, 'index.html'), 'utf8');
-    const ids = [...html.matchAll(/<[a-z][^>]*?\s+id="([^"]*)"/gi)].map(match => match[1]);
-    assert.equal(ids.length, new Set(ids).size, `Duplicate document IDs: ${route}`);
-    assert.equal(ids.filter(id => id === nativeId).length, 1, `Native heading ID changed: ${route}#${nativeId}`);
-    assert.equal(ids.filter(id => id === alias).length, 1, `Missing or duplicate legacy fragment: ${route}#${alias}`);
-    assert(html.includes(`<span id="${alias}" tabindex="-1"></span><h2 id="${nativeId}">${heading}</h2>`), `Legacy fragment is not attached to its unchanged heading: ${route}#${alias}`);
-    if (declaredMarker)
-        assert(!html.includes(`&lt;a id=&quot;${alias}&quot;&gt;&lt;/a&gt;`), `Escaped legacy marker remains visible: ${route}#${alias}`);
+for (const [route, alias, heading] of bindings) {
+    const body = page(route + '/', route.includes('/ja/') ? 'ja' : 'en');
+    const target = body.match(new RegExp(`<span id="${alias}"[^>]*></span>(?:<span[^>]*></span>)*<h[2-6] id="([^"]+)"`));
+    assert.equal(target?.[1], heading, `Alias must precede its heading: ${route}#${alias}`);
+    assert(!body.includes(`&lt;a id=&quot;${alias}&quot;`), `Escaped marker: ${route}`);
 }
-assert(notFound.includes('Page not found') && notFound.includes('ページが見つかりません'));
-assert(notFound.includes('<section lang="ja">'));
-assert(notFound.includes('name="robots" content="noindex,follow"'));
-console.log(`Generated site coverage passed: ${apiPages} API pages, ${inventory.entries.length * 2} canonical guide pages and ${fragmentBindings.length} preserved fragment aliases. Browser/host checks are separate.`);
-
-// Official shell contracts. Interactive keyboard/responsive checks run separately.
 for (const locale of ['en', 'ja']) {
-    const intro = readFileSync(path.join(output, locale, 'introduction/index.html'), 'utf8');
-    assert(intro.includes('data-search-scope="site"'), `Site-wide search: ${locale}`);
-    assert(intro.includes(`data-locale="${locale}"`), `Search locale: ${locale}`);
-    assert(intro.includes('data-docs-menu-toggle'), `Sidebar toggle: ${locale}`);
-    assert.equal((intro.match(/<summary>/g) ?? []).length >= 4, true, `Grouped navigation: ${locale}`);
-    assert(intro.includes('website-language'), `Language control: ${locale}`);
-    assert(intro.includes('data-website-search-clear'), `Clear search: ${locale}`);
-    const tooling = readFileSync(path.join(output, locale, 'tooling/index.html'), 'utf8');
-    assert(!tooling.includes('class="website-toc"'), `Empty TOC omitted: ${locale}`);
-    assert(tooling.includes('rel="prev"') && tooling.includes('rel="next"'), `Adjacent page links: ${locale}`);
+    const snippet = page(`examples/${locale}/typed-content/`, locale);
+    assert(snippet.includes('public static bool HasPublishedVersion('));
+    assert(snippet.includes('class="website-version">v6.0<'));
+    page(`knowledge/${locale}/typed-sites.html`, locale);
+    page(`api/${locale}/lithosharp.images/`, locale);
 }
-for (const file of ['index.html', '404.html', 'search.html']) {
-    const html = readFileSync(path.join(output, file), 'utf8');
-    assert(/<header class="docs-header(?:\s|")/.test(html), `Common utility header: ${file}`);
-    const header = html.match(/<header[\s\S]*?<\/header>/)?.[0] ?? '';
-    assert.equal((header.match(/type="search"/g) ?? []).length, file === 'search.html' ? 0 : 1, `Shared header search placement: ${file}`);
-    assert.equal((html.match(/type="search"/g) ?? []).length, 1, `Single site search entry: ${file}`);
-    assert.equal((html.match(/src="[^"]*\/assets\/site\.js"/g) ?? []).length, 1, `Single shared controller: ${file}`);
-    assert.equal((html.match(/src="[^"]*\/assets\/search\.js"/g) ?? []).length, 1, `Single shared search controller: ${file}`);
-    assert(html.includes('website-language'), `Language entry: ${file}`);
-    assert(!html.includes('id="docs-sidebar"'), `No unrelated sidebar: ${file}`);
-}
-console.log('Official navigation, search and empty-TOC contracts passed.');
-
-// The OKF entry points remain discoverable in generated HTML and machine indexes.
-const home = readFileSync(path.join(output, 'index.html'), 'utf8');
-const searchIndex = JSON.parse(readFileSync(path.join(output, 'search-index.json'), 'utf8'));
+const index = json(path.join(output, 'search-index.json'));
+assert.equal(index.pages, html.size - 2, 'Every article must appear in local search.');
+assert(!Object.hasOwn(index, 'generated'));
+const llms = json(path.join(output, 'llms-index.json'));
+assert.equal(llms.length, index.pages, 'Markdown mirror coverage');
 const sitemap = readFileSync(path.join(output, 'sitemap.xml'), 'utf8');
-for (const locale of ['en', 'ja']) {
-    const route = `/${locale}/knowledge/`;
-    assert(home.includes(route), `Home OKF guide entry: ${locale}`);
-    for (const page of ['introduction', 'features']) {
-        const html = readFileSync(path.join(output, locale, page, 'index.html'), 'utf8');
-        assert(html.includes(route), `OKF adoption link: ${locale}/${page}`);
-    }
-    const entry = searchIndex.documents.find(document => document.url.endsWith(route));
-    assert(entry && entry.locale === locale && entry.version === inventory.sourceVersion, `Versioned OKF search entry: ${locale}`);
-    assert(sitemap.includes(`${route}</loc>`), `OKF sitemap entry: ${locale}`);
+for (const entry of llms) {
+    const url = new URL(entry.url);
+    assert(url.origin === base.origin && url.pathname.startsWith(base.pathname));
+    const file = decodeURIComponent(url.pathname.slice(base.pathname.length));
+    const bytes = readFileSync(path.join(output, file));
+    assert.equal(entry.bytes, bytes.length);
+    assert(entry.estimatedTokens > 0);
+    const name = file.replace(/\.md$/, '.html');
+    const body = html.get(name);
+    assert(body, `No corresponding article: ${name}`);
+    for (const heading of entry.headings) assert(body.includes(`id="${heading.id}"`), file);
 }
-console.log('OKF adoption links, bilingual search entries and sitemap coverage passed.');
+for (const language of ['en', 'ja']) assert(sitemap.includes(`/${language}/knowledge/`));
+console.log(`Verified ${html.size} HTML pages, ${apiRoutes.size} API pages, ${bindings.length} aliases and ${manifest.length} published files.`);

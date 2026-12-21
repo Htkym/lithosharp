@@ -2,61 +2,30 @@
 
 [日本語](README.ja.md)
 
-This package consumer builds the English/Japanese handbook, public guides,
-package/sample documentation and runtime-library API reference.
+The website combines the English and Japanese handbook, repository documentation, examples, knowledge articles and API reference in one `DocsSite`. To create a new site, see the [Quick start](../docs/quickstart.md).
 
 ## Build the website
 
-This is the workflow for contributors to the official website. To create your own
-site with the published packages, follow the [Quick Start](../docs/quickstart.md).
-
-Use the SDK in `site/global.json`, Node for declaration checks and PowerShell 7.
-From the repository root:
+Use the SDK specified in `site/global.json`, Node.js and PowerShell 7. After version 6.0.0 is available from NuGet, run this command from the repository root.
 
 ```powershell
-node site/validate-coverage.mjs
-./site/Build.ps1 -Output <new-directory>
+./site/Build.ps1 -BaseUrl https://htkym.github.io/lithosharp/
 ```
 
-`PackageFeed` accepts an array when the selected Syntamark dependency pair is in a
-separate feed. The
-script builds against NuGet artifacts and their imported generator metadata; it
-does not reference implementation projects. Keep package feeds and
-caches outside the site source. Use a short `-WorkDirectory` on Windows. The
-script checks planned path lengths before starting restore.
+For a local candidate, provide the package feed and the matching version. Give each set of packages a fresh, short work directory outside the website.
 
-The script builds the consumer and mapped tests, runs generated-output quality
-checks and verifies both source-inclusion fences against executed tests. It
-neither deploys nor updates publication or translation-review baselines. Supply
-`-BaseUrl` to check an explicitly selected host/subpath; `example.invalid` is the
-reserved preview default. The output directory is updated transactionally by the
-generator without a recursive source-tree cleanup.
+```powershell
+./site/Build.ps1 -LithoSharpVersion 6.0.0 -PackageFeed @('artifacts/packages', 'eng/markdown/feed') -WorkDirectory .tmp/site-work -Output .tmp/site-output -BaseUrl https://htkym.github.io/lithosharp/
+```
 
-`feature-coverage.json` links feature IDs to public entries, paired pages, examples
-and limitations. Existing-sample and reference-only workflows have separate
-verification. `documentation-inventory.json` captures each canonical English/Japanese
-source, public API contract files, CLI usage, editor commands/settings, templates
-and diagnostic IDs. `PublicDocumentation` projects those same manuscripts into the
-site; they are not copied into a second maintained set of guides.
+The script restores both package consumers with isolated locks and installs the selected CLI. It runs the example tests and one `lithosharp build`. That build compiles the published snippet and validates the staged output. The script also checks navigation, language pairs, old anchors, API translations, Markdown mirrors and every entry in the deployment manifest. It leaves publication to the Pages workflow.
 
-The API reference reads all exported public/protected declarations of the selected
-Core, MDX, Images and Testing package assemblies. Matching compiler XML supplies
-English explanations, and reviewed content-addressed units supply Japanese with
-unchanged XML IDs and inline elements. Metadata is read passively without running
-the selected library. Missing declaration-specific comments are explicit in both
-views. External dependency cards are limited to referenced declarations. The
-shared executable example also uses compiler XML and an explicit Japanese view.
-The site uses Markdown rather than starting the optional MDX worker.
+## Maintain the translations
 
-The build first exports fresh `english-units.json` and `public-symbols.json` under
-its work directory. `validate-api-localization.mjs` rejects missing descriptions;
-`validate-generated-site.mjs` then checks actual output coverage and both API
-languages. When package documentation changes, translate and review its new units
-before retrying. Never weaken this check to fall back to English on Japanese pages.
+Edit a page in `content/en` and its counterpart in `content/ja`. Check the pair together before recording the new byte hashes in `translation-reviews.json`. Use LF line endings. Keep the review origin explicit.
 
-`translation-reviews.json` contains explicit reviewed byte hashes. Update these
-only after reviewing both language files; the build deliberately leaves them
-unchanged. `reference-translation-reviews.json` does the same for the canonical
-repository sources; staging does not advance those records. After an explicit
-source-pair review, `node site/update-documentation-inventory.mjs --write` captures
-the current inventory. Japanese proofreading evidence belongs outside public input roots.
+For canonical repository guides, run `node site/update-documentation-inventory.mjs --write` after reviewing both languages. Record the matching source paths and hashes in `reference-translation-reviews.json`. The website reuses the source documents directly.
+
+`PublicApiDocumentation` reads declarations from the selected packages and the compiled example. The matching XML explains the exported declarations. The build exports the selected prose under `api/english-units.json` in the work directory. Translate new units under `api/ja`, preserving parameter names, code and XML placeholders. Update `api/translation-reviews.json` only after comparing the two versions.
+
+The build reads the review records without modifying them. Keep credentials, private proofreading output and NuGet caches outside the public input directories.
