@@ -26,7 +26,9 @@ Read stdout as one JSON document. A successful call exits with 0. Processing err
 | `capabilities` | array | Provided capabilities (name / maturity / schemaVersion / description / scope) |
 | `error` | string? | Description on failure |
 
-Compare `tool.version` with the CLI you intended to launch. A standalone capability query leaves `project.resolved` false and `project.coreVersion` null. To learn about a specific project, request an explicit inspection. Trusted preflight reports `projectCoreVersion` for the factory assembly. Build only trusted projects.
+Compare `tool.version` with the CLI you intended to launch. A standalone capability query leaves `project.resolved` false and `project.coreVersion` null. To learn about a specific project, request an explicit inspection. Use `lithosharp inspect MyDocs --format json` for a fresh source-to-output map. Inspect a C# project only if you trust its build and factory code.
+
+When a site discovers its articles from disk, `buildPlan` connects `content.inputRoot` and `content.sourcePath` to each artifact’s `path` and `publicPath`. For example, a preview can resolve `content/welcome.md` to `/welcome.html`. The `projectCoreVersion` field identifies the library referenced by the factory or the one used for a JSON site. A cached build can omit the plan. A factory that supplies virtual pages does not establish a disk path for each page. Do not guess those paths from the output names.
 
 ## Core capability list (schema 1.0)
 

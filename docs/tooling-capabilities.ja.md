@@ -26,7 +26,9 @@ lithosharp capabilities --format json
 | `capabilities` | array | 利用できる機能（name / maturity / schemaVersion / description / scope） |
 | `error` | string? | 失敗時の説明 |
 
-`tool.version` で起動した CLI を確認します。機能の問い合わせだけでは `project.resolved` は false、`project.coreVersion` は null です。特定のプロジェクトを調べるには、明示的に検査を実行します。信頼済みの事前検査では、ファクトリのアセンブリが参照するバージョンを `projectCoreVersion` で確認できます。ビルドするのは信頼できるプロジェクトに限ってください。
+`tool.version` で起動した CLI を確認します。機能の問い合わせだけでは `project.resolved` は false、`project.coreVersion` は null です。特定のプロジェクトを調べるには、明示的に検査を実行します。原稿と出力の最新の対応は `lithosharp inspect MyDocs --format json` で取得できます。C# プロジェクトを検査するとビルドとファクトリのコードが実行されるので、信頼できるものだけを指定してください。
+
+ディスク上の原稿を自動検出するサイトでは、`buildPlan` が `content.inputRoot` と `content.sourcePath` を各生成物の `path` と `publicPath` に対応付けます。たとえばプレビューでは `content/welcome.md` から `/welcome.html` を特定できます。`projectCoreVersion` はファクトリが参照するライブラリ、または JSON サイトの生成に使うライブラリのバージョンです。キャッシュを再利用したビルドではこの対応表が省略されることがあります。ファクトリが組み立てた仮想ページでは原稿のパスが確定しないため、出力名から推測しないでください。
 
 ## Coreのcapability一覧（schema 1.0、すべてStable）
 

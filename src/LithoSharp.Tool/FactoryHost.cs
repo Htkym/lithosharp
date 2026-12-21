@@ -16,6 +16,8 @@ internal sealed class FactoryHost(string project, string configuration, bool mac
     private Dictionary<string, string?> routeHeaders = [];
     private HashSet<string> catalogFiles = [];
     public Guid Id { get; private set; }
+    public string? CoreVersion => factory?.GetType().Assembly.GetReferencedAssemblies()
+        .FirstOrDefault(name => name.Name == "LithoSharp")?.Version?.ToString();
 
     public async Task<DocsSite> CreateAsync(bool rebuild, CancellationToken token, string? assembly = null,
         IReadOnlySet<string>? addedMarkdown = null)

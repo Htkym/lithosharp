@@ -219,7 +219,8 @@ describe('lithosharp smoke', () => {
       assert.equal(packageFolders.length, 1, 'Fixture must use its isolated candidate package cache.');
       assert.equal(path.relative(fs.realpathSync(process.env['NUGET_PACKAGES']!), fs.realpathSync(packageFolders[0]!)), '');
       const fileHash = async (file: string): Promise<string> => createHash('sha256').update(await fs.promises.readFile(file)).digest('hex');
-      const siteCore = path.join(workspace, 'bin', 'Debug', 'net10.0', 'LithoSharp.dll');
+      const siteOutput = path.join(workspace, 'bin', 'Release', 'net10.0');
+      const siteCore = path.join(siteOutput, 'LithoSharp.dll');
       assert.equal(await fileHash(siteCore), process.env['LITHOSHARP_TEST_CORE_DLL_HASH']);
       const cachedCore = path.join(packageFolders[0]!, library.path, 'lib', 'net10.0', 'LithoSharp.dll');
       assert.equal(await fileHash(cachedCore), process.env['LITHOSHARP_TEST_CORE_DLL_HASH']);
@@ -229,8 +230,10 @@ describe('lithosharp smoke', () => {
       assert.equal(path.relative(fs.realpathSync(process.env['LITHOSHARP_TEST_TOOL_CORE_DLL_PATH']!), fs.realpathSync(loaded.path)), '');
       assert.equal(loaded.sha256, process.env['LITHOSHARP_TEST_TOOL_CORE_DLL_HASH']);
       assert.equal(await fileHash(loaded.path), loaded.sha256);
-      assert.equal(path.relative(fs.realpathSync(path.join(workspace, 'bin', 'Debug', 'net10.0', 'site.dll')),
+      assert.equal(path.relative(fs.realpathSync(path.join(siteOutput, 'site.dll')),
         fs.realpathSync(loaded.factoryPath)), '');
+      assert.ok(loaded.builtModule);
+      assert.equal(loaded.loadedModule, loaded.builtModule, 'Factory host must execute the compiled site.dll.');
       await fs.promises.writeFile(path.join(process.env['LITHOSHARP_TEST_EVIDENCE_DIR']!, 'site-provenance.json'),
         JSON.stringify({ version, resolved, libraryType: library.type, packageFolders,
           siteCoreHash: await fileHash(siteCore), cachedCoreHash: await fileHash(cachedCore), loaded }, null, 2));

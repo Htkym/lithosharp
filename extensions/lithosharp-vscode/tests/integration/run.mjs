@@ -282,11 +282,16 @@ if (goldenPath) {
   await fs.writeFile(path.join(workspace, 'site.csproj'), '<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net10.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable><CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies></PropertyGroup><ItemGroup><PackageReference Include="LithoSharp" Version="'
     + escapeXml(packageVersion) + '"/></ItemGroup></Project>');
   await fs.writeFile(path.join(workspace, 'SiteFactory.cs'), [
-    'using LithoSharp; using LithoSharp.Configuration;',
+    'using LithoSharp; using LithoSharp.Configuration; using System.Reflection.Metadata;',
     'public sealed class FixtureFactory : ISiteFactory {',
     'public async Task<DocsSite> CreateAsync(SiteFactoryContext context, CancellationToken cancellationToken = default) {',
     'var loadedCore = typeof(SiteSettings).Assembly.Location;',
-    'await File.WriteAllTextAsync(Environment.GetEnvironmentVariable("LITHOSHARP_TEST_LOADED_CORE_RECEIPT") ?? throw new InvalidOperationException("Missing isolated loaded-Core receipt path"), System.Text.Json.JsonSerializer.Serialize(new { path=loadedCore, sha256=Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(await File.ReadAllBytesAsync(loadedCore, cancellationToken))).ToLowerInvariant(), factoryPath=typeof(FixtureFactory).Assembly.Location }), cancellationToken);',
+    'var factoryPath = Path.Combine(context.ProjectDirectory, "bin", "Release", "net10.0", "site.dll");',
+    'using var image = new System.Reflection.PortableExecutable.PEReader(File.OpenRead(factoryPath));',
+    'var metadata = image.GetMetadataReader();',
+    'var builtModule = metadata.GetGuid(metadata.GetModuleDefinition().Mvid);',
+    'var loadedModule = typeof(FixtureFactory).Module.ModuleVersionId;',
+    'await File.WriteAllTextAsync(Environment.GetEnvironmentVariable("LITHOSHARP_TEST_LOADED_CORE_RECEIPT") ?? throw new InvalidOperationException("Missing isolated loaded-Core receipt path"), System.Text.Json.JsonSerializer.Serialize(new { path=loadedCore, sha256=Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(await File.ReadAllBytesAsync(loadedCore, cancellationToken))).ToLowerInvariant(), factoryPath, builtModule, loadedModule }), cancellationToken);',
     'return new DocsSite { Site = new SiteSettings { Title="Installed VSIX fixture", BaseUrl="https://example.com/", Language="en", TimeZone="UTC" }, OutputDir="dist" };',
     '} }',
   ].join('\n'));

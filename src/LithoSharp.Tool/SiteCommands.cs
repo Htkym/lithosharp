@@ -9,6 +9,7 @@ namespace LithoSharp.Tool;
 internal interface IProjectSite
 {
     Guid Id { get; }
+    string? CoreVersion { get; }
     Task<DocsSite> CreateAsync(bool rebuild, CancellationToken token, string? assembly = null,
         IReadOnlySet<string>? addedMarkdown = null);
 }
@@ -76,8 +77,23 @@ internal static class SiteCommands
             request = request with { Definition = await project.CreateAsync(false, token) };
         BuildOutput result;
         var format = options.Value("format");
+        var plan = format == "json" ? new JsonArray() : null;
+        var build = new SiteBuild(mdx: new Mdx.MdxRenderer())
+        {
+            SourceRoute = plan is null ? null : (root, source, route) => plan.Add(new JsonObject
+            {
+                ["inputs"] = new JsonArray(
+                    new JsonObject { ["key"] = "content.inputRoot", ["value"] = root },
+                    new JsonObject { ["key"] = "content.sourcePath", ["value"] = source }),
+                ["artifacts"] = new JsonArray(new JsonObject
+                {
+                    ["path"] = route.RelativeOutputPath,
+                    ["publicPath"] = route.PublicPath
+                })
+            })
+        };
         using (project is not null && format is "json" or "sarif" ? new FactoryOutput() : null)
-            result = await new SiteBuild(mdx: new Mdx.MdxRenderer()).RunAsync(request, token);
+            result = await build.RunAsync(request, token);
         if (format is "json" or "sarif")
         {
             var diagnostics = BuildDiagnostics.Read(string.Join('\n', result.Warnings), SiteDiagnosticSeverity.Warning);
@@ -90,6 +106,12 @@ internal static class SiteCommands
             response["outputDirectory"] = result.Directory;
             response["siteBasePath"] = result.BasePath;
             response["cached"] = result.Cached;
+            if (plan is { Count: > 0 })
+            {
+                response["projectCoreVersion"] = project is null
+                    ? typeof(DocsSite).Assembly.GetName().Version?.ToString() : project.CoreVersion;
+                response["buildPlan"] = plan;
+            }
             response["generatedFiles"] = new JsonArray(result.Files.Select(x => (JsonNode?)x).ToArray());
             Console.WriteLine(response.ToJsonString());
         }

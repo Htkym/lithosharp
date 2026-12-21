@@ -72,7 +72,7 @@ async function captureFailure(stage: string): Promise<void> {
     const safeRelative = (file: string): string => {
       const relative = path.relative(workspace, file).replace(/\\/g, '/');
       if (relative.startsWith('..') || path.isAbsolute(relative)) return '<outside-workspace>';
-      return relative.toLowerCase() === 'content/restore-open.mdx' ? relative : '<other-workspace-file>';
+      return relative.toLowerCase() === 'restore-open.mdx' ? relative : '<other-workspace-file>';
     };
     let canonical: string | null = null;
     let canonicalDoc: string | null = null;
@@ -167,7 +167,7 @@ if (process.env['LITHOSHARP_INSTALLED_EXTENSION']) {
     await ext.activate();
     await vscode.workspace.getConfiguration('lithosharp').update('languageServerPath', '', vscode.ConfigurationTarget.Global);
     await vscode.workspace.getConfiguration('lithosharp').update('workerDirectory', '', vscode.ConfigurationTarget.Global);
-    const docPath = path.join(process.env['LITHOSHARP_TEST_WORKSPACE']!, 'content', 'restore-open.mdx');
+    const docPath = path.join(process.env['LITHOSHARP_TEST_WORKSPACE']!, 'restore-open.mdx');
     await fs.promises.writeFile(docPath, '# MDX before restore\n\n<Unclosed>\n');
     const doc = await vscode.workspace.openTextDocument(docPath);
     observed.doc = doc;

@@ -27,6 +27,7 @@ internal sealed class SiteBuild
     private readonly SearchSession search = new();
     private readonly bool preview;
     private readonly IMarkdownRenderer? mdx;
+    internal Action<string, string, Routing.SiteRoute>? SourceRoute { get; init; }
 
     internal SiteBuild(bool preview = false, IMarkdownRenderer? mdx = null)
     {
@@ -175,6 +176,13 @@ internal sealed class SiteBuild
             cacheable = false;
         }
         var routes = new RouteGraph(site, active);
+        if (SourceRoute is not null && definitions.Count == 0)
+        {
+            var relativeRoot = Path.GetRelativePath(root, content).Replace('\\', '/');
+            foreach (var page in pages)
+                if (page is not null)
+                    SourceRoute(relativeRoot, page.Path, routes[page]);
+        }
         var renderer = active.Any(p => p.Path.EndsWith(".mdx", StringComparison.OrdinalIgnoreCase))
             ? site.Renderer ?? mdx : null;
         if (renderer is not null)
