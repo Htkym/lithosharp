@@ -1,4 +1,3 @@
-using System.Text.Json.Nodes;
 using LithoSharp.Build;
 using LithoSharp.Content;
 using LithoSharp.Content.Compilation;
@@ -253,32 +252,45 @@ public sealed partial class LspServer
         var language = IsMdx(buffer.LanguageId, buffer.Uri) ? "mdx" : "markdown";
         var context = buffer.InspectionContext?.Snapshot;
         var inspection = language == "markdown" ? buffer.Facts : null;
-        Notify("lithosharp/analysisStatus", new JsonObject
+        Notify("lithosharp/analysisStatus", writer =>
         {
-            ["uri"] = buffer.Uri,
-            ["version"] = buffer.Version,
-            ["language"] = language,
-            ["state"] = state,
-            ["message"] = message,
-            ["projectStatus"] = inspection?.ProjectStatus.ToString(),
-            ["schemaName"] = inspection?.SchemaName ?? context?.SchemaName,
-            ["schemaScope"] = inspection?.SchemaInspectionScope ?? "unknown",
-            ["projectId"] = context?.ProjectId,
-            ["projectGeneration"] = context?.ProjectGeneration,
-            ["projectHash"] = context?.ProjectHash,
-            ["schemaVersion"] = inspection?.StaticSchema?.SchemaVersion,
-            ["schemaHash"] = inspection?.StaticSchema?.SchemaHash,
-            ["schemaInputSetHash"] = inspection?.StaticSchema?.InputSetHash,
-            ["semanticDeferred"] = inspection?.SemanticAssessments.Count(assessment => assessment.State == DocumentSemanticState.Deferred),
-            ["incremental"] = (buffer.Paragraph?.Metrics ?? inspection?.IncrementalAnalysis) is { } metrics ? new JsonObject
+            writer.WriteStartObject();
+            writer.WriteString("uri", buffer.Uri);
+            writer.WriteNumber("version", buffer.Version);
+            writer.WriteString("language", language);
+            writer.WriteString("state", state);
+            writer.WriteString("message", message);
+            writer.WriteString("projectStatus", inspection?.ProjectStatus.ToString());
+            writer.WriteString("schemaName", inspection?.SchemaName ?? context?.SchemaName);
+            writer.WriteString("schemaScope", inspection?.SchemaInspectionScope ?? "unknown");
+            writer.WriteString("projectId", context?.ProjectId);
+            WriteNumber(writer, "projectGeneration", context?.ProjectGeneration);
+            writer.WriteString("projectHash", context?.ProjectHash);
+            writer.WriteString("schemaVersion", inspection?.StaticSchema?.SchemaVersion);
+            writer.WriteString("schemaHash", inspection?.StaticSchema?.SchemaHash);
+            writer.WriteString("schemaInputSetHash", inspection?.StaticSchema?.InputSetHash);
+            WriteNumber(writer, "semanticDeferred", inspection?.SemanticAssessments.Count(item => item.State == DocumentSemanticState.Deferred));
+            if ((buffer.Paragraph?.Metrics ?? inspection?.IncrementalAnalysis) is { } metrics)
             {
-                ["mode"] = metrics.Mode, ["fallback"] = metrics.Fallback, ["reusedBlocks"] = metrics.ReusedBlocks,
-                ["rebasedBlocks"] = metrics.RebasedBlocks, ["parsedBlocks"] = metrics.ParsedBlocks,
-                ["scanUnits"] = metrics.ScanUnits, ["outputItems"] = metrics.OutputItems,
-            } : null,
-            ["contextAcquiredAt"] = context?.AcquiredAt,
-            ["lithosharpOpenGeneration"] = buffer.OpenGeneration,
-            ["lithosharpContextGeneration"] = contextGeneration,
+                writer.WriteStartObject("incremental");
+                writer.WriteString("mode", metrics.Mode);
+                writer.WriteString("fallback", metrics.Fallback);
+                writer.WriteNumber("reusedBlocks", metrics.ReusedBlocks);
+                writer.WriteNumber("rebasedBlocks", metrics.RebasedBlocks);
+                writer.WriteNumber("parsedBlocks", metrics.ParsedBlocks);
+                writer.WriteNumber("scanUnits", metrics.ScanUnits);
+                writer.WriteNumber("outputItems", metrics.OutputItems);
+                writer.WriteEndObject();
+            }
+            else
+                writer.WriteNull("incremental");
+            if (context is null)
+                writer.WriteNull("contextAcquiredAt");
+            else
+                writer.WriteString("contextAcquiredAt", context.AcquiredAt);
+            WriteNumber(writer, "lithosharpOpenGeneration", buffer.OpenGeneration);
+            writer.WriteNumber("lithosharpContextGeneration", contextGeneration);
+            writer.WriteEndObject();
         });
     }
 }

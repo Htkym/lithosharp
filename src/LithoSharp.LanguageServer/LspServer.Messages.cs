@@ -66,31 +66,54 @@ public sealed partial class LspServer
     private static string SourceUri(string path) => Uri.TryCreate(path, UriKind.Absolute, out var uri) && uri.IsFile
         ? uri.AbsoluteUri : Path.IsPathRooted(path) ? new Uri(Path.GetFullPath(path)).AbsoluteUri : path;
 
-    private void Publish(string uri, long version, JsonObject[] diagnostics, long? openGeneration = null, long? contextGeneration = null)
-    {
-        var parameters = new JsonObject { ["uri"] = uri, ["diagnostics"] = new JsonArray(diagnostics) };
-        if (version >= 0)
+    private void Publish(string uri, long version, JsonObject[] diagnostics, long? openGeneration = null, long? contextGeneration = null) =>
+        Notify("textDocument/publishDiagnostics", writer =>
         {
-            parameters["version"] = version;
-            parameters["lithosharpOpenGeneration"] = openGeneration;
-            parameters["lithosharpContextGeneration"] = contextGeneration;
-        }
-        Notify("textDocument/publishDiagnostics", parameters);
+            writer.WriteStartObject();
+            writer.WriteString("uri", uri);
+            writer.WriteStartArray("diagnostics");
+            foreach (var diagnostic in diagnostics)
+                diagnostic.WriteTo(writer);
+            writer.WriteEndArray();
+            if (version >= 0)
+            {
+                writer.WriteNumber("version", version);
+                WriteNumber(writer, "lithosharpOpenGeneration", openGeneration);
+                WriteNumber(writer, "lithosharpContextGeneration", contextGeneration);
+            }
+            writer.WriteEndObject();
+        });
+
+    private static void WriteNumber(Utf8JsonWriter writer, string name, long? value)
+    {
+        if (value.HasValue)
+            writer.WriteNumber(name, value.Value);
+        else
+            writer.WriteNull(name);
     }
 
-    private void Notify(string method, JsonObject parameters) =>
-        transport.WriteMessage(new JsonObject { ["jsonrpc"] = "2.0", ["method"] = method, ["params"] = parameters }.ToJsonString());
+    private void Notify(string method, JsonObject parameters) => Notify(method, writer => parameters.WriteTo(writer));
+
+    private void Notify(string method, Action<Utf8JsonWriter> parameters) => transport.WriteMessage(writer =>
+    {
+        writer.WriteStartObject();
+        writer.WriteString("jsonrpc", "2.0");
+        writer.WriteString("method", method);
+        writer.WritePropertyName("params");
+        parameters(writer);
+        writer.WriteEndObject();
+    });
 
     private void Reply(string rawId, JsonNode? result) =>
-        transport.WriteMessage(new JsonObject { ["jsonrpc"] = "2.0", ["id"] = JsonNode.Parse(rawId), ["result"] = result }.ToJsonString());
+        transport.WriteMessage(writer => new JsonObject { ["jsonrpc"] = "2.0", ["id"] = JsonNode.Parse(rawId), ["result"] = result }.WriteTo(writer));
 
     private void ReplyNull(string rawId) => Reply(rawId, null);
 
     private void ReplyError(string rawId, int code, string message) =>
-        transport.WriteMessage(new JsonObject
+        transport.WriteMessage(writer => new JsonObject
         {
             ["jsonrpc"] = "2.0",
             ["id"] = JsonNode.Parse(rawId),
             ["error"] = new JsonObject { ["code"] = code, ["message"] = message },
-        }.ToJsonString());
+        }.WriteTo(writer));
 }

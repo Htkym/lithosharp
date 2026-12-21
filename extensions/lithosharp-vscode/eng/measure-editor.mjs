@@ -248,4 +248,5 @@ try {
 }
 // The client may retain a shutdown-request timer after stdio closes. Owned
 // children have already been awaited and evidence is synchronously durable.
-process.stdout.write(`Saved editor latency/soak evidence in ${options.out}: ${latency.status}\n`, () => process.exit(process.exitCode ?? 0));
+fs.writeSync(1, `Saved editor latency/soak evidence in ${options.out}: ${latency.status}\n`);
+process.exit(process.exitCode ?? 0);
