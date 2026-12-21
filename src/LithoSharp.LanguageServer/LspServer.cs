@@ -287,6 +287,7 @@ public sealed partial class LspServer
                     ["schemaVersion"] = "1.0",
                     ["coreVersion"] = coreVersion,
                     ["markdownInspection"] = true,
+                    ["syntamarkVersion"] = typeof(Syntamark.MarkdownParser).Assembly.GetName().Version?.ToString(),
                     ["proofreading"] = proofreader is not null,
                     ["mdxInspection"] = "on-demand-worker",
                     ["preflightStaticInputs"] = false,

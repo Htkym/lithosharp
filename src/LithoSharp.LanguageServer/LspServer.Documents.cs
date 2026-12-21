@@ -54,6 +54,9 @@ public sealed partial class LspServer
                 return;
             }
 
+            if (!MatchesOpenGeneration(@params, buffer))
+                return;
+
             if (version <= buffer.Version)
             {
                 StdioTransport.Log($"Ignoring a regressed textDocument/didChange version for '{uri}'.");
@@ -110,7 +113,7 @@ public sealed partial class LspServer
         long version;
         lock (stateGate)
         {
-            if (!buffers.TryGetValue(uri, out var buffer) || buffer is null)
+            if (!buffers.TryGetValue(uri, out var buffer) || !MatchesOpenGeneration(@params, buffer))
             {
                 return;
             }
@@ -132,6 +135,8 @@ public sealed partial class LspServer
         IReadOnlyList<string> projectIds;
         lock (stateGate)
         {
+            if (!buffers.TryGetValue(uri, out var buffer) || !MatchesOpenGeneration(@params, buffer))
+                return;
             buffers.Remove(uri);
             if (FileName(uri) is { } path && liveDocuments.TryGetValue(path, out var document) && document.Buffer.Uri == uri)
             {
@@ -150,6 +155,10 @@ public sealed partial class LspServer
             workspace.Remove(projectId, UriPath(uri));
         }
     }
+
+    private static bool MatchesOpenGeneration(JsonElement parameters, DocumentBuffer buffer) =>
+        TryClientGeneration(parameters, "lithosharpOpenGeneration", out var generation)
+        && (generation is null || buffer.OpenGeneration == generation);
 
     private static bool TryDocument(JsonElement @params, out string uri, out string languageId, out long version, out string text)
     {
@@ -287,7 +296,9 @@ public sealed partial class LspServer
 
         if (!TryOffset(text, start, out var startOffset)
             || !TryOffset(text, end, out var endOffset)
-            || startOffset > endOffset)
+            || startOffset > endOffset
+            || change.TryGetProperty("rangeLength", out var length) && (length.ValueKind != JsonValueKind.Number
+                || !length.TryGetInt32(out var value) || value != endOffset - startOffset))
         {
             return false;
         }
@@ -350,6 +361,6 @@ public sealed partial class LspServer
         if (position.Character > rest.Length || rest[..position.Character].ContainsAny('\r', '\n'))
             return false;
         offset += position.Character;
-        return true;
+        return offset == 0 || offset == text.Length || !char.IsSurrogatePair(text, offset - 1);
     }
 }

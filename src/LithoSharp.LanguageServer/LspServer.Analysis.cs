@@ -11,7 +11,7 @@ namespace LithoSharp.LanguageServer;
 
 public sealed partial class LspServer
 {
-    private void TrackDocumentAnalysis(string uri, long version)
+    private Task TrackDocumentAnalysis(string uri, long version)
     {
         CancellationTokenSource source;
         Task task;
@@ -22,14 +22,15 @@ public sealed partial class LspServer
             {
                 previous.Source.Cancel();
             }
-            if (buffers.TryGetValue(uri, out var buffer) && IsMdx(buffer.LanguageId, uri))
+            var mdx = buffers.TryGetValue(uri, out var buffer) && IsMdx(buffer.LanguageId, uri);
+            if (mdx && buffer is not null)
             {
                 buffer.MdxInspection = null;
                 buffer.MdxInspectionCompleted = false;
                 buffer.InspectionContext = null;
             }
             source = new CancellationTokenSource();
-            task = Task.Run(async () =>
+            async Task Analyze()
             {
                 try
                 {
@@ -44,7 +45,8 @@ public sealed partial class LspServer
                     StdioTransport.Log($"Discarding a failed analysis: {exception.Message}");
                     throw;
                 }
-            }, source.Token);
+            }
+            task = mdx ? Task.Run(Analyze, source.Token) : Analyze();
             documentAnalyses[uri] = new DocumentAnalysis(source, task);
             background[taskId] = task;
         }
@@ -63,6 +65,7 @@ public sealed partial class LspServer
 
             source.Dispose();
         }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+        return task;
     }
 
     private void CancelDocumentAnalysis(string uri)
@@ -207,6 +210,7 @@ public sealed partial class LspServer
 
                 buffer.MdxInspection = null;
                 buffer.MdxInspectionCompleted = true;
+                buffer.InspectionGeneration = contextGeneration;
                 buffer.InspectionContext = entry;
                 Publish(buffer.Uri, buffer.Version, [], buffer.OpenGeneration, contextGeneration);
                 PublishAnalysisStatus(buffer, contextGeneration, "unavailable",
@@ -232,6 +236,7 @@ public sealed partial class LspServer
             }
 
             buffer.MdxInspection = result;
+            buffer.InspectionGeneration = contextGeneration;
             buffer.MdxInspectionCompleted = true;
             buffer.InspectionContext = entry;
             Publish(buffer.Uri, buffer.Version, diagnostics, buffer.OpenGeneration, contextGeneration);

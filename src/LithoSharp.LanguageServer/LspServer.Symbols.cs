@@ -103,19 +103,15 @@ public sealed partial class LspServer
                     throw new OperationCanceledException(cancellationToken);
                 }
 
-                if (buffer.Inspection is not null && ReferenceEquals(buffer.InspectionContext, context))
+                if (buffer.Inspection is not null && buffer.InspectionGeneration == clientContextGeneration
+                    && ReferenceEquals(buffer.InspectionContext, context))
                 {
                     info = buffer.Inspection;
                     break;
                 }
 
-                if (!documentAnalyses.TryGetValue(buffer.Uri, out var analysis)
-                    || analysis.Task.IsCompletedSuccessfully || analysis.Task.IsCanceled)
-                {
-                    TrackDocumentAnalysis(buffer.Uri, buffer.Version);
-                    analysis = documentAnalyses[buffer.Uri];
-                }
-                pending = analysis.Task;
+                pending = documentAnalyses.TryGetValue(buffer.Uri, out var analysis) && !analysis.Task.IsCompleted
+                    ? analysis.Task : TrackDocumentAnalysis(buffer.Uri, buffer.Version);
             }
 
             try
@@ -136,8 +132,8 @@ public sealed partial class LspServer
                 throw new OperationCanceledException(cancellationToken);
             }
 
-            buffer.Inspection = info;
-            buffer.InspectionContext = context;
+            if (!ReferenceEquals(buffer.Inspection, info) || buffer.InspectionGeneration != clientContextGeneration)
+                throw new OperationCanceledException(cancellationToken);
         }
 
         return info;
@@ -158,19 +154,15 @@ public sealed partial class LspServer
                     throw new OperationCanceledException(cancellationToken);
                 }
 
-                if (buffer.MdxInspectionCompleted && ReferenceEquals(buffer.InspectionContext, context))
+                if (buffer.MdxInspectionCompleted && buffer.InspectionGeneration == clientContextGeneration
+                    && ReferenceEquals(buffer.InspectionContext, context))
                 {
                     result = buffer.MdxInspection;
                     break;
                 }
 
-                if (!documentAnalyses.TryGetValue(buffer.Uri, out var analysis)
-                    || analysis.Task.IsCompletedSuccessfully || analysis.Task.IsCanceled)
-                {
-                    TrackDocumentAnalysis(buffer.Uri, buffer.Version);
-                    analysis = documentAnalyses[buffer.Uri];
-                }
-                pending = analysis.Task;
+                pending = documentAnalyses.TryGetValue(buffer.Uri, out var analysis) && !analysis.Task.IsCompleted
+                    ? analysis.Task : TrackDocumentAnalysis(buffer.Uri, buffer.Version);
             }
 
             try

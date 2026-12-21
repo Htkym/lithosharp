@@ -19,6 +19,33 @@ interface TextChange {
   text: string;
 }
 
+function offsetAt(text: string, position: EditorPosition): number {
+  if (!isEditorPosition(position)) return -1;
+  const newline = /\r\n|\r|\n/g;
+  for (let line = 0; line < position.line; line++) if (!newline.test(text)) return -1;
+  const start = newline.lastIndex;
+  const offset = start + position.character;
+  if (offset > text.length || /[\r\n]/.test(text.slice(start, offset))) return -1;
+  if (offset > 0 && /[\uD800-\uDBFF]/.test(text[offset - 1]!) && /[\uDC00-\uDFFF]/.test(text[offset]!)) return -1;
+  return offset;
+}
+
+function verifiedChanges(previous: string, current: string, changes: readonly TextChange[]): TextChange[] | undefined {
+  if (!changes.length || changes.length > 128) return undefined;
+  const result: TextChange[] = [];
+  for (const {range: {start, end}, text} of changes) {
+    const from = offsetAt(previous, start);
+    const to = offsetAt(previous, end);
+    if (from < 0 || to < from) return undefined;
+    previous = previous.slice(0, from) + text + previous.slice(to);
+    result.push({
+      range: { start: { line: start.line, character: start.character }, end: { line: end.line, character: end.character } },
+      text,
+    });
+  }
+  return previous === current ? result : undefined;
+}
+
 export interface LspClientOptions {
   serverCommand: string[];
   cwd: string;
@@ -52,7 +79,7 @@ export class LspClient {
     generation: number;
     languageId: string;
     text: string;
-    pending: TextChange[] | null;
+    pending: (TextChange | {text: string})[] | null;
     timer: NodeJS.Timeout | undefined;
   }>();
   private readonly projectContexts = new Map<string, { projectId: string; folders: string[]; snapshot: unknown | null }>();
@@ -231,20 +258,12 @@ export class LspClient {
     if (buffer.timer) {
       clearTimeout(buffer.timer);
     }
-    buffer.pending ??= [];
-    if (contiguous && changes?.length) {
-      for (const { range: { start, end }, text } of changes) {
-        buffer.pending.push({
-          range: { start: { line: start.line, character: start.character }, end: { line: end.line, character: end.character } },
-          text,
-        });
-      }
+    const verified = contiguous && changes && verifiedChanges(previous, text, changes);
+    if (verified) {
+      buffer.pending ??= [];
+      buffer.pending.push(...verified);
     } else {
-      const lines = previous.split(/\r\n|\r|\n/);
-      buffer.pending.push({
-        range: { start: { line: 0, character: 0 }, end: { line: lines.length - 1, character: lines.at(-1)!.length } },
-        text,
-      });
+      buffer.pending = [{text}];
     }
     if (!this.debounceMs || buffer.pending.length >= 128) {
       this.flush(uri);
@@ -271,6 +290,7 @@ export class LspClient {
     }
     this.connection?.sendNotification('textDocument/didChange', {
       textDocument: { uri, version: buffer.version },
+      lithosharpOpenGeneration: buffer.generation,
       contentChanges: pending,
     });
   }
@@ -281,14 +301,10 @@ export class LspClient {
   }
 
   didSave(uri: string): void {
-    if (!this.buffers.has(uri)) {
-      return;
-    }
-    if (!this.ready) {
-      return;
-    }
+    const buffer = this.buffers.get(uri);
+    if (!buffer || !this.ready) return;
     this.flush(uri);
-    this.connection?.sendNotification('textDocument/didSave', { textDocument: { uri } });
+    this.connection?.sendNotification('textDocument/didSave', {textDocument: {uri}, lithosharpOpenGeneration: buffer.generation});
   }
 
   didClose(uri: string): void {
@@ -305,7 +321,7 @@ export class LspClient {
     this.analysisStatuses.delete(uri);
     this.options.onDocumentStatusChanged?.(uri);
     if (this.ready) {
-      this.connection?.sendNotification('textDocument/didClose', { textDocument: { uri } });
+      this.connection?.sendNotification('textDocument/didClose', {textDocument: {uri}, lithosharpOpenGeneration: buffer.generation});
     }
   }
 

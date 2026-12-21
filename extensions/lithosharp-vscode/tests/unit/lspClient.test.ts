@@ -315,6 +315,29 @@ test('incremental sync sends UTF-16 ranges immediately and preserves the order o
   client.stop();
 });
 
+test('a mismatched incremental edit replaces queued ranges with the authoritative document', async () => {
+  const double = scripted();
+  const client = clientFor(double, {sets: []}, 1000);
+  await client.start();
+  const uri = 'file:///a.md';
+  client.didOpen({uri, languageId: 'markdown', version: 1, text: 'A\r\n😀old'});
+  const edit = (start: number, end: number, text: string) => ({
+    range: {start: {line: 1, character: start}, end: {line: 1, character: end}}, text,
+  });
+  client.didChange(uri, 2, 'A\r\n😀new', [edit(2, 5, 'new')]);
+  client.didChange(uri, 3, 'A\r\n日now', [edit(0, 2, '日'), edit(2, 5, 'now')]);
+  client.didChange(uri, 4, 'A\r\n日next', [edit(1, 4, 'next')]);
+  client.didSave(uri);
+  client.didClose(uri);
+  const messages = double.child.written.filter(line => line.includes('textDocument/did'))
+    .map(line => JSON.parse(line.slice(line.indexOf('{'))));
+  assert.deepEqual(messages.map(message => message.params.lithosharpOpenGeneration), [1, 1, 1, 1]);
+  const changed = messages.find(message => message.method === 'textDocument/didChange');
+  assert.equal(changed.params.textDocument.version, 4);
+  assert.deepEqual(changed.params.contentChanges, [{text: 'A\r\n日now'}, edit(1, 4, 'next')]);
+  client.stop();
+});
+
 test('100 rapid edits coalesce onto the final version', async () => {
   const double = scripted();
   const sink = { sets: [] as { uri: string; count: number }[] };

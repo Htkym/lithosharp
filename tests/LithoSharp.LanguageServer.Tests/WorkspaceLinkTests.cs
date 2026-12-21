@@ -39,7 +39,7 @@ public sealed class WorkspaceLinkTests
             client.SendNotification("textDocument/didChange", new
             {
                 textDocument = new { uri = targetUri, version = 3 },
-                contentChanges = new[] { new { text = "---\ntitle: Other\naliases: [画面]\n---\n# Other\n" } },
+                contentChanges = new[] { new { text = "---\ntitle: Other\naliases: ['#画面']\n---\n# Other\n" } },
             });
             await Diagnostics(null);
             client.SendNotification("textDocument/didClose", new { textDocument = new { uri = targetUri } });
@@ -119,5 +119,56 @@ public sealed class WorkspaceLinkTests
         Task<JsonElement> Message(string name, int version) => client.WaitForAsync(message =>
             message.TryGetProperty("method", out var method) && method.GetString() == name
             && message.GetProperty("params").GetProperty("version").GetInt32() == version);
+    }
+
+    [Test]
+    public async Task IncrementalChangesKeepOtherOccurrencesAndReverseDependencies()
+    {
+        await using var client = LspTestClient.Start();
+        var id = client.NextId();
+        client.SendRequest(id, "initialize", new { capabilities = new { } });
+        await client.WaitForAsync(message => message.TryGetProperty("id", out var value) && value.GetString() == id);
+        client.SendNotification("initialized", new { });
+        const string source = "file:///proj/index.md";
+        const string target = "file:///proj/other.md";
+        Open(target, "---\ntitle: Other\n---\n## Screen {#display}\n");
+        await Publication(target, 1);
+        Open(source, "---\ntitle: Guide\n---\n# Intro\n\n[link](other.md#screen)\n\n[again](other.md#screen) [top](other.md#page-title)\n");
+        await Assert.That((await Publication(source, 1)).GetArrayLength()).IsEqualTo(0);
+        Edit(2, "failed");
+        var broken = await Publication(source, 2);
+        await Assert.That(broken.GetArrayLength()).IsEqualTo(1);
+        await Assert.That(broken[0].GetProperty("range").GetProperty("start").GetProperty("line").GetInt32()).IsEqualTo(5);
+        Edit(3, "screen");
+        await Assert.That((await Publication(source, 3)).GetArrayLength()).IsEqualTo(0);
+        client.SendNotification("textDocument/didChange", new
+        {
+            textDocument = new { uri = target, version = 2 },
+            contentChanges = new[] { new { text = "---\ntitle: Other\n---\n## Different\n" } },
+        });
+        var invalidated = await Publication(source, 3);
+        var lines = invalidated.EnumerateArray().Select(item => item.GetProperty("range").GetProperty("start")
+            .GetProperty("line").GetInt32()).Order().ToArray();
+        await Assert.That(lines).IsEquivalentTo(new[] { 5, 7 });
+
+        void Open(string uri, string text) => client.SendNotification("textDocument/didOpen", new
+        {
+            textDocument = new { uri, version = 1, text, languageId = "markdown" },
+        });
+
+        void Edit(int version, string text) => client.SendNotification("textDocument/didChange", new
+        {
+            textDocument = new { uri = source, version },
+            contentChanges = new[] { new { range = new { start = new { line = 5, character = 16 }, end = new { line = 5, character = 22 } }, text } },
+        });
+
+        async Task<JsonElement> Publication(string uri, int version)
+        {
+            var message = await client.WaitForAsync(message => message.TryGetProperty("method", out var method)
+                && method.GetString() == "textDocument/publishDiagnostics"
+                && message.GetProperty("params").GetProperty("uri").GetString() == uri
+                && message.GetProperty("params").GetProperty("version").GetInt64() == version);
+            return message.GetProperty("params").GetProperty("diagnostics");
+        }
     }
 }

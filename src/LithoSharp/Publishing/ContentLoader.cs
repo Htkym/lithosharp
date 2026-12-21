@@ -56,14 +56,9 @@ internal static class ContentLoader
         foreach (var h in LithoMarkdownCompiler.WalkHeadings(blocks))
         {
             var title = MarkdownAnalysisAdapter.HeadingText(h, MarkdownOptions.DocumentationProfile, token);
-            var suffix = title.LastIndexOf(" {#", StringComparison.Ordinal);
-            var custom = suffix >= 0 && title.EndsWith('}');
-            var id = HeadingId(title, ids);
-            if (custom)
-                title = title[..suffix];
-            headings.Add(h, new(title, id, h.Level));
+            headings.Add(h, CreateHeading(title, h.Level, ids));
         }
-        var originals = LithoSlug.Assign(headings.Values.Select(h => h.Text).ToArray());
+        var originals = LegacyHeadingIds(headings.Values);
         var aliases = new Dictionary<string, string>();
         var index = 0;
         foreach (var heading in headings.Values)
@@ -114,7 +109,13 @@ internal static class ContentLoader
         return items;
     }
 
-    internal static string HeadingId(string title, HashSet<string> ids)
+    internal static bool HasLeadingH1(MdAnalysisResult? analysis) =>
+        analysis?.Blocks?.FirstOrDefault() is LithoHeading { Level: 1 };
+
+    internal static IReadOnlyList<string> LegacyHeadingIds(IEnumerable<Heading> headings) =>
+        LithoSlug.Assign(headings.Select(heading => heading.Text).ToArray());
+
+    internal static Heading CreateHeading(string title, int level, HashSet<string> ids)
     {
         var suffix = title.LastIndexOf(" {#", StringComparison.Ordinal);
         if (suffix >= 0 && title.EndsWith('}'))
@@ -122,13 +123,13 @@ internal static class ContentLoader
             var custom = title[(suffix + 3)..^1];
             if (custom.Length == 0 || custom.Any(char.IsWhiteSpace) || !ids.Add(custom))
                 throw new InvalidDataException($"Invalid or duplicate heading ID '{custom}'.");
-            return custom;
+            return new(title[..suffix], custom, level);
         }
         var root = AnchorId(title);
         var id = root;
         for (var n = 1; !ids.Add(id); n++)
             id = $"{root}-{n}";
-        return id;
+        return new(title, id, level);
     }
 
     internal static string AnchorId(string title)

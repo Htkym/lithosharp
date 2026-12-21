@@ -61,6 +61,21 @@ public sealed class IncrementalLanguageServerTests
         await Assert.That(reopened.GetProperty("diagnostics").GetRawText()).IsEqualTo(changed.GetProperty("diagnostics").GetRawText());
         await Assert.That((await Status(1, 12, 1)).GetProperty("incremental").GetProperty("mode").GetString()).IsEqualTo("Full");
 
+        client.SendNotification("textDocument/didChange", new
+        {
+            textDocument = new { uri, version = 99 },
+            contentChanges = new[] { new { text = "stale" } },
+            lithosharpOpenGeneration = 11,
+        });
+        client.SendNotification("textDocument/didClose", new { textDocument = new { uri }, lithosharpOpenGeneration = 11 });
+        client.SendNotification("textDocument/didChange", new
+        {
+            textDocument = new { uri, version = 2 },
+            contentChanges = new[] { new { range = new { start = new { line = 3, character = 7 }, end = new { line = 3, character = 11 } }, text = "" } },
+            lithosharpOpenGeneration = 12,
+        });
+        await Assert.That((await Diagnostics(2, 12, 1)).GetProperty("diagnostics").GetArrayLength()).IsEqualTo(0);
+
         void Open(long version, string text, long generation) => client.SendNotification("textDocument/didOpen", new
         {
             textDocument = new { uri, languageId = "markdown", version, text },
@@ -79,5 +94,45 @@ public sealed class IncrementalLanguageServerTests
                 && message.GetProperty("params").GetProperty("lithosharpContextGeneration").GetInt64() == context);
             return message.GetProperty("params");
         }
+    }
+
+    [Test]
+    public async Task RejectedChangeBatchLeavesTheEntireUtf16SnapshotUntouched()
+    {
+        await using var client = LspTestClient.Start();
+        var initialize = client.NextId();
+        client.SendRequest(initialize, "initialize", new { capabilities = new { } });
+        await client.WaitForAsync(message => message.TryGetProperty("id", out var value) && value.GetString() == initialize);
+        client.SendNotification("initialized", new { });
+        const string uri = "file:///proj/atomic.md";
+        const string text = "---\ntitle: Atomic\n---\n# Before\n\n😀[^a]\n";
+        client.SendNotification("textDocument/didOpen", new { textDocument = new { uri, version = 1, text, languageId = "markdown" } });
+        await Diagnostics(1);
+        foreach (var (start, length) in new[] { (1, 5), (2, 3) })
+        {
+            client.SendNotification("textDocument/didChange", new
+            {
+                textDocument = new { uri, version = 2 },
+                contentChanges = new[] { Edit(3, 2, 8, 6, "Changed"), Edit(5, start, 6, length, "") },
+            });
+        }
+        client.SendNotification("textDocument/didChange", new
+        {
+            textDocument = new { uri, version = 2 },
+            contentChanges = new[] { Edit(5, 2, 6, 4, "") },
+        });
+        var result = await Diagnostics(2);
+        await Assert.That(result.GetProperty("params").GetProperty("diagnostics").GetArrayLength()).IsEqualTo(0);
+        var id = client.NextId();
+        client.SendRequest(id, "textDocument/documentSymbol", new { textDocument = new { uri } });
+        var symbols = await client.WaitForAsync(message => message.TryGetProperty("id", out var value) && value.GetString() == id);
+        await Assert.That(symbols.GetProperty("result")[0].GetProperty("name").GetString()).IsEqualTo("Before");
+
+        static object Edit(int line, int start, int end, int rangeLength, string text) =>
+            new { range = new { start = new { line, character = start }, end = new { line, character = end } }, rangeLength, text };
+
+        Task<JsonElement> Diagnostics(int version) => client.WaitForAsync(message =>
+            message.TryGetProperty("method", out var method) && method.GetString() == "textDocument/publishDiagnostics"
+            && message.GetProperty("params").GetProperty("version").GetInt64() == version);
     }
 }
