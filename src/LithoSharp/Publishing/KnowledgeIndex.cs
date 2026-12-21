@@ -26,8 +26,7 @@ internal static class KnowledgeIndex
     internal static void Write(DocsSite config, RouteGraph routes, Article[] articles, Dictionary<string, byte[]> files)
     {
         var index = new StringBuilder("# ").Append(AgentReadyLlmsFormatting.Heading(config.Site.Title)).Append("\n\n");
-        string? home = null;
-        var full = new StringBuilder();
+        byte[]? home = null;
         var metadata = new ArrayBufferWriter<byte>();
         using var writer = new Utf8JsonWriter(metadata, new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping });
         writer.WriteStartArray();
@@ -36,21 +35,19 @@ internal static class KnowledgeIndex
             var page = article.Source;
             var facts = article.Facts;
             var mirror = Path.ChangeExtension(routes[page].RelativeOutputPath, ".md");
-            var text = facts.Markdown;
+            var bytes = facts.MarkdownUtf8;
             if (config.Okf && mirror == "index.md")
-                home = text;
+                home = bytes;
             else if (config.Okf)
             {
-                var okf = "---\ntype: Reference\ntitle: \"" + JsonEncodedText.Encode(page.Title) + "\"\n---\n" + text;
-                files.Add("knowledge/" + mirror, Encoding.UTF8.GetBytes(okf));
+                var header = Encoding.UTF8.GetBytes("---\ntype: Reference\ntitle: \"" + JsonEncodedText.Encode(page.Title) + "\"\n---\n");
+                files.Add("knowledge/" + mirror, [.. header, .. bytes]);
             }
             if (!config.AgentReady)
                 continue;
             var url = MirrorUrl(config, mirror);
-            var bytes = Encoding.UTF8.GetBytes(text);
             files.Add(mirror, bytes);
             index.Append(AgentReadyLlmsFormatting.Entry(new(url, url, page.Title, page.Description)));
-            full.Append(text).Append('\n');
             writer.WriteStartObject();
             writer.WriteString("url", url);
             writer.WriteString("title", page.Title);
@@ -76,11 +73,23 @@ internal static class KnowledgeIndex
         writer.WriteEndArray();
         writer.Flush();
         if (config.Okf)
-            files.Add("knowledge/index.md", Encoding.UTF8.GetBytes("---\nokf_version: \"0.2\"\n---\n" + (home ?? "# " + config.Site.Title + "\n")));
+        {
+            home ??= Encoding.UTF8.GetBytes("# " + config.Site.Title + "\n");
+            files.Add("knowledge/index.md", [.. "---\nokf_version: \"0.2\"\n---\n"u8, .. home]);
+        }
         if (config.AgentReady)
         {
             files.Add("llms.txt", Encoding.UTF8.GetBytes(index.ToString()));
-            files.Add("llms-full.txt", Encoding.UTF8.GetBytes(full.ToString()));
+            var combined = new byte[articles.Sum(article => article.Facts.MarkdownUtf8.Length + 1)];
+            var offset = 0;
+            foreach (var article in articles)
+            {
+                var bytes = article.Facts.MarkdownUtf8;
+                bytes.CopyTo(combined, offset);
+                offset += bytes.Length;
+                combined[offset++] = (byte)'\n';
+            }
+            files.Add("llms-full.txt", combined);
             files.Add("llms-index.json", metadata.WrittenSpan.ToArray());
         }
     }

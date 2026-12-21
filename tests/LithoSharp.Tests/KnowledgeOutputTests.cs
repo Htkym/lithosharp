@@ -49,8 +49,7 @@ public sealed class KnowledgeOutputTests
         if (!agent)
             return;
         await Assert.That(Read("llms.txt")).Contains("https://example.test/book/guide/import.md");
-        await Assert.That(Read("llms-full.txt")).Contains(Read("index.md"));
-        await Assert.That(Read("llms-full.txt")).Contains(Read("guide/import.md"));
+        await Assert.That(Read("llms-full.txt")).IsEqualTo(Read("guide/import.md") + "\n" + Read("index.md") + "\n");
         await Assert.That(Read("llms-full.txt")).DoesNotContain("Private draft marker");
         using var metadata = JsonDocument.Parse(Read("llms-index.json"));
         var entry = metadata.RootElement.EnumerateArray().Single(e => e.GetProperty("url").GetString()!.EndsWith("guide/import.md", StringComparison.Ordinal));

@@ -35,6 +35,9 @@ public sealed class PreviewBuildTests
     {
         using var work = new TemporaryWorkspace();
         var request = Create(work, out var file);
+        if (share == FileShare.None)
+            for (var i = 0; i < 20; i++)
+                File.WriteAllText(Path.Combine(work.Root, "content", $"guide-{i}.md"), $"# Guide {i}");
         var build = new SiteBuild(preview: true);
         await build.RunAsync(request, default);
         using var stop = new CancellationTokenSource();
@@ -105,6 +108,8 @@ public sealed class PreviewBuildTests
         await Assert.That(after.Cached).IsFalse();
         await Assert.That(after.Preview!["b.html"]).IsSameReferenceAs(before.Preview!["b.html"]);
         await Assert.That(Encoding.UTF8.GetString(after.Preview["a.html"])).Contains("New paragraph");
+        await Assert.That(Encoding.UTF8.GetString(after.Preview["llms-full.txt"])).Contains("New paragraph");
+        await Assert.That(Encoding.UTF8.GetString(before.Preview["llms-full.txt"])).DoesNotContain("New paragraph");
         File.WriteAllText(file, "# Changed title");
         var changed = await build.RunAsync(request, default);
         await Assert.That(Encoding.UTF8.GetString(changed.Preview!["b.html"])).Contains("Changed title");

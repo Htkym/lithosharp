@@ -96,11 +96,13 @@ internal sealed class SiteBuild
         var font = site.Cards is null ? null : Input(site.Cards.Font);
         using var publisher = preview || request.DryRun ? null : new AtomicPublisher(root, output, state, deploy);
         var parallel = new ParallelOptions { CancellationToken = token };
-        if (!preview && disk.Count >= 16)
+        if (disk.Count >= 16)
         {
             var buffers = new byte[disk.Count][];
             void ReadFiles() => Parallel.For(0, disk.Count, parallel, i => buffers[i] = File.ReadAllBytes(disk[i].Path));
-            if (publisher is not null && request.Definition is null && site.Api.Projects.Length == 0 && disk.Count <= 100)
+            if (preview)
+                await Parallel.ForAsync(0, disk.Count, parallel, async (i, ct) => buffers[i] = await ReadSnapshotAsync(disk[i].Path, ct));
+            else if (publisher is not null && request.Definition is null && site.Api.Projects.Length == 0 && disk.Count <= 100)
                 Parallel.Invoke(parallel, publisher.VerifyPrevious, ReadFiles);
             else
                 ReadFiles();
