@@ -17,6 +17,7 @@ internal sealed class FactoryHost(string project, string configuration, bool mac
 
     public async Task<DocsSite> CreateAsync(bool rebuild, CancellationToken token, string? assembly = null)
     {
+        using var redirect = machine ? new FactoryOutput() : null;
         if (rebuild || factory is null)
         {
             Dispose();
@@ -96,8 +97,6 @@ internal sealed class FactoryHost(string project, string configuration, bool mac
             var contract = typeof(ISiteFactory).Assembly;
             if (string.Equals(assemblyName.Name, contract.GetName().Name, StringComparison.Ordinal))
                 return contract;
-            // Core semantic records use SourceSpan from Markdown; both must keep
-            // the same type identity when MDX runs in the collectible factory context.
             var markdownContract = typeof(Syntamark.MarkdownParser).Assembly;
             if (string.Equals(assemblyName.Name, markdownContract.GetName().Name, StringComparison.Ordinal))
                 return markdownContract;

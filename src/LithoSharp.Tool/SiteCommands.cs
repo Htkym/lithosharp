@@ -11,6 +11,15 @@ internal interface IProjectSite
     bool RoutesChanged(CancellationToken token);
 }
 
+internal sealed class FactoryOutput : IDisposable
+{
+    private readonly TextWriter original = Console.Out;
+
+    internal FactoryOutput() => Console.SetOut(Console.Error);
+
+    public void Dispose() => Console.SetOut(original);
+}
+
 internal static class SiteCommands
 {
     internal static BuildRequest? Resolve(CommandOptions options)
@@ -64,7 +73,9 @@ internal static class SiteCommands
             request = request with { DryRun = true };
         if (project is not null)
             request = request with { Definition = await project.CreateAsync(false, token) };
-        var result = await new SiteBuild(mdx: new Mdx.MdxRenderer()).RunAsync(request, token);
+        BuildOutput result;
+        using (project is not null && options.Value("format") == "json" ? new FactoryOutput() : null)
+            result = await new SiteBuild(mdx: new Mdx.MdxRenderer()).RunAsync(request, token);
         if (options.Value("format") == "json")
         {
             var response = Envelope(true, 0);

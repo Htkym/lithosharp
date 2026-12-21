@@ -9,7 +9,7 @@ internal sealed record BuildRequest(string Project, string? Output = null, strin
     string? DeployManifest = null, bool DryRun = false, DocsSite? Definition = null);
 
 internal sealed record BuildOutput(string Directory, string BasePath, string[] Files, string[] Warnings, bool Cached,
-    Dictionary<string, byte[]>? Preview = null);
+    Dictionary<string, byte[]>? Preview = null, int ReusedPages = 0, int ParsedPages = 0);
 
 internal sealed class SiteBuild
 {
@@ -96,17 +96,20 @@ internal sealed class SiteBuild
             return new(output, basePath, previous.Files.Select(f => f.Path).ToArray(), previous.Warnings, true);
         _ = TimeZoneInfo.FindSystemTimeZoneById(site.Site.TimeZone);
         var pages = new GuidePage?[sources.Length];
+        var reused = 0;
         var parallel = new ParallelOptions { CancellationToken = token };
         Parallel.For(0, sources.Length, parallel, i =>
         {
             var key = sources[i];
-            if (preview && parsed.TryGetValue(key, out var hit) && hashes[key] == hit.Hash)
+            var definition = definitions.GetValueOrDefault(key[2..]);
+            if (preview && parsed.TryGetValue(key, out var hit) && hashes[key] == hit.Hash
+                && hit.Page?.Source?.Title == definition?.Title && hit.Page?.Source?.Route == definition?.Route)
             {
-                pages[i] = hit.Page;
+                pages[i] = hit.Page is not null && definition is not null ? hit.Page with { Source = definition } : hit.Page;
+                Interlocked.Increment(ref reused);
                 return;
             }
             var text = Strict.GetString(inputs[key]).TrimStart('\uFEFF');
-            var definition = definitions.GetValueOrDefault(key[2..]);
             var page = ContentLoader.Load(key[2..], text, token, definition?.Title);
             pages[i] = page is null || definition is null ? page :
                 page with { Source = definition, Route = definition.Route ?? page.Route };
@@ -221,7 +224,7 @@ internal sealed class SiteBuild
         }
         else
             publisher!.Publish(stamp, files, warnings, Validate, false, token);
-        return new(output, basePath, files.Keys.Order(StringComparer.Ordinal).ToArray(), warnings, false, preview ? files : null);
+        return new(output, basePath, files.Keys.Order(StringComparer.Ordinal).ToArray(), warnings, false, preview ? files : null, reused, sources.Length - reused);
 
         void AddCard(string url, string title)
         {
