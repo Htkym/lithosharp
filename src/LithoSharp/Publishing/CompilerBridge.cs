@@ -18,16 +18,21 @@ internal sealed record CompilerResponse(ApiPage[] Pages, CompilerError[] Errors,
 internal sealed record ApiPage(string Path, string Title, string Markdown, Dictionary<string, string> Symbols,
     Dictionary<string, string[]>? Parameters = null);
 internal sealed record CompilerError(string Path, int Line, int Column, string Code, string Message);
-internal sealed record CodeExcerpt(int Index, string Code);
+internal sealed record CodeExcerpt(int Index, string Code, FileStamp? Input);
 
 internal static partial class CompilerBridge
 {
-    internal static bool Includes(IEnumerable<GuidePage> pages) => Fences(pages).Any(f => f.Snippet.File is not null);
-
-    internal static IEnumerable<(MarkdownCodeNode Node, VerifySnippet Snippet)> Fences(IEnumerable<GuidePage> pages)
+    internal static IEnumerable<(MarkdownCodeNode? Node, VerifySnippet Snippet)> Fences(IEnumerable<GuidePage> pages,
+        IReadOnlyDictionary<string, CachedArticle> cached)
     {
         foreach (var page in pages)
         {
+            if (cached.TryGetValue(page.Path, out var article))
+            {
+                foreach (var snippet in article.Snippets ?? [])
+                    yield return (null, snippet);
+                continue;
+            }
             foreach (var code in Descendants(page.Blocks).OfType<MarkdownCodeNode>())
             {
                 var start = code.Span.Start;
@@ -83,7 +88,13 @@ internal static partial class CompilerBridge
             try
             {
                 var file = Path.GetFullPath(include, Path.GetDirectoryName(Path.GetFullPath(snippet.Path, request.BaseDir))!);
-                if (!AtomicPublisher.Contains(request.BaseDir, file) || !File.Exists(file))
+                if (!AtomicPublisher.Contains(request.BaseDir, file))
+                {
+                    if (request.Projects.Length == 0 || request.NoBuild)
+                        return null;
+                    continue;
+                }
+                if (!File.Exists(file))
                     return null;
                 GeneratedSiteInspector.EnsureSafeAncestors(file);
                 var info = new FileInfo(file);
@@ -99,14 +110,14 @@ internal static partial class CompilerBridge
         return AtomicPublisher.Hash(Encoding.UTF8.GetBytes(stamp.ToString()));
     }
 
-    internal static async Task<(Dictionary<MarkdownCodeNode, string> Excerpts, bool Compiled)> ExpandAsync(
-        string root, DocsSite site, List<GuidePage> pages, CancellationToken token, string? state = null,
+    internal static async Task<(Dictionary<MarkdownCodeNode, string> Excerpts, ILookup<string, FileStamp>? Includes)> ExpandAsync(
+        string root, DocsSite site, List<GuidePage> pages, (MarkdownCodeNode? Node, VerifySnippet Snippet)[] fences,
+        CancellationToken token, string? state = null,
         CompilerSession? session = null, bool noBuild = false, bool verifyHashes = false)
     {
         var excerpts = new Dictionary<MarkdownCodeNode, string>(ReferenceEqualityComparer.Instance);
-        var fences = Fences(pages).ToArray();
         if (fences.Length == 0 && site.Api.Projects.Length == 0)
-            return (excerpts, false);
+            return (excerpts, null);
         var snippets = fences.Select(f => f.Snippet with { Path = Path.Combine(site.ContentDir, f.Snippet.Path) }).ToArray();
         var projects = site.Api.Projects;
         var request = new CompilerRequest(root, projects, snippets, noBuild);
@@ -118,8 +129,10 @@ internal static partial class CompilerBridge
                 ApiParameters = page.Parameters
             });
         foreach (var excerpt in response.Excerpts)
-            excerpts.Add(fences[excerpt.Index].Node, excerpt.Code);
-        return (excerpts, true);
+            if (fences[excerpt.Index].Node is { } node)
+                excerpts.Add(node, excerpt.Code);
+        return (excerpts, response.Excerpts.Where(e => e.Input is not null)
+            .ToLookup(e => fences[e.Index].Snippet.Path, e => e.Input!, StringComparer.Ordinal));
     }
 
     private static async Task<CompilerResponse> CompileAsync(CompilerRequest request, string? state,

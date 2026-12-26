@@ -7,11 +7,6 @@ using LithoSharp.Searching;
 
 namespace LithoSharp;
 
-internal sealed record FileStamp(string Path, long Size, long LastWriteUtcTicks, string Sha256)
-{
-    internal bool Matches(FileInfo file) => file.Length == Size && file.LastWriteTimeUtc.Ticks == LastWriteUtcTicks;
-}
-
 internal sealed record StageCacheIndex(string CompilerVersion, string ConfigHash, FileStamp[] Inputs, FileStamp[] Outputs,
     string? ApiStamp, string? CardsStamp, string? MdxStamp)
 {
@@ -20,12 +15,16 @@ internal sealed record StageCacheIndex(string CompilerVersion, string ConfigHash
     public string Structure { get; init; } = "";
     public string Fingerprint { get; init; } = "";
     public FileStamp[] Dependencies { get; init; } = [];
+    public FileStamp[] Includes { get; init; } = [];
 }
 
 internal sealed record CachedArticle(string Path, string Title, string? Route, string Description,
     string[] Aliases, string[] Symbols, string Html, string[] Warnings, Heading[] Toc,
     SearchSection[] Sections, string[] Ids, Reference[] Links, Dictionary<string, string> Related, byte[] MarkdownUtf8)
 {
+    public VerifySnippet[]? Snippets { get; init; }
+    public FileStamp[]? Includes { get; init; }
+
     internal static CachedArticle Capture(Article article)
     {
         var page = article.Source;
@@ -62,6 +61,8 @@ internal static class BuildCacheStore
 
     internal static bool Current(FileStamp[] dependencies, bool verifyHashes)
     {
+        if (dependencies.Length == 0)
+            return true;
         return Parallel.ForEach(dependencies, (dependency, loop) =>
         {
             var file = new FileInfo(dependency.Path);

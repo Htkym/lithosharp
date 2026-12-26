@@ -101,10 +101,21 @@ $actual = & $tool --version
 if ($LASTEXITCODE -ne 0 -or $actual -cne ($Version -split '-', 2)[0]) { throw "Native CLI version mismatch: $actual" }
 & $tool init $site
 if ($LASTEXITCODE) { throw 'Native CLI initialization failed.' }
-[IO.File]::AppendAllText((Join-Path $site 'content/welcome.md'), "`n~~~csharp verify`nConsole.WriteLine(42);`n~~~`n")
+$example = Join-Path $site 'example.cs'
+[IO.File]::WriteAllText($example, 'System.Console.WriteLine("before");')
+[IO.File]::AppendAllText((Join-Path $site 'content/welcome.md'), "`n~~~csharp verify file=`"../example.cs`"`n~~~`n")
 & $tool build $site
 if ($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath (Join-Path $site 'dist/welcome.html'))) {
     throw 'Native CLI failed to compile the Markdown guide.'
+}
+$repeat = & $tool build $site --format json | ConvertFrom-Json
+if ($LASTEXITCODE -or !$repeat.cached) { throw 'The unchanged verified example missed the build cache.' }
+$ticks = [IO.File]::GetLastWriteTimeUtc($example)
+[IO.File]::WriteAllText($example, 'System.Console.WriteLine("edited");')
+[IO.File]::SetLastWriteTimeUtc($example, $ticks)
+& $tool build $site --verify-hashes
+if ($LASTEXITCODE -or ![IO.File]::ReadAllText((Join-Path $site 'dist/welcome.md')).Contains('WriteLine("edited")')) {
+    throw 'An included C# edit with the same timestamp and size was missed.'
 }
 & $tool verify-dist -o (Join-Path $site 'dist') --base-url https://example.com/
 if ($LASTEXITCODE) { throw 'Native CLI failed to run the managed distribution verifier.' }

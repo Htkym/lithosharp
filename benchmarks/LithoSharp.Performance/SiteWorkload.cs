@@ -191,6 +191,8 @@ internal static class SiteWorkload
             var changed = previous.Count == 0 ? 0 : current.Count(p => previous.GetValueOrDefault(p.Key) != p.Value);
             if (current.Count != count || changed != (name switch { "single-page-change" => 1, "layout-change" => count, _ => 0 }))
                 throw new InvalidOperationException($"{name} generated {current.Count} pages and changed {changed} pages.");
+            if (!typed && name == "single-page-change" && built.ParsedPages != 1)
+                throw new InvalidOperationException($"A body edit parsed {built.ParsedPages} sources instead of one.");
             if (name is "warm-cache" or "no-op")
             {
                 if (outputHash != cleanHash)

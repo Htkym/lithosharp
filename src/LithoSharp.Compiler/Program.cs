@@ -87,7 +87,7 @@ namespace LithoSharp.Compiler
         [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
         Dictionary<string, string[]>? Parameters = null);
     internal sealed record Error(string Path, int Line, int Column, string Code, string Message);
-    internal sealed record Excerpt(int Index, string Code);
+    internal sealed record Excerpt(int Index, string Code, FileStamp? Input);
 
     internal sealed class Response
     {

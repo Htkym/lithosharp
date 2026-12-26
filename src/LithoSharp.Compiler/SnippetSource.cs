@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -5,7 +6,10 @@ using Microsoft.CodeAnalysis.Text;
 
 namespace LithoSharp.Compiler;
 
-internal sealed record Snippet(string Path, int Line, int Column, string? Code, string? File, string? Region);
+internal sealed record Snippet(string Path, int Line, int Column, string? Code, string? File, string? Region)
+{
+    internal FileStamp? Input { get; init; }
+}
 
 internal static class SnippetSource
 {
@@ -32,7 +36,14 @@ internal static class SnippetSource
         for (var path = file; path is not null; path = Path.GetDirectoryName(path))
             if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
                 throw new InvalidDataException("An include cannot traverse a symbolic link.");
-        return source with { Code = File.ReadAllText(file), Path = relative, Line = 1, Column = 1 };
+        var ticks = File.GetLastWriteTimeUtc(file).Ticks;
+        var bytes = File.ReadAllBytes(file);
+        using var text = new StreamReader(new MemoryStream(bytes));
+        return source with
+        {
+            Code = text.ReadToEnd(), Path = relative, Line = 1, Column = 1,
+            Input = new(file, bytes.Length, ticks, Convert.ToHexStringLower(SHA256.HashData(bytes)))
+        };
     }
 
     private static Snippet Region(Snippet source, CSharpParseOptions options)

@@ -31,7 +31,7 @@ internal sealed class SnippetVerification(List<Project> projects)
                 if (string.IsNullOrWhiteSpace(source.Code))
                     throw new InvalidDataException("The verified snippet is empty.");
                 if (source.File is not null || source.Region is not null)
-                    excerpts[index] = new(index, source.Code);
+                    excerpts[index] = new(index, source.Code, source.Input);
                 var tree = CSharpSyntaxTree.ParseText(source.Code, options, source.Path, cancellationToken: token);
                 var compilation = template.AddSyntaxTrees(tree);
                 if (tree.GetCompilationUnitRoot(token).Members.Any(m => m is GlobalStatementSyntax))
