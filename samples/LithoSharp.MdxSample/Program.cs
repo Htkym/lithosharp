@@ -8,6 +8,7 @@ while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "L
     directory = directory.Parent;
 var root = directory?.FullName ?? Directory.GetCurrentDirectory();
 var site = await new MdxSampleFactory().CreateAsync(new SiteFactoryContext(root));
+await using var renderer = site.Renderer as IAsyncDisposable;
 var files = await site.BuildAsync(root);
 Console.WriteLine($"Generated {files.Count} files.");
 if (args.Length > 0)

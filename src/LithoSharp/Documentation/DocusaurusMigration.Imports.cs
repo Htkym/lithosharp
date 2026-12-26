@@ -155,6 +155,19 @@ internal static partial class DocusaurusMigration
         return exactLinkRemoved;
     }
 
+    internal static IEnumerable<string> MarkdownImports(string text)
+    {
+        if (!text.Contains("import", StringComparison.Ordinal))
+            yield break;
+        foreach (Match match in BareImportRegex().Matches(BlankNonExecutable(text, blankDirectives: false)))
+        {
+            var name = match.Groups["name"].Value;
+            if ((name.StartsWith("./", StringComparison.Ordinal) || name.StartsWith("../", StringComparison.Ordinal))
+                && Path.GetExtension(name) is ".md" or ".mdx")
+                yield return name;
+        }
+    }
+
     private static void ScanBareImports(string text, Action<DocusaurusMigrationVerdict, DocusaurusMigrationIssue> raise)
     {
         var visible = BlankNonExecutable(text);

@@ -364,6 +364,17 @@ export async function compileSite(request, workMetrics = {}) {
   // esbuild can request every source at once; bound open files across all input readers.
   const reads = Array.from({length: 32}, () => Promise.resolve());
   let nextRead = 0;
+  async function inBatches(values, action) {
+    const results = [];
+    for (let i = 0; i < values.length; i += reads.length) {
+      const batch = await Promise.allSettled(values.slice(i, i + reads.length).map(action));
+      for (const result of batch) {
+        if (result.status === 'rejected') throw result.reason;
+        results.push(result.value);
+      }
+    }
+    return results;
+  }
   // Cache probes still check request-wide byte consistency, but only dependencies
   // of the current compilation are retained in its input/notice manifest.
   function readInput(file, required = true) {
@@ -774,7 +785,13 @@ export async function compileSite(request, workMetrics = {}) {
     }
     file.contents = Buffer.from(source);
   }
-  for (const file of server.outputFiles) { if (!inside(serverDir, file.path)) throw new Error('Server output escapes scratch.'); await mkdir(path.dirname(file.path), {recursive: true}); await writeFile(file.path, file.contents); }
+  const folders = new Set();
+  for (const file of server.outputFiles) {
+    if (!inside(serverDir, file.path)) throw new Error('Server output escapes scratch.');
+    folders.add(path.dirname(file.path));
+  }
+  await inBatches([...folders], folder => mkdir(folder, {recursive: true}));
+  await inBatches(server.outputFiles, file => writeFile(file.path, file.contents));
   const serverContents = new Map(server.outputFiles.map(file => [file.path, file.contents]));
   const results = [];
   const renderStarted = performance.now();
@@ -890,9 +907,10 @@ export async function compileSite(request, workMetrics = {}) {
     for (const name of names) {
       const file = inputFile(name);
       if (file !== null) {
-        const resolved = await realpath(file);
+        const resolved = inputs.has(file) ? file : await realpath(file);
         modules.add(resolved);
-        hashes.set(resolved, hash(await readInput(file)));
+        hashes.set(resolved, inputs.get(resolved) ?? hash(await readInput(file)));
+        requiredInputs.add(resolved);
         for (const manifest of moduleManifests.get(resolved) ?? []) {
           if (!hashes.has(manifest)) hashes.set(manifest, hash(await readInput(manifest)));
         }
@@ -1204,24 +1222,24 @@ export async function compileSite(request, workMetrics = {}) {
   // Count actual esbuild work, including unchanged entries processed in a shared build.
   // A validated browser cache hit does no browser bundling work.
   const rebundledPages = results.filter(page => processed.has(page.id)).map(page => page.id);
-  for (const input of new Set([...Object.keys(server.metafile.inputs), ...Object.keys(browser.metafile.inputs)])) {
+  const bundledInputs = [...new Set([...Object.keys(server.metafile.inputs), ...Object.keys(browser.metafile.inputs)])];
+  await inBatches(bundledInputs, async input => {
     const file = inputFile(input);
-    if (file !== null) await readInput(input.startsWith('raw:') ? file : await resolveInputFile(file));
-  }
+    if (file !== null) await readInput(input.startsWith('raw:') || inputs.has(file) ? file : await resolveInputFile(file));
+  });
   for (const file of inputs.keys()) if (!requiredInputs.has(file)) inputs.delete(file);
   const packageRoots = new Set();
   for (const file of inputs.keys()) {
     const root = packageRoot(file);
     if (root) packageRoots.add(root);
   }
-  const notices = new Map();
-  for (const root of packageRoots) {
+  const notices = new Map(await inBatches([...packageRoots].sort(), async root => {
     const manifest = JSON.parse((await readInput(path.join(root, 'package.json'))).toString('utf8'));
     let license = '';
     const licenseName = (await readdir(root)).sort().find(name => /^licen[cs]e(?:\.md|\.txt|-mit)?$/i.test(name));
     if (licenseName) license = (await readInput(path.join(root, licenseName))).toString('utf8');
-    notices.set(manifest.name + '@' + manifest.version, `${manifest.name}@${manifest.version}\nLicense: ${typeof manifest.license === 'string' ? manifest.license : JSON.stringify(manifest.license ?? 'See package distribution')}\n${license}\n`);
-  }
+    return [manifest.name + '@' + manifest.version, `${manifest.name}@${manifest.version}\nLicense: ${typeof manifest.license === 'string' ? manifest.license : JSON.stringify(manifest.license ?? 'See package distribution')}\n${license}\n`];
+  }));
   const noticeBytes = Buffer.from([...notices].sort(([left], [right]) => left.localeCompare(right, 'en')).map(([, text]) => text).join('\n---\n\n'));
   assets.push({path: 'third-party-notices.txt', bytes: noticeBytes.toString('base64'), hash: hash(noticeBytes), imports: [], inputs: []});
   workMetrics.complete = true;

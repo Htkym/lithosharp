@@ -11,7 +11,7 @@ public sealed class BatchedMdxTests
         using var workspace = new TemporaryWorkspace();
         var content = Directory.CreateDirectory(Path.Combine(workspace.Root, "content")).FullName;
         var responses = new List<int>();
-        var renderer = new MdxRenderer(Worker())
+        await using var renderer = new MdxRenderer(Worker())
         {
             ObserveWorker = (response, _) => responses.Add(response.GetProperty("pages").GetArrayLength())
         };
@@ -52,7 +52,7 @@ public sealed class BatchedMdxTests
         var inputs = new Dictionary<string, string> { [other] = "Allowed content", [intro] = body };
         foreach (var (file, content) in inputs)
             await File.WriteAllTextAsync(file, content);
-        IBatchMarkdownRenderer renderer = new MdxRenderer(Worker());
+        await using IBatchMarkdownRenderer renderer = new MdxRenderer(Worker());
         renderer.Configure("/", new Dictionary<string, NavigationEntry>
         {
             [intro] = new("/intro.html", "Intro", ""),
@@ -78,7 +78,7 @@ public sealed class BatchedMdxTests
             routes.Add(path, new("/" + name, name, ""));
             await File.WriteAllTextAsync(path, inputs[path]);
         }
-        IBatchMarkdownRenderer renderer = new MdxRenderer(Worker());
+        await using IBatchMarkdownRenderer renderer = new MdxRenderer(Worker());
         renderer.Configure("/", routes);
         var result = await renderer.RenderBatchAsync(workspace.Root, inputs, default);
         foreach (var page in result.Values)
@@ -88,7 +88,7 @@ public sealed class BatchedMdxTests
         }
 
         using var cancel = new CancellationTokenSource();
-        IBatchMarkdownRenderer canceled = new MdxRenderer(Worker()) { ObserveWorker = (_, _) => cancel.Cancel() };
+        await using IBatchMarkdownRenderer canceled = new MdxRenderer(Worker()) { ObserveWorker = (_, _) => cancel.Cancel() };
         canceled.Configure("/", routes);
         await Assert.That(async () => await canceled.RenderBatchAsync(workspace.Root, inputs, cancel.Token))
             .Throws<OperationCanceledException>();

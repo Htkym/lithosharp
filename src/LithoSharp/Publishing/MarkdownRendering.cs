@@ -2,8 +2,10 @@ using Syntamark;
 
 namespace LithoSharp;
 
-internal interface IBatchMarkdownRenderer : IMarkdownRenderer
+internal interface IBatchMarkdownRenderer : IMarkdownRenderer, IAsyncDisposable
 {
+    IReadOnlyDictionary<string, string> Inputs { get; }
+
     Task<IReadOnlyDictionary<string, HtmlNode>> RenderBatchAsync(
         string root, IReadOnlyDictionary<string, string> pages, CancellationToken token);
 }

@@ -7,9 +7,10 @@ using LithoSharp.Internal;
 
 namespace LithoSharp.Mdx;
 
-internal sealed class MdxWorker(MdxOptions options) : IAsyncDisposable
+internal sealed class MdxWorker(MdxOptions options, bool render = false) : IAsyncDisposable
 {
     private Process? process;
+    private bool disposed;
     private Task? stderrTask;
     private CancellationTokenSource? outputDrain;
     private string stderr = string.Empty;
@@ -30,8 +31,12 @@ internal sealed class MdxWorker(MdxOptions options) : IAsyncDisposable
         var phase = "worker-readiness";
         try
         {
+            ObjectDisposedException.ThrowIf(disposed, this);
             if (process is null)
             {
+                if (render && (!File.Exists(Path.Combine(options.WorkerDirectory, "worker.mjs"))
+                    || !Directory.Exists(Path.Combine(options.WorkerDirectory, "node_modules"))))
+                    throw Failure("LSMDX002", $"Install the MDX worker and run npm ci in '{options.WorkerDirectory}'.");
                 var start = new ProcessStartInfo(options.NodeExecutable)
                 {
                     WorkingDirectory = options.WorkerDirectory,
@@ -57,6 +62,7 @@ internal sealed class MdxWorker(MdxOptions options) : IAsyncDisposable
                 }
                 ChildProcess.Configure(start, killOnParentExit: true);
                 process = StartWorker(start);
+                stderr = string.Empty;
                 workerId = Guid.NewGuid();
                 lifecycle.Write(WatchLifecycleEvent.WorkerStarted, startReason, workerId: workerId);
                 Starts++;
@@ -89,7 +95,7 @@ internal sealed class MdxWorker(MdxOptions options) : IAsyncDisposable
             await StopAsync(WatchLifecycleReason.Timeout).ConfigureAwait(false);
             throw Failure("LSMDX004", $"The MDX worker timed out during {phase}; the existing site was not published over.");
         }
-        catch (Exception error) when (error is IOException or JsonException or KeyNotFoundException or InvalidOperationException or System.ComponentModel.Win32Exception)
+        catch (Exception error) when (!disposed && error is IOException or JsonException or KeyNotFoundException or InvalidOperationException or System.ComponentModel.Win32Exception)
         {
             await StopAsync(WatchLifecycleReason.ProtocolOrIoFailure).ConfigureAwait(false);
             if (error is SiteBuildExtensionException)
@@ -138,7 +144,7 @@ internal sealed class MdxWorker(MdxOptions options) : IAsyncDisposable
                 buffered = await process!.StandardOutput.ReadAsync(buffer, cancellationToken).ConfigureAwait(false);
                 offset = 0;
                 if (buffered == 0)
-                    throw Failure("LSMDX003", "The worker closed its response stream. " + stderr);
+                    throw Failure(render ? "LSMDX002" : "LSMDX003", "The worker closed its response stream. " + stderr);
             }
             var character = buffer[offset++];
             if (character == '\n')
@@ -146,7 +152,7 @@ internal sealed class MdxWorker(MdxOptions options) : IAsyncDisposable
                 var json = message.ToString();
                 if (Encoding.UTF8.GetByteCount(json) > options.MaximumMessageBytes)
                     throw Failure("LSMDX003", "Worker response exceeds the configured message size.");
-                using var document = JsonDocument.Parse(json);
+                using var document = JsonDocument.Parse(json, new() { MaxDepth = 256 });
                 return document.RootElement.Clone();
             }
             if (message.Length >= options.MaximumMessageBytes)
@@ -181,6 +187,17 @@ internal sealed class MdxWorker(MdxOptions options) : IAsyncDisposable
         {
             try
             {
+                if (reason == WatchLifecycleReason.Dispose && !process.HasExited)
+                {
+                    using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+                    try
+                    {
+                        process.StandardInput.Close();
+                        await ChildProcess.WaitForExitAsync(process, deadline.Token).ConfigureAwait(false);
+                    }
+                    catch (OperationCanceledException) when (deadline.IsCancellationRequested) { }
+                    catch (IOException) { }
+                }
                 await ChildProcess.KillTreeAsync(process).ConfigureAwait(false);
             }
             finally
@@ -205,6 +222,7 @@ internal sealed class MdxWorker(MdxOptions options) : IAsyncDisposable
         await gate.WaitAsync().ConfigureAwait(false);
         try
         {
+            disposed = true;
             await StopAsync(WatchLifecycleReason.Dispose).ConfigureAwait(false);
         }
         finally

@@ -40,8 +40,9 @@ public sealed class WatchFactory : ISiteFactory {
     });
  private readonly WatchRenderer renderer = new();
 }
-internal sealed class WatchRenderer : IMarkdownRenderer {
+internal sealed class WatchRenderer : IMarkdownRenderer, IAsyncDisposable {
  private readonly MdxRenderer inner = new("$worker");
+ public ValueTask DisposeAsync() => inner.DisposeAsync();
  private readonly string identity = Guid.NewGuid().ToString("N");
  private int sequence;
  public void Configure(string basePath, IReadOnlyDictionary<string, NavigationEntry> routes) =>

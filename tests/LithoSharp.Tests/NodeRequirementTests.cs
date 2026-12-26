@@ -42,7 +42,8 @@ public sealed class NodeRequirementTests
         using var workspace = new TemporaryWorkspace();
         var content = Directory.CreateDirectory(Path.Combine(workspace.Root, "content"));
         await File.WriteAllTextAsync(Path.Combine(content.FullName, "hello.mdx"), "# Hello");
-        var site = new DocsSite { Renderer = new MdxRenderer(WorkerDirectory(), Path.Combine(workspace.Root, "no-such-node")) };
+        await using var renderer = new MdxRenderer(WorkerDirectory(), Path.Combine(workspace.Root, "no-such-node"));
+        var site = new DocsSite { Renderer = renderer };
         var exception = await Assert.That(() => site.BuildAsync(workspace.Root)).Throws<IOException>();
         await Assert.That(exception!.Message).Contains("LSMDX002");
     }

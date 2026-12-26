@@ -79,7 +79,8 @@ internal static class SiteCommands
         BuildOutput result;
         var format = options.Value("format");
         var plan = format == "json" ? new JsonArray() : null;
-        var build = new SiteBuild(mdx: new Mdx.MdxRenderer())
+        await using var mdx = new Mdx.MdxRenderer();
+        var build = new SiteBuild(mdx: mdx)
         {
             SourceRoute = plan is null ? null : (root, source, route) => plan.Add((JsonNode)new JsonObject
             {

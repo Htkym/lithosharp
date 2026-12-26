@@ -128,6 +128,7 @@ foreach (var (folder, prefix) in new[] { ("root", "/"), ("sub", "/sub/") })
         UrlStyle = "clean",
         Renderer = new MdxRenderer(args[1])
     };
+    await using var renderer = site.Renderer as IAsyncDisposable;
     await site.BuildAsync(args[0]);
 }
 '@)

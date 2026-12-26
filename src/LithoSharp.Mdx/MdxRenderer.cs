@@ -3,22 +3,26 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using LithoSharp.Build;
 using LithoSharp.Content;
 using LithoSharp.Content.Compilation;
-using LithoSharp.Internal;
+using LithoSharp.Documentation;
 using LithoSharp.Routing;
 
 namespace LithoSharp.Mdx;
 
 public sealed class MdxRenderer(string? workerDirectory = null, string nodeExecutable = "node") : IBatchMarkdownRenderer
 {
-    private const int MaximumBytes = 128 * 1024 * 1024;
-    private readonly string worker = Path.GetFullPath(workerDirectory ?? Path.Combine(CompilerBridge.CompanionRoot, "worker"));
+    private readonly MdxWorker worker = new(new MdxOptions(".", workerDirectory) { NodeExecutable = nodeExecutable }, render: true);
+    private readonly Dictionary<string, string> inputs = new(StringComparer.Ordinal);
     private string basePath = "/";
     private IReadOnlyDictionary<string, NavigationEntry> routes = new Dictionary<string, NavigationEntry>();
     private Dictionary<string, byte[]> assets = new(StringComparer.Ordinal);
 
     public IReadOnlyDictionary<string, byte[]> Assets => assets;
+    IReadOnlyDictionary<string, string> IBatchMarkdownRenderer.Inputs => inputs;
+    internal int WorkerStarts => worker.Starts;
+    internal int WorkerRequests { get; private set; }
     internal Action<JsonElement, double>? ObserveWorker { get; init; }
 
     public void Configure(string basePath, IReadOnlyDictionary<string, NavigationEntry> routes)
@@ -26,6 +30,7 @@ public sealed class MdxRenderer(string? workerDirectory = null, string nodeExecu
         this.basePath = basePath.TrimEnd('/') + "/";
         this.routes = routes;
         assets = new(StringComparer.Ordinal);
+        inputs.Clear();
     }
 
     public async Task<HtmlNode> RenderAsync(string root, string path, string body, CancellationToken token)
@@ -61,21 +66,41 @@ public sealed class MdxRenderer(string? workerDirectory = null, string nodeExecu
             paths.Add(id, path);
             sources.Add(source, body);
         }
+        var captured = new Dictionary<string, string>(StringComparer.Ordinal);
+        var pending = new Queue<string>(sources.Keys);
+        while (pending.TryDequeue(out var source))
+        {
+            var directory = Path.GetDirectoryName(Path.GetFullPath(source, root))!;
+            foreach (var import in DocusaurusMigration.MarkdownImports(sources[source]))
+            {
+                CheckGeneration();
+                var file = Path.GetFullPath(import, directory);
+                var key = Relative(file);
+                if (!sources.ContainsKey(key) && key.Split('/').Any(part => part.StartsWith('_')))
+                {
+                    await CaptureAsync(file, key).ConfigureAwait(false);
+                    pending.Enqueue(key);
+                }
+            }
+        }
         var scratch = Directory.CreateTempSubdirectory("lithosharp-mdx-");
         try
         {
-            var request = new RenderRequest(root, scratch.FullName, requested, sources, new(), prefix, siblings);
             while (true)
             {
                 CheckGeneration();
                 var started = ObserveWorker is null ? 0 : Stopwatch.GetTimestamp();
-                using var response = await ExecuteAsync(request, token).ConfigureAwait(false);
+                var request = new RenderRequest(root, scratch.FullName, requested, sources, captured, prefix, siblings,
+                    Guid.NewGuid().ToString("N"), ObserveWorker is not null);
+                var response = await ExecuteAsync(request, token).ConfigureAwait(false);
                 CheckGeneration();
-                if (!response.RootElement.TryGetProperty("requiredSources", out var missing))
+                if (!response.TryGetProperty("requiredSources", out var missing))
                 {
-                    ObserveWorker?.Invoke(response.RootElement, Stopwatch.GetElapsedTime(started).TotalMilliseconds);
-                    var rendered = ReadPages(response.RootElement, paths, target, prefix, token);
+                    ObserveWorker?.Invoke(response, Stopwatch.GetElapsedTime(started).TotalMilliseconds);
+                    var rendered = ReadPages(response, paths, target, prefix, token);
                     CheckGeneration();
+                    foreach (var input in response.GetProperty("inputs").EnumerateArray())
+                        inputs[input.GetProperty("file").GetString()!] = input.GetProperty("hash").GetString()!;
                     return rendered;
                 }
                 if (missing.GetArrayLength() == 0 || request.Sources.Count + missing.GetArrayLength() > 10000)
@@ -87,16 +112,23 @@ public sealed class MdxRenderer(string? workerDirectory = null, string nodeExecu
                     if (!key.Split('/').Any(part => part.StartsWith('_')) || request.Sources.ContainsKey(key) ||
                         Path.GetExtension(key).ToLowerInvariant() is not (".mdx" or ".md"))
                         throw new InvalidDataException($"{key}: LSMDX006 Import only underscore-prefixed Markdown partials.");
-                    var bytes = await ContentPath.ReadAllBytesAsync(root, file, token).ConfigureAwait(false);
-                    CheckGeneration();
-                    request.CapturedInputs.Add(key, Convert.ToHexStringLower(SHA256.HashData(bytes)));
-                    request.Sources.Add(key, Partial(key, bytes, token));
+                    await CaptureAsync(file, key).ConfigureAwait(false);
                 }
             }
         }
         finally
         {
             scratch.Delete(recursive: true);
+        }
+
+        async Task CaptureAsync(string file, string key)
+        {
+            if (sources.Count >= 10000)
+                throw new InvalidDataException("LSMDX003 Too many MDX dependencies.");
+            var bytes = await ContentPath.ReadAllBytesAsync(root, file, token).ConfigureAwait(false);
+            CheckGeneration();
+            captured.Add(key, Convert.ToHexStringLower(SHA256.HashData(bytes)));
+            sources.Add(key, Partial(key, bytes, token));
         }
 
         void CheckGeneration()
@@ -129,81 +161,34 @@ public sealed class MdxRenderer(string? workerDirectory = null, string nodeExecu
         return new string('\n', text.AsSpan(0, split.BodyStartOffset).Count('\n')) + split.Body;
     }
 
-    private async Task<JsonDocument> ExecuteAsync(RenderRequest request, CancellationToken token)
+    private async Task<JsonElement> ExecuteAsync(RenderRequest request, CancellationToken token)
     {
-        var json = JsonSerializer.SerializeToUtf8Bytes(request, MdxRenderJson.Default.RenderRequest);
-        if (json.Length > MaximumBytes)
-            throw new InvalidDataException("LSMDX003 MDX request exceeds the message size limit.");
-        var entry = Path.Combine(worker, "render.mjs");
-        if (!File.Exists(entry) || !Directory.Exists(Path.Combine(worker, "node_modules")))
-            throw new InvalidDataException($"LSMDX002 Install the MDX worker and run npm ci in '{worker}'.");
-        var start = new ProcessStartInfo(nodeExecutable)
-        {
-            WorkingDirectory = worker,
-            ArgumentList = { entry },
-            UseShellExecute = false,
-            CreateNoWindow = true,
-            RedirectStandardInput = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            StandardInputEncoding = new UTF8Encoding(false),
-            StandardOutputEncoding = new UTF8Encoding(false, true),
-            StandardErrorEncoding = new UTF8Encoding(false)
-        };
-        start.Environment.Clear();
-        foreach (var name in new[] { "PATH", "SystemRoot", "TEMP", "TMP" })
-            if (Environment.GetEnvironmentVariable(name) is { } value)
-                start.Environment[name] = value;
-        start.Environment["NODE_ENV"] = "production";
-        if (ObserveWorker is not null)
-            start.Environment["LITHOSHARP_MEASURE_MDX"] = "1";
-        ChildProcess.Configure(start, killOnParentExit: true);
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
-        timeout.CancelAfter(TimeSpan.FromMinutes(2));
-        using var process = new Process { StartInfo = start };
+        var json = JsonSerializer.Serialize(request, MdxRenderJson.Default.RenderRequest);
+        JsonElement response;
         try
         {
-            if (!process.Start())
-                throw new IOException("LSMDX002 Could not start the MDX worker.");
+            WorkerRequests++;
+            response = await worker.SendAsync(json, request.RequestId, token).ConfigureAwait(false);
         }
-        catch (System.ComponentModel.Win32Exception error)
+        catch (SiteBuildExtensionException e)
         {
-            throw new IOException("LSMDX002 Install Node.js 24.13.0 to render MDX.", error);
-        }
-        using var drain = CancellationTokenSource.CreateLinkedTokenSource(timeout.Token);
-        var output = ChildProcess.CaptureOutputAsync(process.StandardOutput, drain.Token, MaximumBytes);
-        var errors = ChildProcess.CaptureOutputAsync(process.StandardError, drain.Token, 4096);
-        try
-        {
-            await process.StandardInput.BaseStream.WriteAsync(json, timeout.Token).ConfigureAwait(false);
-            process.StandardInput.Close();
-            await ChildProcess.WaitForExitOrKillTreeAsync(process, timeout.Token).ConfigureAwait(false);
-            ChildProcess.LimitOutputDrain(drain);
-            await Task.WhenAll(output, errors).WaitAsync(timeout.Token).ConfigureAwait(false);
-            timeout.Token.ThrowIfCancellationRequested();
-            var text = await output.ConfigureAwait(false);
-            if (process.ExitCode != 0)
+            throw e.Diagnostics[0].Id switch
             {
-                var source = request.Pages.Count == 1 ? request.Pages.Values.Single() : "MDX";
-                if (string.IsNullOrWhiteSpace(text))
-                    throw new InvalidDataException($"{source}: LSMDX002 Worker startup failed. Check Node.js 24.13.0 and npm ci.");
-                using var failure = JsonDocument.Parse(text);
-                throw new InvalidDataException($"{source}: LSMDX001 {failure.RootElement.GetProperty("error").GetString()}");
-            }
-            if (Encoding.UTF8.GetByteCount(text) > MaximumBytes)
-                throw new InvalidDataException("LSMDX003 MDX response exceeds the message size limit.");
-            return JsonDocument.Parse(text, new() { MaxDepth = 256 });
+                "LSMDX002" => new IOException(e.Message, e),
+                "LSMDX004" => new TimeoutException(e.Message, e),
+                _ => new InvalidDataException(e.Message, e)
+            };
         }
-        catch (OperationCanceledException) when (!token.IsCancellationRequested)
-        {
-            throw new TimeoutException("LSMDX004 Timed out waiting for the MDX worker.");
-        }
-        finally
-        {
-            if (!process.HasExited)
-                await ChildProcess.KillTreeAsync(process).ConfigureAwait(false);
-        }
+        if (response.GetProperty("success").GetBoolean())
+            return response.GetProperty("result");
+        var source = request.Pages.Count == 1 ? request.Pages.Values.Single() : "MDX";
+        var detail = response.GetProperty("diagnostics")[0];
+        var file = detail.GetProperty("file").GetString();
+        var where = string.IsNullOrEmpty(file) ? "" : $"{file}({detail.GetProperty("line")},{detail.GetProperty("column")}): ";
+        throw new InvalidDataException($"{source}: LSMDX001 {where}{detail.GetProperty("message").GetString()}");
     }
+
+    public ValueTask DisposeAsync() => worker.DisposeAsync();
 
     private static IReadOnlyDictionary<string, HtmlNode> ReadPages(JsonElement result, Dictionary<string, string> paths,
         Dictionary<string, byte[]> target, string basePath, CancellationToken token)
@@ -302,7 +287,12 @@ public sealed class MdxRenderer(string? workerDirectory = null, string nodeExecu
 
 internal sealed record CardEntry(string Source, string Url, string Title, string Description);
 internal sealed record RenderRequest(string Root, string WorkRoot, Dictionary<string, string> Pages,
-    Dictionary<string, string> Sources, Dictionary<string, string> CapturedInputs, string BasePath, CardEntry[] Siblings);
+    Dictionary<string, string> Sources, Dictionary<string, string> CapturedInputs, string BasePath, CardEntry[] Siblings,
+    string RequestId, bool Measure)
+{
+    public int Protocol => 1;
+    public string Type => "render";
+}
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
 [JsonSerializable(typeof(RenderRequest))]
