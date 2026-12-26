@@ -103,6 +103,7 @@ public sealed partial class LspServer
         var token = indexLifetime.Token;
         var options = new EnumerationOptions { IgnoreInaccessible = true, AttributesToSkip = FileAttributes.ReparsePoint };
         var pending = new Stack<string>(workspaceRoots);
+        var files = new HashSet<string>(FileNames);
         try
         {
             while (pending.TryPop(out var folder))
@@ -117,7 +118,7 @@ public sealed partial class LspServer
                         if (file is DirectoryInfo)
                             pending.Push(file.FullName);
                         else if (file.Extension.Equals(".md", StringComparison.OrdinalIgnoreCase))
-                            IndexFile(file.FullName, token);
+                            files.Add(file.FullName);
                     }
                 }
                 catch (Exception error) when (error is IOException or UnauthorizedAccessException)
@@ -125,6 +126,19 @@ public sealed partial class LspServer
                     StdioTransport.Log($"Cannot enumerate Markdown inputs in '{folder}': {error.Message}");
                 }
             }
+            string[] priority;
+            lock (stateGate)
+                priority = buffers.Values.Select(b => b.File?.Path).OfType<string>()
+                    .Concat(backlinks.Keys.Where(t => t.Route is null).Select(t => t.Path))
+                    .Where(files.Remove).ToArray();
+            foreach (var path in priority)
+                IndexFile(path, token);
+            await Parallel.ForEachAsync(files, new ParallelOptions { MaxDegreeOfParallelism = 8, CancellationToken = token },
+                (path, cancellation) =>
+                {
+                    IndexFile(path, cancellation);
+                    return ValueTask.CompletedTask;
+                }).ConfigureAwait(false);
             lock (stateGate)
             {
                 token.ThrowIfCancellationRequested();
@@ -183,7 +197,7 @@ public sealed partial class LspServer
             if (!liveDocuments.ContainsKey(path))
             {
                 var change = SetRoute(path, page);
-                if (workspaceReady)
+                if (workspaceReady || backlinks.ContainsKey(new(path)))
                     PublishDependents(path, change.Removed);
             }
         }
