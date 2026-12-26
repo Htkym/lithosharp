@@ -10,7 +10,7 @@ A local preview holds parsed inputs in memory. Changes to one page can reuse oth
 
 For a C# project with a generated static manifest and a declared Markdown input root, `serve` compares the files in the compiled catalog with the next set of inputs. Adding or removing a file or changing its YAML `route` triggers compilation. Editing only its body reuses the loaded assembly. If the header exceeds the parser limit, preview reports `LSM013` and keeps the last successful HTML.
 
-For an eligible JSON project, a second identical build can reuse the output after verifying the files. The build checks the recorded paths, sizes and hashes. A newly added unmanaged file needs review. Use a new empty destination if you cannot establish ownership.
+If an output file has no matching ownership record, choose a new empty destination or review the file before publishing.
 
 ## Cacheable renderer example
 
@@ -26,3 +26,11 @@ C# factories, API projects, raster cards and MDX can require external work. Avoi
 ## Diagnose an unchanged preview
 
 Check the latest diagnostic before clearing state. A failed edit can leave the last valid HTML visible. In WSL, test file notifications on the filesystem holding the sources, especially for a Windows drive mounted at `/mnt/`. Compare a local Linux copy if the editor saves a file but the watcher receives no event.
+
+## Reuse work across CLI builds
+
+For a JSON project, a normal build compares file names, sizes and UTC modification times. If a tool preserves both timestamp and size, run `lithosharp build MyDocs --verify-hashes` to read the files and compare their SHA-256 hashes. Use this option for a release check.
+
+The state directory contains the ownership manifest, a metadata index, page snapshots under `pages/` and stage results under `stages/`. A body edit can reuse other articles and their search data. Changes to routes, API inputs, imported MDX files or card fonts invalidate the corresponding results. Publishing can link unchanged files into the staging directory on the same volume.
+
+A damaged cache entry is rebuilt on demand. Keep the ownership manifest intact. If it is missing or invalid, use a new empty output directory and check the previous files manually.

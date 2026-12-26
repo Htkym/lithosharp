@@ -32,7 +32,7 @@ lithosharp capabilities --format json
 
 ## Coreのcapability一覧（schema 1.0、すべてStable）
 
-CLI が報告する安定版の機能は次の 4 つです。名前と適用範囲を組み合わせて判定します。
+CLI が報告する安定版の機能は次の 10 件です。名前と適用範囲を組み合わせて判定します。
 
 | name | scope | 意味 | capability が無い場合のクライアント動作 |
 | --- | --- | --- | --- |
@@ -40,6 +40,12 @@ CLI が報告する安定版の機能は次の 4 つです。名前と適用範�
 | `versioned-snapshot` | `syntax`, `project-resolution` | スナップショットが document version と project generation を持ち、古い結果を破棄できる | 古い結果の表示リスクを説明し、自動更新を無効化する |
 | `serve-shutdown` | （なし） | stdin 経由の構造化 serve 停止。重複・実行中・起動途中の停止要求は冪等 | 停止は Ctrl+C のみとし、UI にその制約を表示する |
 | `source-route-lookup` | `project-resolution` | project / collection / variant の識別を保った source→route 取得。複数候補は複数返す | 拡張子推測を行わず、route 未取得として表示する |
+| `mcp-stdio` | `mcp` | ローカルで記事や API を検索します | サーバーを登録しません |
+| `openapi-reference` | `api.openapi` | OpenAPI 3 の操作とスキーマを公開します | OpenAPI の設定を無効にします |
+| `translation-verification` | `translation` | 訳文の更新と構造を検査します | 対訳を手動で確認します |
+| `api-diff` | `api-diff` | API の変更と影響のある記事を特定します | 差分検査を利用できないことを表示します |
+| `test-examples` | `test-examples` | 選択したコード例とテストを実行します | 実行コマンドを無効にします |
+| `incremental-stage-cache` | `build` | 未変更の処理結果を再利用します | 通常のビルドを使います |
 
 ### Tool 専用の Preview capability
 

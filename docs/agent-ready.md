@@ -48,3 +48,17 @@ Use [existing output inspection](generated-output-checks.md) after transferring 
 ## Choose a file for an AI client
 
 Use `llms.txt` for a list of titles and links. To answer a question about one heading or API symbol, [query the JSON index](agent-ready-metadata.md) and fetch just the matching Markdown file. For an offline corpus, download `llms-full.txt` and keep the build version alongside it.
+
+## Query a local site over MCP
+
+Run `lithosharp mcp MyDocs/dist --max-tokens 4000` as a stdio server. Keep the generated index, search chunks and Markdown mirrors together. A client can call `search_docs` with a Japanese compound or API name, pass a result's URL and anchor to `get_section`, or call `get_api_symbol` with an exact ID such as `M:Store.Cart.Clear` or `O:GET /items`.
+
+The distribution directory requires no SDK. For a trusted project, use `lithosharp mcp MyDocs --allow-compile` to enable `verify_csharp_snippet` when the compiler is installed. This tool returns compiler diagnostics without running the snippet. Evaluating projects or rendering MDX can execute project code. Prefer a generated directory for untrusted input.
+
+### Query a site with Skills over MCP
+
+A client that supports [Skills over MCP](https://modelcontextprotocol.io/extensions/skills/overview) discovers `skill://lithosharp-query/SKILL.md` with `skills/list` or `skills/get`. The server only serves the embedded instructions and API examples through `resources/read`. Files in a project cannot replace them. Review the server identity and skill before approving it in your client.
+
+For example, to answer “How do I create a layout?” from a Japanese guide, call `search_docs` with `レイアウト作成` and pass the matching URL, including its anchor, to `get_section`. To inspect an overload, pass the complete documentation ID to `get_api_symbol`.
+
+Clients without this extension can use the MCP tools directly. For clients that load local skills, copy the entire `skills/lithosharp-query` folder from the native ZIP into the client's skills directory.

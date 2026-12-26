@@ -2,6 +2,15 @@
 
 [日本語](CHANGELOG.ja.md)
 
+## 6.1.0
+
+- Use `lithosharp mcp` to search a built site or local project, retrieve sections and inspect API declarations. The server includes `lithosharp-query` for Skills over MCP. VS Code extension 0.8.0 registers the server in trusted workspaces.
+- Publish OpenAPI 3 operations and schemas with `api.openapi`. Use `api-diff` to locate guides and examples affected by .NET or OpenAPI changes.
+- Check bilingual revisions and structure with `translation`. Limit proofreading to changed files with `proofread --git-diff`. Run trusted examples by explicitly invoking `test-examples`.
+- Configure navigation with `sidebar` and `locales`. Large sites include the current group and adjacent links in HTML. The build highlights code and selected lines. Setting `"okf": true` generates OKF 0.3.
+- Reuse article, search, API, MDX and social card results across builds. Use `--verify-hashes` to check file contents and `--no-build` to use existing assemblies.
+- Preview reuses MDX and C# workers. Pages with unchanged assets and no interactive MDX islands retain the scroll position and search query on refresh. The language server prioritizes open documents and indexes the rest in parallel.
+
 ## 6.0.0
 
 This major release uses four NuGet packages and the CLI from the same release for editor support. Start with [installation](docs/distribution.md) and the [v5 to v6 migration table](docs/migration-6.0.md). The VS Code extension targets 0.7.0.

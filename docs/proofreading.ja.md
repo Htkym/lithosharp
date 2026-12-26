@@ -37,3 +37,9 @@ lithosharp proofread guide.md --python python --yomiyasu /path/to/yomiyasu_lint.
 ## 文字参照を含む修正を確認する
 
 `A &amp; B` のアンパサンドは、表示上は 1 文字ですが原文では 5 文字です。修正プレビューで原文の範囲と置換案を比べます。範囲が校正対象外のマークアップをまたぐ場合は、原稿を手で直して再検査します。
+
+## ディレクトリや Git の変更を校正する
+
+`lithosharp proofread docs --git-diff main --python python --yomiyasu path/to/yomiyasu_lint.py --format sarif` で、指定したリビジョンと比べて変更がある Git 管理下の Markdown を校正します。ディレクトリ全体を調べる場合は `--git-diff` を省略します。結果は 1 件のレポートにまとまります。修正案のプレビューには単一ファイルを指定してください。
+
+`.lithosharp/proofread-cache.json` には、原稿とスクリプトの SHA-256、プロファイル、保護語の組み合わせごとに結果を保存します。このファイルは公開しないでください。

@@ -18,3 +18,9 @@ supported_version: "6.0"
 ## 翻訳後も同じ節を開けるようにする
 
 日英両方のインストール手順に `{#install}` のような共通の ID を指定し、それぞれの URL を確認します。ページのパスで表示言語を、`#install` で節を選べます。
+
+## 言語とグループを設定する
+
+JSON の `sidebar` にグループを表示順に並べ、`locales` に言語と原稿のプレフィックスを指定します。対応する訳文があるページにだけ言語切替が表示されます。[設定例](/reference/ja/cli/)を確認できます。
+
+`lithosharp translation verify --strict` は訳文の欠落、見出し、コード例、API シンボルのずれを報告します。確認した原稿の組み合わせを保存するには `lithosharp translation record` を実行します。

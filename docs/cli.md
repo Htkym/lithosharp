@@ -73,3 +73,42 @@ Use the same executable for discovery and the build. The following commands assu
 ```
 
 Check each exit code before continuing. The tool version identifies the installed product. `schemaVersion` identifies the response format. Keep `deploy.json` outside `MyDocs/dist/` and use it only after the publishing build succeeds.
+
+## Configure the site
+
+Add OpenAPI 3 JSON files, ordered sidebar groups and locale prefixes to `lithosharp.json`. Paths are relative to the project. The empty prefix selects pages outside the other locales.
+
+```json
+{
+  "api": { "openapi": ["spec/store.json"] },
+  "sidebar": [
+    { "title": "Start", "pages": ["guide.md"] },
+    { "title": "API", "prefix": "api", "collapsed": true }
+  ],
+  "locales": [
+    { "code": "en", "label": "English", "prefix": "" },
+    { "code": "ja", "label": "日本語", "prefix": "ja/" }
+  ],
+  "okf": true
+}
+```
+
+The language switcher and `hreflang` links appear when both `guide.md` and `ja/guide.md` exist. Name operations and schemas in `sharpdeps.symbols` or inline code, for example `O:GET /items` and `S:Item`. Bundle external references in the JSON file before building.
+
+## Check documentation changes
+
+| Command | Purpose |
+| --- | --- |
+| `build MyDocs --verify-hashes` | Check the actual input and output bytes, including files whose timestamps were preserved. |
+| `build MyDocs --no-build` | Read existing Release assemblies and XML comments without invoking MSBuild. |
+| `mcp MyDocs/dist --max-tokens 4000` | Serve a local Agent Ready site over standard I/O. |
+| `translation status MyDocs --format json` | Compare English and Japanese revisions and structure. |
+| `translation record MyDocs` | Save reviewed source and target SHA-256 pairs. |
+| `translation verify MyDocs --strict` | Fail on stale or missing translations and structural differences. |
+| `proofread docs --git-diff main --python python --yomiyasu lint.py` | Check changed Markdown files with a local Yomiyasu script. |
+| `api-diff MyDocs --baseline previous.dll --fail-on-breaking` | Find articles that refer to breaking changes. |
+| `test-examples MyDocs --filter "guide*.md" --timeout-seconds 30` | Run explicitly marked examples from trusted sources. |
+
+Prefix each command with `lithosharp`. Translation commands default to `--source-locale en --target-locale ja`. Without locale prefixes, use `guide.md` and `guide.ja.md`. Pass `--ledger` to override `.lithosharp/translation-reviews.json`. Review the translation before recording revisions.
+
+`LSTR001` reports a missing translation or a source-only change since review. `LSTR002` checks heading levels and explicit IDs. Both become errors with `--strict`. Fence attributes (`LSTR003`) and API symbols (`LSTR004`) must always agree. Use `--format json` or `--format sarif` for machine-readable reports.

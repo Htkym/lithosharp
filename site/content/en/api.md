@@ -29,3 +29,9 @@ The [typed content example](/examples/en/typed-content/) links to the exact meth
 ## Review the generated reference
 
 Follow a guide link to an overloaded method, then select an individual signature. Check the reverse link to the guide. The [compiler walkthrough](/reference/en/code-example-verification/) shows how to verify the C# code that calls the API.
+
+## OpenAPI and change reports
+
+Set `api.openapi` in `lithosharp.json` to the list of OpenAPI 3 JSON files. Use IDs such as `O:GET /items` for operations and `S:Item` for schemas in a guide.
+
+Run `lithosharp api-diff --baseline previous.json --format markdown` to find changes and the guides they affect. For a .NET library, supply an earlier DLL or NuGet package.

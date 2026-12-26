@@ -53,3 +53,23 @@ System.Console.WriteLine(document.Title);
 ## コード例がコンパイルされるか確かめる
 
 例を複製して `document.Title` を存在しないメンバーに変え、ガイドのディレクトリで `lithosharp build --dry-run` を実行します。エラーが原稿のコードブロックを指すことを確認し、変更を戻して再度ビルドします。コードブロックではコンパイルを検査します。実行結果はテストプロジェクトで確かめてください。
+
+## 信頼できるコード例を実行する
+
+`lithosharp test-examples MyDocs --timeout-seconds 30 -c Release` は子プロセスでコード例を実行します。`--filter` で原稿のパスを絞れます。子プロセスからもファイルの読み書きやネットワーク通信ができるため、信頼できるコードだけを実行してください。
+
+````markdown
+```csharp verify run
+Console.WriteLine(6 * 7); // => 42
+```
+````
+
+期待出力のコメントがある例も `test-examples` の対象です。`test="Store.Tests.CartTotals"` を指定したフェンスでは、対応するテストを起動します。出力の不一致やタイムアウトは、原稿のフェンス位置に `LSDOC301` として報告されます。ビルド、プレビュー、MCP のコンパイル検査ではコード例を実行しません。
+
+## 移行ガイドを作成する
+
+`lithosharp api-diff MyDocs --baseline previous.nupkg --format markdown` を実行します。パッケージの代わりに DLL や OpenAPI 3 の JSON を指定できます。比較先を指定するには `--current` を使います。変更された API と参照元の原稿位置が一覧になります。`--fail-on-breaking` を付けると、削除、シグネチャの変更、公開範囲の変更の影響を受ける参照が残る場合に終了コード 1 を返します。
+
+## ブラウザーでスクリプトを使わずに行を強調する
+
+たとえば `csharp {1,4-6}` と指定すると、1 行目と 4〜6 行目を強調します。ビルド時に C#、JSON、YAML、シェル、PowerShell、TypeScript、JavaScript、XML、HTML のトークンに CSS クラスを付けます。コピーしたコードや Markdown ミラーに強調表示用のタグは入りません。

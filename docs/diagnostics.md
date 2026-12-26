@@ -149,3 +149,15 @@ Run `lithosharp verify-dist --output dist --base-url https://example.org/` on th
 ## Distinguish a missing page from a missing heading
 
 For `[Install](setup.md#install)`, first resolve `setup.md` relative to the referring file. If it exists, check the rendered heading ID in `setup.html`. Correct the link or keep a stable ID with `## Install {#install}`. Repeat the [failed build and recovery](golden-path.md) before deploying.
+
+## APIs, translations and examples
+
+| Code | What to check |
+| --- | --- |
+| `LSAPI001` | Review the API input, project build or OpenAPI references. |
+| `LSAPI002` | Compare the change reported by `api-diff` with the cited guide. |
+| `LSTR001` | Check for a missing translation or an unreviewed source change. |
+| `LSTR002` | Match the heading levels and explicit IDs to the source. |
+| `LSTR003` | Compare fence count, languages, verification flags and included sources. |
+| `LSTR004` | Match the `sharpdeps.symbols` set to the source. |
+| `LSDOC301` | Inspect compiler errors, selected tests, expected output and the timeout at the location reported by `test-examples`. |

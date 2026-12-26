@@ -64,7 +64,9 @@ Use a new export directory. Export preserves captured bytes. Inspect the report 
 
 ## Create new OKF explicitly
 
-Set `"okf": true` in `lithosharp.json` to generate a new 0.2 bundle of published reference articles under `knowledge/`. Reserve the generated paths. This operation creates a representation of published content. For exact preservation of an existing bundle, use `okf export`.
+Set `"okf": true` in `lithosharp.json` to generate a new 0.3 bundle of published reference articles under `knowledge/`. Reserve the generated paths. This operation creates a representation of published content. For exact preservation of an existing bundle, use `okf export`.
+
+The root `knowledge/index.md` links to every concept using relative paths. Both URL styles keep `guide.md` as a concept. Reserved names such as `dir/index.md` and `log.md` map to `dir/overview.md` and `log-article.md` or a unique numbered variant. Run `lithosharp okf validate --input dist/knowledge --strict-lint` before publication.
 
 ## Choose between an index and a bundle
 
