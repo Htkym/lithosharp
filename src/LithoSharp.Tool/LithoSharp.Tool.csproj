@@ -33,6 +33,7 @@
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
   </ItemGroup>
   <ItemGroup Condition="'$(PublishAot)' == 'true'">
+    <DirectPInvoke Include="libc!statx" Condition="'$(RuntimeIdentifier)' == 'linux-x64'" />
     <Compile Remove="*Command.cs;ContentCommands.cs;CompilerDiagnostic*.cs;CSharpRenamePreview.cs;ExplicitCSharpSnapshot.cs;FactoryHost.cs;ManagedCli.cs;ProjectCompiler.cs" />
   </ItemGroup>
   <ItemGroup Condition="'$(PublishAot)' != 'true'">
