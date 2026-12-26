@@ -1,6 +1,8 @@
+using System.Buffers;
 using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization.Metadata;
 using LithoSharp.Build;
 using LithoSharp.Diagnostics;
 using LithoSharp.Internal;
@@ -23,7 +25,7 @@ internal sealed class MdxWorker(MdxOptions options, bool render = false) : IAsyn
     private WatchLifecycleReason startReason = WatchLifecycleReason.FirstRequest;
     internal int Starts { get; private set; }
 
-    internal async Task<JsonElement> SendAsync(string json, string requestId, CancellationToken cancellationToken)
+    internal async Task<JsonElement> SendAsync<T>(T request, JsonTypeInfo<T> type, string requestId, CancellationToken cancellationToken)
     {
         await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -75,10 +77,15 @@ internal sealed class MdxWorker(MdxOptions options, bool render = false) : IAsyn
                     throw Failure("LSMDX003", ReadinessMismatchMessage(ready));
             }
             phase = "request-write";
-            if (Encoding.UTF8.GetByteCount(json) > options.MaximumMessageBytes)
+            var message = new ArrayBufferWriter<byte>();
+            using (var writer = new Utf8JsonWriter(message))
+                JsonSerializer.Serialize(writer, request, type);
+            if (message.WrittenCount > options.MaximumMessageBytes)
                 throw Failure("LSMDX003", "MDX request exceeds the configured message size.");
-            await process.StandardInput.WriteLineAsync(json.AsMemory(), timeout.Token).ConfigureAwait(false);
-            await process.StandardInput.FlushAsync(timeout.Token).ConfigureAwait(false);
+            message.Write("\n"u8);
+            var input = process.StandardInput.BaseStream;
+            await input.WriteAsync(message.WrittenMemory, timeout.Token).AsTask().WaitAsync(timeout.Token).ConfigureAwait(false);
+            await input.FlushAsync(timeout.Token).ConfigureAwait(false);
             phase = "response-read";
             var response = await ReadMessageAsync(timeout.Token).ConfigureAwait(false);
             if (response.GetProperty("protocol").GetInt32() != 1 || response.GetProperty("requestId").GetString() != requestId)
@@ -146,18 +153,21 @@ internal sealed class MdxWorker(MdxOptions options, bool render = false) : IAsyn
                 if (buffered == 0)
                     throw Failure(render ? "LSMDX002" : "LSMDX003", "The worker closed its response stream. " + stderr);
             }
-            var character = buffer[offset++];
-            if (character == '\n')
+            var end = Array.IndexOf(buffer, '\n', offset, buffered - offset);
+            var count = (end < 0 ? buffered : end) - offset;
+            if (count > options.MaximumMessageBytes - message.Length)
+                throw Failure("LSMDX003", "Worker response exceeds the configured message size.");
+            message.Append(buffer, offset, count);
+            offset += count;
+            if (end >= 0)
             {
+                offset++;
                 var json = message.ToString();
                 if (Encoding.UTF8.GetByteCount(json) > options.MaximumMessageBytes)
                     throw Failure("LSMDX003", "Worker response exceeds the configured message size.");
                 using var document = JsonDocument.Parse(json, new() { MaxDepth = 256 });
                 return document.RootElement.Clone();
             }
-            if (message.Length >= options.MaximumMessageBytes)
-                throw Failure("LSMDX003", "Worker response exceeds the configured message size.");
-            message.Append(character);
         }
     }
 

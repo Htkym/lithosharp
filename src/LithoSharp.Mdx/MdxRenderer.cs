@@ -163,12 +163,11 @@ public sealed class MdxRenderer(string? workerDirectory = null, string nodeExecu
 
     private async Task<JsonElement> ExecuteAsync(RenderRequest request, CancellationToken token)
     {
-        var json = JsonSerializer.Serialize(request, MdxRenderJson.Default.RenderRequest);
         JsonElement response;
         try
         {
             WorkerRequests++;
-            response = await worker.SendAsync(json, request.RequestId, token).ConfigureAwait(false);
+            response = await worker.SendAsync(request, MdxRenderJson.Default.RenderRequest, request.RequestId, token).ConfigureAwait(false);
         }
         catch (SiteBuildExtensionException e)
         {
@@ -296,4 +295,5 @@ internal sealed record RenderRequest(string Root, string WorkRoot, Dictionary<st
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
 [JsonSerializable(typeof(RenderRequest))]
+[JsonSerializable(typeof(System.Text.Json.Nodes.JsonObject))]
 internal partial class MdxRenderJson : JsonSerializerContext;
