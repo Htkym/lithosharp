@@ -28,9 +28,9 @@ internal static partial class Cli
         var dryRun = options.Has("dry-run") || args[0] == "inspect";
         if (dryRun && options.Has("emit-deploy-manifest"))
             throw new CliUsageException("--dry-run cannot emit a deploy manifest.");
-        var request = new BuildRequest(project, Full("output"), Full("state-dir"), Full("emit-deploy-manifest"), dryRun);
+        var request = new BuildRequest(project, Full("output"), Full("state-dir"), Full("emit-deploy-manifest"), dryRun, NoBuild: options.Has("no-build"));
         using var host = new FactoryHost(project, options.Value("configuration") ?? "Release", options.Value("format") is "json" or "sarif",
-            options.Has("no-restore"), args[0] == "serve" ? request : null);
+            options.Has("no-restore"), args[0] == "serve" ? request : null, request.NoBuild);
         return await SiteCommands.RunAsync(request, args[0], options, cancellationToken, host);
 
         string? Full(string key) => options.Value(key) is { } value ? Path.GetFullPath(value) : null;

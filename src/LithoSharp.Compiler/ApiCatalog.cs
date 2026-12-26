@@ -20,7 +20,7 @@ internal static class ApiCatalog
 
     internal static IEnumerable<Page> Create(List<Project> projects)
     {
-        var entries = projects.SelectMany(p => PublicTypes(p.Compilation.Assembly.GlobalNamespace)
+        var entries = projects.SelectMany(p => PublicTypes(p.ImportedNamespace ?? p.Compilation.Assembly.GlobalNamespace)
             .SelectMany(t => Members(p, t))).OrderBy(e => e.Id, StringComparer.Ordinal).ToArray();
         var symbols = new Dictionary<string, ISymbol>(StringComparer.Ordinal);
         foreach (var entry in entries)

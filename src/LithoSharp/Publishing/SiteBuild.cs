@@ -8,7 +8,7 @@ using LithoSharp.Searching;
 namespace LithoSharp;
 
 internal sealed record BuildRequest(string Project, string? Output = null, string? StateDir = null,
-    string? DeployManifest = null, bool DryRun = false, DocsSite? Definition = null, bool VerifyHashes = false);
+    string? DeployManifest = null, bool DryRun = false, DocsSite? Definition = null, bool VerifyHashes = false, bool NoBuild = false);
 
 internal sealed record BuildOutput(string Directory, string BasePath, string[] Files, string[] Warnings, bool Cached,
     Dictionary<string, byte[]>? Preview = null, int ReusedPages = 0, int ParsedPages = 0, string AssetRevision = "");
@@ -27,6 +27,7 @@ internal sealed class SiteBuild
     private readonly SearchSession search = new();
     private readonly bool preview;
     private readonly IMarkdownRenderer? mdx;
+    internal CompilerSession? Compiler { get; init; }
     internal Action<string, string, Routing.SiteRoute>? SourceRoute { get; init; }
 
     internal SiteBuild(bool preview = false, IMarkdownRenderer? mdx = null)
@@ -214,7 +215,8 @@ internal sealed class SiteBuild
             active = pages.OfType<GuidePage>().ToList();
         }
         var cachedArticles = restored.OfType<CachedArticle>().ToDictionary(p => p.Path, StringComparer.Ordinal);
-        var (excerpts, compiled) = await CompilerBridge.ExpandAsync(root, site, active, token);
+        var (excerpts, compiled) = await CompilerBridge.ExpandAsync(root, site, active, token,
+            publisher is null ? null : state, Compiler, request.NoBuild, request.VerifyHashes);
         if (compiled || !cacheable)
         {
             stamp = "";

@@ -2,11 +2,12 @@ using System.Reflection;
 using System.Runtime.Loader;
 using LithoSharp.Content;
 using LithoSharp.Diagnostics;
+using LithoSharp.Internal;
 
 namespace LithoSharp.Tool;
 
 internal sealed class FactoryHost(string project, string configuration, bool machine, bool noRestore = false,
-    BuildRequest? preview = null) : IDisposable, IProjectSite
+    BuildRequest? preview = null, bool noBuild = false) : IDisposable, IProjectSite
 {
     private FactoryLoadContext? context;
     private ISiteFactory? factory;
@@ -28,7 +29,8 @@ internal sealed class FactoryHost(string project, string configuration, bool mac
         if (reload)
         {
             Dispose();
-            assembly ??= await ProjectCompiler.BuildAsync(project, configuration, token, machine, noRestore: noRestore);
+            assembly ??= noBuild ? new ApiProject(project).OutputAssembly(configuration)
+                : await ProjectCompiler.BuildAsync(project, configuration, token, machine, noRestore: noRestore);
             context = new FactoryLoadContext(assembly);
             using var stream = File.OpenRead(assembly);
             var types = context.LoadFromStream(stream).GetTypes();

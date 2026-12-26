@@ -144,6 +144,64 @@ public sealed class CompilerTests
         await Assert.That(result.Errors.Single().Message).Contains("Ambiguous public API symbol: T:Sample.Api");
     }
 
+    [Test]
+    public async Task ResidentCompilerBuildsOneFrameworkAndInvalidatesOnSourceChange()
+    {
+        using var site = new Site();
+        site.Write("Api.csproj", """
+            <Project Sdk="Microsoft.NET.Sdk">
+              <PropertyGroup>
+                <TargetFrameworks>net11.0;net10.0</TargetFrameworks>
+                <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+              </PropertyGroup>
+              <Target Name="RecordBuild" AfterTargets="Build">
+                <WriteLinesToFile File="builds.txt" Lines="$(TargetFramework)" />
+              </Target>
+            </Project>
+            """);
+        site.Write("Api.cs", "namespace Demo; public class Item { public static int Count => 1; }");
+        using var process = site.Start(resident: true);
+        await Assert.That((await Verify("Count")).Errors).IsEmpty();
+        await Assert.That((await Verify("Unknown")).Errors.Single().Code).IsEqualTo("CS0117");
+        site.Write("Api.cs", "namespace Demo; public class Item { public static int Unknown => 2; }");
+        await Assert.That((await Verify("Unknown")).Errors).IsEmpty();
+        process.StandardInput.Close();
+        await process.WaitForExitAsync();
+        await Assert.That(process.ExitCode).IsEqualTo(0);
+        await Assert.That(File.ReadAllLines(Path.Combine(site.Root, "builds.txt"))).IsEquivalentTo(["net11.0", "net11.0"]);
+
+        async Task<Result> Verify(string member)
+        {
+            await process.StandardInput.WriteLineAsync(JsonSerializer.Serialize(new
+            {
+                baseDir = site.Root,
+                projects = new[] { "Api.csproj" },
+                snippets = new[] { new { path = "guide.md", line = 3, column = 1, code = $"_ = Demo.Item.{member};" } }
+            }));
+            var line = await process.StandardOutput.ReadLineAsync() ?? throw new InvalidDataException(await process.StandardError.ReadToEndAsync());
+            return JsonSerializer.Deserialize<Result>(line, JsonSerializerOptions.Web)!;
+        }
+    }
+
+    [Test]
+    public async Task NoBuildUsesExistingAssemblyAndXmlEvenIfSourceIsBroken()
+    {
+        using var site = new Site();
+        site.Write("Api.csproj", Project);
+        site.Write("Api.cs", "namespace Demo; public class Item { public static int Count => 1; }");
+        await Assert.That((await site.Run(["Api.csproj"], [])).Errors).IsEmpty();
+        site.Write("bin/Release/net11.0/Api.xml", """
+            <doc><members><member name="P:Demo.Item.Count"><summary>Number of items.</summary></member></members></doc>
+            """);
+        site.Write("Api.cs", "broken;");
+        var result = await site.Run(["Api.csproj"],
+            [new { path = "guide.md", line = 1, column = 1, code = "_ = Demo.Item.Count;" }], noBuild: true);
+        await Assert.That(result.Errors).IsEmpty();
+        await Assert.That(result.Page("Demo.Item").Markdown).Contains("public class Item");
+        await Assert.That(result.Page("Demo.Item.Count").Markdown).Contains("public static int Count");
+        await Assert.That(result.Page("Demo.Item.Count").Markdown).Contains("Number of items.");
+    }
+
     private const string Project = """
         <Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net11.0</TargetFramework></PropertyGroup></Project>
         """;
@@ -168,7 +226,7 @@ public sealed class CompilerTests
             File.WriteAllText(file, content);
         }
 
-        internal async Task<Result> Run(string[] projects, object[] snippets)
+        internal Process Start(bool resident)
         {
             var start = new ProcessStartInfo("dotnet")
             {
@@ -179,8 +237,15 @@ public sealed class CompilerTests
                 RedirectStandardOutput = true,
                 RedirectStandardError = true
             };
-            using var process = Process.Start(start)!;
-            await process.StandardInput.WriteAsync(JsonSerializer.Serialize(new { baseDir = Root, projects, snippets }));
+            if (resident)
+                start.ArgumentList.Add("--resident");
+            return Process.Start(start)!;
+        }
+
+        internal async Task<Result> Run(string[] projects, object[] snippets, bool noBuild = false)
+        {
+            using var process = Start(resident: false);
+            await process.StandardInput.WriteAsync(JsonSerializer.Serialize(new { baseDir = Root, projects, snippets, noBuild }));
             process.StandardInput.Close();
             var output = process.StandardOutput.ReadToEndAsync();
             var error = process.StandardError.ReadToEndAsync();

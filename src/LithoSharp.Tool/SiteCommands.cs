@@ -39,7 +39,7 @@ internal static class SiteCommands
         if (options.Has("dry-run") && options.Has("emit-deploy-manifest"))
             throw new CliUsageException("--dry-run cannot emit a deploy manifest.");
         return new(path, Full("output"), Full("state-dir"), Full("emit-deploy-manifest"), options.Has("dry-run"),
-            VerifyHashes: options.Has("verify-hashes"));
+            VerifyHashes: options.Has("verify-hashes"), NoBuild: options.Has("no-build"));
 
         string? Full(string key) => options.Value(key) is { } value ? Path.GetFullPath(value) : null;
     }
@@ -81,7 +81,7 @@ internal static class SiteCommands
         var plan = format == "json" ? new JsonArray() : null;
         var build = new SiteBuild(mdx: new Mdx.MdxRenderer())
         {
-            SourceRoute = plan is null ? null : (root, source, route) => plan.Add(new JsonObject
+            SourceRoute = plan is null ? null : (root, source, route) => plan.Add((JsonNode)new JsonObject
             {
                 ["inputs"] = new JsonArray(
                     new JsonObject { ["key"] = "content.inputRoot", ["value"] = root },
