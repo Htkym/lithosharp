@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.8.0
+
+Use this version with LithoSharp.Tool 6.1.0.
+
+- Register the local MCP server when the workspace is trusted and a project has been detected.
+- Run **LithoSharp: Copy MCP Server Configuration** to use the same project in another MCP client.
+- Keep snippet compilation disabled by default. Clients that support Skills over MCP can load the bundled `lithosharp-query` instructions.
+- Prioritize open documents and their links during language server startup.
+
 ## 0.7.0
 
 Use this version with LithoSharp.Tool 6.0.0. See [workspace migration](README.md#upgrade-an-existing-workspace-to-v6) for the CLI path and a link diagnostic check.

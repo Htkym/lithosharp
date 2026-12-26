@@ -63,3 +63,9 @@ Review project modules and dependencies before running an MDX build. Keep the wo
 ## Separate rendering from browser behavior
 
 If static text renders but a control does nothing, check that the script files from the same build reached the host and loaded under the configured base path. Compare a static page and an interactive page in the [MDX sample](../samples/LithoSharp.MdxSample/README.md).
+
+## Release the worker
+
+During preview, the CLI keeps Node.js and esbuild running until the session ends. Edits to project components take effect on the next render. The browser reloads a page when its assets change or it contains interactive MDX islands.
+
+When calling `MdxRenderer` directly from C#, declare `await using var renderer = new MdxRenderer(workerDirectory);` and keep it alive until the build finishes. A factory that returns a renderer to the CLI must leave it available after `ISiteFactory.CreateAsync` returns.
