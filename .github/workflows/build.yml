@@ -351,7 +351,9 @@ jobs:
 
       - name: Performance smoke
         if: matrix.lane == 'Sample and browser'
-        run: dotnet run --project benchmarks/LithoSharp.Performance --framework net10.0 --configuration Release --no-build -- --size 100 --smoke --output artifacts/performance-baselines/smoke.json
+        run: |
+          dotnet run --project benchmarks/LithoSharp.Performance --framework net10.0 --configuration Release --no-build -- --size 100 --scenario all --smoke --output artifacts/performance-baselines/smoke.json
+          dotnet run --project benchmarks/LithoSharp.Performance --framework net11.0 --configuration Release --no-build -- --size 100 --scenario all --smoke --profile docs-api-verify --output artifacts/performance-baselines/api/smoke.json
 
       - name: Restore browser tests
         if: matrix.lane == 'Sample and browser'

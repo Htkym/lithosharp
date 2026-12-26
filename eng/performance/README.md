@@ -10,7 +10,15 @@ Run `python eng/compare-site-generation.py --framework net10.0 --sdk 11.0.100 --
 
 The release harness reads its corpus before timing generation. The v6 harness includes input discovery, parsing, link and asset checks, search indexing and publication. The outputs also differ because v6 emits a different site. Read the raw durations as measurements of those two workloads. The comparison alone cannot establish a speedup for identical work. Add `--candidate-only` for a single observation.
 
-Both site profiles run five scenarios. The clean build uses a fresh output directory. A warm build starts another compiler with the same on-disk output. A no-op build reuses the compiler. The final scenarios edit one source file and change the site footer. The runner verifies the public files and hashes every article after timing. It counts parsed pages as generated nodes and counts articles whose published bytes changed as invalidated nodes. Only the declarative profile can reuse the full published-site cache. C# factory and typed page definitions are evaluated again.
+The site harness accepts 100, 1,000, 5,000 or 10,000 articles. The `blog` and `docs-api-verify` profiles read a JSON project. The `typed-docs-quality` profile supplies typed pages. For `docs-api-verify`, the harness creates a .NET 10 and .NET 11 library and 50 C# examples that call its public method. The build places the compiler companion next to the harness.
+
+```powershell
+dotnet run --project benchmarks/LithoSharp.Performance --framework net11.0 -c Release -- --profile docs-api-verify --size 100 --scenario all --smoke --output .tmp/api-smoke/result.json
+```
+
+Use a fresh output directory. All three profiles run five scenarios. The clean build starts without published output. The warm build starts another compiler with the same on-disk output. The no-op build reuses that compiler. The last two scenarios edit one article and change the site footer.
+
+After timing, the harness hashes every public file. The warm and no-op outputs must match the clean build. With `--smoke`, the harness also compares each distinct input with an independent in-memory build. `OutputSha256` covers the sorted relative paths and file hashes. `SearchChunkCount` counts all binary search chunks. `SearchSectionChunkCount` counts only `search/s*.bin`. Generated nodes count parsed articles, and invalidated nodes count articles whose published bytes changed. The elapsed time includes compiler subprocesses. Allocation and working set measurements cover the harness process only.
 
 ## Repeated runs
 
@@ -28,7 +36,7 @@ Build `benchmarks/LithoSharp.Performance` with `-p:EnableMajorAcceptanceBenchmar
 - The `yaml` family covers typed binding, small documents, long scalars, deep nesting and unknown metadata. Supply `-PortableAssembly` with the generator’s `netstandard2.0/Syntamark.dll` to compare its values, spans, status and diagnostics with the runtime parser.
 - The `site` family measures bound Markdown input and in-memory DocsSite rendering. Body, layout, metadata schema and component edits check parser reuse and fresh output.
 - The `images` family measures PNG decoding and encoding, resizing, compositing, public file copying and output cache reuse. The first PNG publication includes creating the resized asset.
-- The `factory` family loads a built official site from `-FactoryAssembly` and reads `-FactoryDirectory`. For verified C# examples, put the matching tool package's `compiler/` directory next to the harness DLL. Output and build state stay in the measurement directory. The final sample observes the managed heap after the definition and dependency resolver are released.
+- The `factory` family loads a built official site from `-FactoryAssembly` and reads `-FactoryDirectory`. Output and build state stay in the measurement directory. The final sample observes the managed heap after the definition and dependency resolver are released.
 
 The `--mode generator` substage measures the generator’s header scan over Roslyn source text, including reflection. The `--mode agent-ready` workload compares the same 100 linked pages with public Markdown export disabled and enabled. It validates the mirror files and metadata after timing. Use `-DistributionPath` to record package sizes and hashes separately from runtime allocations.
 

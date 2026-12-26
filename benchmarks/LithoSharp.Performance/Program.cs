@@ -30,9 +30,9 @@ if (arguments.Mode == "generator")
 var runSite = arguments.Mode is "site" or "all";
 var runEngine = arguments.Mode is "engine" or "all";
 var pageCount = arguments.PageCount ?? defaultPageCount;
-if (pageCount is not (100 or 1_000 or 10_000))
+if (pageCount is not (100 or 1_000 or 5_000 or 10_000))
 {
-    throw new ArgumentException("The page count must be 100, 1000, or 10000.", nameof(args));
+    throw new ArgumentException("The page count must be 100, 1000, 5000, or 10000.", nameof(args));
 }
 
 var outputPath = Path.GetFullPath(arguments.OutputPath ?? Path.Combine(
@@ -127,8 +127,8 @@ internal sealed class BenchmarkArguments
                     break;
                 case "--profile" when index + 1 < args.Length:
                     profile = args[++index];
-                    if (profile is not ("blog" or "typed-docs-quality"))
-                        throw new ArgumentException("The profile must be blog or typed-docs-quality.");
+                    if (profile is not ("blog" or "typed-docs-quality" or "docs-api-verify"))
+                        throw new ArgumentException("The profile must be blog, typed-docs-quality, or docs-api-verify.");
                     break;
                 case "--size" when index + 1 < args.Length:
                     pageCount = int.Parse(args[++index], CultureInfo.InvariantCulture);
@@ -160,7 +160,7 @@ internal sealed class BenchmarkArguments
                     break;
                 case "--help":
                 case "-h":
-                    Console.WriteLine("Usage: LithoSharp.Performance [--size 100|1000|10000] [--output path] [--smoke] [--profile blog|typed-docs-quality] [--mode site|engine|all|generator|acceptance|agent-ready] [--generator-assembly path] [--portable-assembly path] [--scenario all|clean|warm-cache|no-op|single-page-change|layout-change] [--warmup N] [--iterations N] [--engine-output path] [--acceptance-family editor|yaml|images|site|factory] [--cancel-after-ms N] [--factory-assembly path --factory-directory path]");
+                    Console.WriteLine("Usage: LithoSharp.Performance [--size 100|1000|5000|10000] [--output path] [--smoke] [--profile blog|typed-docs-quality|docs-api-verify] [--mode site|engine|all|generator|acceptance|agent-ready] [--generator-assembly path] [--portable-assembly path] [--scenario all|clean|warm-cache|no-op|single-page-change|layout-change] [--warmup N] [--iterations N] [--engine-output path] [--acceptance-family editor|yaml|images|site|factory] [--cancel-after-ms N] [--factory-assembly path --factory-directory path]");
                     Environment.Exit(0);
                     break;
                 default:
