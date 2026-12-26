@@ -78,7 +78,8 @@ internal sealed class McpHost(string root, string? project, IProjectSite? factor
 }
 
 internal sealed record McpPage(string Url, string Title, string[] Symbols, McpHeading[] Headings,
-    string? SourcePath, string? PublicUrl, string? Mirror, Dictionary<string, string>? ApiSymbols);
+    string? SourcePath, string? PublicUrl, string? Mirror, Dictionary<string, string>? ApiSymbols,
+    Dictionary<string, string[]>? ApiParameters);
 internal sealed record McpHeading(string Id, string Text, int Level);
 
 internal sealed class McpCatalog
@@ -378,6 +379,9 @@ internal sealed class McpCatalog
         }
         var markdown = Markdown(page, anchor);
         var parameters = new JsonArray();
+        if (page.ApiParameters?.GetValueOrDefault(anchor) is { } arguments)
+            foreach (var name in arguments)
+                parameters.Add((JsonNode)new JsonObject { ["name"] = name, ["description"] = "" });
         var description = new StringBuilder();
         var signature = id.Length > 1 && id[1] == ':' ? id[2..] : id;
         var openApi = id.StartsWith("O:", StringComparison.Ordinal) || id.StartsWith("S:", StringComparison.Ordinal);
@@ -400,10 +404,14 @@ internal sealed class McpCatalog
             }
             var end = line[0] == 96 ? line.IndexOf((char)96, 1) : -1;
             if (end > 1 && (inParameters || line[(end + 1)..].StartsWith(" — ", StringComparison.Ordinal)))
-                parameters.Add((JsonNode)new JsonObject
-                {
-                    ["name"] = line[1..end], ["description"] = line[(end + 1)..].TrimStart(' ', '—')
-                });
+            {
+                var name = line[1..end];
+                var text = line[(end + 1)..].TrimStart(' ', '—');
+                if (!openApi && parameters.FirstOrDefault(p => p!["name"]!.GetValue<string>() == name) is { } known)
+                    known["description"] = text;
+                else
+                    parameters.Add((JsonNode)new JsonObject { ["name"] = name, ["description"] = text });
+            }
             else if (inParameters && parameters.Count > 0)
                 parameters[^1]!["description"] = parameters[^1]!["description"]!.GetValue<string>() + "\n" + line;
             else if (!openApi || line.Trim((char)96) != id && line.Trim((char)96) != signature)

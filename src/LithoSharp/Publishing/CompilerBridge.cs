@@ -15,7 +15,8 @@ internal sealed record CompilerResponse(ApiPage[] Pages, CompilerError[] Errors,
 {
     internal string ErrorText() => string.Join("\n", Errors.Select(e => $"{e.Path}({e.Line},{e.Column}): {e.Code} {e.Message}"));
 }
-internal sealed record ApiPage(string Path, string Title, string Markdown, Dictionary<string, string> Symbols);
+internal sealed record ApiPage(string Path, string Title, string Markdown, Dictionary<string, string> Symbols,
+    Dictionary<string, string[]>? Parameters = null);
 internal sealed record CompilerError(string Path, int Line, int Column, string Code, string Message);
 internal sealed record CodeExcerpt(int Index, string Code);
 
@@ -111,7 +112,11 @@ internal static partial class CompilerBridge
         var request = new CompilerRequest(root, projects, snippets, noBuild);
         var response = await CompileAsync(request, state, session, verifyHashes, token);
         foreach (var page in response.Pages)
-            pages.Add(ContentLoader.Load(page.Path, page.Markdown, token, page.Title)! with { ApiSymbols = page.Symbols });
+            pages.Add(ContentLoader.Load(page.Path, page.Markdown, token, page.Title)! with
+            {
+                ApiSymbols = page.Symbols,
+                ApiParameters = page.Parameters
+            });
         foreach (var excerpt in response.Excerpts)
             excerpts.Add(fences[excerpt.Index].Node, excerpt.Code);
         return (excerpts, true);

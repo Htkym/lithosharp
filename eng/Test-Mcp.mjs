@@ -70,11 +70,12 @@ try {
   put('content/intro.md', '---\nsharpdeps:\n  symbols:\n    - "T:Demo.Widget"\n    - "O:GET /v1/items"\n---\n# Intro\n\nStart here.\n\n## レイアウトを作る {#layout}\n\n新規作成します。\n\n### Save\n\nNested text.\n\n## Next\n\nOther steps.');
   for (let i = 0; i < 101; i++) put('content/guide' + i + '.md', '# Guide ' + i + '\n\n## Overview\n\nOrdinary text.');
   run(['build', root]);
-  const [hits, intro, part, type, method, operation, schema, disabled, invalid, budget, symbolHits] =
+  const [hits, intro, part, type, method, operation, schema, disabled, invalid, budget, symbolHits, overload] =
     session(dist, true, '2025-06-18', [
       search('レイアウト作成'), section('intro.md'), section('https://example.test/manual/intro/', 'layout'),
       symbol('Widget'), symbol('M:Demo.Widget.Create(System.String)'), symbol('O:GET /v1/items'), symbol('S:Item'),
-      verify('int x = 1;'), search('Guide', 21), call('search_docs', {query:'Guide', maxTokens:10}), search('T:Demo.Widget')
+      verify('int x = 1;'), search('Guide', 21), call('search_docs', {query:'Guide', maxTokens:10}), search('T:Demo.Widget'),
+      symbol('M:Demo.Widget.Create(System.Int32)')
     ]);
   assert.equal(hits[0].anchor, 'layout');
   assert.equal(hits[0].sourcePath, 'intro.md');
@@ -88,7 +89,9 @@ try {
   assert.ok(type.guides.some(g => g.sourcePath === 'intro.md'));
   assert.match(method.signature, /Create\(string value\)/);
   assert.match(method.description, /Creates an item/);
-  assert.equal(method.parameters[0].name, 'value');
+  assert.deepEqual(method.parameters, [{name:'value', description:'Input string.'}]);
+  assert.match(overload.signature, /Create\(int number\)/);
+  assert.deepEqual(overload.parameters, [{name:'number', description:''}]);
   assert.equal(operation.signature, 'GET /v1/items');
   assert.equal(operation.parameters[0].name, 'limit');
   assert.equal(schema.symbol, 'S:Item');
@@ -109,7 +112,7 @@ try {
   const [project] = session(join(root, 'api', 'Demo.csproj'), true, '2025-06-18', [verify('int x = Demo.Widget.Create(2);')]);
   assert.equal(project.compiles, true, JSON.stringify(project.diagnostics));
   const metadata = JSON.parse(readFileSync(join(dist,'llms-index.json'), 'utf8'));
-  put('dist/llms-index.json', metadata.map(({sourcePath, publicUrl, mirror, apiSymbols, ...legacy}) => legacy));
+  put('dist/llms-index.json', metadata.map(({sourcePath, publicUrl, mirror, apiSymbols, apiParameters, ...legacy}) => legacy));
   const [legacy] = session(dist, false, '2024-11-05', [symbol('T:Demo.Widget')]);
   assert.equal(legacy.signature, type.signature);
   console.log('MCP stdio passed for both protocol versions, project and offline output, four tools and denied compilation.');

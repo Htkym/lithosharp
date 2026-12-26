@@ -12,6 +12,7 @@ internal sealed record GuidePage(string Path, string Title, string? Route, strin
     IReadOnlyDictionary<MarkdownHeadingNode, Heading> Headings, string[] Aliases, string[] Symbols)
 {
     internal Dictionary<string, string>? ApiSymbols { get; init; }
+    internal Dictionary<string, string[]>? ApiParameters { get; init; }
     internal IReadOnlyDictionary<int, Directive>? Directives { get; init; }
     internal IReadOnlyDictionary<string, string> OldIds { get; init; } = new Dictionary<string, string>();
     internal int FirstColumnOffset { get; init; }

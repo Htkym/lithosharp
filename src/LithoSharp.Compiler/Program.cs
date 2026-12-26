@@ -84,7 +84,9 @@ namespace LithoSharp.Compiler
     internal sealed record Request(string BaseDir, string[]? Projects, Snippet[]? Snippets, bool NoBuild = false,
         ApiBuild[]? Builds = null, bool CaptureBuilds = false, bool VerifyHashes = false);
     internal sealed record Snippet(string Path, int Line, int Column, string? Code, string? File, string? Region);
-    internal sealed record Page(string Path, string Title, string Markdown, Dictionary<string, string> Symbols);
+    internal sealed record Page(string Path, string Title, string Markdown, Dictionary<string, string> Symbols,
+        [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        Dictionary<string, string[]>? Parameters = null);
     internal sealed record Error(string Path, int Line, int Column, string Code, string Message);
     internal sealed record Excerpt(int Index, string Code);
 

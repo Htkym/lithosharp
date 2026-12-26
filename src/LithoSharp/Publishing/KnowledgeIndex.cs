@@ -77,6 +77,18 @@ internal static class KnowledgeIndex
                     writer.WriteString(id, anchor);
                 writer.WriteEndObject();
             }
+            if (page.ApiParameters is not null)
+            {
+                writer.WriteStartObject("apiParameters");
+                foreach (var (anchor, parameters) in page.ApiParameters.OrderBy(pair => pair.Key, StringComparer.Ordinal))
+                {
+                    writer.WriteStartArray(anchor);
+                    foreach (var parameter in parameters)
+                        writer.WriteStringValue(parameter);
+                    writer.WriteEndArray();
+                }
+                writer.WriteEndObject();
+            }
             writer.WriteNumber("bytes", bytes.Length);
             writer.WriteNumber("estimatedTokens", (bytes.Length + 2) / 3);
             writer.WriteStartArray("headings");

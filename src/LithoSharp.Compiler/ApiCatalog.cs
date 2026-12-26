@@ -36,6 +36,7 @@ internal static class ApiCatalog
         {
             var first = group.First();
             var names = new Dictionary<string, string>(StringComparer.Ordinal);
+            Dictionary<string, string[]>? parameters = null;
             var body = new StringBuilder();
             Add(first.Group, "");
             Add(first.Title, "");
@@ -47,6 +48,15 @@ internal static class ApiCatalog
                 var symbol = entry.Symbol;
                 var fragment = "signature-" + ApiProject.SymbolHash(entry.Id);
                 Add(entry.Id, fragment);
+                var arguments = symbol switch
+                {
+                    IMethodSymbol member => member.Parameters,
+                    IPropertySymbol property => property.Parameters,
+                    INamedTypeSymbol { DelegateInvokeMethod: { } invoke } => invoke.Parameters,
+                    _ => default
+                };
+                if (!arguments.IsDefaultOrEmpty)
+                    (parameters ??= new(StringComparer.Ordinal)).Add(fragment, arguments.Select(p => p.Name).ToArray());
                 if (entry.Id.Contains('('))
                     Add(entry.Id[2..], fragment);
                 if (symbol is IMethodSymbol method)
@@ -79,7 +89,7 @@ internal static class ApiCatalog
             {
                 body.Append('[').Append(Code(first.Owner.ToDisplayString())).Append("](./").Append(ApiProject.PageFileName(first.TypeId)).Append(")\n");
             }
-            yield return new Page($"api/{ApiProject.PageFileName(group.Key)}", first.Title, body.ToString(), names);
+            yield return new Page($"api/{ApiProject.PageFileName(group.Key)}", first.Title, body.ToString(), names, parameters);
 
             void Add(string alias, string target)
             {
