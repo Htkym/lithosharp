@@ -2,7 +2,7 @@
 
 [日本語](README.ja.md)
 
-LithoSharp 6.0 publishes documentation from Markdown and a small JSON file. Start with the [quick start](quickstart.md) or use the [adoption guide](adoption-guide.md) to assess an existing site.
+LithoSharp 6.1 publishes documentation from Markdown and a small JSON file. Start with the [quick start](quickstart.md) or use the [adoption guide](adoption-guide.md) to assess an existing site.
 
 ## Find an answer by input or output
 
@@ -10,6 +10,7 @@ LithoSharp 6.0 publishes documentation from Markdown and a small JSON file. Star
 |---|---|
 | `lithosharp.json` and Markdown | [Build and preview](quickstart.md), then [configure navigation and search](docs-template.md) |
 | A `.csproj` or `.slnx` | [Generate .NET API pages](code-example-verification.md) or [implement a C# site factory](cli.md) |
+| A 6.0 site | [Update the CLI and check published files](migration-6.1.md) |
 | A v5 site with inbound links | [Map old packages, commands and URLs](migration-6.0.md) |
 | A diagnostic such as `LMD005` or `LSM013` | [Find the failing stage and repair the source](diagnostics.md) |
 | A built `dist/` directory | [Check links and compare a deployment baseline](generated-output-checks.md) |
