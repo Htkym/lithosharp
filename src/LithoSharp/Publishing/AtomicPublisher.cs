@@ -230,12 +230,19 @@ internal sealed class AtomicPublisher : IDisposable
             var name = Path.GetRelativePath(directory, file.FullName).Replace('\\', '/');
             if (expected is null || !expected.TryGetValue(name, out var saved))
                 throw new IOException($"Refusing to replace unmanaged output '{file.FullName}'. Choose an empty output directory.");
-            if (linked.Contains(name) && (!reusable![name].Matches(file)
-                || verifyLinkedFiles && BuildInputFingerprint.FromFile(file.FullName) != saved.Sha256))
-                throw new IOException($"Linked output changed during publication: '{name}'.");
+            if (linked.Contains(name))
+                VerifyLink(name, file);
             if (!replacing.ContainsKey(name) && (file.Length != saved.Size || BuildInputFingerprint.FromFile(file.FullName) != saved.Sha256))
                 throw new IOException($"Refusing to delete modified file '{name}'.");
         }
+    }
+
+    private void VerifyLink(string name, FileInfo file)
+    {
+        var stamp = reusable![name];
+        if (!file.Exists || (file.Attributes & FileAttributes.ReparsePoint) != 0 || !stamp.Matches(file)
+            || verifyLinkedFiles && BuildInputFingerprint.FromFile(file.FullName) != stamp.Sha256)
+            throw new IOException($"Linked output changed during publication: '{name}'.");
     }
 
     internal void Publish(string fingerprint, Dictionary<string, byte[]> artifacts, string[] warnings,
@@ -370,6 +377,13 @@ internal sealed class AtomicPublisher : IDisposable
         {
             MoveDirectory(output, backup, token);
             CheckOwnership(backup, artifacts, linked);
+        }
+        foreach (var name in linked)
+        {
+            token.ThrowIfCancellationRequested();
+            var staged = new FileInfo(Path.Combine(staging, name));
+            GeneratedSiteInspector.EnsureEntryType(staged.FullName, false);
+            VerifyLink(name, staged);
         }
         MoveDirectory(staging, output, token);
         var emitted = false;

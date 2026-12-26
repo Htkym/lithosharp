@@ -111,7 +111,10 @@ public sealed class PublicationTransactionTests
     }
 
     [Test]
-    public async Task EditingALinkedFileDuringValidationCannotCommitAnIncorrectHash()
+    [Arguments(false, false)]
+    [Arguments(true, false)]
+    [Arguments(true, true)]
+    public async Task EditingALinkedFileDuringValidationCannotCommitAnIncorrectHash(bool unlink, bool verify)
     {
         using var work = new TemporaryWorkspace();
         var request = Setup(work);
@@ -122,13 +125,17 @@ public sealed class PublicationTransactionTests
         using (var publisher = new AtomicPublisher(work.Root, request.Output!, request.StateDir!, null))
         {
             var index = BuildCacheStore.Read(publisher.MetadataPath, SiteJson.Default.StageCacheIndex)!;
-            publisher.Inspect(index, false);
+            publisher.Inspect(index, verify);
             void Change()
             {
                 var edited = files["a.html"].ToArray();
                 edited[^1] ^= 1;
                 File.WriteAllBytes(target, edited);
-                File.SetLastWriteTimeUtc(target, DateTime.UtcNow.AddMinutes(-5));
+                File.SetLastWriteTimeUtc(target, verify
+                    ? new DateTime(index.Outputs.Single(x => x.Path == "a.html").LastWriteUtcTicks, DateTimeKind.Utc)
+                    : DateTime.UtcNow.AddMinutes(-5));
+                if (unlink)
+                    File.Delete(target);
             }
             try
             {
