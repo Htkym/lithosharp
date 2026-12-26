@@ -5,10 +5,11 @@ using System.Text.Json.Serialization;
 
 namespace LithoSharp.Tool;
 
-internal sealed class McpProtocol(McpHost host)
+internal sealed partial class McpProtocol(McpHost host)
 {
     private const string Version = "2025-06-18";
     private const string Legacy = "2024-11-05";
+    private const string Modern = "2026-07-28";
     private string protocol = Version;
 
     private sealed record Tool(string Name, string Description, string Required, params string[] Optional)
@@ -69,14 +70,7 @@ internal sealed class McpProtocol(McpHost host)
                 id = identifier.Clone();
                 if (request.TryGetProperty("params", out var parameters) && parameters.ValueKind != JsonValueKind.Object)
                     throw new Fault(-32602, "Expected a parameter object.");
-                response = new(id, method switch
-                {
-                    "initialize" => Initialize(parameters),
-                    "ping" => new JsonObject(),
-                    "tools/list" => new JsonObject { ["tools"] = new JsonArray(tools.Select(t => (JsonNode)t.Definition()).ToArray()) },
-                    "tools/call" => await CallAsync(parameters, token),
-                    _ => throw new Fault(-32601, "Unknown method.")
-                });
+                response = new(id, await DispatchAsync(method, parameters, token));
             }
             catch (JsonException)
             {
@@ -84,20 +78,82 @@ internal sealed class McpProtocol(McpHost host)
             }
             catch (Fault error)
             {
-                response = new(id, Error: new(error.Code, error.Message));
+                response = new(id, Error: new(error.Code, error.Message, error.Details));
+            }
+            catch (Exception error) when (error is not OperationCanceledException)
+            {
+                Console.Error.WriteLine(SiteCommands.Message(error));
+                response = new(id, Error: new(-32603, "Internal server error."));
             }
             await output.WriteLineAsync(JsonSerializer.Serialize(response, McpJsonContext.Default.McpReply).AsMemory(), token);
         }
     }
 
+    private async Task<JsonObject> DispatchAsync(string method, JsonElement parameters, CancellationToken token)
+    {
+        var meta = parameters.ValueKind == JsonValueKind.Object && parameters.TryGetProperty("_meta", out var metadata)
+            ? metadata : default;
+        var version = Text(meta, "io.modelcontextprotocol/protocolVersion");
+        if (version is not null && version != Modern)
+            throw new Fault(-32022, "Unsupported protocol version.",
+                new() { ["requested"] = version, ["supported"] = new JsonArray(Modern) });
+        if (version is null && (protocol == Modern || method == "server/discover"))
+            throw new Fault(-32602, "Include _meta.io.modelcontextprotocol/protocolVersion.");
+        if (version == Modern)
+        {
+            if (!meta.TryGetProperty("io.modelcontextprotocol/clientCapabilities", out var caps) || caps.ValueKind != JsonValueKind.Object)
+                throw new Fault(-32602, "Include _meta.io.modelcontextprotocol/clientCapabilities.");
+            protocol = Modern;
+        }
+        var result = method switch
+        {
+            "server/discover" => new JsonObject { ["supportedVersions"] = new JsonArray(Modern), ["capabilities"] = Capabilities() },
+            "initialize" when version is null => Initialize(parameters),
+            "ping" => new JsonObject(),
+            "tools/list" => new JsonObject { ["tools"] = new JsonArray(tools.Select(t => (JsonNode)t.Definition()).ToArray()) },
+            "tools/call" => await CallAsync(parameters, token),
+            "skills/list" or "skills/get" or "resources/list" or "resources/templates/list"
+                or "resources/read" or "resources/directory/read" => Skill.Read(method, parameters),
+            _ => throw new Fault(-32601, "Unknown method.")
+        };
+        if (version == Modern)
+        {
+            result["resultType"] = "complete";
+            result["_meta"] = new JsonObject { ["io.modelcontextprotocol/serverInfo"] = ServerInfo() };
+            if (method is not ("tools/call" or "ping"))
+            {
+                result["ttlMs"] = method.StartsWith("skills/", StringComparison.Ordinal) || method.StartsWith("resources/", StringComparison.Ordinal)
+                    ? 300_000 : 0;
+                result["cacheScope"] = "private";
+            }
+        }
+        return result;
+    }
+
+    private static JsonObject Capabilities() => new()
+    {
+        ["tools"] = new JsonObject(),
+        ["resources"] = new JsonObject(),
+        ["extensions"] = new JsonObject
+        {
+            ["io.modelcontextprotocol/skills"] = new JsonObject { ["directoryRead"] = true }
+        }
+    };
+
+    private static JsonObject ServerInfo() => new()
+    {
+        ["name"] = "lithosharp", ["version"] = typeof(Program).Assembly.GetName().Version?.ToString(3)
+    };
+
     private JsonObject Initialize(JsonElement parameters)
     {
-        protocol = Text(parameters, "protocolVersion") == Legacy ? Legacy : Version;
+        var requested = Text(parameters, "protocolVersion");
+        protocol = requested is Legacy or "2025-03-26" or "2025-11-25" ? requested : Version;
         return new JsonObject
         {
             ["protocolVersion"] = protocol,
-            ["capabilities"] = new JsonObject { ["tools"] = new JsonObject() },
-            ["serverInfo"] = new JsonObject { ["name"] = "lithosharp", ["version"] = typeof(Program).Assembly.GetName().Version?.ToString(3) }
+            ["capabilities"] = Capabilities(),
+            ["serverInfo"] = ServerInfo()
         };
     }
 
@@ -117,7 +173,7 @@ internal sealed class McpProtocol(McpHost host)
         {
             var value = await host.CallAsync(name, Text(args, tool.Required)!, Text(args, "anchor"), limit, budget, token);
             var reply = Content(JsonSerializer.Serialize(value, McpJsonContext.Default.JsonNode));
-            if (protocol == Version)
+            if (protocol is not (Legacy or "2025-03-26"))
                 reply["structuredContent"] = value is JsonArray ? new JsonObject { ["results"] = value } : value;
             return reply;
         }
@@ -146,9 +202,10 @@ internal sealed class McpProtocol(McpHost host)
     private static string? Text(JsonElement item, string key) => item.ValueKind == JsonValueKind.Object &&
         item.TryGetProperty(key, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
 
-    private sealed class Fault(int code, string message) : Exception(message)
+    private sealed class Fault(int code, string message, JsonObject? data = null) : Exception(message)
     {
         internal int Code => code;
+        internal JsonObject? Details => data;
     }
 }
 
@@ -158,7 +215,7 @@ internal sealed record McpReply([property: JsonIgnore(Condition = JsonIgnoreCond
     [JsonPropertyName("jsonrpc")] public string Protocol => "2.0";
 }
 
-internal sealed record McpError(int Code, string Message);
+internal sealed record McpError(int Code, string Message, JsonObject? Data = null);
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
     DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]

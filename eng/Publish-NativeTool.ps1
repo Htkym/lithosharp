@@ -78,6 +78,11 @@ foreach ($assembly in Get-ChildItem -LiteralPath $compiler -File -Filter '*.dll'
     Copy-Item -LiteralPath $compiled -Destination $assembly.FullName -Force
 }
 
+$skill = 'skills/lithosharp-query'
+$null = New-Item -ItemType Directory -Path (Join-Path $stage "$skill/references") -Force
+foreach ($file in @('SKILL.md', 'references/api-examples.md')) {
+    Copy-Item -LiteralPath (Join-Path $repo "$skill/$file") -Destination (Join-Path $stage "$skill/$file")
+}
 $archive = Join-Path $work 'tool.zip'
 [IO.Compression.ZipFile]::CreateFromDirectory($stage, $archive)
 $installed = Join-Path $work 'installed'

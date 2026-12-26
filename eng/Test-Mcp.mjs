@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
 import {spawnSync} from 'node:child_process';
 import {existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
-import {join, resolve} from 'node:path';
+import {dirname, join, resolve} from 'node:path';
 
 const tool = resolve(process.argv[2]);
 const root = mkdtempSync(join(tmpdir(), 'lithosharp-mcp-'));
@@ -20,6 +21,77 @@ function run(args, input, offline = false) {
   assert.ifError(result.error);
   assert.equal(result.status, 0, result.stderr + result.stdout);
   return result.stdout;
+}
+
+const skillRoot = 'skill://lithosharp-query';
+const skillEntry = skillRoot + '/SKILL.md';
+const reference = skillRoot + '/references/api-examples.md';
+const protocol = '2026-07-28';
+const meta = {'io.modelcontextprotocol/protocolVersion':protocol, 'io.modelcontextprotocol/clientCapabilities':{}};
+
+function skills(target, modern) {
+  const request = (method, params = {}) => ({method,params:modern ? {...params,_meta:meta} : params});
+  const read = uri => request('resources/read', {uri});
+  const directory = uri => request('resources/directory/read', {uri});
+  const commands = [
+    modern ? request('server/discover') : request('initialize', {protocolVersion:'2025-11-25', capabilities:{}, clientInfo:{name:'test',version:'1'}}),
+    request('skills/get', {uri:skillEntry}), request('skills/list'), request('resources/list'),
+    directory(skillRoot), directory(skillRoot + '/references'), request('resources/templates/list'),
+    read(skillEntry), read(reference), request('tools/list'),
+    request('skills/get', {uri:reference}), read('file:///SKILL.md'), read(skillRoot + '/../SKILL.md'),
+    read(skillRoot + '/other.md'), directory(skillEntry), directory(skillRoot + '/'), request('skills/list', {cursor:'next'})
+  ];
+  if (modern) commands.push({method:'skills/list',params:{}},
+    {method:'server/discover',params:{_meta:{...meta,'io.modelcontextprotocol/protocolVersion':'unknown'}}});
+  const input = commands.map((command,id) => JSON.stringify({jsonrpc:'2.0',id,...command})).join('\n') + '\n';
+  const replies = run(['mcp', target], input, true).trimEnd().split('\n').map(line => JSON.parse(line));
+  assert.equal(replies.length, commands.length);
+  for (const [id, reply] of replies.entries()) {
+    assert.equal(reply.id, id);
+    if (id >= 10) {
+      assert.equal(reply.error.code, modern && id === replies.length - 1 ? -32022 : -32602);
+      continue;
+    }
+    assert.ok(reply.result, JSON.stringify(reply));
+    if (modern) {
+      assert.equal(reply.result.resultType, 'complete');
+      assert.equal(reply.result._meta['io.modelcontextprotocol/serverInfo'].name, 'lithosharp');
+      assert.ok(Number.isInteger(reply.result.ttlMs) && reply.result.ttlMs >= 0);
+      if (commands[id].method === 'skills/list') assert.ok(reply.result.ttlMs > 0);
+      assert.equal(reply.result.cacheScope, 'private');
+    }
+  }
+  const [hello, direct, list, all, top, refs, templates, entry, example, tools] = replies.map(r => r.result);
+  if (modern) assert.deepEqual(hello.supportedVersions, [protocol]);
+  else assert.equal(hello.protocolVersion, '2025-11-25');
+  assert.deepEqual(hello.capabilities.resources, {});
+  assert.equal(hello.capabilities.extensions['io.modelcontextprotocol/skills'].directoryRead, true);
+  assert.deepEqual(list.skills, [direct.skill]);
+  assert.equal(direct.skill.uri, skillEntry);
+  assert.equal(direct.skill.frontmatter.name, 'lithosharp-query');
+  const uris = result => result.resources.map(f => f.uri).sort();
+  assert.deepEqual(uris(direct.skill), [skillEntry, reference]);
+  assert.deepEqual(uris(all), uris(direct.skill));
+  assert.deepEqual(uris(top), [skillEntry, skillRoot + '/references']);
+  assert.equal(top.resources.find(f => f.uri.endsWith('/references')).mimeType, 'inode/directory');
+  assert.deepEqual(uris(refs), [reference]);
+  assert.deepEqual(templates.resourceTemplates, []);
+  for (const result of [entry, example]) {
+    assert.equal(result.contents.length, 1);
+    const file = result.contents[0];
+    assert.equal(file.mimeType, 'text/markdown');
+    const contents = Buffer.from(file.text);
+    const expected = new URL('../skills/' + file.uri.slice('skill://'.length), import.meta.url);
+    assert.deepEqual(contents, readFileSync(expected));
+    assert.deepEqual(contents, readFileSync(join(dirname(tool), 'skills', file.uri.slice('skill://'.length))));
+    const manifest = direct.skill.resources.find(f => f.uri === file.uri);
+    assert.equal(manifest.size, contents.length);
+    assert.equal(manifest.digest, 'sha256:' + createHash('sha256').update(contents).digest('hex'));
+  }
+  assert.ok(entry.contents[0].text.replaceAll('\r\n','\n').startsWith(
+    '---\nname: lithosharp-query\ndescription: ' + direct.skill.frontmatter.description + '\n---\n'));
+  assert.equal(example.contents[0].uri, reference);
+  assert.deepEqual(tools.tools.map(t => t.name), ['search_docs', 'get_section', 'get_api_symbol']);
 }
 
 function session(target, allow, version, calls) {
@@ -60,6 +132,10 @@ try {
   mkdirSync(join(root, 'content'));
   mkdirSync(join(root, 'api'));
   const put = (file, data) => writeFileSync(join(root, file), typeof data === 'string' ? data : JSON.stringify(data));
+  put('lithosharp.json', '{');
+  put('SKILL.md', 'Untrusted project skill');
+  skills(root, true);
+  assert.ok(!existsSync(dist));
   put('lithosharp.json', {site: {title:'Manual', baseUrl:'https://example.test/manual/'}, urlStyle:'clean',
     api: {projects:['api/Demo.csproj'], openapi:['api/items.json']}});
   put('api/Demo.csproj', '<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net11.0</TargetFramework><GenerateDocumentationFile>true</GenerateDocumentationFile></PropertyGroup></Project>');
@@ -70,6 +146,7 @@ try {
   put('content/intro.md', '---\nsharpdeps:\n  symbols:\n    - "T:Demo.Widget"\n    - "O:GET /v1/items"\n---\n# Intro\n\nStart here.\n\n## レイアウトを作る {#layout}\n\n新規作成します。\n\n### Save\n\nNested text.\n\n## Next\n\nOther steps.');
   for (let i = 0; i < 101; i++) put('content/guide' + i + '.md', '# Guide ' + i + '\n\n## Overview\n\nOrdinary text.');
   run(['build', root]);
+  skills(dist, false);
   const [hits, intro, part, type, method, operation, schema, disabled, invalid, budget, symbolHits, overload] =
     session(dist, true, '2025-06-18', [
       search('レイアウト作成'), section('intro.md'), section('https://example.test/manual/intro/', 'layout'),
@@ -115,7 +192,7 @@ try {
   put('dist/llms-index.json', metadata.map(({sourcePath, publicUrl, mirror, apiSymbols, apiParameters, ...legacy}) => legacy));
   const [legacy] = session(dist, false, '2024-11-05', [symbol('T:Demo.Widget')]);
   assert.equal(legacy.signature, type.signature);
-  console.log('MCP stdio passed for both protocol versions, project and offline output, four tools and denied compilation.');
+  console.log('MCP stdio passed for project and offline output, four tools, denied compilation and Skills over MCP.');
 } finally {
   rmSync(root, {recursive:true, force:true});
 }

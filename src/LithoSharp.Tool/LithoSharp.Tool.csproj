@@ -12,6 +12,7 @@
     <OptimizationPreference Condition="'$(PublishAot)' == 'true'">Speed</OptimizationPreference>
     <ToolCommandName>lithosharp</ToolCommandName>
     <PackageId>LithoSharp.Tool</PackageId>
+    <PackageTags>documentation;markdown;dotnet;mcp-server;skills-over-mcp;agent-skills</PackageTags>
     <Version>6.0.0</Version>
     <Authors>Htkym</Authors>
     <Description>Build, inspect and preview documentation managed with LithoSharp C# types and builds.</Description>
@@ -23,6 +24,8 @@
   </PropertyGroup>
   <ItemGroup>
     <None Include="README.md" Pack="true" PackagePath="/" />
+    <EmbeddedResource Include="../../skills/lithosharp-query/SKILL.md" LogicalName="skill://lithosharp-query/SKILL.md" />
+    <EmbeddedResource Include="../../skills/lithosharp-query/references/api-examples.md" LogicalName="skill://lithosharp-query/references/api-examples.md" />
     <ProjectReference Include="..\LithoSharp\LithoSharp.csproj" />
     <ProjectReference Include="..\LithoSharp.Mdx\LithoSharp.Mdx.csproj" />
     <Compile Include="../LithoSharp.LanguageServer/*.cs" Exclude="../LithoSharp.LanguageServer/Program.cs" Link="LanguageServer/%(Filename)%(Extension)" />
