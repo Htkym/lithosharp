@@ -4,7 +4,7 @@ using LithoSharp.Quality;
 
 namespace LithoSharp;
 
-internal sealed record Reference(string Value, int Offset, bool Embedded = false);
+internal sealed record Reference(string Value, int Offset, bool Embedded = false, string? Position = null);
 
 internal class PageReferences(string source)
 {

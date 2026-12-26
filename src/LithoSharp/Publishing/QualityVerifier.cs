@@ -89,7 +89,7 @@ internal static class QualityVerifier
                 throw Failure($"LMD005 Missing anchor '{link.Value}'.");
 
             InvalidDataException Failure(string message) => new(
-                $"{page?.Position(Math.Max(0, link.Offset)) ?? path}: {message}");
+                $"{link.Position ?? page?.Position(Math.Max(0, link.Offset)) ?? path}: {message}");
         }
     }
 }

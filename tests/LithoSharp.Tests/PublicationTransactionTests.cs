@@ -124,7 +124,27 @@ public sealed class PublicationTransactionTests
         await Assert.That((await new SiteBuild().RunAsync(request, default)).Cached).IsFalse();
         await Assert.That((await new SiteBuild().RunAsync(request, default)).Cached).IsTrue();
         File.WriteAllText(Source(work), "# Moved");
-        await Assert.That(() => new SiteBuild().RunAsync(request, default)).Throws<InvalidDataException>();
+        await Assert.That(() => new SiteBuild().RunAsync(request, default)).Throws<InvalidDataException>()
+            .WithMessageContaining("b.md(3,9): LMD005");
+    }
+
+    [Test]
+    public async Task ABodyEditCanReuseAPublicAssetWithoutReadingItAgain()
+    {
+        using var work = new TemporaryWorkspace();
+        var request = Setup(work);
+        var asset = Path.Combine(Directory.CreateDirectory(Path.Combine(work.Root, "public")).FullName, "cover.bin");
+        File.WriteAllText(asset, "first");
+        var output = Path.Combine(request.Output!, "cover.bin");
+        await new SiteBuild().RunAsync(request, default);
+        File.AppendAllText(Source(work), "\n\nMore.");
+        using (File.Open(asset, FileMode.Open, FileAccess.Read, FileShare.None))
+            await new SiteBuild().RunAsync(request, default);
+        await Assert.That(File.ReadAllText(output)).IsEqualTo("first");
+        File.WriteAllText(asset, "other");
+        File.SetLastWriteTimeUtc(asset, DateTime.UtcNow.AddMinutes(-2));
+        await new SiteBuild().RunAsync(request, default);
+        await Assert.That(File.ReadAllText(output)).IsEqualTo("other");
     }
 
     [Test]

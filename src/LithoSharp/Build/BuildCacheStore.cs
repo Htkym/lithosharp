@@ -22,21 +22,21 @@ internal sealed record StageCacheIndex(string CompilerVersion, string ConfigHash
     public FileStamp[] Dependencies { get; init; } = [];
 }
 
-internal sealed record CachedArticle(string Path, string Title, string? Route, string Description, string Body, int FirstLine,
-    int FirstColumnOffset, string[] Aliases, string[] Symbols, string Html, string[] Warnings, Heading[] Toc,
+internal sealed record CachedArticle(string Path, string Title, string? Route, string Description,
+    string[] Aliases, string[] Symbols, string Html, string[] Warnings, Heading[] Toc,
     SearchSection[] Sections, string[] Ids, Reference[] Links, Dictionary<string, string> Related, byte[] MarkdownUtf8)
 {
     internal static CachedArticle Capture(Article article)
     {
         var page = article.Source;
         var facts = article.Facts;
-        return new(page.Path, page.Title, page.Route, page.Description, page.Body, page.FirstLine, page.FirstColumnOffset,
-            page.Aliases, page.Symbols, article.Body, article.Warnings, [.. facts.Toc], [.. facts.Sections], [.. facts.Ids],
-            [.. facts.Links], facts.Related, facts.MarkdownUtf8);
+        var links = facts.Links.Select(link => link with { Position = page.Position(Math.Max(0, link.Offset)) }).ToArray();
+        return new(page.Path, page.Title, page.Route, page.Description, page.Aliases, page.Symbols, article.Body, article.Warnings,
+            [.. facts.Toc], [.. facts.Sections], [.. facts.Ids], links, facts.Related, facts.MarkdownUtf8);
     }
 
-    internal GuidePage Page() => new(Path, Title, Route, Description, Body, FirstLine, [],
-        new Dictionary<Syntamark.MarkdownHeadingNode, Heading>(), Aliases, Symbols) { FirstColumnOffset = FirstColumnOffset };
+    internal GuidePage Page() => new(Path, Title, Route, Description, "", 1, [],
+        new Dictionary<Syntamark.MarkdownHeadingNode, Heading>(), Aliases, Symbols);
 
     internal Article Restore(GuidePage page, RouteGraph routes)
     {

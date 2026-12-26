@@ -336,9 +336,13 @@ internal sealed class SiteBuild
         var files = RenderPipeline.BaseAssets();
         if (pipeline.Sidebar is { Path: { } navigation, Data: { } navigationBytes })
             files.Add(navigation, navigationBytes);
-        foreach (var (key, value) in inputs)
+        foreach (var key in inputs.Keys)
             if (key.StartsWith("p/", StringComparison.Ordinal))
-                files.Add(key[2..], Bytes(key));
+            {
+                var name = key[2..];
+                var linked = name.EndsWith(".css", StringComparison.OrdinalIgnoreCase) ? null : publisher?.Reuse(name, hashes[key]);
+                files.Add(name, linked ?? Bytes(key));
+            }
         if (renderer is not null)
             foreach (var (name, data) in stage?.Assets ?? renderer.Assets)
             {
@@ -374,7 +378,7 @@ internal sealed class SiteBuild
             html[i] = reuse && snapshot is not null && ReferenceEquals(rendered.GetValueOrDefault(article.Source.Path), article)
                 ? snapshot.Preview![route.RelativeOutputPath]
                 : (prior?.Structure == layoutStamp && cachedArticles.ContainsKey(article.Source.Path)
-                    ? publisher!.ReuseHtml(route.RelativeOutputPath) : null) ?? pipeline.Document(article, guides[route.PublicPath].Distinct());
+                    ? publisher!.Reuse(route.RelativeOutputPath) : null) ?? pipeline.Document(article, guides[route.PublicPath].Distinct());
         });
         for (var i = 0; i < articles.Length; i++)
         {

@@ -178,9 +178,10 @@ internal sealed class AtomicPublisher : IDisposable
         verifyLinkedFiles = verifyHashes;
     }
 
-    private readonly byte[] retainedHtml = new byte[0];
+    private readonly byte[] linkOnly = new byte[0];
 
-    internal byte[]? ReuseHtml(string name) => reusable?.ContainsKey(name) == true ? retainedHtml : null;
+    internal byte[]? Reuse(string name, string? hash = null) =>
+        reusable?.GetValueOrDefault(name) is { } entry && (hash is null || entry.Sha256 == hash) ? linkOnly : null;
 
     internal BuildState? Check(string fingerprint)
     {
@@ -265,7 +266,7 @@ internal sealed class AtomicPublisher : IDisposable
                 var bytes = artifacts[name];
                 var target = Path.Combine(staging, name);
                 var previousFile = reusable?.GetValueOrDefault(name);
-                var retained = ReferenceEquals(bytes, retainedHtml);
+                var retained = ReferenceEquals(bytes, linkOnly);
                 var hash = retained ? previousFile!.Sha256 : Hash(bytes);
                 if (previousFile is not null && previousFile.Sha256 == hash)
                 {
