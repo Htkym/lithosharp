@@ -12,7 +12,7 @@ The [website model](../site/WebsiteModels.cs) uses `ContentRequiredWhen("status"
 title: Setup
 locale: en
 status: Published
-supported_version: "6.0"
+supported_version: "6.1"
 ```
 
 Include the model in a [generated collection](source-generators.md) and test both publication states. When a header fails to bind, report the loader diagnostics and stop before using the collection.
@@ -25,4 +25,4 @@ The editor can report known field and link problems using a captured snapshot. A
 
 ## Test the publication transition
 
-Keep `supported_version` absent in a draft fixture. Change only `status` to `Published` and confirm that the required field is reported. Add `supported_version: "6.0"` and repeat the same build. This isolates conditional validation from translation or route errors.
+Keep `supported_version` absent in a draft fixture. Change only `status` to `Published` and confirm that the required field is reported. Add `supported_version: "6.1"` and repeat the same build. This isolates conditional validation from translation or route errors.

@@ -6,7 +6,7 @@
 
 ## 公式サイトをビルドする
 
-`site/global.json` で指定した SDK、Node.js、PowerShell 7 を用意します。NuGet で 6.0.0 が公開された後は、リポジトリのルートで次のコマンドを実行できます。
+`site/global.json` で指定した SDK、Node.js、PowerShell 7 を用意します。NuGet で 6.1.0 が公開された後は、リポジトリのルートで次のコマンドを実行できます。
 
 ```powershell
 ./site/Build.ps1 -BaseUrl https://htkym.github.io/lithosharp/
@@ -15,7 +15,7 @@
 手元で作成したパッケージを試す場合は、フィードとバージョンを指定します。パッケージの組ごとに、サイトの外にある短いパスを新しい作業ディレクトリとして指定してください。
 
 ```powershell
-./site/Build.ps1 -LithoSharpVersion 6.0.0 -PackageFeed @('artifacts/packages', 'eng/markdown/feed') -WorkDirectory .tmp/site-work -Output .tmp/site-output -BaseUrl https://htkym.github.io/lithosharp/
+./site/Build.ps1 -LithoSharpVersion 6.1.0 -PackageFeed @('artifacts/packages', 'eng/markdown/feed') -WorkDirectory .tmp/site-work -Output .tmp/site-output -BaseUrl https://htkym.github.io/lithosharp/
 ```
 
 スクリプトは、サイトとテストの依存関係を個別のロックファイルで復元し、指定した CLI をインストールします。実例のテストに続いて `lithosharp build` を 1 回実行します。ビルド時には掲載するコード例をコンパイルし、一時出力を検査します。ナビゲーション、言語の対応、旧アンカー、API の翻訳、Markdown の出力、配信マニフェストの全項目も検査します。公開は Pages のワークフローが担当します。

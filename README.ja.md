@@ -7,7 +7,7 @@
 
 **LithoSharp は Markdown と .NET API リファレンスのための静的サイトジェネレーターです。** `lithosharp.json` と Markdown 原稿を用意すると、CLI がページや見出しへのリンクを検査し、検索できる HTML、サイトマップ、AI が読める Markdown を生成します。Markdown だけのサイトなら、C# プロジェクトも Node.js もアプリケーションサーバーも不要です。
 
-このガイドの対象は **LithoSharp 6.0.0** と **Syntamark 4.0.1** です。導入時は[配布状況とインストール手順](docs/distribution.ja.md)、既存サイトがある場合は [v5 からの移行手順](docs/migration-6.0.ja.md)をご覧ください。
+このガイドの対象は **LithoSharp 6.1.0** と **Syntamark 4.0.1** です。導入時は[配布状況とインストール手順](docs/distribution.ja.md)、既存サイトがある場合は [v5 からの移行手順](docs/migration-6.0.ja.md)をご覧ください。
 
 | 目的 | 参照先 |
 | --- | --- |
@@ -21,7 +21,7 @@
 Markdown のサイトにはネイティブ版の `lithosharp` を使えます。ここでは .NET 10 または 11 の SDK で、作業ディレクトリに .NET ツールをインストールします。
 
 ```sh
-dotnet tool install LithoSharp.Tool --version 6.0.0 --tool-path .tools
+dotnet tool install LithoSharp.Tool --version 6.1.0 --tool-path .tools
 .tools/lithosharp init Guide
 .tools/lithosharp build Guide
 .tools/lithosharp serve Guide --port 4317

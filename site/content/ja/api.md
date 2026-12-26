@@ -1,6 +1,6 @@
 ---
 title: API リファレンス
-supported_version: "6.0"
+supported_version: "6.1"
 ---
 
 `api.projects` に .NET プロジェクトを指定すると、コンパイラーが公開シンボルとコンパイラー生成の XML を読み取ります。メソッドのオーバーロードは 1 ページにまとまり、シグネチャごとにアンカーが付きます。

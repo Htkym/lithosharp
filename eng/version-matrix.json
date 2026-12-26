@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
   "publicationState": "development-candidate-not-published",
-  "lithosharpTarget": "6.0.0",
-  "languageServerTarget": "6.0.0",
-  "vscodeExtensionTarget": "0.7.0",
+  "lithosharpTarget": "6.1.0",
+  "languageServerTarget": "6.1.0",
+  "vscodeExtensionTarget": "0.8.0",
   "syntamarkTarget": "4.0.1",
   "coreApiCompatibilityBaseline": "6.0.0",
   "previousMajorConsumerBaseline": "5.0.0",

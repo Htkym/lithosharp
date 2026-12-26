@@ -1,18 +1,18 @@
 ---
 title: Quick start
-supported_version: "6.0"
+supported_version: "6.1"
 ---
 
 Create a documentation site with one configuration file and a Markdown page.
 
 ## Prerequisites
 
-To use the .NET tool, install the .NET 10 or 11 SDK. Start in a fresh working directory. The commands below target version 6.0.0. Check [NuGet](https://www.nuget.org/packages/LithoSharp.Tool) for availability.
+To use the .NET tool, install the .NET 10 or 11 SDK. Start in a fresh working directory. The commands below target version 6.1.0. Check [NuGet](https://www.nuget.org/packages/LithoSharp.Tool) for availability.
 
 ## Install and create a site
 
 ```sh
-dotnet tool install LithoSharp.Tool --version 6.0.0 --tool-path .tools
+dotnet tool install LithoSharp.Tool --version 6.1.0 --tool-path .tools
 .tools/lithosharp init MyDocs
 ```
 

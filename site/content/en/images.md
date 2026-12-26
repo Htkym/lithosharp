@@ -1,6 +1,6 @@
 ---
 title: Assets and PNG images
-supported_version: "6.0"
+supported_version: "6.1"
 ---
 
 Put files to publish under `public/`. For example, `public/images/logo.png` is available at `/images/logo.png` under the deployment path. Reference it with `![Product logo](/images/logo.png)`. Use descriptive text for readers who cannot see the image.

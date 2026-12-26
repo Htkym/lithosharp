@@ -25,7 +25,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  LITHOSHARP_CANDIDATE_VERSION: ${{ format('6.0.0-ci.{0}', github.run_id) }}
+  LITHOSHARP_CANDIDATE_VERSION: ${{ format('6.1.0-ci.{0}', github.run_id) }}
   LITHOSHARP_BASELINE_VERSION: '1.1.0'
   LITHOSHARP_PREVIOUS_STABLE_VERSION: '6.0.0'
   LITHOSHARP_PREVIOUS_MAJOR_VERSION: '5.0.0'
@@ -105,6 +105,8 @@ jobs:
           ./eng/New-GuideFixture.ps1 -Root $guide -Count 5000
           & "$cli/lithosharp" build $guide
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $index = Get-Content -LiteralPath "$guide/dist/search-index.json" -Raw | ConvertFrom-Json
+          if ($index.pages -ne 5000) { throw "Expected 5,000 indexed pages, found $($index.pages)." }
           node eng/Measure-SectionSearch.mjs "$guide/dist"
 
       - name: Check package security gate controls

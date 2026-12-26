@@ -7,7 +7,7 @@ public sealed class ExampleTests
     {
         await Assert.That(WebsiteExamples.HasPublishedVersion(false, null)).IsFalse();
         await Assert.That(WebsiteExamples.HasPublishedVersion(false, " ")).IsFalse();
-        await Assert.That(WebsiteExamples.HasPublishedVersion(false, "6.0")).IsTrue();
+        await Assert.That(WebsiteExamples.HasPublishedVersion(false, "6.1")).IsTrue();
         await Assert.That(WebsiteExamples.HasPublishedVersion(true, null)).IsTrue();
     }
 }

@@ -1,6 +1,6 @@
 ---
 title: 運用と検証
-supported_version: "6.0"
+supported_version: "6.1"
 ---
 
 ローカル生成時の公開 URL は、実際の配信先に合わせます。たとえば `/manual/` で公開する場合は、そのパスを `site.baseUrl` に含めます。

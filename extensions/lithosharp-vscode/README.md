@@ -5,7 +5,7 @@
 Build and preview LithoSharp sites from VS Code, with Markdown/MDX diagnostics,
 Markdown schema completion, heading navigation and project reference previews.
 
-This guide covers extension 0.7.0 and LithoSharp 6.0.0. Install a Tool version that matches the site.
+This guide covers extension 0.8.0 and LithoSharp 6.1.0. Install a Tool version that matches the site.
 
 ## Install and get started
 

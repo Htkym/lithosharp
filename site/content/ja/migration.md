@@ -1,6 +1,6 @@
 ---
 title: LithoSharp 6.1 への移行
-supported_version: "6.0"
+supported_version: "6.1"
 ---
 
 CLI とサイトが使用するパッケージをまとめて更新します。以前の公開 URL とアンカーの比較が済むまでは、新しいディレクトリに出力してください。

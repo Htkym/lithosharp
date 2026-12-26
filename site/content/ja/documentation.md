@@ -1,6 +1,6 @@
 ---
 title: 文書、言語、検索
-supported_version: "6.0"
+supported_version: "6.1"
 ---
 
 サイトの既定言語は `site.language` で指定します。C# のファクトリでは、ページごとに `GuideSource.Language` を設定できます。このサイトでは `en/quickstart/` と `ja/quickstart/` にそれぞれ原稿があります。言語の切り替えには、両方の原稿に共通する文書 ID を使います。

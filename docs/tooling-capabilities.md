@@ -2,7 +2,7 @@
 
 [日本語](tooling-capabilities.ja.md)
 
-The LithoSharp 6.0.0 CLI reports its own version, the bundled library and the operations available to an integration. The report schema is `1.0`. A client can read it without executing project code.
+The LithoSharp 6.1.0 CLI reports its own version, the bundled library and the operations available to an integration. The report schema is `1.0`. A client can read it without executing project code.
 
 ## Invocation and exit code
 

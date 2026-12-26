@@ -7,7 +7,7 @@ English | [日本語](https://github.com/Htkym/lithosharp/blob/main/README.ja.md
 
 **LithoSharp is a static site generator for Markdown and .NET API documentation.** Build a searchable documentation site with `lithosharp.json` and a directory of Markdown files. The native CLI checks links and headings, then writes static HTML, a sitemap and Markdown for AI assistants. A Markdown-only site needs no C# project, Node.js or application server.
 
-This guide targets **LithoSharp 6.0.0** with **Syntamark 4.0.1**. Check [installation options](https://github.com/Htkym/lithosharp/blob/main/docs/distribution.md) for availability or [upgrade from v5](https://github.com/Htkym/lithosharp/blob/main/docs/migration-6.0.md).
+This guide targets **LithoSharp 6.1.0** with **Syntamark 4.0.1**. Check [installation options](https://github.com/Htkym/lithosharp/blob/main/docs/distribution.md) for availability or [upgrade from v5](https://github.com/Htkym/lithosharp/blob/main/docs/migration-6.0.md).
 
 | I want to… | Start here |
 | --- | --- |
@@ -21,7 +21,7 @@ This guide targets **LithoSharp 6.0.0** with **Syntamark 4.0.1**. Check [install
 Use the native `lithosharp` executable for Markdown, or install the .NET tool with the .NET 10 or 11 SDK. The example uses a local .NET tool.
 
 ```sh
-dotnet tool install LithoSharp.Tool --version 6.0.0 --tool-path .tools
+dotnet tool install LithoSharp.Tool --version 6.1.0 --tool-path .tools
 .tools/lithosharp init Guide
 .tools/lithosharp build Guide
 .tools/lithosharp serve Guide --port 4317

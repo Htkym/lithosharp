@@ -1,6 +1,8 @@
 #nullable enable
 LithoSharp.ApiProjects
 LithoSharp.ApiProjects.ApiProjects() -> void
+LithoSharp.ApiProjects.OpenApi.get -> string![]!
+LithoSharp.ApiProjects.OpenApi.set -> void
 LithoSharp.ApiProjects.Projects.get -> string![]!
 LithoSharp.ApiProjects.Projects.set -> void
 LithoSharp.BlogSiteTemplate
@@ -208,6 +210,8 @@ LithoSharp.DocsSite.ContentDir.set -> void
 LithoSharp.DocsSite.DocsSite() -> void
 LithoSharp.DocsSite.Footer.get -> string!
 LithoSharp.DocsSite.Footer.set -> void
+LithoSharp.DocsSite.Locales.get -> LithoSharp.SiteLocale![]!
+LithoSharp.DocsSite.Locales.set -> void
 LithoSharp.DocsSite.Navigation.get -> System.Func<LithoSharp.NavigationContext!, LithoSharp.HtmlNode!>?
 LithoSharp.DocsSite.Navigation.init -> void
 LithoSharp.DocsSite.Okf.get -> bool
@@ -224,6 +228,8 @@ LithoSharp.DocsSite.RewriteRelativeMarkdownLinks.get -> bool
 LithoSharp.DocsSite.RewriteRelativeMarkdownLinks.set -> void
 LithoSharp.DocsSite.RoutePrefix.get -> string!
 LithoSharp.DocsSite.RoutePrefix.set -> void
+LithoSharp.DocsSite.Sidebar.get -> LithoSharp.SidebarGroup![]!
+LithoSharp.DocsSite.Sidebar.set -> void
 LithoSharp.DocsSite.Site.get -> LithoSharp.Configuration.SiteSettings!
 LithoSharp.DocsSite.Site.set -> void
 LithoSharp.DocsSite.StripLeadingH1.get -> bool
@@ -310,6 +316,16 @@ LithoSharp.Routing.SiteRoute
 LithoSharp.Routing.SiteRoute.Equals(LithoSharp.Routing.SiteRoute? other) -> bool
 LithoSharp.Routing.SiteRoute.PublicPath.get -> string!
 LithoSharp.Routing.SiteRoute.RelativeOutputPath.get -> string!
+LithoSharp.SidebarGroup
+LithoSharp.SidebarGroup.Collapsed.get -> bool
+LithoSharp.SidebarGroup.Collapsed.set -> void
+LithoSharp.SidebarGroup.Pages.get -> string![]!
+LithoSharp.SidebarGroup.Pages.set -> void
+LithoSharp.SidebarGroup.Prefix.get -> string?
+LithoSharp.SidebarGroup.Prefix.set -> void
+LithoSharp.SidebarGroup.SidebarGroup() -> void
+LithoSharp.SidebarGroup.Title.get -> string!
+LithoSharp.SidebarGroup.Title.set -> void
 LithoSharp.SiteFactoryContext
 LithoSharp.SiteFactoryContext.ProjectDirectory.get -> string!
 LithoSharp.SiteFactoryContext.SiteFactoryContext(string! ProjectDirectory) -> void
@@ -317,6 +333,14 @@ LithoSharp.SiteGenerationResult
 LithoSharp.SiteGenerationResult.GeneratedFiles.get -> System.Collections.Generic.IReadOnlyList<string!>!
 LithoSharp.SiteGenerationResult.OutputDirectory.get -> string!
 LithoSharp.SiteGenerationResult.Routes.get -> System.Collections.Generic.IReadOnlyList<LithoSharp.Routing.SiteRoute!>!
+LithoSharp.SiteLocale
+LithoSharp.SiteLocale.Code.get -> string!
+LithoSharp.SiteLocale.Code.set -> void
+LithoSharp.SiteLocale.Label.get -> string!
+LithoSharp.SiteLocale.Label.set -> void
+LithoSharp.SiteLocale.Prefix.get -> string!
+LithoSharp.SiteLocale.Prefix.set -> void
+LithoSharp.SiteLocale.SiteLocale() -> void
 LithoSharp.SiteStyles
 LithoSharp.SiteStyles.CssFiles.get -> string![]!
 LithoSharp.SiteStyles.CssFiles.set -> void

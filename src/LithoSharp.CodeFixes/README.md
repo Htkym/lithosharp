@@ -5,7 +5,7 @@
 The `LithoSharp` package includes the analyzer, generator and IDE fix. The fix uses the Roslyn 5.0 Workspaces API. The compiler can run the analyzer and generator without loading Workspaces or executing Core runtime code.
 
 ```xml
-<PackageReference Include="LithoSharp" Version="6.0.0" />
+<PackageReference Include="LithoSharp" Version="6.1.0" />
 ```
 
 LSA1401 replaces only a direct literal of a verified fresh Closed manifest with the unique generated PageRef's `Route.PublicPath`. The original `Manifest.GetUrl` receiver, overload and runtime guard remain. Generated Pages initializers must all be canonical pure references to the verified immutable catalog. Open, stale, ambiguous, handwritten, side-effecting and unproved references receive no fix.

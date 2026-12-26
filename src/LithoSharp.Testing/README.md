@@ -2,7 +2,7 @@
 
 English | [日本語](https://github.com/Htkym/lithosharp/blob/main/src/LithoSharp.Testing/README.ja.md)
 
-Run `dotnet add package LithoSharp.Testing --version 6.0.0` in your test project. `SiteTestHost` builds a site in a temporary directory and removes the directory on disposal.
+Run `dotnet add package LithoSharp.Testing --version 6.1.0` in your test project. `SiteTestHost` builds a site in a temporary directory and removes the directory on disposal.
 
 ```csharp
 using LithoSharp;

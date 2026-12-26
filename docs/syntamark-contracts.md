@@ -2,7 +2,7 @@
 
 [日本語](syntamark-contracts.ja.md)
 
-LithoSharp 6.0 uses [Syntamark 4.0.1](https://www.nuget.org/packages/Syntamark/4.0.1) for site builds, editor diagnostics, proofreading and compiler extensions. A project upgrading from 5.0 can remove its old parser source import. Restore the v6 package and rebuild the project, including any generated manifests.
+LithoSharp 6.1 uses [Syntamark 4.0.1](https://www.nuget.org/packages/Syntamark/4.0.1) for site builds, editor diagnostics, proofreading and compiler extensions. A project upgrading from 5.0 can remove its old parser source import. Restore the v6 package and rebuild the project, including any generated manifests.
 
 ## Packages and hosts
 

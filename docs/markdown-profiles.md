@@ -15,7 +15,7 @@ For example, the headings `日本語`, `日本語-1` and `日本語` produce the
 A C# project can bind a named component to literal attributes. This is the directive used by the website.
 
 ```markdown
-:::component name="version-badge" version="6.0"
+:::component name="version-badge" version="6.1"
 :::
 ```
 

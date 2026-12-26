@@ -2,10 +2,10 @@
 
 [English](https://github.com/Htkym/lithosharp/blob/main/src/LithoSharp.Generators/README.md) | [日本語](https://github.com/Htkym/lithosharp/blob/main/src/LithoSharp.Generators/README.ja.md)
 
-LithoSharp 6.0.0 にはソースジェネレーターが含まれています。プロジェクトに次の参照を加えると、C# のビルド時に Markdown 原稿を検査し、バインダー、カタログ、型付き参照を生成できます。
+LithoSharp 6.1.0 にはソースジェネレーターが含まれています。プロジェクトに次の参照を加えると、C# のビルド時に Markdown 原稿を検査し、バインダー、カタログ、型付き参照を生成できます。
 
 ```xml
-<PackageReference Include="LithoSharp" Version="6.0.0" />
+<PackageReference Include="LithoSharp" Version="6.1.0" />
 ```
 
 ジェネリックでないトップレベルの `static partial` クラスに `StaticContentCollectionAttribute` を指定します。Markdown を `AdditionalFiles` に含め、次の3つのメタデータをすべて指定してください。

@@ -1,6 +1,6 @@
 ---
 title: Upgrade to LithoSharp 6.1
-supported_version: "6.0"
+supported_version: "6.1"
 ---
 
 Upgrade the CLI and the packages a site uses together. Use a new output directory until you have compared the published URLs and anchors with the previous release.

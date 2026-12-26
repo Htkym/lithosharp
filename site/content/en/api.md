@@ -1,6 +1,6 @@
 ---
 title: API documentation
-supported_version: "6.0"
+supported_version: "6.1"
 ---
 
 Use `api.projects` to add .NET projects to a site. The compiler reads their public symbols and compiler XML, groups method overloads on a single page and gives each signature its own anchor.

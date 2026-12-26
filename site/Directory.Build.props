@@ -4,6 +4,6 @@
     <NuGetLockFilePath Condition="'$(LITHOSHARP_SITE_LOCK_DIRECTORY)' != ''">$(LITHOSHARP_SITE_LOCK_DIRECTORY)/$(MSBuildProjectName).packages.lock.json</NuGetLockFilePath>
     <NoWarn>$(NoWarn);CS1591</NoWarn>
     <LithoSharpVersion Condition="'$(LithoSharpVersion)' == ''">$(LITHOSHARP_SITE_PACKAGE_VERSION)</LithoSharpVersion>
-    <LithoSharpVersion Condition="'$(LithoSharpVersion)' == ''">6.0.0</LithoSharpVersion>
+    <LithoSharpVersion Condition="'$(LithoSharpVersion)' == ''">6.1.0</LithoSharpVersion>
   </PropertyGroup>
 </Project>

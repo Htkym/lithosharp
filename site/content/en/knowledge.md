@@ -1,6 +1,6 @@
 ---
 title: Open Knowledge Format
-supported_version: "6.0"
+supported_version: "6.1"
 ---
 
 An Open Knowledge Format (OKF) bundle stores concepts, sources and metadata in Markdown. You can validate a local bundle before publishing its contents.

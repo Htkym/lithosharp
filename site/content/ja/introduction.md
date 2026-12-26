@@ -1,6 +1,6 @@
 ---
 title: はじめに
-supported_version: "6.0"
+supported_version: "6.1"
 ---
 
 LithoSharp は、Markdown で書いた文書から静的な HTML を生成します。タイトル、言語、公開先の URL は `lithosharp.json` で設定できます。複数のコレクションをまとめたり、ナビゲーションを変更したりする場合は、C# プロジェクトを追加します。

@@ -1,18 +1,18 @@
 ---
 title: クイックスタート
-supported_version: "6.0"
+supported_version: "6.1"
 ---
 
 設定ファイルと Markdown 原稿を 1 つずつ用意して、サイトを作成します。
 
 ## 準備するもの
 
-.NET ツールを使う場合は .NET 10 または 11 の SDK をインストールし、空の作業ディレクトリを用意します。以下の例はバージョン 6.0.0 が対象です。公開状況は [NuGet](https://www.nuget.org/packages/LithoSharp.Tool) で確認できます。
+.NET ツールを使う場合は .NET 10 または 11 の SDK をインストールし、空の作業ディレクトリを用意します。以下の例はバージョン 6.1.0 が対象です。公開状況は [NuGet](https://www.nuget.org/packages/LithoSharp.Tool) で確認できます。
 
 ## インストールしてサイトを作成する
 
 ```sh
-dotnet tool install LithoSharp.Tool --version 6.0.0 --tool-path .tools
+dotnet tool install LithoSharp.Tool --version 6.1.0 --tool-path .tools
 .tools/lithosharp init MyDocs
 ```
 

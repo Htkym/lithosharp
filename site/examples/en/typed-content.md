@@ -2,7 +2,7 @@
 title: Typed content example
 locale: en
 status: Published
-supported_version: "6.0"
+supported_version: "6.1"
 ---
 # Typed content example
 
@@ -13,7 +13,7 @@ It calls [HasPublishedVersion](../../../api/en/M-LithoSharp.Website.Examples.Web
 ```csharp verify file="../../examples/source/WebsiteExamples.cs"
 ```
 
-:::component name="version-badge" version="6.0"
+:::component name="version-badge" version="6.1"
 :::
 
-For a published page, `HasPublishedVersion(false, "6.0")` returns `true`. Passing `null` as the version returns `false`. A draft can omit the version.
+For a published page, `HasPublishedVersion(false, "6.1")` returns `true`. Passing `null` as the version returns `false`. A draft can omit the version.

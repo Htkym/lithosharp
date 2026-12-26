@@ -1,6 +1,6 @@
 ---
 title: Documentation, languages and search
-supported_version: "6.0"
+supported_version: "6.1"
 ---
 
 Set `site.language` to the site's default language. A C# factory can set `GuideSource.Language` on individual pages. Here, `en/quickstart/` and `ja/quickstart/` are two complete documents. The language control uses the shared document ID to find the other translation.

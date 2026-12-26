@@ -11,7 +11,7 @@ if ($matrix.schemaVersion -ne 1) { throw 'Unsupported version matrix schema.' }
 $directories = @($repo, "$repo/site", "$repo/extensions/lithosharp-vscode") +
     @(Get-ChildItem "$repo/src", "$repo/samples" -Directory | ForEach-Object FullName)
 $rules = [ordered]@{
-    '(?:LithoSharp(?:\.[A-Za-z]+)?(?: --version)? |Core/Tool |-LithoSharpVersion |Include="LithoSharp(?:\.[A-Za-z]+)?" Version="|After version |NuGet で )' = $matrix.lithosharpTarget
+    '(?:LithoSharp(?:\.[A-Za-z]+)?(?: --version)? |`LithoSharp` |Core/Tool |-LithoSharpVersion |Include="LithoSharp(?:\.[A-Za-z]+)?" Version="|After version |NuGet で )' = $matrix.lithosharpTarget
     '(?:extension |拡張機能 )' = $matrix.vscodeExtensionTarget
     'Syntamark ' = $matrix.syntamarkTarget
 }
