@@ -27,10 +27,17 @@ internal static class ProjectCompiler
     }
 
     internal static async Task<string> BuildAsync(
-        string project, string configuration, CancellationToken cancellationToken, bool logToStandardError = false, string? compilerErrorLog = null, bool noRestore = false)
+        string project, string configuration, CancellationToken cancellationToken, bool logToStandardError = false, string? compilerErrorLog = null, bool noRestore = false,
+        HashSet<string>? documentationSources = null)
     {
         var workingDirectory = Directory.GetCurrentDirectory();
         var arguments = new List<string> { "build", project, "--nologo", "-c", configuration, "-t:Build", "-getProperty:TargetPath" };
+        if (documentationSources is not null)
+        {
+            if (new ApiProject(project).Framework is { } framework)
+                arguments.AddRange(["-f", framework]);
+            arguments.AddRange(["-p:GenerateDocumentationFile=true", "-getItem:Compile"]);
+        }
         if (noRestore)
             arguments.Add("--no-restore");
         using var capture = compilerErrorLog is null ? null : await CompilerDiagnosticCapture.CreateAsync(
@@ -53,6 +60,16 @@ internal static class ProjectCompiler
         }
         if (!string.IsNullOrWhiteSpace(build.StandardError))
             Console.Error.Write(build.StandardError);
+        if (documentationSources is not null)
+        {
+            using var result = System.Text.Json.JsonDocument.Parse(build.StandardOutput);
+            foreach (var item in result.RootElement.GetProperty("Items").GetProperty("Compile").EnumerateArray())
+                documentationSources.Add(item.GetProperty("FullPath").GetString()!);
+            var assembly = result.RootElement.GetProperty("Properties").GetProperty("TargetPath").GetString();
+            if (!File.Exists(assembly))
+                throw new InvalidDataException($"MSBuild did not produce an assembly for {project}.");
+            return assembly;
+        }
         var target = build.StandardOutput.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries)
             .Select(static line => line.Trim()).LastOrDefault(static line => line.EndsWith(".dll", StringComparison.OrdinalIgnoreCase));
         if (target is null)

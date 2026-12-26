@@ -2,7 +2,7 @@
 
 [English](README.md)
 
-LithoSharp 6.0 では、Markdown と JSON の設定ファイルからドキュメントを公開できます。最初の手順は[クイックスタート](quickstart.ja.md)、既存サイトへの導入判断は[導入ガイド](adoption-guide.ja.md)をご覧ください。
+LithoSharp 6.1 では、Markdown と JSON の設定ファイルからドキュメントを公開できます。最初の手順は[クイックスタート](quickstart.ja.md)、既存サイトへの導入判断は[導入ガイド](adoption-guide.ja.md)をご覧ください。
 
 ## ファイルや診断から v6 の手順を探す
 
@@ -10,6 +10,7 @@ LithoSharp 6.0 では、Markdown と JSON の設定ファイルからドキュ�
 |---|---|
 | `lithosharp.json` と Markdown | [ビルドとプレビュー](quickstart.ja.md)を試し、[ナビゲーションと検索](docs-template.ja.md)を設定する |
 | `.csproj` または `.slnx` | [.NET API のページを生成](code-example-verification.ja.md)する。サイトの構成を C# で決める場合は[ファクトリを実装](cli.ja.md)する |
+| 6.0 のサイト | [CLI を更新して公開ファイルを確認](migration-6.1.ja.md)する |
 | 外部からリンクされている v5 サイト | [パッケージ、コマンド、URL を移行](migration-6.0.ja.md)する |
 | `LMD005` や `LSM013` などの診断 | [エラーが発生した段階を調べ、原稿を修正](diagnostics.ja.md)する |
 | 生成済みの `dist/` | [リンクを検査し、公開済みの基準と比較](generated-output-checks.ja.md)する |

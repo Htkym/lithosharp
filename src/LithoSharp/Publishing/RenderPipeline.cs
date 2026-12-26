@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Collections.Concurrent;
 using System.Text;
 using LithoSharp.Searching;
@@ -13,8 +14,7 @@ internal sealed class RenderPipeline(DocsSite site, RouteGraph routes, IReadOnly
     internal ConcurrentDictionary<string, PageReferences>? Menus { get; } = site.Navigation is null ? null : new();
     private readonly string root = site.BaseUri.AbsolutePath;
     private readonly bool japanese = site.Site.Language.StartsWith("ja", StringComparison.OrdinalIgnoreCase);
-    private readonly string menu = routes.Entries.Count <= 100 ? Navigation(site, routes.Entries) :
-        Element("nav", new HtmlNode("a", site.Site.Title).With(("href", site.BaseUri.AbsolutePath))).With(("id", "docs-sidebar"), ("data-docs-sidebar", "")).ToHtml();
+    internal Sidebar Sidebar { get; } = new(site, routes.Entries);
 
     internal Article Render(GuidePage page)
     {
@@ -44,19 +44,22 @@ internal sealed class RenderPipeline(DocsSite site, RouteGraph routes, IReadOnly
         var page = article.Source;
         var facts = article.Facts;
         var path = routes[page].PublicPath;
-        var content = new StringBuilder(article.Body);
+        StringBuilder? content = null;
         if (facts.Related.Count != 0)
             Related(japanese ? "関連 API リファレンス" : "Related APIs", facts.Related.Select(pair => (pair.Value, pair.Key)));
         if (page.ApiSymbols is not null && guides.Any())
             Related(japanese ? "関連ガイド" : "Conceptual Guides", guides.Select(g => (g.Url, g.Title)));
-        var localized = (page.Source?.Language ?? site.Site.Language).StartsWith("ja", StringComparison.OrdinalIgnoreCase);
+        var pager = Sidebar.Pager(path);
+        var language = page.Source?.Language ?? routes.Language(path);
+        var localized = (language ?? site.Site.Language).StartsWith("ja", StringComparison.OrdinalIgnoreCase);
         var toc = facts.Toc.Count == 0 ? "" : Element("nav", facts.Toc.Select(h =>
             new HtmlNode("a", h.Text).With(("href", "#" + h.Id), ("class", "level-" + h.Level))).ToArray())
             .With(("class", "docs-toc"), ("aria-label", localized ? "目次" : "On this page")).ToHtml();
-        return Layout(path, page.Title, page.Description, content.ToString(), toc, page.Source?.Language, routes[page].RelativeOutputPath);
+        var body = content?.Append(pager).ToString() ?? article.Body + pager;
+        return Layout(path, page.Title, page.Description, body, toc, language, routes[page].RelativeOutputPath);
 
         void Related(string label, IEnumerable<(string Url, string Text)> items) =>
-            content.Append(Element("aside", [new("strong", label), .. items.Select(i => new HtmlNode("a", i.Text)
+            (content ??= new StringBuilder(article.Body)).Append(Element("aside", [new("strong", label), .. items.Select(i => new HtmlNode("a", i.Text)
                 .With(("href", i.Url), ("class", "badge")))]).With(("class", "related")).ToHtml());
     }
 
@@ -86,18 +89,6 @@ internal sealed class RenderPipeline(DocsSite site, RouteGraph routes, IReadOnly
         return Layout(name == "index.html" ? root : root + name, title, site.Site.Description, body.ToString(), "");
     }
 
-    private static string Navigation(DocsSite site, IReadOnlyList<NavigationEntry> entries)
-    {
-        var groups = entries.GroupBy(e => e.Group).Select(group =>
-        {
-            var links = group.Select(e => new HtmlNode("a", e.Title).With(("href", e.Url))).ToArray();
-            return site.Template.CollapseTopics
-                ? Element("details", [new("summary", group.Key), .. links])
-                : Element("section", [new("strong", group.Key), .. links]);
-        });
-        return Element("nav", groups.ToArray()).With(("id", "docs-sidebar"), ("data-docs-sidebar", ""), ("class", "docs-nav"), ("aria-label", site.Site.Title)).ToHtml();
-    }
-
     private string Search(bool header, bool japanese)
     {
         var results = new[] { new HtmlNode("p").With(("role", "status"), ("aria-live", "polite")),
@@ -113,7 +104,7 @@ internal sealed class RenderPipeline(DocsSite site, RouteGraph routes, IReadOnly
     {
         language ??= site.Site.Language;
         var home = root;
-        var nav = menu;
+        string nav;
         if (site.Navigation is not null)
         {
             var writer = new StringBuilder();
@@ -123,6 +114,9 @@ internal sealed class RenderPipeline(DocsSite site, RouteGraph routes, IReadOnly
             Menus![path] = references;
             nav = writer.ToString();
         }
+        else
+            nav = Sidebar.MenuFor(url);
+        var alternates = routes.Alternates(url).ToArray();
         var social = new Uri(site.BaseUri, Path.ChangeExtension(Cards.Path(url), site.Cards?.Format ?? "svg")).AbsoluteUri;
         var canonical = new Uri(site.BaseUri, url).AbsoluteUri;
         var styles = string.Concat(site.Theme.CssFiles.Select(css => new HtmlNode("link")
@@ -130,28 +124,48 @@ internal sealed class RenderPipeline(DocsSite site, RouteGraph routes, IReadOnly
         var japanese = language.StartsWith("ja", StringComparison.OrdinalIgnoreCase);
         var search = url == root + "search.html" ? "" : site.Template.EnableHeaderSearch ? Search(true, japanese)
             : new HtmlNode("a", japanese ? "検索" : "Search").With(("href", root + "search.html")).ToHtml();
-        return Encoding.UTF8.GetBytes($"""
-            <!doctype html>
-            <html lang="{Html.Encode(language)}"><head>
-            <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-            <title>{Html.Encode(title)} | {Html.Encode(site.Site.Title)}</title>
-            <link rel="canonical" href="{Html.Encode(canonical)}">{KnowledgeIndex.Discovery(site, article)}
-            <meta name="description" content="{Html.Encode(string.IsNullOrWhiteSpace(description) ? site.Site.Description : description)}">
-            <meta property="og:description" content="{Html.Encode(string.IsNullOrWhiteSpace(description) ? site.Site.Description : description)}">
-            <meta property="og:url" content="{Html.Encode(canonical)}">
-            {(url == root + "404.html" ? "<meta name=robots content=\"noindex,follow\">" : "")}
-            <meta property="og:title" content="{Html.Encode(title)}"><meta property="og:image" content="{Html.Encode(social)}">
-            <script src="{Html.Encode(root)}assets/theme.js"></script>
-            <link rel="stylesheet" href="{Html.Encode(root)}assets/site.css">{styles}
-            <script type="module" data-ls-navigation src="{Html.Encode(root + BrowserAssets.NavigationPath)}"></script>
-            <script defer src="{Html.Encode(root)}assets/search.js"></script></head>
-            <body class="docs-body"><a class="skip" href="#docs-main">{(japanese ? "本文へ移動" : "Skip to content")}</a>
-            <header class="docs-header"><a class="docs-brand" href="{Html.Encode(home)}">{Html.Encode(site.Site.Title)}</a>
-            <button hidden type="button" data-docs-menu-toggle aria-controls="docs-sidebar" aria-expanded="false">{(japanese ? "メニュー" : "Menu")}</button>
-            {search}<button hidden type="button" data-site-theme-toggle data-ls-theme>{(japanese ? "テーマ" : "Theme")}</button></header>
-            <main class="docs-shell">{nav}<article class="docs-content" id="docs-main">{body}</article>{toc}</main>
-            <footer class="docs-footer">{Html.Encode(site.Footer)}</footer></body></html>
-            """.ReplaceLineEndings("\n"));
+        var output = new ArrayBufferWriter<byte>(Encoding.UTF8.GetByteCount(body) + Encoding.UTF8.GetByteCount(nav)
+            + Encoding.UTF8.GetByteCount(toc) + 2048);
+        void Write(string value) => Encoding.UTF8.GetBytes(value, output);
+        void WriteLine(string value)
+        {
+            Write(value);
+            output.Write("\n"u8);
+        }
+        WriteLine("""<!doctype html>""");
+        WriteLine($"""<html lang="{Html.Encode(language)}"><head>""");
+        WriteLine("""<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">""");
+        WriteLine($"""<title>{Html.Encode(title)} | {Html.Encode(site.Site.Title)}</title>""");
+        WriteLine($"""<link rel="canonical" href="{Html.Encode(canonical)}">{KnowledgeIndex.Discovery(site, article)}""");
+        if (alternates.Length > 1)
+            foreach (var (locale, target) in alternates)
+                WriteLine(new HtmlNode("link").With(("rel", "alternate"), ("hreflang", locale.Code),
+                    ("href", new Uri(site.BaseUri, target).AbsoluteUri)).ToHtml());
+        WriteLine($"""<meta name="description" content="{Html.Encode(string.IsNullOrWhiteSpace(description) ? site.Site.Description : description)}">""");
+        WriteLine($"""<meta property="og:description" content="{Html.Encode(string.IsNullOrWhiteSpace(description) ? site.Site.Description : description)}">""");
+        WriteLine($"""<meta property="og:url" content="{Html.Encode(canonical)}">""");
+        WriteLine($"""{(url == root + "404.html" ? "<meta name=robots content=\"noindex,follow\">" : "")}""");
+        WriteLine($"""<meta property="og:title" content="{Html.Encode(title)}"><meta property="og:image" content="{Html.Encode(social)}">""");
+        WriteLine($"""<script src="{Html.Encode(root)}assets/theme.js"></script>""");
+        WriteLine($"""<link rel="stylesheet" href="{Html.Encode(root)}assets/site.css">{styles}""");
+        WriteLine($"""<script type="module" data-ls-navigation src="{Html.Encode(root + BrowserAssets.NavigationPath)}"></script>""");
+        WriteLine($"""<script defer src="{Html.Encode(root)}assets/search.js"></script></head>""");
+        WriteLine($"""<body class="docs-body"><a class="skip" href="#docs-main">{(japanese ? "本文へ移動" : "Skip to content")}</a>""");
+        WriteLine($"""<header class="docs-header"><a class="docs-brand" href="{Html.Encode(home)}">{Html.Encode(site.Site.Title)}</a>""");
+        foreach (var (locale, target) in alternates)
+            if (target != url)
+                WriteLine(new HtmlNode("a", locale.Label).With(("href", target), ("lang", locale.Code), ("hreflang", locale.Code)).ToHtml());
+        WriteLine($"""<button hidden type="button" data-docs-menu-toggle aria-controls="docs-sidebar" aria-expanded="false">{(japanese ? "メニュー" : "Menu")}</button>""");
+        WriteLine($"""{search}<button hidden type="button" data-site-theme-toggle data-ls-theme>{(japanese ? "テーマ" : "Theme")}</button></header>""");
+        Write("""<main class="docs-shell">""");
+        Write(nav);
+        Write("""<article class="docs-content" id="docs-main">""");
+        Write(body);
+        Write("</article>");
+        Write(toc);
+        WriteLine("</main>");
+        Write($"""<footer class="docs-footer">{Html.Encode(site.Footer)}</footer></body></html>""");
+        return output.WrittenSpan.ToArray();
     }
 
     internal static Dictionary<string, byte[]> BaseAssets()

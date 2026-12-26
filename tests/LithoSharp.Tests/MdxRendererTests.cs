@@ -32,7 +32,7 @@ public sealed class MdxRendererTests
             """;
         await File.WriteAllTextAsync(path, body);
         await File.WriteAllTextAsync(Path.Combine(workspace.Root, "_Part.mdx"), "---\nprivate: SECRET\n---\n\n**Partial**\n");
-        var renderer = new MdxRenderer(Worker());
+        await using var renderer = new MdxRenderer(Worker());
         var routes = new Dictionary<string, NavigationEntry>
         {
             [path] = new("/docs/intro.html", "Intro", ""),
@@ -59,6 +59,29 @@ public sealed class MdxRendererTests
     }
 
     [Test]
+    public async Task RepeatedSavesCaptureNestedPartialsInOneRequestAndOneWorker()
+    {
+        using var workspace = new TemporaryWorkspace();
+        var path = Path.Combine(workspace.Root, "intro.mdx");
+        var nested = Path.Combine(workspace.Root, "_Note.md");
+        const string body = "import Part from './_Part.mdx'\n\n<Part />\n";
+        await File.WriteAllTextAsync(path, body);
+        await File.WriteAllTextAsync(Path.Combine(workspace.Root, "_Part.mdx"), "import Note from './_Note.md'\n\n<Note />\n");
+        await using var renderer = new MdxRenderer(Worker());
+        var routes = new Dictionary<string, NavigationEntry> { [path] = new("/intro.html", "Intro", "") };
+        foreach (var revision in new[] { "Before", "Updated" })
+        {
+            await File.WriteAllTextAsync(nested, revision);
+            renderer.Configure("/", routes);
+            var result = await renderer.RenderAsync(workspace.Root, path, body, default);
+            await Assert.That(result.ToHtml()).Contains(revision);
+            await Assert.That(((IBatchMarkdownRenderer)renderer).Inputs.ContainsKey(nested)).IsTrue();
+        }
+        await Assert.That(renderer.WorkerStarts).IsEqualTo(1);
+        await Assert.That(renderer.WorkerRequests).IsEqualTo(2);
+    }
+
+    [Test]
     [Arguments("[next](./unknown.md)", "unknown.md")]
     [Arguments("import Part from './_Part.mdx'\n\n<Part />", "_Part.mdx")]
     [Arguments("<script>alert(1)</script>", "script")]
@@ -68,7 +91,7 @@ public sealed class MdxRendererTests
         var path = Path.Combine(workspace.Root, "intro.mdx");
         await File.WriteAllTextAsync(path, body);
         await File.WriteAllTextAsync(Path.Combine(workspace.Root, "_Part.mdx"), "---\ninvalid: [\n---\n\nText");
-        var renderer = new MdxRenderer(Worker());
+        await using var renderer = new MdxRenderer(Worker());
         renderer.Configure("/", new Dictionary<string, NavigationEntry> { [path] = new("/intro.html", "Intro", "") });
         await Assert.That(async () => await renderer.RenderAsync(workspace.Root, path, body, CancellationToken.None))
             .Throws<InvalidDataException>().WithMessageContaining(diagnostic);

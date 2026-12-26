@@ -66,22 +66,25 @@ public sealed class MdxWorkerReadinessTests
     }
 
     [Test]
-    [Arguments(false, "worker-readiness")]
-    [Arguments(true, "response-read")]
-    public async Task TimeoutReportsTheBlockedPhaseWithoutExportingWorkerOrRequestData(bool ready, string phase)
+    [Arguments("worker-readiness")]
+    [Arguments("request-write")]
+    [Arguments("response-read")]
+    public async Task TimeoutReportsTheBlockedPhaseWithoutExportingWorkerOrRequestData(string phase)
     {
         using var workspace = new TemporaryWorkspace();
         var worker = Path.Combine(workspace.Root, "worker");
         Directory.CreateDirectory(worker);
         var script = "console.error('PRIVATE_STDERR_SENTINEL');setInterval(()=>{},1000);\n";
-        if (ready)
+        if (phase == "request-write")
+            script += "console.log(JSON.stringify(" + JsonSerializer.Serialize(Ready()) + "));\n";
+        if (phase == "response-read")
         {
             script += "import {createInterface} from 'node:readline';\nconsole.log(JSON.stringify(" + JsonSerializer.Serialize(Ready()) + "));\n"
                 + "let first=true;for await(const line of createInterface({input:process.stdin})){if(first){first=false;const request=JSON.parse(line);console.log(JSON.stringify({protocol:1,requestId:request.requestId,success:true,result:{headings:[],links:[],islands:[],imports:[],diagnostics:[],text:'Ready'}}));}}\n";
         }
         await File.WriteAllTextAsync(Path.Combine(worker, "worker.mjs"), script);
         await using var session = new MdxInspectionSession(new(workspace.Root, worker) { Timeout = TimeSpan.FromSeconds(10) });
-        if (ready)
+        if (phase == "response-read")
         {
             // The response timeout starts with an already responsive worker.
             var warmup = await session.AnalyzeAsync("ready.mdx", "# Ready\n");
@@ -91,7 +94,8 @@ public sealed class MdxWorkerReadinessTests
         SiteBuildExtensionException? failure = null;
         try
         {
-            await session.AnalyzeAsync("PRIVATE_PATH_SENTINEL.mdx", "# PRIVATE_TEXT_SENTINEL\n");
+            var body = phase == "request-write" ? new string('x', 1024 * 1024) : "";
+            await session.AnalyzeAsync("PRIVATE_PATH_SENTINEL.mdx", "# PRIVATE_TEXT_SENTINEL\n" + body);
         }
         catch (SiteBuildExtensionException error)
         {

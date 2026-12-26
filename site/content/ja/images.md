@@ -1,6 +1,6 @@
 ---
 title: アセットと PNG 画像
-supported_version: "6.0"
+supported_version: "6.1"
 ---
 
 公開するファイルを `public/` に置きます。たとえば `public/images/logo.png` は公開先のパスに続く `/images/logo.png` に配置されます。原稿では `![製品ロゴ](/images/logo.png)` のように、画像の内容が伝わる代替テキストを記入してください。

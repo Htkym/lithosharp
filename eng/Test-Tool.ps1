@@ -315,6 +315,22 @@ try {
     $blocked = Invoke-Dotnet -Arguments (@($ToolPath, 'build') + $common) -ExpectedExit 1 | ConvertFrom-Json
     Assert-True (!$blocked.success -and $blocked.error -match 'unmanaged output' -and $withUser -ceq (Get-Snapshot $cliOutput)) 'Build replaced or changed an unowned file.'
 
+    $translationRoot = Join-Path $fixture 'translation'
+    $null = New-Item -ItemType Directory -Path (Join-Path $translationRoot 'content/ja') -Force
+    $projectJson = Join-Path $translationRoot 'lithosharp.json'
+    [IO.File]::WriteAllText($projectJson, '{"locales":[{"code":"en","label":"English","prefix":""},{"code":"ja","label":"日本語","prefix":"ja"}]}')
+    $original = Join-Path $translationRoot 'content/guide.md'
+    [IO.File]::WriteAllText($original, '# Topic')
+    [IO.File]::WriteAllText((Join-Path $translationRoot 'content/ja/guide.md'), '# 見出し')
+    $recorded = Invoke-Dotnet -Arguments @($ToolPath, 'translation', 'record', $projectJson, '--format', 'json') | ConvertFrom-Json
+    Assert-True ($recorded.translation.pairs.Count -eq 1 -and $recorded.translation.pairs[0].state -ceq 'Current') 'The default locale paired with its own translated subtree.'
+    $ledger = Join-Path $translationRoot '.lithosharp/translation-reviews.json'
+    $recordHash = (Get-FileHash -LiteralPath $ledger).Hash
+    [IO.File]::WriteAllText($original, '# Updated topic')
+    $stale = Invoke-Dotnet -Arguments @($ToolPath, 'translation', 'verify', $translationRoot, '--strict', '--format', 'sarif') -ExpectedExit 1 | ConvertFrom-Json
+    Assert-True ($stale.runs[0].results[0].ruleId -ceq 'LSTR001' -and $stale.runs[0].results[0].level -ceq 'error' -and
+        $recordHash -ceq (Get-FileHash -LiteralPath $ledger).Hash) 'Strict verification must report a changed original without advancing the review ledger.'
+
     Write-Host 'Checking capability contract...'
     $outsideProject = Join-Path $fixture 'no-project'
     $null = New-Item -ItemType Directory -Path $outsideProject
@@ -333,7 +349,7 @@ try {
     Assert-True (@($capabilities.contracts).Count -eq 5) 'Capability report did not list the five stable contracts.'
     $capabilityNames = @($capabilities.capabilities | ForEach-Object name)
     Assert-True (@($capabilityNames | Sort-Object -Unique).Count -eq $capabilityNames.Count) 'Capability report duplicated a capability name.'
-    foreach ($required in @('document-inspection', 'versioned-snapshot', 'serve-shutdown', 'source-route-lookup', 'csharp-reference-rename', 'proofreading', 'open-knowledge-format', 'publication-compatibility', 'preflight-static-inputs', 'preflight-trusted-catalog')) {
+    foreach ($required in @('document-inspection', 'versioned-snapshot', 'serve-shutdown', 'source-route-lookup', 'mcp-stdio', 'openapi-reference', 'translation-verification', 'api-diff', 'test-examples', 'incremental-stage-cache', 'csharp-reference-rename', 'proofreading', 'open-knowledge-format', 'publication-compatibility', 'preflight-static-inputs', 'preflight-trusted-catalog')) {
         Assert-True ($capabilityNames -contains $required) "Capability report omitted '$required'."
     }
     foreach ($name in @('preflight-static-inputs', 'preflight-trusted-catalog')) {
@@ -350,6 +366,51 @@ try {
     $goldenShape = (Get-JsonShape $golden | Sort-Object) -join "`n"
     $actualShape = (Get-JsonShape $capabilities | Sort-Object) -join "`n"
     Assert-True ($goldenShape -ceq $actualShape) "Capability report shape drifted from the golden sample.`n$goldenShape`n---`n$actualShape"
+    Write-Host 'Checking API impacts and explicit example execution...'
+    $checks = Join-Path $fixture 'documentation'
+    $checkContent = Join-Path $checks 'content'
+    $checkApi = Join-Path $checks 'api'
+    $null = New-Item -ItemType Directory -Path $checkContent, $checkApi
+    $checkProject = Join-Path $checkApi 'Example.csproj'
+    [IO.File]::WriteAllText($checkProject, "<Project Sdk=`"Microsoft.NET.Sdk`"><PropertyGroup><TargetFramework>$Framework</TargetFramework></PropertyGroup></Project>")
+    $checkSource = Join-Path $checkApi 'Api.cs'
+    [IO.File]::WriteAllText($checkSource, 'namespace Sample; public static class Api { public static string Show() => "ok"; }')
+    $null = Invoke-Dotnet -Arguments @('pack', $checkProject, '-c', 'Release', '-o', $checks)
+    [IO.File]::WriteAllText($checkSource, 'namespace Sample; public static class Api { public static int Show() => 1; }')
+    $checkConfig = Join-Path $checks 'lithosharp.json'
+    [IO.File]::WriteAllText($checkConfig, '{"api":{"projects":["api/Example.csproj"]}}')
+    $guide = Join-Path $checkContent 'guide.md'
+    [IO.File]::WriteAllText($guide, "  ~~~csharp verify`n  using Sample;`n  Console.WriteLine(Api.Show());`n  ~~~`n")
+    [IO.File]::WriteAllText((Join-Path $checks 'external.cs'), "#region Use`nConsole.WriteLine(Sample.Api.Show());`n#endregion`n")
+    [IO.File]::AppendAllText($guide, "~~~csharp verify file=`"../external.cs`" region=`"Use`"`n~~~`n")
+    $diff = @($ToolPath, 'api-diff', $checks, '--baseline', (Join-Path $checks 'Example.1.0.0.nupkg'), '--fail-on-breaking', '--format', 'json')
+    $changes = Invoke-Dotnet -Arguments $diff -ExpectedExit 1 | ConvertFrom-Json
+    Assert-True ($changes.impacts.Count -eq 2 -and $changes.impacts[1].line -eq 5 -and $changes.impacts[0].id -ceq 'M:Sample.Api.Show' -and
+        $changes.impacts[0].kind -ceq 'signature' -and $changes.impacts[0].line -eq 3 -and $changes.impacts[0].column -eq 25) 'API signature impact lost the original C# method location.'
+    $spec = '{"openapi":"3.0.0","paths":{"/v1":{"get":{"responses":{"200":{"description":"ok"}}}}},"components":{"schemas":{"Item":{"type":"integer"}}}}'
+    $baseline = Join-Path $checks 'old.json'
+    [IO.File]::WriteAllText($baseline, $spec)
+    [IO.File]::WriteAllText((Join-Path $checks 'new.json'), $spec.Replace('integer', 'string').Replace('/v1', '/v2'))
+    [IO.File]::WriteAllText($checkConfig, '{"api":{"openapi":["new.json"]}}')
+    $diff[4] = $baseline
+    $noImpact = Invoke-Dotnet -Arguments $diff | ConvertFrom-Json
+    Assert-True ($noImpact.impacts.Count -eq 0 -and $noImpact.changes.Count -eq 3) 'Unreferenced API changes must not fail the build.'
+    [IO.File]::WriteAllText($guide, 'See `O:GET /v1` and `S:Item`.')
+    $rest = Invoke-Dotnet -Arguments $diff -ExpectedExit 1 | ConvertFrom-Json
+    Assert-True ($rest.impacts.Count -eq 2 -and $rest.impacts[0].kind -ceq 'removed' -and $rest.impacts[1].id -ceq 'S:Item' -and
+        $rest.impacts[1].kind -ceq 'signature') 'OpenAPI operation or schema references were not checked.'
+    $examples = @($ToolPath, 'test-examples', $checks, '--format', 'json', '--filter', 'guide.md')
+    [IO.File]::WriteAllText($guide, "~~~csharp`nConsole.WriteLine(42); // => 42`n~~~`n")
+    $verified = Invoke-Dotnet -Arguments $examples | ConvertFrom-Json
+    Assert-True ($verified.tested -eq 1 -and $verified.success) 'Expected-output example did not run.'
+    [IO.File]::WriteAllText($guide, "Text`n`n~~~csharp verify run`nConsole.WriteLine(0); // => 42`n~~~`n")
+    $mismatch = Invoke-Dotnet -Arguments $examples -ExpectedExit 1 | ConvertFrom-Json
+    Assert-True ($mismatch.diagnostics[0].id -ceq 'LSDOC301' -and $mismatch.diagnostics[0].location.line -eq 3) 'Output mismatch lost its fence location.'
+    $started = Join-Path $checks 'started.txt'
+    [IO.File]::WriteAllText($guide, "~~~csharp verify run`nFile.WriteAllText(@`"$started`", `"ready`");`nawait Task.Delay(-1);`n~~~`n")
+    $expired = Invoke-Dotnet -Arguments ($examples + @('--timeout-seconds', '2')) -ExpectedExit 1 | ConvertFrom-Json
+    Assert-True ((Test-Path -LiteralPath $started) -and $expired.diagnostics[0].id -ceq 'LSDOC301' -and
+        $expired.diagnostics[0].message -match 'timed out') 'The isolated example did not run to its timeout.'
     Write-Host 'Checking machine-readable failures...'
     $usage = Invoke-Dotnet -Arguments @($ToolPath, 'build', '--format', 'json', '--bogus-option') -ExpectedExit 2 | ConvertFrom-Json
     Assert-True ($usage.schemaVersion -eq '1.0' -and $usage.success -eq $false -and $usage.exitCode -eq 2) 'JSON usage error omitted the stable envelope.'

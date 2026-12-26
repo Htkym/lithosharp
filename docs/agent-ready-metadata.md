@@ -20,6 +20,11 @@ The JSON index is an array with one entry per published article.
 |---|---|
 | `title` | Article title |
 | `url` | Absolute Markdown URL |
+| `sourcePath` | Logical source or generated API page path |
+| `mirror` | Markdown path relative to the output directory |
+| `publicUrl` | Absolute public HTML URL |
+| `apiSymbols` | API definitions mapped to anchors. An empty anchor points to the top of the page |
+| `apiParameters` | Parameter names keyed by C# signature anchor |
 | `bytes` | UTF-8 byte count |
 | `estimatedTokens` | Approximation based on bytes, rounded up at three bytes per token |
 | `headings` | Section level, ID and text |

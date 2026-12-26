@@ -2,7 +2,7 @@
 
 [日本語](tooling-capabilities.ja.md)
 
-The LithoSharp 6.0.0 CLI reports its own version, the bundled library and the operations available to an integration. The report schema is `1.0`. A client can read it without executing project code.
+The LithoSharp 6.1.0 CLI reports its own version, the bundled library and the operations available to an integration. The report schema is `1.0`. A client can read it without executing project code.
 
 ## Invocation and exit code
 
@@ -32,7 +32,7 @@ When a site discovers its articles from disk, `buildPlan` connects `content.inpu
 
 ## Core capability list (schema 1.0)
 
-The CLI reports four stable capabilities. Match each feature by name and check its scope.
+The CLI reports ten stable capabilities. Match each feature by name and check its scope.
 
 | name | scope | Meaning | Client behavior when capability is missing |
 | --- | --- | --- | --- |
@@ -40,6 +40,12 @@ The CLI reports four stable capabilities. Match each feature by name and check i
 | `versioned-snapshot` | `syntax`, `project-resolution` | Snapshots have document version and project generation, allowing stale results to be discarded | Explain the risk of displaying stale results and disable automatic updates |
 | `serve-shutdown` | (none) | Structured serve shutdown via stdin. Shutdown requests that are duplicate, in-progress, or during startup are idempotent | Limit shutdown to Ctrl+C only, and display that limitation in the UI |
 | `source-route-lookup` | `project-resolution` | Source-to-route lookup preserving project / collection / variant identification. Returns multiple candidates when multiple exist | Do not guess file extensions; report the route as unavailable |
+| `mcp-stdio` | `mcp` | Local documentation and API queries | Skip server registration |
+| `openapi-reference` | `api.openapi` | Publish OpenAPI 3 operations and schemas | Disable OpenAPI configuration |
+| `translation-verification` | `translation` | Review revisions and structure | Check translations manually |
+| `api-diff` | `api-diff` | Find affected guides for API changes | Report that impact analysis is unavailable |
+| `test-examples` | `test-examples` | Run selected examples and tests | Disable example execution |
+| `incremental-stage-cache` | `build` | Reuse unchanged build stages | Use a regular build |
 
 ### Tool-only Preview capabilities
 

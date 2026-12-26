@@ -1,15 +1,18 @@
+using System.Buffers;
 using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization.Metadata;
 using LithoSharp.Build;
 using LithoSharp.Diagnostics;
 using LithoSharp.Internal;
 
 namespace LithoSharp.Mdx;
 
-internal sealed class MdxWorker(MdxOptions options) : IAsyncDisposable
+internal sealed class MdxWorker(MdxOptions options, bool render = false) : IAsyncDisposable
 {
     private Process? process;
+    private bool disposed;
     private Task? stderrTask;
     private CancellationTokenSource? outputDrain;
     private string stderr = string.Empty;
@@ -22,7 +25,7 @@ internal sealed class MdxWorker(MdxOptions options) : IAsyncDisposable
     private WatchLifecycleReason startReason = WatchLifecycleReason.FirstRequest;
     internal int Starts { get; private set; }
 
-    internal async Task<JsonElement> SendAsync(string json, string requestId, CancellationToken cancellationToken)
+    internal async Task<JsonElement> SendAsync<T>(T request, JsonTypeInfo<T> type, string requestId, CancellationToken cancellationToken)
     {
         await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -30,8 +33,12 @@ internal sealed class MdxWorker(MdxOptions options) : IAsyncDisposable
         var phase = "worker-readiness";
         try
         {
+            ObjectDisposedException.ThrowIf(disposed, this);
             if (process is null)
             {
+                if (render && (!File.Exists(Path.Combine(options.WorkerDirectory, "worker.mjs"))
+                    || !Directory.Exists(Path.Combine(options.WorkerDirectory, "node_modules"))))
+                    throw Failure("LSMDX002", $"Install the MDX worker and run npm ci in '{options.WorkerDirectory}'.");
                 var start = new ProcessStartInfo(options.NodeExecutable)
                 {
                     WorkingDirectory = options.WorkerDirectory,
@@ -57,11 +64,12 @@ internal sealed class MdxWorker(MdxOptions options) : IAsyncDisposable
                 }
                 ChildProcess.Configure(start, killOnParentExit: true);
                 process = StartWorker(start);
+                stderr = string.Empty;
                 workerId = Guid.NewGuid();
                 lifecycle.Write(WatchLifecycleEvent.WorkerStarted, startReason, workerId: workerId);
                 Starts++;
-                outputDrain = ChildProcess.CreateOutputDrain();
-                stderrTask = DrainErrorsAsync(process.StandardError, outputDrain?.Token ?? CancellationToken.None);
+                outputDrain = new CancellationTokenSource();
+                stderrTask = DrainErrorsAsync(process.StandardError, outputDrain.Token);
                 var ready = await ReadMessageAsync(timeout.Token).ConfigureAwait(false);
                 if (ready.GetProperty("protocol").GetInt32() != 1 || ready.GetProperty("type").GetString() != "ready"
                     || ready.GetProperty("node").GetString() != "24.13.0" || ready.GetProperty("mdx").GetString() != "3.1.1"
@@ -69,10 +77,15 @@ internal sealed class MdxWorker(MdxOptions options) : IAsyncDisposable
                     throw Failure("LSMDX003", ReadinessMismatchMessage(ready));
             }
             phase = "request-write";
-            if (Encoding.UTF8.GetByteCount(json) > options.MaximumMessageBytes)
+            var message = new ArrayBufferWriter<byte>();
+            using (var writer = new Utf8JsonWriter(message))
+                JsonSerializer.Serialize(writer, request, type);
+            if (message.WrittenCount > options.MaximumMessageBytes)
                 throw Failure("LSMDX003", "MDX request exceeds the configured message size.");
-            await process.StandardInput.WriteLineAsync(json.AsMemory(), timeout.Token).ConfigureAwait(false);
-            await process.StandardInput.FlushAsync(timeout.Token).ConfigureAwait(false);
+            message.Write("\n"u8);
+            var input = process.StandardInput.BaseStream;
+            await input.WriteAsync(message.WrittenMemory, timeout.Token).AsTask().WaitAsync(timeout.Token).ConfigureAwait(false);
+            await input.FlushAsync(timeout.Token).ConfigureAwait(false);
             phase = "response-read";
             var response = await ReadMessageAsync(timeout.Token).ConfigureAwait(false);
             if (response.GetProperty("protocol").GetInt32() != 1 || response.GetProperty("requestId").GetString() != requestId)
@@ -89,7 +102,7 @@ internal sealed class MdxWorker(MdxOptions options) : IAsyncDisposable
             await StopAsync(WatchLifecycleReason.Timeout).ConfigureAwait(false);
             throw Failure("LSMDX004", $"The MDX worker timed out during {phase}; the existing site was not published over.");
         }
-        catch (Exception error) when (error is IOException or JsonException or KeyNotFoundException or InvalidOperationException or System.ComponentModel.Win32Exception)
+        catch (Exception error) when (!disposed && error is IOException or JsonException or KeyNotFoundException or InvalidOperationException or System.ComponentModel.Win32Exception)
         {
             await StopAsync(WatchLifecycleReason.ProtocolOrIoFailure).ConfigureAwait(false);
             if (error is SiteBuildExtensionException)
@@ -138,20 +151,23 @@ internal sealed class MdxWorker(MdxOptions options) : IAsyncDisposable
                 buffered = await process!.StandardOutput.ReadAsync(buffer, cancellationToken).ConfigureAwait(false);
                 offset = 0;
                 if (buffered == 0)
-                    throw Failure("LSMDX003", "The worker closed its response stream. " + stderr);
+                    throw Failure(render ? "LSMDX002" : "LSMDX003", "The worker closed its response stream. " + stderr);
             }
-            var character = buffer[offset++];
-            if (character == '\n')
+            var end = Array.IndexOf(buffer, '\n', offset, buffered - offset);
+            var count = (end < 0 ? buffered : end) - offset;
+            if (count > options.MaximumMessageBytes - message.Length)
+                throw Failure("LSMDX003", "Worker response exceeds the configured message size.");
+            message.Append(buffer, offset, count);
+            offset += count;
+            if (end >= 0)
             {
+                offset++;
                 var json = message.ToString();
                 if (Encoding.UTF8.GetByteCount(json) > options.MaximumMessageBytes)
                     throw Failure("LSMDX003", "Worker response exceeds the configured message size.");
-                using var document = JsonDocument.Parse(json);
+                using var document = JsonDocument.Parse(json, new() { MaxDepth = 256 });
                 return document.RootElement.Clone();
             }
-            if (message.Length >= options.MaximumMessageBytes)
-                throw Failure("LSMDX003", "Worker response exceeds the configured message size.");
-            message.Append(character);
         }
     }
 
@@ -181,6 +197,17 @@ internal sealed class MdxWorker(MdxOptions options) : IAsyncDisposable
         {
             try
             {
+                if (reason == WatchLifecycleReason.Dispose && !process.HasExited)
+                {
+                    using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+                    try
+                    {
+                        process.StandardInput.Close();
+                        await ChildProcess.WaitForExitAsync(process, deadline.Token).ConfigureAwait(false);
+                    }
+                    catch (OperationCanceledException) when (deadline.IsCancellationRequested) { }
+                    catch (IOException) { }
+                }
                 await ChildProcess.KillTreeAsync(process).ConfigureAwait(false);
             }
             finally
@@ -205,6 +232,7 @@ internal sealed class MdxWorker(MdxOptions options) : IAsyncDisposable
         await gate.WaitAsync().ConfigureAwait(false);
         try
         {
+            disposed = true;
             await StopAsync(WatchLifecycleReason.Dispose).ConfigureAwait(false);
         }
         finally

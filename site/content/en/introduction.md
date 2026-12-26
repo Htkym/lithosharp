@@ -1,6 +1,6 @@
 ---
 title: Introduction
-supported_version: "6.0"
+supported_version: "6.1"
 ---
 
 LithoSharp publishes documentation as static HTML. Write your first guide in Markdown and configure its title, language and public URL in `lithosharp.json`. You can add a C# project when the site needs several collections or custom navigation.

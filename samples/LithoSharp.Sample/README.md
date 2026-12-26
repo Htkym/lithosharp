@@ -9,7 +9,7 @@ cd samples/LithoSharp.Sample
 dotnet run -c Release -f net10.0
 ```
 
-Edit `content/` and inspect the generated HTML, social cards and Markdown mirrors under `dist/`. To preview edits with LithoSharp 6.0.0, run the following commands from this directory.
+Edit `content/` and inspect the generated HTML, social cards and Markdown mirrors under `dist/`. To preview edits with LithoSharp 6.1.0, run the following commands from this directory.
 
 ```sh
 lithosharp build LithoSharp.Sample.csproj

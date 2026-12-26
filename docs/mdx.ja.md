@@ -63,3 +63,9 @@ import TabItem from '@theme/TabItem'
 ## 描画とブラウザーの動作を分けて調べる
 
 本文が表示されても操作に反応しない場合は、同じビルドのスクリプトを配信し、設定したベースパスから読み込めているかを確認します。[MDX サンプル](../samples/LithoSharp.MdxSample/README.ja.md)の静的ページと対話型ページを比較できます。
+
+## ワーカーを終了する
+
+CLI はプレビューの間、Node.js と esbuild のプロセスを再利用し、終了時に破棄します。プロジェクトのコンポーネントを変更すると、次の描画で変更が反映されます。ブラウザーでは、アセットが変わった場合や MDX の対話部品を含む場合にページを再読み込みします。
+
+C# から直接 `MdxRenderer` を使う場合は、`await using var renderer = new MdxRenderer(workerDirectory);` と宣言し、ビルドが終わるまで保持してください。`ISiteFactory` で作ったレンダラーを CLI に返すときは、ファクトリを抜ける時点で破棄しないでください。

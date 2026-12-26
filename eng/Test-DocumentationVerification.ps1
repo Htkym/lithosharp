@@ -124,8 +124,12 @@ if (!$page.Contains('Adds two integers.') -or !$page.Contains('Adds two decimal 
     !$html.Contains('Related APIs') -or !$html.Contains('href="/docs/' + $api[0] + '"')) {
     throw 'API documentation or the guide and API cross-links are incomplete.'
 }
-if (!$html.Contains('Arithmetic.Add(40, 2)') -or $html.Contains('Outside the selected region') -or
-    !$html.Contains('NoSuchType.UncheckedExample')) { throw 'Region selection or ordinary code display failed.' }
+$code = @([regex]::Matches($html, '(?s)<pre\b[^>]*>\s*<code\b[^>]*>.*?</code>\s*</pre>') | ForEach-Object {
+    [Xml.Linq.XElement]::Parse($_.Value, [Xml.Linq.LoadOptions]::PreserveWhitespace).Value.TrimEnd()
+})
+if ($code.Count -ne 3 -or $html.Contains('Outside the selected region') -or
+    $code[1] -cne 'int result = VerificationFixture.Arithmetic.Add(40, 2);' -or
+    $code[2] -cne 'NoSuchType.UncheckedExample();') { throw 'Region selection or ordinary code display failed.' }
 
 [IO.File]::WriteAllText($source, $library.Replace(' Add(', ' Sum('))
 $broken = Invoke-DocumentationBuild 'api-change' 'guide\.md\(8,42\): CS0117'

@@ -6,10 +6,10 @@ This walkthrough builds a small Markdown site, checks a source link and previews
 
 ## Create a Markdown site
 
-Choose the native CLI or install the .NET tool with the .NET 10 or 11 SDK. The commands below use a local tool. They target 6.0.0, so check [distribution and availability](distribution.md) before installation.
+Choose the native CLI or install the .NET tool with the .NET 10 or 11 SDK. The commands below use a local tool. They target 6.1.0, so check [distribution and availability](distribution.md) before installation.
 
 ```sh
-dotnet tool install LithoSharp.Tool --version 6.0.0 --tool-path .tools
+dotnet tool install LithoSharp.Tool --version 6.1.0 --tool-path .tools
 .tools/lithosharp init MyDocs
 ```
 

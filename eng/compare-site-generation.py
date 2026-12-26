@@ -20,7 +20,8 @@ PAGES = 100
 HARNESS = Path("benchmarks/LithoSharp.Performance")
 PROJECT = HARNESS / "LithoSharp.Performance.csproj"
 ORDER = ("baseline", "candidate", "candidate", "baseline")
-RELEASE_BASELINE = "aba89217e8177fb73371c19290cedcb6cfa5425b"
+MATRIX = json.loads(Path(__file__).with_name("version-matrix.json").read_text(encoding="utf-8"))
+RELEASE_BASELINE = MATRIX["performanceBaselineCommit"]
 WORKLOADS = ("clean", "warm-cache", "no-op", "single-page-change", "layout-change")
 
 
@@ -94,7 +95,7 @@ def resolve_baseline(repo, supplied):
             subprocess.run(["git", "fetch", "--no-tags", "origin", supplied],
                            cwd=repo, check=True, timeout=120)
         return capture(["git", "rev-parse", supplied + "^{commit}"], repo), "requested-or-push-before"
-    return capture(["git", "rev-parse", RELEASE_BASELINE + "^{commit}"], repo), "released-5.0.0"
+    return capture(["git", "rev-parse", RELEASE_BASELINE + "^{commit}"], repo), "released-" + MATRIX["currentStableConsumerBaseline"]
 
 
 def summarize(report):
@@ -143,7 +144,7 @@ def main():
     parser.add_argument("--runtime", default=RUNTIME)
     parser.add_argument("--framework", choices=("net10.0", "net11.0"), default=FRAMEWORK)
     parser.add_argument("--candidate-only", action="store_true")
-    parser.add_argument("--pages", type=int, choices=(100, 1000, 10000), default=PAGES)
+    parser.add_argument("--pages", type=int, choices=(100, 1000, 5000, 10000), default=PAGES)
     parser.add_argument("--output", type=Path)
     options = parser.parse_args()
     sdk, runtime, framework, pages = options.sdk, options.runtime, options.framework, options.pages

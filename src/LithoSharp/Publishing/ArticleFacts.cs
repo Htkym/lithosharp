@@ -4,7 +4,7 @@ using LithoSharp.Quality;
 
 namespace LithoSharp;
 
-internal sealed record Reference(string Value, int Offset, bool Embedded = false);
+internal sealed record Reference(string Value, int Offset, bool Embedded = false, string? Position = null);
 
 internal class PageReferences(string source)
 {
@@ -54,16 +54,29 @@ internal sealed class ArticleFacts(GuidePage page, RouteGraph routes) : PageRefe
     private bool capturing;
     private bool inCode;
     private bool tableCell;
-    private int codeStart = -1;
+    private StringBuilder? code;
     internal List<Heading> Toc { get; } = [];
     internal List<SearchSection> Sections { get; } = [];
-    internal Dictionary<string, string> Related { get; } = new(StringComparer.Ordinal);
-    internal byte[] MarkdownUtf8 => field ??= Encoding.UTF8.GetBytes(markdown.ToString().TrimEnd() + "\n");
+    internal Dictionary<string, string> Related { get; init; } = new(StringComparer.Ordinal);
+    internal byte[] MarkdownUtf8
+    {
+        get
+        {
+            if (field is null)
+            {
+                while (markdown.Length != 0 && char.IsWhiteSpace(markdown[^1]))
+                    markdown.Length--;
+                field = Encoding.UTF8.GetBytes(markdown.Append('\n').ToString());
+            }
+            return field;
+        }
+        init;
+    }
 
     internal void Enter(HtmlNode node)
     {
         var id = Capture(node, page);
-        if (codeStart >= 0)
+        if (code is not null)
             return;
         switch (node.Tag)
         {
@@ -80,10 +93,10 @@ internal sealed class ArticleFacts(GuidePage page, RouteGraph routes) : PageRefe
             case "pre":
                 inCode = true;
                 markdown.Append('\n');
-                codeStart = markdown.Length;
+                code = new();
                 break;
             case "code":
-                codeStart = markdown.Length;
+                code = new();
                 break;
             case "a" when node.Attribute("href") is { } href:
                 destinations.Push(Destination(href));
@@ -126,8 +139,8 @@ internal sealed class ArticleFacts(GuidePage page, RouteGraph routes) : PageRefe
     internal void Text(string value)
     {
         section.Append(value);
-        if (codeStart >= 0)
-            markdown.Append(value);
+        if (code is not null)
+            code.Append(value);
         else
         {
             foreach (var c in value)
@@ -146,37 +159,39 @@ internal sealed class ArticleFacts(GuidePage page, RouteGraph routes) : PageRefe
         return destination.Replace("(", "%28", StringComparison.Ordinal).Replace(")", "%29", StringComparison.Ordinal);
     }
 
-    private void CloseCode()
+    private void CloseCode(StringBuilder content)
     {
         var longest = 0;
         var count = 0;
-        for (var i = codeStart; i < markdown.Length; i++)
-        {
-            count = markdown[i] == (char)96 ? count + 1 : 0;
-            longest = Math.Max(longest, count);
-        }
+        foreach (var chunk in content.GetChunks())
+            foreach (var c in chunk.Span)
+            {
+                count = c == (char)96 ? count + 1 : 0;
+                longest = Math.Max(longest, count);
+            }
         var delimiter = new string((char)96, Math.Max(inCode ? 3 : 1, longest + 1));
         if (inCode)
         {
-            if (markdown.Length == codeStart || markdown[^1] != '\n')
+            markdown.Append(delimiter).Append('\n').Append(content);
+            if (content.Length == 0 || content[^1] != '\n')
                 markdown.Append('\n');
-            markdown.Insert(codeStart, delimiter + "\n").Append(delimiter).Append("\n\n");
+            markdown.Append(delimiter).Append("\n\n");
         }
         else
         {
-            var pad = markdown.Length > codeStart && (markdown[codeStart] == (char)96 || markdown[^1] == (char)96) ? " " : "";
-            markdown.Insert(codeStart, delimiter + pad).Append(pad).Append(delimiter);
+            var pad = content.Length > 0 && (content[0] == (char)96 || content[^1] == (char)96) ? " " : "";
+            markdown.Append(delimiter).Append(pad).Append(content).Append(pad).Append(delimiter);
         }
         inCode = false;
-        codeStart = -1;
+        code = null;
     }
 
     internal void Exit(HtmlNode node)
     {
-        if (codeStart >= 0)
+        if (code is not null)
         {
             if (inCode ? node.Tag == "pre" : node.Tag == "code")
-                CloseCode();
+                CloseCode(code);
             return;
         }
         if (capturing && node.Tag is "h1" or "h2" or "h3")
@@ -216,7 +231,7 @@ internal sealed class ArticleFacts(GuidePage page, RouteGraph routes) : PageRefe
                 markdown.Append('\n');
                 section.Append(' ');
                 break;
-            case "p" or "h1" or "h2" or "h3" or "h4" or "h5" or "h6" or "aside" or "blockquote" or "div":
+            case "dt" or "dd" or "p" or "h1" or "h2" or "h3" or "h4" or "h5" or "h6" or "aside" or "blockquote" or "div":
                 markdown.Append("\n\n");
                 section.Append(' ');
                 break;
@@ -227,7 +242,17 @@ internal sealed class ArticleFacts(GuidePage page, RouteGraph routes) : PageRefe
     {
         Flush();
         if (page.ApiSymbols is not null)
+        {
+            var names = page.ApiSymbols.ToLookup(pair => pair.Value, pair => pair.Key, StringComparer.Ordinal);
+            for (var i = 0; i < Sections.Count; i++)
+            {
+                var item = Sections[i];
+                var fragment = item.Url[(item.Url.IndexOf('#') + 1)..];
+                var symbols = i == 0 ? names[fragment].Concat(names[""]) : names[fragment];
+                Sections[i] = item with { Symbols = string.Join(' ', symbols) };
+            }
             return;
+        }
         foreach (var symbol in page.Symbols.Concat(inlineSymbols).Distinct(StringComparer.Ordinal))
         {
             if (routes.Symbol(symbol) is { } url)

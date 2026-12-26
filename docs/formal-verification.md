@@ -2,23 +2,27 @@
 
 [日本語](formal-verification.ja.md)
 
-TLC checks the order in which LithoSharp handles file-watch events, reports queue overflow, and returns a watch barrier. When a request reaches the queue after an overflow, its barrier must report a completed build revision that covers that loss. When the queue stops, late producers cannot record new loss, and the consumer must drain admitted queue work and report pending loss before it exits.
+Spock checks how LithoSharp handles file changes, queue overflow, and shutdown. A watch barrier must return a completed revision that covers any overflow recorded before the queue accepted the barrier. After the queue stops, late producers cannot record new losses. The consumer must finish accepted work and report pending loss before exiting.
+
+A rebuild may reuse cached output. Its `WatchGeneration` must still identify the current input revision, and the generation must advance.
 
 ## Run the check
 
-Run this command from the repository root with PowerShell 7 and Java 21.
+From the repository root, run this command in PowerShell 7.
 
 ```powershell
 pwsh -NoProfile -NonInteractive -File ./eng/verification/Test-Formal.ps1
 ```
 
-The script looks for Java under `JAVA_HOME`, then on `PATH`. On Windows it also checks the Android OpenJDK 21.0.8 location. It looks for TLC 1.7.4 at `TLA2TOOLS`, in `~/.agents/tools/tlc-1.7.4/`, or in the repository's `.tmp/formal-tools/tlc-1.7.4/` cache. If the JAR is absent, the script downloads it to the cache. It checks the pinned SHA-256 before running TLC and keeps model-checking output in a temporary directory.
+The script uses [Spock 0.20.0](https://github.com/leostera/spock/releases/tag/v0.20.0). For offline use, set `SPOCK` to the executable path. Otherwise the script checks `~/.agents/tools/spock/` and the repository's `.tmp/formal-tools/` cache. If neither contains Spock, it downloads the release for your platform. It verifies the archive and executable against pinned SHA-256 hashes. Linux and macOS need `tar` for extraction.
 
 ## Read the result
 
-The model checks up to four native enqueue attempts, one native queue slot, one barrier request, and a capacity-one rebuild wake channel. It follows the callback's invalidation and the build's completed revision during active service, plus graceful shutdown of the queue. The model assumes the callbacks and builds reach completion. Watcher delivery, cancellation, and consumer faults are outside the model. [Model and source map](../eng/verification/source-map.md)
+The `fixed` model must pass. The `bug_cached_witness` control deliberately returns an old revision on a cache hit. Spock must find a `witness_matches_batch` violation in that control. The script fails if either result differs or a check remains incomplete.
 
-An invariant failure prints a trace of the actions that led to it. Compare those actions with the cited locks and callback order before recording a code defect. The same command runs in the **Formal verification (ubuntu-latest)** job on pushes and pull requests. When changing the covered code, follow the project verification skill. [Project verification skill](../.agents/skills/verify-watch-ordering/SKILL.md)
+The model allows four enqueue attempts, one native queue slot, one barrier request and one pending rebuild wake. It checks ordering and deadlocks within those bounds. Watcher delivery, cancellation and consumer faults are outside the model. [Model and source map](../eng/verification/source-map.md)
+
+For an unexpected failure, compare the trace with the locks and callback order in the source map. The **Formal verification (ubuntu-latest)** job runs the same command on pushes and pull requests. Follow the [project verification skill](../.agents/skills/verify-watch-ordering/SKILL.md) when you change the covered code.
 
 ## Check the running preview as well
 

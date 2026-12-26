@@ -5,7 +5,7 @@
 Build and preview LithoSharp sites from VS Code, with Markdown/MDX diagnostics,
 Markdown schema completion, heading navigation and project reference previews.
 
-This guide covers extension 0.7.0 and LithoSharp 6.0.0. Install a Tool version that matches the site.
+This guide covers extension 0.8.0 and LithoSharp 6.1.0. Install a Tool version that matches the site.
 
 ## Install and get started
 
@@ -122,3 +122,9 @@ See [known limitations](https://github.com/Htkym/lithosharp/blob/main/docs/known
 ## Upgrade an existing workspace to v6
 
 Run `lithosharp --version` in the workspace terminal. If you installed the CLI into `.tools`, set `lithosharp.cliPath` to the actual executable. Restart the language server and open two linked Markdown files. Change a target heading and confirm the referring file reports the broken fragment. Undo the edit to clear the diagnostic.
+
+## Connect an MCP client
+
+Trust the workspace and open a folder containing a LithoSharp project. The extension registers a local stdio server. Run **LithoSharp: Copy MCP Server Configuration** to copy the configuration for `.vscode/mcp.json`. The default configuration leaves snippet compilation disabled. An untrusted workspace cannot register the server or copy its configuration.
+
+Clients that support Skills over MCP can load `lithosharp-query`. To use the tools directly, pass a URL from `search_docs` to `get_section`.

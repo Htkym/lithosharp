@@ -186,7 +186,7 @@ export async function selectProjectHandler(deps: {
   return { candidate, cli: resolved.command.command.join(' '), version };
 }
 
-export function activate(context: vscode.ExtensionContext): void {
+export function activate(context: vscode.ExtensionContext): Promise<void> {
   const output = vscode.window.createOutputChannel('LithoSharp');
   const status = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 100);
   status.command = 'lithosharp.showStatus';
@@ -302,10 +302,51 @@ export function activate(context: vscode.ExtensionContext): void {
     },
   );
 
+  const mcp: vscode.Disposable[] = [];
+  const clearMcp = () => {
+    for (const registration of mcp.splice(0)) registration.dispose();
+    void vscode.commands.executeCommand('setContext', 'lithosharp.hasMcpProject', false);
+  };
+  const registerMcp = (candidates: ProjectCandidate[], epoch: number) => {
+    const current = () => !disposed && epoch === projectContextEpoch && vscode.workspace.isTrusted;
+    if (!current() || !candidates.length) return;
+    const settings = async (project: ProjectCandidate) => {
+      const cli = await cliFor(project);
+      return { type: 'stdio', command: cli.command[0]!, args: [...cli.command.slice(1), 'mcp', project.projectPath], cwd: cli.cwd };
+    };
+    mcp.push(vscode.lm.registerMcpServerDefinitionProvider('lithosharp', {
+      async provideMcpServerDefinitions(token) {
+        const servers: vscode.McpStdioServerDefinition[] = [];
+        for (const project of candidates) {
+          if (!current() || token.isCancellationRequested) return [];
+          const config = await settings(project).catch(() => undefined);
+          if (!current() || token.isCancellationRequested) return [];
+          if (!config) continue;
+          const label = candidates.length === 1 ? project.displayName :
+            project.workspaceName + ' · ' + nodePath.relative(project.workspaceFolder, project.projectPath);
+          const server = new vscode.McpStdioServerDefinition('LithoSharp · ' + label, config.command, config.args);
+          if (config.cwd) server.cwd = vscode.Uri.file(config.cwd);
+          servers.push(server);
+        }
+        return servers;
+      }
+    }), vscode.commands.registerCommand('lithosharp.copyMcpConfiguration', async () => {
+      if (!current()) return;
+      const selected = candidates.length === 1 ? candidates[0] : (await vscode.window.showQuickPick(
+        candidates.map(project => ({ label: project.displayName, description: project.projectPath, project }))))?.project;
+      if (!current() || !selected) return;
+      const config = await settings(selected);
+      if (!current()) return;
+      await vscode.env.clipboard.writeText(JSON.stringify({ servers: { lithosharp: config } }, null, 2));
+    }));
+    void vscode.commands.executeCommand('setContext', 'lithosharp.hasMcpProject', true);
+  };
+
   const refresh = async (): Promise<void> => {
     // Settings/workspace changes withdraw acquired ownership immediately. A
     // build/inspect begun before this refresh cannot restore a stale context.
     projectContextEpoch++;
+    clearMcp();
     const refreshEpoch = projectContextEpoch;
     operations.clear();
     staleContexts.clear();
@@ -329,6 +370,7 @@ export function activate(context: vscode.ExtensionContext): void {
       for (const candidate of found) projectRoots.set(keyOf(candidate), nodePath.dirname(candidate.projectPath));
       const saved = vscode.workspace.getConfiguration('lithosharp').get<string>('projectPath', '');
       const selected = found.find((candidate) => candidate.projectPath === saved);
+      registerMcp(selected ? [selected] : found, refreshEpoch);
       if (selected) {
         const cliPath = vscode.workspace.getConfiguration('lithosharp').get<string>('cliPath', '').trim();
         const resolved = await resolveCli({
@@ -1094,8 +1136,10 @@ export function activate(context: vscode.ExtensionContext): void {
   const featureRange = (range: import('./editorFeatures.js').EditorRange): vscode.Range =>
     new vscode.Range(range.start.line, range.start.character, range.end.line, range.end.character);
   const inputWatcher = vscode.workspace.createFileSystemWatcher('**/{*.md,*.mdx,*.cs,*.csproj,*.props,*.targets,*.yaml,*.yml,lithosharp.json}');
+  const isProject = (uri: vscode.Uri) => uri.fsPath.endsWith('.csproj') || nodePath.basename(uri.fsPath) === 'lithosharp.json';
 
   context.subscriptions.push(
+    { dispose: clearMcp },
     { dispose: () => { disposed = true; capabilityProbe?.abort(); capabilityProbe = undefined; lsp?.stop(); lsp = undefined; } },
     output,
     status,
@@ -1104,9 +1148,9 @@ export function activate(context: vscode.ExtensionContext): void {
     ...registerReferenceProviders({ensureClient: ensureLsp, active: () => !disposed,
       log: line => { if (!disposed) output.appendLine(line); }, showOutput: () => { if (!disposed) output.show(true); }}),
     inputWatcher,
-    inputWatcher.onDidChange(uri => { invalidateInput(uri, true); lsp?.watchedFileChanged(uri.toString(), 2); }),
-    inputWatcher.onDidCreate(uri => { invalidateInput(uri); lsp?.watchedFileChanged(uri.toString(), 1); }),
-    inputWatcher.onDidDelete(uri => { invalidateInput(uri); lsp?.watchedFileChanged(uri.toString(), 3); }),
+    inputWatcher.onDidChange(uri => { invalidateInput(uri, true); lsp?.watchedFileChanged(uri.toString(), 2); if (uri.fsPath.endsWith('.csproj')) void refresh(); }),
+    inputWatcher.onDidCreate(uri => { invalidateInput(uri); lsp?.watchedFileChanged(uri.toString(), 1); if (isProject(uri)) void refresh(); }),
+    inputWatcher.onDidDelete(uri => { invalidateInput(uri); lsp?.watchedFileChanged(uri.toString(), 3); if (isProject(uri)) void refresh(); }),
     vscode.window.onDidChangeActiveTextEditor(() => renderStatus()),
     vscode.commands.registerCommand('lithosharp.showStatus', async () => {
       output.appendLine(presentation().detail);
@@ -1366,8 +1410,9 @@ export function activate(context: vscode.ExtensionContext): void {
       await previews.openExternal(editor.document.uri.fsPath, keyOf(selected));
     }),
   );
-  void refresh();
+  const initialProjects = refresh();
   openExistingDocuments();
+  return initialProjects;
 }
 
 export function deactivate(): void {

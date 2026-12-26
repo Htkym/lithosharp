@@ -10,7 +10,7 @@
 
   <PropertyGroup Label="Package">
     <PackageId>LithoSharp</PackageId>
-    <Version>6.0.0</Version>
+    <Version>6.1.0</Version>
     <PackageVersion Condition="'$(PackageVersion)' == ''">$(Version)</PackageVersion>
     <Authors>Htkym</Authors>
     <Product>LithoSharp</Product>
@@ -57,6 +57,8 @@
   <ItemGroup>
     <Compile Include="../LithoSharp.Cards/CardLayout.cs" Link="Publishing/CardLayout.cs" />
     <Compile Include="../Shared/CSharp15Polyfills.cs" Link="Internal/CSharp15Polyfills.cs" />
+    <Compile Include="../Shared/FileStamp.cs" Link="Internal/FileStamp.cs" />
+    <Compile Include="../Shared/ApiProject.cs" Link="Internal/ApiProject.cs" />
     <Compile Include="../Shared/ChildProcess.cs" Link="Internal/ChildProcess.cs" />
     <Compile Include="../Shared/StaticApiGuards.cs" Link="Internal/StaticApiGuards.cs" />
     <Compile Include="../Shared/ContentInputPolicy.cs" Link="Content/ContentInputPolicy.cs" />

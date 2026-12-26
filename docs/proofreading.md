@@ -37,3 +37,9 @@ Keep reports outside the public site. They can contain source paths and excerpts
 ## Review a replacement with an entity
 
 In `A &amp; B`, the reader sees one ampersand where the source contains five characters. Use the preview to compare the exact original span with the proposed replacement. If the range crosses excluded markup, edit the source manually and run the check again.
+
+## Check a directory or a Git change
+
+Run `lithosharp proofread docs --git-diff main --python python --yomiyasu path/to/yomiyasu_lint.py --format sarif` to check tracked Markdown changes against a Git revision. Omit `--git-diff` to check the directory. The command combines findings in one report. Use a single file for edit previews.
+
+The local `.lithosharp/proofread-cache.json` stores results by source and script SHA-256, profile and protected terms. Keep this cache private.

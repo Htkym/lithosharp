@@ -150,6 +150,57 @@ test('untrusted build and serve commands never execute', async () => {
   }
 });
 
+test('MCP discovery sees distinct same-name projects when extension activation completes', async () => {
+  const fake = createFakeVscode();
+  fake.folders = [folder(fixturePath('multi'), 'suite')];
+  fake.isTrusted = true;
+  fake.settings['cliPath'] = process.execPath;
+  const subscriptions: { dispose(): void }[] = [];
+  try {
+    await loadExtension(fake).activate({ subscriptions } as never);
+    const provider = fake.mcpProviders.get('lithosharp')!;
+    const servers = await provider.provideMcpServerDefinitions({ isCancellationRequested: false });
+    assert.equal(new Set(servers.map(server => server.label)).size, 2);
+    assert.deepEqual(servers.map(server => server.args), ['a', 'b'].map(name => ['mcp', fixturePath('multi', name, 'site.csproj')]));
+  } finally {
+    for (const subscription of subscriptions) subscription.dispose();
+  }
+});
+
+test('MCP registration and configuration follow workspace trust and detected projects', async () => {
+  const fake = createFakeVscode();
+  const root = fixturePath('single');
+  fake.folders = [folder(root, 'single')];
+  fake.isTrusted = false;
+  fake.settings['cliPath'] = process.execPath;
+  const subscriptions: { dispose(): void }[] = [];
+  const copy = 'lithosharp.copyMcpConfiguration';
+  loadExtension(fake).activate({ subscriptions } as never);
+  try {
+    assert.equal(fake.mcpProviders.size, 0);
+    assert.equal(fake.commands.has(copy), false);
+    fake.isTrusted = true;
+    fake.trustListeners[0]!();
+    await waitForPreflight(() => fake.mcpProviders.has('lithosharp'));
+    const provider = fake.mcpProviders.get('lithosharp')!;
+    const [server] = await provider.provideMcpServerDefinitions({ isCancellationRequested: false });
+    assert.equal(server?.command, process.execPath);
+    assert.deepEqual(server?.args, ['mcp', path.join(root, 'app.csproj')]);
+    await fake.commands.get(copy)!();
+    assert.deepEqual(JSON.parse(fake.clipboard), {
+      servers: { lithosharp: { type: 'stdio', command: server.command, args: server.args } }
+    });
+    const pending = provider.provideMcpServerDefinitions({ isCancellationRequested: false });
+    fake.folders = [];
+    fake.folderListeners[0]!();
+    assert.deepEqual(await pending, []);
+    assert.equal(fake.mcpProviders.size, 0);
+    assert.equal(fake.commands.has(copy), false);
+  } finally {
+    for (const subscription of subscriptions) subscription.dispose();
+  }
+});
+
 test('configuration change refreshes the project state', async () => {
   const fake = createFakeVscode();
   fake.isTrusted = false;

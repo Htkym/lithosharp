@@ -7,7 +7,7 @@ English | [日本語](https://github.com/Htkym/lithosharp/blob/main/README.ja.md
 
 **LithoSharp is a static site generator for Markdown and .NET API documentation.** Build a searchable documentation site with `lithosharp.json` and a directory of Markdown files. The native CLI checks links and headings, then writes static HTML, a sitemap and Markdown for AI assistants. A Markdown-only site needs no C# project, Node.js or application server.
 
-This guide targets **LithoSharp 6.0.0** with **Syntamark 4.0.1**. Check [installation options](https://github.com/Htkym/lithosharp/blob/main/docs/distribution.md) for availability or [upgrade from v5](https://github.com/Htkym/lithosharp/blob/main/docs/migration-6.0.md).
+This guide targets **LithoSharp 6.1.0** with **Syntamark 4.0.1**. Check [installation options](https://github.com/Htkym/lithosharp/blob/main/docs/distribution.md) for availability or [upgrade from v5](https://github.com/Htkym/lithosharp/blob/main/docs/migration-6.0.md).
 
 | I want to… | Start here |
 | --- | --- |
@@ -21,7 +21,7 @@ This guide targets **LithoSharp 6.0.0** with **Syntamark 4.0.1**. Check [install
 Use the native `lithosharp` executable for Markdown, or install the .NET tool with the .NET 10 or 11 SDK. The example uses a local .NET tool.
 
 ```sh
-dotnet tool install LithoSharp.Tool --version 6.0.0 --tool-path .tools
+dotnet tool install LithoSharp.Tool --version 6.1.0 --tool-path .tools
 .tools/lithosharp init Guide
 .tools/lithosharp build Guide
 .tools/lithosharp serve Guide --port 4317
@@ -56,6 +56,10 @@ Add `"api": { "projects": ["../src/Library/Library.csproj"] }` to the configurat
 
 The guide and API pages link to each other when an article declares `sharpdeps.symbols` or mentions a known type in inline code. A [typed collection](https://github.com/Htkym/lithosharp/blob/main/docs/typed-markdown-collections.md) can also supply pages and navigation through a C# factory.
 
+For an OpenAPI 3 document, set `"api": { "openapi": ["spec/store.json"] }`. Refer to operations and schemas by ID, for example `O:GET /items` or `S:Item`. Run `lithosharp api-diff Guide --baseline previous.json` to locate articles and lines affected by a change.
+
+For an English and Japanese site, run `lithosharp translation verify Guide --strict` to find missing translations and differences in headings, examples and symbols. The [CLI guide](https://github.com/Htkym/lithosharp/blob/main/docs/cli.md) shows how to set up sidebar groups and language links.
+
 ## Choose the integration
 
 | Distribution | Use |
@@ -70,13 +74,15 @@ Local search opens the matching section and supports Japanese terms. Larger site
 
 ## Find LithoSharp documentation with an AI assistant
 
+To query a built site, configure your MCP client to launch `lithosharp mcp Guide/dist`. Clients that support Skills over MCP can load `lithosharp-query` to find a section or check an API declaration. See [local MCP queries](https://github.com/Htkym/lithosharp/blob/main/docs/agent-ready.md).
+
 Start with the [documentation map](https://github.com/Htkym/lithosharp/blob/main/docs/README.md) in this repository. On the [published site](https://htkym.github.io/lithosharp/), use [llms.txt](https://htkym.github.io/lithosharp/llms.txt) to browse Markdown links or [llms-index.json](https://htkym.github.io/lithosharp/llms-index.json) to select an article by `title` or `headings`. On this site, look up API names such as `WebsiteExamples.HasPublishedVersion` in `title`. Check the version on the published site when working from a development branch.
 
 For example, to answer “How do I validate a site without replacing it?”, find [CLI and site factories](https://htkym.github.io/lithosharp/reference/en/cli/index.md) in the index, fetch its `url` and look up `build MyDocs --dry-run`. Cite the guide and the matching section. The index includes `bytes` and `estimatedTokens` so a client can choose individual pages before loading the entire `llms-full.txt` export.
 
 Your own sites publish the same files by default. Set `"agentReady": false` to omit them. Review the Markdown output before deploying.
 
-Enable `"okf": true` for a separate knowledge bundle. When importing an existing [Open Knowledge Format bundle](https://github.com/Htkym/lithosharp/blob/main/docs/open-knowledge-format.md), declare `okf_version: "0.2"` or `okf_version: "0.3"` in the root `index.md`. Review auxiliary files and the publication policy before serving a bundle.
+Enable `"okf": true` for a separate OKF 0.3 knowledge bundle. When importing an existing [Open Knowledge Format bundle](https://github.com/Htkym/lithosharp/blob/main/docs/open-knowledge-format.md), declare `okf_version: "0.2"` or `okf_version: "0.3"` in the root `index.md`. Review auxiliary files and the publication policy before serving a bundle.
 
 ## More examples
 

@@ -5,6 +5,30 @@ import path from 'node:path';
 import os from 'node:os';
 import {compileSite, getRetainedCacheMetrics, analyzeMdx, extractRegion, unwrapMdxCodeBlocks, highlight} from '../compiler.mjs';
 import {createHash} from 'node:crypto';
+import {render} from '../render.mjs';
+
+test('preview reuses the worker runtime but rebuilds edited project components', async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'lithosharp-mdx-preview-'));
+  try {
+    const root = path.join(dir, 'source');
+    await mkdir(root);
+    const source = "import Widget from './Widget.jsx'\n\n<Widget />\n";
+    await writeFile(path.join(root, 'intro.mdx'), source);
+    async function update(text) {
+      await writeFile(path.join(root, 'Widget.jsx'), 'export default function Widget(){return <button>' + text + '</button>}');
+      const workRoot = await mkdtemp(path.join(dir, 'worker-'));
+      return render({root, workRoot, basePath: '/', pages: {intro: 'intro.mdx'}, sources: {'intro.mdx': source},
+        siblings: [{source: 'intro.mdx', url: '/intro.html', title: 'Intro'}], measure: true});
+    }
+    const first = await update('InitialMarker');
+    const changed = await update('UpdatedMarker');
+    assert.ok(changed.metrics.workMetrics.browserBuildInvocations < first.metrics.workMetrics.browserBuildInvocations);
+    assert.match(JSON.stringify(changed.pages[0].nodes), /UpdatedMarker/);
+    const scripts = changed.assets.filter(a => a.path.endsWith('.js')).map(a => Buffer.from(a.bytes, 'base64').toString()).join('\n');
+    assert.ok(scripts.includes('UpdatedMarker'));
+    assert.ok(!scripts.includes('InitialMarker'));
+  } finally { await rm(dir, {recursive: true, force: true}); }
+});
 
 test('official MDX produces server HTML and shared browser assets without unused exports', async () => {
   const root = await mkdtemp(path.join(os.tmpdir(), 'lithosharp-mdx-check-'));

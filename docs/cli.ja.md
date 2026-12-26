@@ -73,3 +73,42 @@ public sealed class ManualFactory : ISiteFactory
 ```
 
 各コマンドの終了コードを確認してから次へ進みます。ツールのバージョンはインストールした製品を、`schemaVersion` は応答形式を示します。`deploy.json` は `MyDocs/dist/` の外に置き、公開用のビルドが成功したときだけ使います。
+
+## サイトを設定する
+
+`lithosharp.json` に OpenAPI 3 の JSON ファイル、表示順に並べたサイドバーのグループ、言語別のプレフィックスを指定します。ファイルはプロジェクトからの相対パスで指定します。空のプレフィックスは、ほかの言語に属さないページに対応します。
+
+```json
+{
+  "api": { "openapi": ["spec/store.json"] },
+  "sidebar": [
+    { "title": "Start", "pages": ["guide.md"] },
+    { "title": "API", "prefix": "api", "collapsed": true }
+  ],
+  "locales": [
+    { "code": "en", "label": "English", "prefix": "" },
+    { "code": "ja", "label": "日本語", "prefix": "ja/" }
+  ],
+  "okf": true
+}
+```
+
+`guide.md` と `ja/guide.md` が両方あるページには、言語切替と `hreflang` リンクが表示されます。`sharpdeps.symbols` またはインラインコードに、操作を表す `O:GET /items` やスキーマを表す `S:Item` を指定できます。外部参照はビルド前に JSON ファイルにまとめてください。
+
+## ドキュメントの変更を検査する
+
+| コマンド | 目的 |
+| --- | --- |
+| `build MyDocs --verify-hashes` | タイムスタンプが変わらない場合も、入出力のバイト列を検査します。 |
+| `build MyDocs --no-build` | MSBuild を起動せず、既存の Release アセンブリと XML コメントを読みます。 |
+| `mcp MyDocs/dist --max-tokens 4000` | 生成済みの Agent Ready サイトを標準入出力で提供します。 |
+| `translation status MyDocs --format json` | 英日原稿の更新状況と構造を比較します。 |
+| `translation record MyDocs` | 確認した原文と訳文の SHA-256 を対にして記録します。 |
+| `translation verify MyDocs --strict` | 訳文の更新漏れ、欠落、構造の不一致をエラーにします。 |
+| `proofread docs --git-diff main --python python --yomiyasu lint.py` | 変更された Markdown をローカルの Yomiyasu スクリプトで校正します。 |
+| `api-diff MyDocs --baseline previous.dll --fail-on-breaking` | 破壊的変更の影響を受ける記事を探します。 |
+| `test-examples MyDocs --filter "guide*.md" --timeout-seconds 30` | 信頼できる原稿のうち、実行対象に指定したコード例を検査します。 |
+
+各コマンドの先頭に `lithosharp` を付けます。翻訳検査の既定値は `--source-locale en --target-locale ja` です。言語別のプレフィックスを使わない場合は、`guide.md` と `guide.ja.md` を対にします。記録先を `.lithosharp/translation-reviews.json` から変更するには `--ledger` を指定します。記録前に訳文を確認してください。
+
+`LSTR001` は訳文の欠落または確認後の原文だけの変更を、`LSTR002` は見出しの階層や明示 ID の不一致を報告します。どちらも `--strict` でエラーになります。コードフェンスの属性（`LSTR003`）と API シンボル（`LSTR004`）の不一致は常にエラーです。機械処理には `--format json` または `--format sarif` を指定します。

@@ -9,7 +9,7 @@ C# のコンテンツスキーマと生成された参照をコンパイル時�
 `LithoSharp` に Analyzer、Generator、CodeFix が同梱されています。利用するプロジェクトの `ItemGroup` に次の参照を追加してください。
 
 ```xml
-<PackageReference Include="LithoSharp" Version="6.0.0" />
+<PackageReference Include="LithoSharp" Version="6.1.0" />
 ```
 
 ## 解析の範囲
@@ -105,4 +105,4 @@ Error：一意に選ばれた同じ最新の Closed な生成カタログ内で�
 
 ## v6 の導入を確認する
 
-`LithoSharp` 6.0.0 を参照するとアナライザーも導入されます。旧版の個別参照を外し、利用側のプロジェクトを復元してビルドします。期待した診断が出ないときは、スキーマを変える前に `AdditionalFiles` のメタデータと規則の重大度を確認してください。
+`LithoSharp` 6.1.0 を参照するとアナライザーも導入されます。旧版の個別参照を外し、利用側のプロジェクトを復元してビルドします。期待した診断が出ないときは、スキーマを変える前に `AdditionalFiles` のメタデータと規則の重大度を確認してください。

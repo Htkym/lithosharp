@@ -1,6 +1,6 @@
 ---
 title: Open Knowledge Format
-supported_version: "6.0"
+supported_version: "6.1"
 ---
 
 Open Knowledge Format（OKF）のバンドルでは、概念、出典、メタデータを Markdown で記述します。公開前にローカルのバンドルを検査できます。

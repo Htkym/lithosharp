@@ -48,3 +48,17 @@ MDX ワーカーは構造化した本文を返します。操作例やコード�
 ## AI クライアントが読むファイルを選ぶ
 
 記事名とリンクの一覧には `llms.txt` を使います。特定の見出しや API について調べるときは、[JSON 索引を検索](agent-ready-metadata.ja.md)して該当する Markdown だけを取得します。オフラインで全文を使う場合は `llms-full.txt` をビルドのバージョンと一緒に保存します。
+
+## MCP でローカルサイトを検索する
+
+標準入出力で通信するサーバーとして `lithosharp mcp MyDocs/dist --max-tokens 4000` を起動します。生成した索引、検索チャンク、Markdown ミラーは一緒に保管してください。`search_docs` で日本語の複合語や API 名を検索し、結果の URL とアンカーを `get_section` に渡すと該当箇所を読めます。`get_api_symbol` には `M:Store.Cart.Clear` や `O:GET /items` などの ID を指定します。
+
+生成済みサイトの参照に SDK は不要です。信頼できるプロジェクトでコンパイラを導入済みなら、`lithosharp mcp MyDocs --allow-compile` で `verify_csharp_snippet` を有効にできます。コード例は実行せず、コンパイラの診断を返します。プロジェクトの評価や MDX の描画ではプロジェクト内のコードが動く場合があるため、信頼できない原稿には生成済みサイトを使ってください。
+
+### Skills over MCP で記事を調べる
+
+[Skills over MCP](https://modelcontextprotocol.io/extensions/skills/overview) に対応したクライアントは、`skills/list` または `skills/get` で `skill://lithosharp-query/SKILL.md` を取得対象として確認できます。`resources/read` は CLI に同梱したスキル本文と API の参照資料だけを返します。プロジェクトにある同名ファイルは配信しません。クライアントで読み込みを許可する前に、接続先とスキルの内容を確認してください。
+
+たとえば「レイアウトを作る手順を出典付きで教えて」と尋ねるときは、`search_docs` で「レイアウト作成」を検索し、該当する URL をアンカーごと `get_section` に渡します。シグネチャを調べる場合は、オーバーロードを区別できる完全なドキュメント ID を `get_api_symbol` に渡します。
+
+スキル配信に未対応のクライアントでも、MCP のツールは直接使えます。ローカルのスキルを読み込める場合は、ネイティブ版の ZIP から `skills/lithosharp-query` をフォルダーごとクライアントのスキル用ディレクトリにコピーします。

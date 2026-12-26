@@ -15,7 +15,7 @@ Docs の描画に使うパーサーは Syntamark 4.0.1 です。見出し、リ�
 C# プロジェクトでは、名前付きのコンポーネントに属性値を渡せます。公式サイトでは次のように指定しています。
 
 ```markdown
-:::component name="version-badge" version="6.0"
+:::component name="version-badge" version="6.1"
 :::
 ```
 

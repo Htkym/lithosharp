@@ -7,6 +7,8 @@
     <IsPackable>false</IsPackable>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../Shared/FileStamp.cs" Link="Internal/FileStamp.cs" />
+    <Compile Include="../Shared/ApiProject.cs" Link="Internal/ApiProject.cs" />
     <Compile Include="../Shared/ChildProcess.cs" Link="Internal/ChildProcess.cs" />
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.13.0" />
   </ItemGroup>

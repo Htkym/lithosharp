@@ -9,7 +9,7 @@ cd samples/LithoSharp.Sample
 dotnet run -c Release -f net10.0
 ```
 
-`content/` の原稿を編集すると、ビルド時に HTML、ソーシャルカード、Markdown 版の各ページを `dist/` に生成します。LithoSharp 6.0.0 で変更をプレビューする場合は、サンプルのディレクトリで次のコマンドを実行します。
+`content/` の原稿を編集すると、ビルド時に HTML、ソーシャルカード、Markdown 版の各ページを `dist/` に生成します。LithoSharp 6.1.0 で変更をプレビューする場合は、サンプルのディレクトリで次のコマンドを実行します。
 
 ```sh
 lithosharp build LithoSharp.Sample.csproj

@@ -60,6 +60,7 @@ internal sealed record CandidateSite(CandidatePage[] Pages, ServedRoute[] Routes
             OutputDir = Path.GetFullPath(config.CandidateOutputDirectory),
             Renderer = new MdxRenderer(config.WorkerDirectory) { ObserveWorker = Observe }
         };
+        await using var renderer = site.Renderer as IAsyncDisposable;
         var build = await new SiteBuild(mdx: site.Renderer).RunAsync(
             new(Path.Combine(root, "lithosharp.json"), Definition: site), CancellationToken.None);
         var routes = build.Files.Select(path => FromOutput(path, config.BaseUrl)).ToArray();

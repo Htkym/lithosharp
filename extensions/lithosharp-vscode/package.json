@@ -2,7 +2,7 @@
   "name": "lithosharp",
   "displayName": "LithoSharp for VS Code",
   "description": "Markdown/MDX project detection and trusted CLI control for LithoSharp sites.",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "publisher": "htkym",
   "repository": {
     "type": "git",
@@ -24,6 +24,7 @@
     "onLanguage:markdown",
     "onLanguage:mdx",
     "onCommand:lithosharp.selectProject",
+    "onCommand:lithosharp.copyMcpConfiguration",
     "onCommand:lithosharp.showStatus",
     "onCommand:lithosharp.build",
     "onCommand:lithosharp.validate",
@@ -43,7 +44,18 @@
   ],
   "main": "./out/src/extension.js",
   "contributes": {
+    "mcpServerDefinitionProviders": [
+      {
+        "id": "lithosharp",
+        "label": "LithoSharp"
+      }
+    ],
     "commands": [
+      {
+        "command": "lithosharp.copyMcpConfiguration",
+        "title": "LithoSharp: Copy MCP Server Configuration",
+        "enablement": "isWorkspaceTrusted && lithosharp.hasMcpProject"
+      },
       {
         "command": "lithosharp.previewMarkdownRename",
         "title": "LithoSharp: Preview Markdown Rename"

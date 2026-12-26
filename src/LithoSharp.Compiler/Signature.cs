@@ -31,8 +31,14 @@ internal static class Signature
             _ => null
         };
         var result = signature is null ? symbol.ToDisplayString(Fallback) : Format(signature);
+        if (declaration is null && symbol is INamedTypeSymbol named)
+        {
+            var modifier = named.IsStatic ? "static " : named.TypeKind != TypeKind.Class ? "" :
+                named.IsAbstract ? "abstract " : named.IsSealed ? "sealed " : "";
+            result = "public " + modifier + result;
+        }
         if (symbol.ContainingType is { IsExtension: true } extension
-            && extension.DeclaringSyntaxReferences.First().GetSyntax() is ExtensionBlockDeclarationSyntax block)
+            && extension.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax() is ExtensionBlockDeclarationSyntax block)
             result = $"{Format(Header(block))}\n{{\n    {result.Replace("\n", "\n    ")}\n}}";
         return result;
     }
@@ -56,8 +62,11 @@ internal static class Signature
 
     private static readonly SymbolDisplayFormat Fallback = new(
         genericsOptions: SymbolDisplayGenericsOptions.IncludeTypeParameters | SymbolDisplayGenericsOptions.IncludeTypeConstraints,
-        memberOptions: SymbolDisplayMemberOptions.IncludeParameters | SymbolDisplayMemberOptions.IncludeType | SymbolDisplayMemberOptions.IncludeAccessibility,
-        parameterOptions: SymbolDisplayParameterOptions.IncludeType | SymbolDisplayParameterOptions.IncludeName | SymbolDisplayParameterOptions.IncludeParamsRefOut,
+        kindOptions: SymbolDisplayKindOptions.IncludeTypeKeyword,
+        memberOptions: SymbolDisplayMemberOptions.IncludeParameters | SymbolDisplayMemberOptions.IncludeType
+            | SymbolDisplayMemberOptions.IncludeAccessibility | SymbolDisplayMemberOptions.IncludeModifiers | SymbolDisplayMemberOptions.IncludeConstantValue,
+        parameterOptions: SymbolDisplayParameterOptions.IncludeType | SymbolDisplayParameterOptions.IncludeName
+            | SymbolDisplayParameterOptions.IncludeParamsRefOut | SymbolDisplayParameterOptions.IncludeDefaultValue | SymbolDisplayParameterOptions.IncludeExtensionThis,
         propertyStyle: SymbolDisplayPropertyStyle.ShowReadWriteDescriptor,
         miscellaneousOptions: SymbolDisplayMiscellaneousOptions.UseSpecialTypes | SymbolDisplayMiscellaneousOptions.IncludeNullableReferenceTypeModifier);
 }

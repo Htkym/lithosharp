@@ -1,6 +1,6 @@
 ---
 title: API リファレンス
-supported_version: "6.0"
+supported_version: "6.1"
 ---
 
 `api.projects` に .NET プロジェクトを指定すると、コンパイラーが公開シンボルとコンパイラー生成の XML を読み取ります。メソッドのオーバーロードは 1 ページにまとまり、シグネチャごとにアンカーが付きます。
@@ -29,3 +29,9 @@ API の生成には SDK と、対象プロジェクトへのアクセスが必�
 ## 生成されたリファレンスの確認
 
 ガイドからオーバーロードのあるメソッドに移動して個々のシグネチャを選び、ガイドに戻るリンクも確認します。[コード例の検証手順](/reference/ja/code-example-verification/)では、API を呼ぶ C# のコードをコンパイルする方法を説明しています。
+
+## OpenAPI と変更の影響
+
+`lithosharp.json` の `api.openapi` に OpenAPI 3 の JSON を指定します。操作は `O:GET /items`、スキーマは `S:Item` などの ID でガイドから参照できます。
+
+`lithosharp api-diff --baseline previous.json --format markdown` で、変更箇所と影響を受ける記事を確認できます。.NET ライブラリを比較するときは、以前の DLL または NuGet パッケージを指定します。

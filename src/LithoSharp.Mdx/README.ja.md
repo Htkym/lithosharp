@@ -5,7 +5,7 @@
 `DocsSite` で、信頼できる MDX と React を描画するには `MdxRenderer` を使います。通常の Markdown は引き続き Syntamark 4.0.1 で処理します。
 
 ```sh
-dotnet add package LithoSharp.Mdx --version 6.0.0
+dotnet add package LithoSharp.Mdx --version 6.1.0
 lithosharp restore-mdx path/to/worker
 ```
 
@@ -18,3 +18,5 @@ C# ファクトリでは `Renderer = new MdxRenderer(workerDirectory)` と指定
 ## MDX が必要なページを選ぶ
 
 通常のガイドは `.md` のままにし、コンポーネントの取り込みや JSX が必要なページを `.mdx` にします。初回配信時は [MDX サンプル](https://github.com/Htkym/lithosharp/blob/main/samples/LithoSharp.MdxSample/README.ja.md)の静的ページとカウンターのあるページを比較し、スクリプトの読み込み後に操作を試してください。
+
+C# から直接 `MdxRenderer` を使う場合は、`await using var renderer = new MdxRenderer(workerDirectory);` と宣言し、ビルドが終わるまで保持してください。`ISiteFactory` で作ったレンダラーを CLI に返すときは、ファクトリを抜ける時点で破棄しないでください。

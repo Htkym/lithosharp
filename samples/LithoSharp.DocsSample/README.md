@@ -13,7 +13,7 @@ cd samples/LithoSharp.DocsSample
 dotnet run -c Release -f net10.0
 ```
 
-Open `dist/` to inspect the output. From the sample directory you can also use LithoSharp 6.0.0 to build and preview the same factory.
+Open `dist/` to inspect the output. From the sample directory you can also use LithoSharp 6.1.0 to build and preview the same factory.
 
 ```sh
 lithosharp build LithoSharp.DocsSample.csproj

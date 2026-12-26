@@ -9,7 +9,7 @@ LithoSharp checks C# content schemas and generated references at compile time. T
 The `LithoSharp` package includes the analyzer, source generator and IDE code fixes. Add this reference to the consuming project's `ItemGroup`.
 
 ```xml
-<PackageReference Include="LithoSharp" Version="6.0.0" />
+<PackageReference Include="LithoSharp" Version="6.1.0" />
 ```
 
 ## Analysis scope
@@ -105,4 +105,4 @@ Enable `RequireStaticCoverage` with `dotnet_diagnostic.LSA9001.severity = error`
 
 ## Check the v6 installation
 
-A consumer that references `LithoSharp` 6.0.0 already has the analyzer. Remove the old standalone reference, restore and build the consuming project. For a missing diagnostic, check the file's `AdditionalFiles` metadata and the rule's configured severity before changing the schema.
+A consumer that references `LithoSharp` 6.1.0 already has the analyzer. Remove the old standalone reference, restore and build the consuming project. For a missing diagnostic, check the file's `AdditionalFiles` metadata and the rule's configured severity before changing the schema.

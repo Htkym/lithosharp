@@ -12,7 +12,7 @@
 title: 準備
 locale: ja
 status: Published
-supported_version: "6.0"
+supported_version: "6.1"
 ```
 
 モデルを[生成対象のコレクション](source-generators.ja.md)に含め、公開と下書きの両方をテストします。ヘッダーを変換できなかった場合は、ローダーの診断を報告し、コレクションを使う前に処理を停止します。
@@ -25,4 +25,4 @@ supported_version: "6.0"
 
 ## 下書きを公開するときの検査
 
-下書きの検査用原稿では `supported_version` を省きます。`status` だけを `Published` に変え、必須項目の不足が報告されることを確認します。`supported_version: "6.0"` を加えて再ビルドすれば、条件付きの検証と翻訳やルートのエラーを切り分けられます。
+下書きの検査用原稿では `supported_version` を省きます。`status` だけを `Published` に変え、必須項目の不足が報告されることを確認します。`supported_version: "6.1"` を加えて再ビルドすれば、条件付きの検証と翻訳やルートのエラーを切り分けられます。

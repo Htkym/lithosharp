@@ -67,13 +67,15 @@ internal enum DocumentTranslationReviewState
 internal sealed class DocumentTranslationReviewResult
 {
     private DocumentTranslationReviewResult(DocumentKey source, DocumentKey translation, DocumentTranslationReviewState state,
-        DocumentRevision? sourceRevision, DocumentRevision? translationRevision)
+        DocumentRevision? sourceRevision, DocumentRevision? translationRevision, DocumentTranslationReview? review)
     {
         Source = source;
         Translation = translation;
         State = state;
         SourceRevision = sourceRevision;
         TranslationRevision = translationRevision;
+        SourceOnlyChanged = state == DocumentTranslationReviewState.SourceChanged
+            && translationRevision!.ContentHash == review!.Translation.ContentHash;
         if (state != DocumentTranslationReviewState.Current)
         {
             Diagnostic = new("LSDOC203", SiteDiagnosticSeverity.Warning,
@@ -89,6 +91,58 @@ internal sealed class DocumentTranslationReviewResult
     public DocumentRevision? SourceRevision { get; }
     public DocumentRevision? TranslationRevision { get; }
     public SiteDiagnostic? Diagnostic { get; }
+    internal bool SourceOnlyChanged { get; }
+
+    internal IEnumerable<SiteDiagnostic> Verify(GuidePage original, GuidePage? translated, string targetPath, bool strict)
+    {
+        var warning = strict ? SiteDiagnosticSeverity.Error : SiteDiagnosticSeverity.Warning;
+        if (translated is null)
+        {
+            yield return Issue("LSTR001", warning, "Missing translation.");
+            yield break;
+        }
+        if (SourceOnlyChanged)
+            yield return Issue("LSTR001", warning, "The source changed after review but the translation did not.");
+
+        var sourceHeadings = original.Headings.OrderBy(h => h.Key.Span.Start).ToArray();
+        var targetHeadings = translated.Headings.OrderBy(h => h.Key.Span.Start).ToArray();
+        var heading = 0;
+        while (heading < sourceHeadings.Length && heading < targetHeadings.Length
+            && sourceHeadings[heading].Value.Level == targetHeadings[heading].Value.Level)
+            heading++;
+        if (heading != sourceHeadings.Length || heading != targetHeadings.Length)
+            yield return Issue("LSTR002", warning, $"Heading {heading + 1} has a different level or is missing.",
+                heading < targetHeadings.Length ? Line(targetHeadings[heading].Key.Span.Start) : null);
+        else if (!original.Headings.Values.Where(h => h.Explicit).Select(h => h.Id).ToHashSet(StringComparer.Ordinal)
+            .SetEquals(translated.Headings.Values.Where(h => h.Explicit).Select(h => h.Id)))
+            yield return Issue("LSTR002", warning, "Explicit heading IDs differ.");
+
+        var expected = original.Document!.Fences;
+        var actual = translated.Document!.Fences;
+        var index = 0;
+        while (index < expected.Count && index < actual.Count && Fence(expected[index].Info) == Fence(actual[index].Info))
+            index++;
+        if (index != expected.Count || index != actual.Count)
+            yield return Issue("LSTR003", SiteDiagnosticSeverity.Error,
+                $"Code fence {index + 1} differs in language, verify, file or region, or is missing.",
+                index < actual.Count ? Line(actual[index].RawSpan.Start) : null);
+        if (!original.Symbols.ToHashSet(StringComparer.Ordinal).SetEquals(translated.Symbols))
+            yield return Issue("LSTR004", SiteDiagnosticSeverity.Error, "The sharpdeps.symbols sets differ.");
+
+        int Line(int offset) => translated.Document!.Coordinates.GetLinePosition(offset).Line + translated.FirstLine - 1;
+
+        SiteDiagnostic Issue(string id, SiteDiagnosticSeverity severity, string message, int? line = null) =>
+            new(id, severity, message, new SiteSourceLocation(targetPath, line), "translation", [new SiteSourceLocation(original.Path)]);
+
+        static (string Language, bool Verify, string? File, string? Region) Fence(string? info)
+        {
+            var header = info?.Trim() ?? "";
+            var language = header.Split((char[]?)null, 2, StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? "";
+            var options = CompilerBridge.FenceOption().Matches(header);
+            string? Option(string name) => options.FirstOrDefault(m => m.Groups[1].Value == name)?.Groups[2].Value.Trim('"', '\'');
+            return (language.ToLowerInvariant(), CompilerBridge.VerifyHeader().IsMatch(header), Option("file") ?? Option("source"), Option("region"));
+        }
+    }
 
     /// <summary>Assesses declared relationships without advancing review hashes or executing code.</summary>
     /// <remarks>An incomplete snapshot cannot establish that a document is missing.</remarks>
@@ -109,16 +163,22 @@ internal sealed class DocumentTranslationReviewResult
             snapshot.TryGetValue(source, out var sourceRevision);
             snapshot.TryGetValue(translation, out var translationRevision);
             recorded.TryGetValue(translation, out var review);
-            var state = sourceRevision is null || translationRevision is null
-                ? !isComplete ? DocumentTranslationReviewState.Unavailable
-                    : sourceRevision is null ? DocumentTranslationReviewState.SourceMissing : DocumentTranslationReviewState.TranslationMissing
-                : review is null ? DocumentTranslationReviewState.Unreviewed
-                : review.Source.Key != source ? DocumentTranslationReviewState.SourceReassigned
-                : review.Source.ContentHash != sourceRevision.ContentHash ? DocumentTranslationReviewState.SourceChanged
-                : review.Translation.ContentHash != translationRevision.ContentHash ? DocumentTranslationReviewState.TranslationChanged
-                : DocumentTranslationReviewState.Current;
-            results.Add(new(source, translation, state, sourceRevision, translationRevision));
+            results.Add(InspectPair(source, translation, sourceRevision, translationRevision, review, isComplete));
         }
         return new ReadOnlyCollection<DocumentTranslationReviewResult>(results);
+    }
+
+    internal static DocumentTranslationReviewResult InspectPair(DocumentKey source, DocumentKey translation,
+        DocumentRevision? sourceRevision, DocumentRevision? translationRevision, DocumentTranslationReview? review, bool isComplete)
+    {
+        var state = sourceRevision is null || translationRevision is null
+            ? !isComplete ? DocumentTranslationReviewState.Unavailable
+                : sourceRevision is null ? DocumentTranslationReviewState.SourceMissing : DocumentTranslationReviewState.TranslationMissing
+            : review is null ? DocumentTranslationReviewState.Unreviewed
+            : review.Source.Key != source ? DocumentTranslationReviewState.SourceReassigned
+            : review.Source.ContentHash != sourceRevision.ContentHash ? DocumentTranslationReviewState.SourceChanged
+            : review.Translation.ContentHash != translationRevision.ContentHash ? DocumentTranslationReviewState.TranslationChanged
+            : DocumentTranslationReviewState.Current;
+        return new(source, translation, state, sourceRevision, translationRevision, review);
     }
 }

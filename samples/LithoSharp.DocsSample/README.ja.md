@@ -13,7 +13,7 @@ cd samples/LithoSharp.DocsSample
 dotnet run -c Release -f net10.0
 ```
 
-生成結果は `dist/` にあります。サンプルのディレクトリで LithoSharp 6.0.0 を使うと、同じファクトリでビルドとプレビューができます。
+生成結果は `dist/` にあります。サンプルのディレクトリで LithoSharp 6.1.0 を使うと、同じファクトリでビルドとプレビューができます。
 
 ```sh
 lithosharp build LithoSharp.DocsSample.csproj

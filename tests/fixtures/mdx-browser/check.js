@@ -13,6 +13,7 @@ export async function noJavaScript(page, origin) {
     ['Count 10','Count 20','Count 30','Count 40','Count 50']);
   await page.goto(origin + '/guide/live/');
   assert.ok(await page.getByText('A counter starts at one. Run to try it.').isVisible());
+  assert.match(await page.locator('.mdx-mermaid pre code').innerText(), /Isolated frame/);
   return {panels: 'visible', ordinaryLinks: 'passed', serverRenderedIslands: 5};
 }
 

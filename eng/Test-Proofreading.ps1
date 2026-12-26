@@ -65,4 +65,38 @@ $codeOnly = Join-Path $EvidenceDirectory 'code.md'
 [IO.File]::WriteAllText($codeOnly, '```text' + "`nnot prose`n" + '```' + "`n")
 $notRun = Invoke-Proofread @($codeOnly, '--python', 'missing-python', '--yomiyasu', (Join-Path $EvidenceDirectory 'missing.py')) 1
 if ($notRun.wasRun -or $notRun.state -ne 'NotRun') { throw 'A document with no selected prose tried to execute a proofreader.' }
-Write-Host "Actual Yomiyasu mapping, explicit preview and optional-environment acceptance passed. Evidence: $EvidenceDirectory"
+$repository = Join-Path $EvidenceDirectory 'repository'
+$docs = Join-Path $repository 'docs'
+$null = New-Item -ItemType Directory -Path (Join-Path $docs 'nested') -Force
+$first = Join-Path $docs 'first.md'
+$second = Join-Path $docs 'nested/日本語 file.md'
+foreach ($file in $first, $second, (Join-Path $docs 'skip.txt'), (Join-Path $repository 'outside.md')) {
+    [IO.File]::WriteAllText($file, '# 見出し😀')
+}
+git -C $repository init -q
+if ($LASTEXITCODE) { throw 'Could not initialize the proofreading fixture.' }
+git -C $repository add -- .
+if ($LASTEXITCODE) { throw 'Could not index the proofreading fixture.' }
+$tree = git -C $repository write-tree
+if ($LASTEXITCODE) { throw 'Could not capture the proofreading baseline.' }
+$batch = Invoke-Proofread (@($docs) + $options) 0
+if ($batch.files.Count -ne 2 -or $batch.files.cacheHit -contains $true -or
+    $batch.diagnostics.location.filePath -notcontains $first -or $batch.diagnostics.location.filePath -notcontains $second) {
+    throw 'Identical prose must map to both source files without including unrelated paths.'
+}
+$cachedOptions = $options.Clone()
+$cachedOptions[1] = 'missing-python'
+$cached = Invoke-Proofread (@($docs) + $cachedOptions) 0 'sarif'
+if ($cached.runs.Count -ne 1 -or $cached.runs[0].results.Count -ne $batch.diagnostics.Count) {
+    throw 'The cached SARIF run must include both files without launching Python.'
+}
+foreach ($file in $second, (Join-Path $docs 'skip.txt'), (Join-Path $repository 'outside.md')) {
+    [IO.File]::WriteAllText($file, '# 新しい見出し😀')
+}
+$diff = Invoke-Proofread (@($docs, '--git-diff', $tree) + $options) 0
+if ($diff.files.Count -ne 1 -or $diff.files[0].sourceId -cne $second -or $diff.files[0].cacheHit) {
+    throw 'The Git diff must select only changed Markdown under the requested directory.'
+}
+$protected = Invoke-Proofread (@($docs, '--protect', '見出し') + $options) 0
+if ($protected.files.cacheHit -contains $true) { throw 'Protected terms must invalidate the proofreading cache.' }
+Write-Host "Actual Yomiyasu mapping, preview, cache and Git diff checks passed. Evidence: $EvidenceDirectory"

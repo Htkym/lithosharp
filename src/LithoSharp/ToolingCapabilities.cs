@@ -156,6 +156,24 @@ internal static class ToolingCapabilities
             SourceRouteLookup, ToolingContractMaturity.Stable, ToolingContracts.CurrentSchemaVersion,
             "Source to route lookup that keeps project, collection and variant identity and returns every candidate route instead of guessing one.",
             [StageProjectResolution]),
+        new ToolingCapability(
+            "mcp-stdio", ToolingContractMaturity.Stable, ToolingContracts.CurrentSchemaVersion,
+            "Search local documentation and inspect API symbols over MCP stdio. Compilation requires explicit opt-in.", ["mcp"]),
+        new ToolingCapability(
+            "openapi-reference", ToolingContractMaturity.Stable, ToolingContracts.CurrentSchemaVersion,
+            "Generate reference pages from bundled OpenAPI 3 JSON files.", ["api.openapi"]),
+        new ToolingCapability(
+            "translation-verification", ToolingContractMaturity.Stable, ToolingContracts.CurrentSchemaVersion,
+            "Check source and translation revisions, headings, code fences and symbol sets.", ["translation"]),
+        new ToolingCapability(
+            "api-diff", ToolingContractMaturity.Stable, ToolingContracts.CurrentSchemaVersion,
+            "Compare API contracts and list affected guides and examples.", ["api-diff"]),
+        new ToolingCapability(
+            "test-examples", ToolingContractMaturity.Stable, ToolingContracts.CurrentSchemaVersion,
+            "Run explicitly selected code examples and tests in child processes.", ["test-examples"]),
+        new ToolingCapability(
+            "incremental-stage-cache", ToolingContractMaturity.Stable, ToolingContracts.CurrentSchemaVersion,
+            "Reuse unchanged articles, API references, MDX and social cards across builds.", ["build"]),
     ];
 
     public static bool TryGet(string name, out ToolingCapability? capability)

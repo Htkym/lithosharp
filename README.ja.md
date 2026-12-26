@@ -7,7 +7,7 @@
 
 **LithoSharp は Markdown と .NET API リファレンスのための静的サイトジェネレーターです。** `lithosharp.json` と Markdown 原稿を用意すると、CLI がページや見出しへのリンクを検査し、検索できる HTML、サイトマップ、AI が読める Markdown を生成します。Markdown だけのサイトなら、C# プロジェクトも Node.js もアプリケーションサーバーも不要です。
 
-このガイドの対象は **LithoSharp 6.0.0** と **Syntamark 4.0.1** です。導入時は[配布状況とインストール手順](docs/distribution.ja.md)、既存サイトがある場合は [v5 からの移行手順](docs/migration-6.0.ja.md)をご覧ください。
+このガイドの対象は **LithoSharp 6.1.0** と **Syntamark 4.0.1** です。導入時は[配布状況とインストール手順](docs/distribution.ja.md)、既存サイトがある場合は [v5 からの移行手順](docs/migration-6.0.ja.md)をご覧ください。
 
 | 目的 | 参照先 |
 | --- | --- |
@@ -21,7 +21,7 @@
 Markdown のサイトにはネイティブ版の `lithosharp` を使えます。ここでは .NET 10 または 11 の SDK で、作業ディレクトリに .NET ツールをインストールします。
 
 ```sh
-dotnet tool install LithoSharp.Tool --version 6.0.0 --tool-path .tools
+dotnet tool install LithoSharp.Tool --version 6.1.0 --tool-path .tools
 .tools/lithosharp init Guide
 .tools/lithosharp build Guide
 .tools/lithosharp serve Guide --port 4317
@@ -58,6 +58,10 @@ Ctrl+C でプレビューを終了し、設定の変更後にもう一度ビル�
 
 原稿の `sharpdeps.symbols` で型を指定するか、本文のインラインコードで既知の型に触れると、ガイドと API ページの双方にリンクが付きます。[型付きコレクション](docs/typed-markdown-collections.ja.md)を使えば、ページやナビゲーションを C# から組み立てられます。
 
+OpenAPI 3 の JSON があれば、`"api": { "openapi": ["spec/store.json"] }` を指定します。`O:GET /items` や `S:Item` でガイドから操作やスキーマを参照できます。`lithosharp api-diff Guide --baseline previous.json` で変更の影響を受ける記事と行番号を確認できます。
+
+英日サイトでは、`lithosharp translation verify Guide --strict` で訳文の欠落や見出し、コード例、シンボルのずれを検査します。[CLI の設定例](docs/cli.ja.md)ではサイドバーのグループと対応する言語を指定しています。
+
 ## 用途に合わせて選ぶ
 
 | 配布物 | 用途 |
@@ -72,13 +76,15 @@ Ctrl+C でプレビューを終了し、設定の変更後にもう一度ビル�
 
 ## AI アシスタントで LithoSharp の使い方を調べる
 
+生成済みのサイトを検索するには、MCP クライアントに `lithosharp mcp Guide/dist` を登録します。Skills over MCP に対応したクライアントでは、同梱の `lithosharp-query` で記事の該当箇所や API を調べられます。[設定と取得できる情報](docs/agent-ready.ja.md)をご覧ください。
+
 このリポジトリでは[ドキュメント一覧](docs/README.ja.md)から調べられます。[公式サイト](https://htkym.github.io/lithosharp/)では [llms.txt](https://htkym.github.io/lithosharp/llms.txt) に Markdown へのリンクが並びます。[llms-index.json](https://htkym.github.io/lithosharp/llms-index.json) を使えば、`title` と `headings` から記事を選べます。このサイトで `WebsiteExamples.HasPublishedVersion` などの API 名を探すときは `title` を検索します。開発ブランチを使う場合は、公開サイトの対象バージョンも確認してください。
 
 たとえば「公開中のサイトを置き換えずに検証するには」と尋ねられたら、索引から [CLIとサイトファクトリ](https://htkym.github.io/lithosharp/reference/ja/cli/index.md)を選び、`url` の本文で `build MyDocs --dry-run` を探します。回答にガイド名と該当の節を添えると、読者が手順を確認できます。索引の `bytes` と `estimatedTokens` を使えば、全文を収めた `llms-full.txt` を読み込む前に必要なページを絞れます。
 
 自分のサイトでも既定で同じファイルが生成されます。公開前に Markdown 版の内容を確認し、不要なら `"agentReady": false` を指定してください。
 
-設定に `"okf": true` を加えると、知識バンドルも出力します。既存の [Open Knowledge Format バンドル](docs/open-knowledge-format.ja.md)を読み込む場合は、ルートの `index.md` に `okf_version: "0.2"` または `okf_version: "0.3"` と書きます。公開前に補助ファイルの内容と公開条件を確認してください。
+設定に `"okf": true` を加えると、OKF 0.3 の知識バンドルも出力します。既存の [Open Knowledge Format バンドル](docs/open-knowledge-format.ja.md)を読み込む場合は、ルートの `index.md` に `okf_version: "0.2"` または `okf_version: "0.3"` と書きます。公開前に補助ファイルの内容と公開条件を確認してください。
 
 ## 関連資料
 

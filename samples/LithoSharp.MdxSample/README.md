@@ -10,7 +10,7 @@ cd samples/LithoSharp.MdxSample
 dotnet run -c Release -f net10.0
 ```
 
-The [factory](SiteFactory.cs) reads `content/` and writes `dist/` in the sample directory, even when you run `dotnet run --project samples/LithoSharp.MdxSample -c Release` from the repository root. Open `/guide/static/` to follow the links to full-page and selective hydration. To preview with LithoSharp 6.0.0, run these commands in the sample directory.
+The [factory](SiteFactory.cs) reads `content/` and writes `dist/` in the sample directory, even when you run `dotnet run --project samples/LithoSharp.MdxSample -c Release` from the repository root. Open `/guide/static/` to follow the links to full-page and selective hydration. To preview with LithoSharp 6.1.0, run these commands in the sample directory.
 
 ```sh
 lithosharp build LithoSharp.MdxSample.csproj

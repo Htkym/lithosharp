@@ -20,6 +20,11 @@ JSON 索引は公開記事ごとの項目を持つ配列です。
 |---|---|
 | `title` | 記事のタイトル |
 | `url` | Markdown の絶対 URL |
+| `sourcePath` | 原稿または生成した API ページの論理パス |
+| `mirror` | 出力先からの Markdown の相対パス |
+| `publicUrl` | 公開 HTML の絶対 URL |
+| `apiSymbols` | API ページで定義するシンボル名とアンカーの対応。空の値はページ先頭 |
+| `apiParameters` | C# のシグネチャごとにアンカーと引数名の配列を対応付けます |
 | `bytes` | UTF-8 のバイト数 |
 | `estimatedTokens` | 3 バイトを 1 トークンとして端数を切り上げた概算値 |
 | `headings` | 節のレベル、ID、見出しのテキスト |

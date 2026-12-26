@@ -1,0 +1,413 @@
+const NATIVE_ATTEMPTS: Int;
+const NATIVE_CAPACITY: Int;
+const REUSE_WITNESS: Bool;
+
+type Item =
+    | Native
+    | Fence
+    | Empty
+
+type Reader =
+    | Take
+    | ReportLoss
+    | WakeLoss
+    | Dispatch
+    | WakeNative
+    | Completed
+
+type Barrier =
+    | New
+    | Queued
+    | Signaled
+    | Flushed
+    | Returned
+    | AwaitConsumer
+    | Rejected
+
+type Rebuild =
+    | Initial
+    | Waiting
+    | Drain
+    | Begin
+    | Building
+
+struct State {
+    events: Seq<Item>,
+    attempts: Int,
+    accepted: Int,
+    dispatched: Int,
+    overflows: Int,
+    pending_loss: Int,
+    stopped: Bool,
+    loss_at_stop: Int,
+    reader: Reader,
+    item: Item,
+    captured_loss: Int,
+    reported_loss: Int,
+    barrier: Barrier,
+    earlier_loss: Int,
+    returned_loss: Int,
+    wake: Bool,
+    admitted: Int,
+    admitted_loss: Int,
+    completed: Int,
+    completed_loss: Int,
+    rebuild: Rebuild,
+    batch: Int,
+    batch_loss: Int,
+    generation: Int,
+    witness: Int,
+}
+
+impl State {
+    action init() -> State {
+        State {
+            events: [],
+            attempts: 0,
+            accepted: 0,
+            dispatched: 0,
+            overflows: 0,
+            pending_loss: 0,
+            stopped: false,
+            loss_at_stop: 0,
+            reader: Take,
+            item: Empty,
+            captured_loss: 0,
+            reported_loss: 0,
+            barrier: New,
+            earlier_loss: 0,
+            returned_loss: 0,
+            wake: false,
+            admitted: 0,
+            admitted_loss: 0,
+            completed: 0,
+            completed_loss: 0,
+            rebuild: Initial,
+            batch: 0,
+            batch_loss: 0,
+            generation: 0,
+            witness: 0,
+        }
+    }
+
+    fn native_count(self) -> Int {
+        {i for i in 0..self.events.len() if self.events[i] == Native}.len()
+    }
+
+    action enqueue(self) -> State {
+        require self.attempts < NATIVE_ATTEMPTS;
+        let attempted = Self {
+            ..self,
+            attempts: self.attempts + 1,
+        };
+        if self.stopped {
+            attempted
+        } else if self.native_count() < NATIVE_CAPACITY {
+            Self {
+                ..attempted,
+                events: self.events.push(Native),
+                accepted: self.accepted + 1,
+            }
+        } else {
+            Self {
+                ..attempted,
+                overflows: self.overflows + 1,
+                pending_loss: self.overflows + 1,
+            }
+        }
+    }
+
+    action flush_async(self) -> State {
+        require self.barrier == New;
+        require self.rebuild != Initial;
+        if self.stopped {
+            Self {
+                ..self,
+                barrier: AwaitConsumer,
+            }
+        } else {
+            Self {
+                ..self,
+                events: self.events.push(Fence),
+                barrier: Queued,
+                earlier_loss: self.overflows,
+            }
+        }
+    }
+
+    action take_loss_and_next_item(self) -> State {
+        require self.reader == Take;
+        require !self.events.is_empty();
+        Self {
+            ..self,
+            reader: if self.pending_loss > 0 { ReportLoss } else { Dispatch },
+            item: self.events.head(),
+            events: self.events.tail(),
+            captured_loss: self.pending_loss,
+            pending_loss: 0,
+        }
+    }
+
+    action invalidate_loss(self) -> State {
+        require self.reader == ReportLoss;
+        Self {
+            ..self,
+            reader: WakeLoss,
+            admitted: self.admitted + 1,
+            admitted_loss: self.captured_loss,
+        }
+    }
+
+    action wake_after_loss(self) -> State {
+        require self.reader == WakeLoss;
+        Self {
+            ..self,
+            wake: true,
+            reader: Dispatch,
+            reported_loss: self.captured_loss,
+            captured_loss: 0,
+        }
+    }
+
+    action invalidate_native(self) -> State {
+        require self.reader == Dispatch;
+        require self.item == Native;
+        Self {
+            ..self,
+            reader: WakeNative,
+            admitted: self.admitted + 1,
+            dispatched: self.dispatched + 1,
+        }
+    }
+
+    action wake_after_native(self) -> State {
+        require self.reader == WakeNative;
+        Self {
+            ..self,
+            wake: true,
+            reader: Take,
+            item: Empty,
+        }
+    }
+
+    action signal_fence(self) -> State {
+        require self.reader == Dispatch;
+        require self.item == Fence;
+        Self {
+            ..self,
+            reader: Take,
+            item: Empty,
+            barrier: Signaled,
+        }
+    }
+
+    action return_from_flush(self) -> State {
+        require self.barrier == Signaled;
+        Self {
+            ..self,
+            barrier: Flushed,
+        }
+    }
+
+    action stop(self) -> State {
+        require !self.stopped;
+        Self {
+            ..self,
+            stopped: true,
+            loss_at_stop: self.overflows,
+        }
+    }
+
+    action complete_consumer(self) -> State {
+        require self.stopped;
+        require self.events.is_empty();
+        require self.reader == Take;
+        Self {
+            ..self,
+            reader: Completed,
+        }
+    }
+
+    action reject_flush(self) -> State {
+        require self.barrier == AwaitConsumer;
+        require self.reader == Completed;
+        Self {
+            ..self,
+            barrier: Rejected,
+        }
+    }
+
+    action complete_initial_build(self) -> State {
+        require self.rebuild == Initial;
+        Self {
+            ..self,
+            rebuild: Waiting,
+            generation: 1,
+        }
+    }
+
+    action read_rebuild_wake(self) -> State {
+        require self.rebuild == Waiting;
+        require self.wake;
+        Self {
+            ..self,
+            wake: false,
+            rebuild: Drain,
+        }
+    }
+
+    action drain_rebuild_wake(self) -> State {
+        require self.rebuild == Drain;
+        Self {
+            ..self,
+            wake: false,
+            rebuild: if self.wake { Drain } else { Begin },
+        }
+    }
+
+    action begin_build(self) -> State {
+        require self.rebuild == Begin;
+        Self {
+            ..self,
+            rebuild: Building,
+            batch: self.admitted,
+            batch_loss: self.admitted_loss,
+        }
+    }
+
+    action complete_build(self, cached: Bool) -> State {
+        require self.rebuild == Building;
+        Self {
+            ..self,
+            rebuild: Waiting,
+            completed: self.batch,
+            completed_loss: self.batch_loss,
+            witness: if cached && REUSE_WITNESS { 0 } else { self.batch },
+            generation: self.generation + 1,
+            batch: 0,
+            batch_loss: 0,
+        }
+    }
+
+    action return_watch_barrier(self) -> State {
+        require self.barrier == Flushed;
+        require self.rebuild != Building;
+        require self.completed == self.admitted;
+        Self {
+            ..self,
+            barrier: Returned,
+            returned_loss: self.completed_loss,
+        }
+    }
+
+    action next(self) -> State {
+        any {
+            self.enqueue(),
+            self.flush_async(),
+            self.take_loss_and_next_item(),
+            self.invalidate_loss(),
+            self.wake_after_loss(),
+            self.invalidate_native(),
+            self.wake_after_native(),
+            self.signal_fence(),
+            self.return_from_flush(),
+            self.stop(),
+            self.complete_consumer(),
+            self.reject_flush(),
+            self.complete_initial_build(),
+            self.read_rebuild_wake(),
+            self.drain_rebuild_wake(),
+            self.begin_build(),
+            self.complete_build(false),
+            self.complete_build(true),
+            self.return_watch_barrier(),
+        }
+    }
+
+    fn done(self) -> Bool {
+        self.attempts == NATIVE_ATTEMPTS
+        && self.reader == Completed
+        && (self.barrier == Returned || self.barrier == Rejected)
+        && self.rebuild == Waiting
+        && !self.wake
+        && self.completed == self.admitted
+    }
+
+    fn bounded(self) -> Bool {
+        let revisions = 0..=NATIVE_ATTEMPTS;
+        self.events.len() <= NATIVE_CAPACITY + 1
+        && self.native_count() <= NATIVE_CAPACITY
+        && !(Empty in self.events.elements())
+        && (self.pending_loss > 0 ==> !self.events.is_empty())
+        && self.attempts in revisions
+        && self.accepted in revisions
+        && self.dispatched in revisions
+        && self.overflows in revisions
+        && self.pending_loss in revisions
+        && self.loss_at_stop in revisions
+        && self.captured_loss in revisions
+        && self.reported_loss in revisions
+        && self.earlier_loss in revisions
+        && self.returned_loss in revisions
+        && self.admitted in revisions
+        && self.completed in revisions
+        && self.admitted_loss in revisions
+        && self.completed_loss in revisions
+        && self.batch in revisions
+        && self.batch_loss in revisions
+    }
+
+    fn barrier_covers_earlier_queue_loss(self) -> Bool {
+        self.barrier == Returned ==> self.returned_loss >= self.earlier_loss
+    }
+
+    fn no_post_stop_loss(self) -> Bool {
+        self.stopped ==> self.overflows == self.loss_at_stop
+    }
+
+    fn drains_before_exit(self) -> Bool {
+        self.reader == Completed
+        ==> self.stopped
+        && self.pending_loss == 0
+        && self.events.is_empty()
+        && self.barrier != Queued
+        && self.dispatched == self.accepted
+        && self.reported_loss == self.loss_at_stop
+    }
+
+    fn witness_matches_batch(self) -> Bool {
+        self.witness == self.completed
+    }
+
+    fn watch_generation_never_regresses(self, next: State) -> Bool {
+        next.generation >= self.generation
+        && next.witness >= self.witness
+        && (
+            (self.rebuild == Building && next.rebuild == Waiting)
+            ==> next.generation > self.generation
+        )
+    }
+}
+
+model fixed {
+    const NATIVE_ATTEMPTS = 4;
+    const NATIVE_CAPACITY = 1;
+    const REUSE_WITNESS = false;
+    init = State::init;
+    next = State::next;
+    terminal = State::done;
+    invariants = [
+        State::bounded,
+        State::barrier_covers_earlier_queue_loss,
+        State::no_post_stop_loss,
+        State::drains_before_exit,
+        State::witness_matches_batch,
+    ];
+    step_properties = [State::watch_generation_never_regresses];
+}
+
+model bug_cached_witness {
+    ..fixed;
+    const REUSE_WITNESS = true;
+    expect = invariant(State::witness_matches_batch);
+}

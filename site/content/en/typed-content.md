@@ -1,6 +1,6 @@
 ---
 title: Typed content and references
-supported_version: "6.0"
+supported_version: "6.1"
 ---
 
 Use a C# model when a collection needs more structure than a title and a body. This site groups its two examples under one model, `ExampleFrontMatter`.

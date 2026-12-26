@@ -2,10 +2,10 @@
 
 [English](https://github.com/Htkym/lithosharp/blob/main/src/LithoSharp.Generators/README.md) | [日本語](https://github.com/Htkym/lithosharp/blob/main/src/LithoSharp.Generators/README.ja.md)
 
-LithoSharp 6.0.0 includes a source generator that checks Markdown inputs and generates binders, catalogs and typed references during a C# build. Add this reference to your project.
+LithoSharp 6.1.0 includes a source generator that checks Markdown inputs and generates binders, catalogs and typed references during a C# build. Add this reference to your project.
 
 ```xml
-<PackageReference Include="LithoSharp" Version="6.0.0" />
+<PackageReference Include="LithoSharp" Version="6.1.0" />
 ```
 
 Declare a top-level, nongeneric `static partial` class with

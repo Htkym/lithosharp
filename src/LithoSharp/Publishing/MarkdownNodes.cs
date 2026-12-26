@@ -6,6 +6,15 @@ namespace LithoSharp;
 
 internal sealed class MarkdownNodes(DocsSite site, GuidePage page, RouteGraph routes, IReadOnlyDictionary<MarkdownCodeNode, string> excerpts)
 {
+    private string? FenceHeader(MarkdownCodeNode code)
+    {
+        var block = page.Body.AsSpan(code.Span.Start, code.Span.Length).TrimStart();
+        if (block.IsEmpty || block[0] != (char)96 && block[0] != '~')
+            return code.Info;
+        var end = block.IndexOfAny('\r', '\n');
+        return end < 0 ? code.Info : block[..end].TrimStart(block[0]).Trim().ToString();
+    }
+
     private MarkdownFootnoteRenderPlan Footnotes => field ??= MarkdownFootnoteRenderPlan.Create(page.Blocks,
         page.Headings.Values.Select(h => h.Id).Concat(page.AliasIds).Concat(page.Aliases).ToArray(), default);
 
@@ -21,8 +30,7 @@ internal sealed class MarkdownNodes(DocsSite site, GuidePage page, RouteGraph ro
                 MarkdownHeadingNode h => HeadingNode(h),
                 MarkdownParagraphNode p => Element("p", Inline(p.Inlines)),
                 MarkdownBreakNode => new("hr"),
-                MarkdownCodeNode code => Element("pre", new HtmlNode("code", excerpts.GetValueOrDefault(code) ?? code.Text)
-                    .With(("class", string.IsNullOrEmpty(code.Info) ? null : "language-" + code.Info))),
+                MarkdownCodeNode code => Element("pre", CodeHighlighter.Highlight(excerpts.GetValueOrDefault(code) ?? code.Text, FenceHeader(code))),
                 MarkdownHtmlBlockNode raw => Text(raw.Text),
                 MarkdownQuoteNode quote => Element("blockquote", Convert(quote.Children, false).ToArray()),
                 MarkdownAdmonitionNode notice => Element("aside", [new("strong", notice.Title), .. Convert(notice.Children, false)])
@@ -123,6 +131,8 @@ internal sealed class MarkdownNodes(DocsSite site, GuidePage page, RouteGraph ro
             var node = inline switch
             {
                 MarkdownTextNode t => Text(t.Text),
+                MarkdownCodeSpanNode c when !insideLink && page.ApiSymbols is null && routes.Symbol(c.Code) is { } symbol =>
+                    Element("a", new HtmlNode("code", c.Code)).With(("href", symbol)),
                 MarkdownCodeSpanNode c => new HtmlNode("code", c.Code),
                 MarkdownEmphasisNode e => new(e.Level == 2 ? "strong" : "em"),
                 MarkdownStrikeNode => new("del"),

@@ -132,9 +132,9 @@ export function start(config) {
       event.preventDefault(); navigate(url);
     });
     document.addEventListener('lithosharp:reload', event => {
+      if (!pending) return;
       event.preventDefault();
-      if (pending) navigate(pending.url, pending.pop, pending.scroll);
-      else navigate(new URL(location.href), true, [scrollX, scrollY]);
+      navigate(pending.url, pending.pop, pending.scroll);
     });
     window.addEventListener('popstate', event => {
       if (displayed === location.pathname + location.search) {

@@ -6,7 +6,7 @@ The website combines the English and Japanese handbook, repository documentation
 
 ## Build the website
 
-Use the SDK specified in `site/global.json`, Node.js and PowerShell 7. After version 6.0.0 is available from NuGet, run this command from the repository root.
+Use the SDK specified in `site/global.json`, Node.js and PowerShell 7. After version 6.1.0 is available from NuGet, run this command from the repository root.
 
 ```powershell
 ./site/Build.ps1 -BaseUrl https://htkym.github.io/lithosharp/
@@ -15,7 +15,7 @@ Use the SDK specified in `site/global.json`, Node.js and PowerShell 7. After ver
 For a local candidate, provide the package feed and the matching version. Give each set of packages a fresh, short work directory outside the website.
 
 ```powershell
-./site/Build.ps1 -LithoSharpVersion 6.0.0 -PackageFeed @('artifacts/packages', 'eng/markdown/feed') -WorkDirectory .tmp/site-work -Output .tmp/site-output -BaseUrl https://htkym.github.io/lithosharp/
+./site/Build.ps1 -LithoSharpVersion 6.1.0 -PackageFeed @('artifacts/packages', 'eng/markdown/feed') -WorkDirectory .tmp/site-work -Output .tmp/site-output -BaseUrl https://htkym.github.io/lithosharp/
 ```
 
 The script restores both package consumers with isolated locks and installs the selected CLI. It runs the example tests and one `lithosharp build`. That build compiles the published snippet and validates the staged output. The script also checks navigation, language pairs, old anchors, API translations, Markdown mirrors and every entry in the deployment manifest. It leaves publication to the Pages workflow.

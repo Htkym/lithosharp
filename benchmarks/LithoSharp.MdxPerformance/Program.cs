@@ -86,6 +86,7 @@ foreach (var name in scenario == "all" ? scenarios : scenario == "cold" ? ["cold
         Footer = footer,
         Renderer = new MdxRenderer(worker) { ObserveWorker = metrics.Record }
     };
+    await using var renderer = site.Renderer as IAsyncDisposable;
     GC.Collect();
     GC.WaitForPendingFinalizers();
     GC.Collect();

@@ -9,14 +9,14 @@ Build and preview static documentation. The native distribution runs `init`, Mar
 With the .NET 10 or 11 SDK, run the following commands from a new directory. On Windows the local executable is `.tools/lithosharp.exe`.
 
 ```sh
-dotnet tool install LithoSharp.Tool --version 6.0.0 --tool-path .tools
+dotnet tool install LithoSharp.Tool --version 6.1.0 --tool-path .tools
 .tools/lithosharp init Guide
 .tools/lithosharp build Guide --dry-run
 .tools/lithosharp build Guide --emit-deploy-manifest deploy.json
 .tools/lithosharp serve Guide
 ```
 
-Edit `Guide/content/welcome.md` during preview. A successful save reloads the page. If validation fails, the previous page remains available and the preview reports the error.
+Edit `Guide/content/welcome.md` during preview. A successful save updates the preview. If validation fails, the previous page remains available and the preview reports the error.
 
 Set `site.baseUrl` in `Guide/lithosharp.json` before deploying. Publish `Guide/dist/` and keep `Guide/.lithosharp/` private. Use `--state-dir` for a separate state directory. The optional deploy manifest lists file sizes, MIME types and SHA-256 digests.
 
@@ -35,3 +35,9 @@ See the [command reference](https://github.com/Htkym/lithosharp/blob/main/docs/c
 ```
 
 Static preflight checks the named file without evaluating a project. Use `.tools/lithosharp preflight Guide.csproj --mode trusted` only for a project you trust. It compiles the project and runs its factory. Both modes report partial coverage. Use `build --dry-run` to check the rendered site.
+
+## Search a local site
+
+Configure your MCP client to run `lithosharp mcp Guide/dist`. A generated site needs no SDK for queries.
+
+Clients that support Skills over MCP can load `lithosharp-query`. To use the tools directly, pass a URL from `search_docs` to `get_section`.

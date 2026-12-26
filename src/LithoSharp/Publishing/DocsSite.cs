@@ -18,6 +18,8 @@ public sealed class DocsSite
     public bool StripLeadingH1 { get; set; } = true;
     public bool RewriteRelativeMarkdownLinks { get; set; } = true;
     public ApiProjects Api { get; set; } = new();
+    public SidebarGroup[] Sidebar { get; set; } = [];
+    public SiteLocale[] Locales { get; set; } = [];
     public bool AgentReady { get; set; } = true;
     public SocialCards? Cards { get; set; }
     public bool Blog { get; set; }
@@ -52,7 +54,7 @@ public sealed class DocsSite
             || !Uri.TryCreate(Site.BaseUrl, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https")
             || uri.Query != "" || uri.Fragment != "" || uri.UserInfo != "")
             throw new InvalidDataException("Provide site.title, site.language, site.timeZone and an absolute HTTP(S) site.baseUrl.");
-        if (Template is null || Theme?.CssFiles is null || Api?.Projects is null || Footer is null || RoutePrefix is null
+        if (Template is null || Theme?.CssFiles is null || Api?.Projects is null || Api.OpenApi is null || Locales is null || Sidebar is null || Footer is null || RoutePrefix is null
             || string.IsNullOrWhiteSpace(ContentDir) || string.IsNullOrWhiteSpace(PublicDir) || string.IsNullOrWhiteSpace(OutputDir))
             throw new InvalidDataException("Invalid or null site configuration.");
         if (Theme.CssFiles.Any(string.IsNullOrWhiteSpace) || Theme.CssFiles.Distinct(StringComparer.Ordinal).Count() != Theme.CssFiles.Length)
@@ -60,6 +62,20 @@ public sealed class DocsSite
         if (Api.Projects.Any(p => string.IsNullOrWhiteSpace(p) || Path.GetExtension(p).ToLowerInvariant() is not (".csproj" or ".slnx"))
             || Api.Projects.Distinct(StringComparer.Ordinal).Count() != Api.Projects.Length)
             throw new InvalidDataException("api.projects must contain unique .csproj or .slnx paths.");
+        if (Api.OpenApi.Any(p => string.IsNullOrWhiteSpace(p) || !p.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
+            || Api.OpenApi.Distinct(StringComparer.Ordinal).Count() != Api.OpenApi.Length)
+            throw new InvalidDataException("api.openapi must contain unique JSON paths.");
+        if (Sidebar.Any(g => g is null || string.IsNullOrWhiteSpace(g.Title) || g.Pages is null || g.Pages.Any(string.IsNullOrWhiteSpace))
+            || Sidebar.Select(g => g.Title).Distinct(StringComparer.Ordinal).Count() != Sidebar.Length)
+            throw new InvalidDataException("Provide unique sidebar titles and valid pages.");
+        if (Locales.Any(l => l is null || string.IsNullOrWhiteSpace(l.Code) || l.Code.Any(c => !char.IsAsciiLetterOrDigit(c) && c != '-')
+                || string.IsNullOrWhiteSpace(l.Label) || l.Prefix is null)
+            || Locales.Select(l => l.Code).Distinct(StringComparer.OrdinalIgnoreCase).Count() != Locales.Length
+            || Locales.Select(l => l.Prefix.Trim('/')).Distinct(StringComparer.Ordinal).Count() != Locales.Length)
+            throw new InvalidDataException("Provide unique locale codes and prefixes with nonempty labels.");
+        foreach (var prefix in Locales.Select(l => l.Prefix).Concat(Sidebar.Select(g => g.Prefix)))
+            if (prefix?.Trim('/') is { Length: > 0 } path)
+                RouteGraph.ValidatePath(path);
         if (Cards is not null && (Cards.Format is not ("png" or "webp") || string.IsNullOrWhiteSpace(Cards.Font)))
             throw new InvalidDataException("Raster cards require a font and a png or webp format.");
         if (UrlStyle is not ("html" or "clean"))
@@ -77,6 +93,23 @@ public sealed class SiteStyles
 public sealed class ApiProjects
 {
     public string[] Projects { get; set; } = [];
+    [JsonPropertyName("openapi")]
+    public string[] OpenApi { get; set; } = [];
+}
+
+public sealed class SidebarGroup
+{
+    public string Title { get; set; } = "";
+    public string? Prefix { get; set; }
+    public string[] Pages { get; set; } = [];
+    public bool Collapsed { get; set; }
+}
+
+public sealed class SiteLocale
+{
+    public string Code { get; set; } = "";
+    public string Label { get; set; } = "";
+    public string Prefix { get; set; } = "";
 }
 
 public sealed class SocialCards(string Font, string Format)
@@ -120,8 +153,18 @@ public sealed class NavigationContext(string Url, string Language, IReadOnlyList
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
     AllowDuplicateProperties = false, UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow)]
 [JsonSerializable(typeof(DocsSite))]
+[JsonSerializable(typeof(Dictionary<string, SidebarLink[]>), TypeInfoPropertyName = "SidebarLinks")]
 [JsonSerializable(typeof(BuildState))]
+[JsonSerializable(typeof(Searching.SearchSnapshot))]
+[JsonSerializable(typeof(StageCacheIndex))]
+[JsonSerializable(typeof(CachedArticle))]
+[JsonSerializable(typeof(MdxStage))]
+[JsonSerializable(typeof(Dictionary<string, byte[]>), TypeInfoPropertyName = "Artifacts")]
 [JsonSerializable(typeof(DeployFile[]))]
 [JsonSerializable(typeof(CompilerRequest))]
 [JsonSerializable(typeof(CompilerResponse))]
+[JsonSerializable(typeof(SortedDictionary<string, string>), TypeInfoPropertyName = "DocMap")]
+[JsonSerializable(typeof(SortedDictionary<string, bool>), TypeInfoPropertyName = "FlagMap")]
+[JsonSerializable(typeof(Dictionary<string, System.Text.Json.JsonElement>), TypeInfoPropertyName = "ElementMap")]
+[JsonSerializable(typeof(System.Text.Json.JsonElement[]), TypeInfoPropertyName = "Elements")]
 internal partial class SiteJson : JsonSerializerContext;

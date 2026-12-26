@@ -2,7 +2,7 @@
 
 [English](https://github.com/Htkym/lithosharp/blob/main/src/LithoSharp.Testing/README.md) | 日本語
 
-テストプロジェクトで `dotnet add package LithoSharp.Testing --version 6.0.0` を実行します。`SiteTestHost` は一時ディレクトリにサイトを生成し、破棄時にディレクトリを削除します。
+テストプロジェクトで `dotnet add package LithoSharp.Testing --version 6.1.0` を実行します。`SiteTestHost` は一時ディレクトリにサイトを生成し、破棄時にディレクトリを削除します。
 
 ```csharp
 using LithoSharp;

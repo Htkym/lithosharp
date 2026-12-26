@@ -191,6 +191,7 @@ public sealed class DocusaurusCorpusTests
                 pages.Add(new GuideSource(variant.InputDirectory + "/" + topic + "/_category.md", "# " + title.GetString()) { Route = route });
             }
         }
+        await using var renderer = new MdxRenderer(worker);
         return await new DocsSite
         {
             Site = new() { BaseUrl = "https://example.test/mig/" },
@@ -198,7 +199,7 @@ public sealed class DocusaurusCorpusTests
             OutputDir = output,
             Pages = pages,
             Assets = assets,
-            Renderer = new MdxRenderer(worker)
+            Renderer = renderer
         }.BuildAsync(Path.GetDirectoryName(directory)!);
     }
 

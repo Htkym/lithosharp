@@ -24,7 +24,7 @@ function Start-Case([string] $Name, [string] $Command, [string] $Scenario) {
     $root = Join-Path $fixture $Name
     $null = New-Item -ItemType Directory -Path $root
     $null = New-Item -ItemType Directory -Path (Join-Path $root 'node_modules')
-    Copy-Item -LiteralPath (Join-Path $repo 'tests/fixtures/process-lifetime/worker.mjs') -Destination (Join-Path $root 'render.mjs')
+    Copy-Item -LiteralPath (Join-Path $repo 'tests/fixtures/process-lifetime/worker.mjs') -Destination (Join-Path $root 'worker.mjs')
     [IO.File]::WriteAllText((Join-Path $root 'scenario.txt'), $Scenario)
     $start = [Diagnostics.ProcessStartInfo]::new('dotnet')
     $start.UseShellExecute = $false

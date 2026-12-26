@@ -4,6 +4,7 @@ export async function playground(page, origin) {
   await page.addInitScript(() => document.addEventListener('lithosharp:hydrated', () => { globalThis.hydrated = true; }));
   await page.goto(origin + '/guide/live/');
   await page.waitForFunction(() => globalThis.hydrated);
+  await page.locator('.mdx-mermaid [role="img"] svg').waitFor();
   const run = page.getByRole('button', {name: 'Run', exact: true});
   await run.click();
   const selector = 'iframe[title="React playground"]';

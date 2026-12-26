@@ -2,14 +2,16 @@ using System.Reflection;
 using System.Runtime.Loader;
 using LithoSharp.Content;
 using LithoSharp.Diagnostics;
+using LithoSharp.Internal;
 
 namespace LithoSharp.Tool;
 
 internal sealed class FactoryHost(string project, string configuration, bool machine, bool noRestore = false,
-    BuildRequest? preview = null) : IDisposable, IProjectSite
+    BuildRequest? preview = null, bool noBuild = false) : IAsyncDisposable, IProjectSite
 {
     private FactoryLoadContext? context;
     private ISiteFactory? factory;
+    private IAsyncDisposable? renderer;
     private readonly string root = Path.GetDirectoryName(project)!;
     private string[] strictRoots = [];
     private string[] ignored = [];
@@ -27,8 +29,9 @@ internal sealed class FactoryHost(string project, string configuration, bool mac
         var reload = rebuild || factory is null || changedRoutes is not null;
         if (reload)
         {
-            Dispose();
-            assembly ??= await ProjectCompiler.BuildAsync(project, configuration, token, machine, noRestore: noRestore);
+            await DisposeAsync();
+            assembly ??= noBuild ? new ApiProject(project).OutputAssembly(configuration)
+                : await ProjectCompiler.BuildAsync(project, configuration, token, machine, noRestore: noRestore);
             context = new FactoryLoadContext(assembly);
             using var stream = File.OpenRead(assembly);
             var types = context.LoadFromStream(stream).GetTypes();
@@ -43,6 +46,13 @@ internal sealed class FactoryHost(string project, string configuration, bool mac
         }
         var site = await factory!.CreateAsync(new SiteFactoryContext(root), token)
             ?? throw new InvalidDataException("The site factory returned no definition.");
+        if (!ReferenceEquals(renderer, site.Renderer))
+        {
+            var previous = renderer;
+            renderer = site.Renderer as IAsyncDisposable;
+            if (previous is not null)
+                await previous.DisposeAsync();
+        }
         site.Validate();
         if (preview is not null && changedRoutes is not null)
         {
@@ -117,8 +127,13 @@ internal sealed class FactoryHost(string project, string configuration, bool mac
         return result;
     }
 
-    public void Dispose()
+    public async ValueTask DisposeAsync()
     {
+        if (renderer is not null)
+        {
+            await renderer.DisposeAsync();
+            renderer = null;
+        }
         factory = null;
         context?.Unload();
         context = null;

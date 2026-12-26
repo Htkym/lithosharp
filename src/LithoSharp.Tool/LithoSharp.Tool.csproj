@@ -10,9 +10,11 @@
     <PublishAot Condition="'$(RuntimeIdentifier)' != '' and '$(TargetFramework)' == 'net11.0'">true</PublishAot>
     <DefineConstants Condition="'$(PublishAot)' == 'true'">$(DefineConstants);NATIVE_CLI</DefineConstants>
     <OptimizationPreference Condition="'$(PublishAot)' == 'true'">Speed</OptimizationPreference>
+    <XmlResolverIsNetworkingEnabledByDefault Condition="'$(PublishAot)' == 'true'">false</XmlResolverIsNetworkingEnabledByDefault>
     <ToolCommandName>lithosharp</ToolCommandName>
     <PackageId>LithoSharp.Tool</PackageId>
-    <Version>6.0.0</Version>
+    <PackageTags>documentation;markdown;dotnet;mcp-server;skills-over-mcp;agent-skills</PackageTags>
+    <Version>6.1.0</Version>
     <Authors>Htkym</Authors>
     <Description>Build, inspect and preview documentation managed with LithoSharp C# types and builds.</Description>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
@@ -23,15 +25,19 @@
   </PropertyGroup>
   <ItemGroup>
     <None Include="README.md" Pack="true" PackagePath="/" />
+    <EmbeddedResource Include="../../skills/lithosharp-query/SKILL.md" LogicalName="skill://lithosharp-query/SKILL.md" />
+    <EmbeddedResource Include="../../skills/lithosharp-query/references/api-examples.md" LogicalName="skill://lithosharp-query/references/api-examples.md" />
     <ProjectReference Include="..\LithoSharp\LithoSharp.csproj" />
     <ProjectReference Include="..\LithoSharp.Mdx\LithoSharp.Mdx.csproj" />
     <Compile Include="../LithoSharp.LanguageServer/*.cs" Exclude="../LithoSharp.LanguageServer/Program.cs" Link="LanguageServer/%(Filename)%(Extension)" />
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
   </ItemGroup>
   <ItemGroup Condition="'$(PublishAot)' == 'true'">
+    <DirectPInvoke Include="libc!statx" Condition="'$(RuntimeIdentifier)' == 'linux-x64'" />
     <Compile Remove="*Command.cs;ContentCommands.cs;CompilerDiagnostic*.cs;CSharpRenamePreview.cs;ExplicitCSharpSnapshot.cs;FactoryHost.cs;ManagedCli.cs;ProjectCompiler.cs" />
   </ItemGroup>
   <ItemGroup Condition="'$(PublishAot)' != 'true'">
+    <Compile Include="../LithoSharp.Compiler/SnippetSource.cs" Link="SnippetSource.cs" />
     <ProjectReference Include="../LithoSharp.Testing/LithoSharp.Testing.csproj" />
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.13.0" />
   </ItemGroup>
@@ -48,7 +54,7 @@
   </ItemGroup>
   <Target Name="PublishToolCompanions" AfterTargets="Publish" Condition="'@(_Companion)' != ''">
     <MSBuild Projects="%(_Companion.Identity)" Targets="Publish"
-             Properties="TargetFramework=net11.0;UseAppHost=false;PublishDir=$([System.IO.Path]::GetFullPath('$(PublishDir)'))/%(_Companion.Folder)/"
+             Properties="TargetFramework=net11.0;UseAppHost=false;NoBuild=true;PublishDir=$([System.IO.Path]::GetFullPath('$(PublishDir)'))/%(_Companion.Folder)/"
              RemoveProperties="PackAsTool;PublishAot;SelfContained;RuntimeIdentifier;PublishSingleFile;PublishTrimmed" />
   </Target>
 </Project>

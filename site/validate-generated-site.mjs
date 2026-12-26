@@ -138,8 +138,10 @@ for (const [route, alias, heading] of bindings) {
 }
 for (const locale of ['en', 'ja']) {
     const snippet = page(`examples/${locale}/typed-content/`, locale);
-    assert(snippet.includes('public static bool HasPublishedVersion('));
-    assert(snippet.includes('class="website-version">v6.0<'));
+    const code = snippet.match(/<pre><code class="language-csharp">([\s\S]*?)<\/code>/)?.[1];
+    assert(code?.includes('class="ls-tok-kw"'));
+    assert(code.replace(/<\/?span\b[^>]*>/g, '').includes('public static bool HasPublishedVersion('));
+    assert(snippet.includes(`class="website-version">v${inventory.sourceVersion}<`));
     page(`knowledge/${locale}/typed-sites.html`, locale);
     page(`api/${locale}/lithosharp.images/`, locale);
 }

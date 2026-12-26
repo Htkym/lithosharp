@@ -16,7 +16,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="LithoSharp" Version="6.0.0" />
+    <PackageReference Include="LithoSharp" Version="6.1.0" />
     <AdditionalFiles Include="guides/**/*.md">
       <LithoSharpCollection>guides</LithoSharpCollection>
       <LithoSharpId>$([System.String]::Copy('%(RecursiveDir)%(Filename)%(Extension)').Replace('\', '/'))</LithoSharpId>

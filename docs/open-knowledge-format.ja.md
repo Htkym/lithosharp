@@ -64,7 +64,9 @@ lithosharp okf export --input knowledge --output exported-knowledge --format jso
 
 ## 新しい OKF を明示的に作る
 
-`lithosharp.json` に `"okf": true` を指定すると、公開記事を含む 0.2 のバンドルを `knowledge/` 以下に新しく生成します。生成先のパスは空けてください。既存のバンドルのバイト列を正確に保つには `okf export` を使います。
+`lithosharp.json` に `"okf": true` を指定すると、公開記事を含む 0.3 のバンドルを `knowledge/` 以下に新しく生成します。生成先のパスは空けてください。既存のバンドルのバイト列を正確に保つには `okf export` を使います。
+
+HTML の URL 形式にかかわらず、ルートの `knowledge/index.md` に各概念への相対リンクを出力します。原稿の `guide.md` は同じ名前で保存します。予約名との衝突を避けるため、`dir/index.md` は `dir/overview.md`、`log.md` は `log-article.md` などに変換します。公開前に `lithosharp okf validate --input dist/knowledge --strict-lint` を実行してください。
 
 ## 記事の索引とバンドルを使い分ける
 

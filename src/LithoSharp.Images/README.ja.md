@@ -2,7 +2,7 @@
 
 [English](https://github.com/Htkym/lithosharp/blob/main/src/LithoSharp.Images/README.md) | 日本語
 
-LithoSharp 6.0.0 に画像機能を統合しました。`LithoSharp.Images` パッケージを個別に追加する必要はありません。
+LithoSharp 6.1.0 に画像機能を統合しました。`LithoSharp.Images` パッケージを個別に追加する必要はありません。
 
 各ページに対して、1200 × 630 の SVG を `cards/` に生成し、公開先の URL を `og:image` に設定します。`site.baseUrl` を実際の公開先に合わせてください。ラスター画像も使う場合は、タイトルに含まれる文字を表示できるフォントを用意し、`png` または `webp` を選びます。
 

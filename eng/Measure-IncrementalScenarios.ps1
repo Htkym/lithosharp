@@ -30,7 +30,7 @@ param(
     [Parameter(Mandatory)] [string] $RunId,
     [string] $Label = 'unlabeled',
     [string] $TaskId = 'PERF',
-    [ValidateSet('blog', 'typed-docs-quality', 'mdx')] [string] $Profile,
+    [ValidateSet('blog', 'typed-docs-quality', 'docs-api-verify', 'mdx')] [string] $Profile,
     [string] $Sizes = '1000',
     [string] $Scenarios,
     [ValidateRange(1, 20)] [int] $Runs = 5,
@@ -72,7 +72,9 @@ foreach ($scenario in $scenarioList) {
     if ($knownScenarios -notcontains $scenario) { throw "Unknown $Harness scenario '$scenario'. Known: $($knownScenarios -join ', ')." }
 }
 foreach ($size in $sizeList) {
-    if ($size -notin 100, 1000, 10000) { throw "The size must be 100, 1000 or 10000 (got $size)." }
+    if ($size -notin 100, 1000, 10000 -and !($Harness -eq 'markdown' -and $size -eq 5000)) {
+        throw "Unsupported $Harness size: $size."
+    }
 }
 
 if (!$HarnessDll) {
@@ -364,6 +366,9 @@ function Invoke-HarnessRun([string] $RunDirectory, [int] $Size, [string] $Scenar
                         generatedNodeCount   = Get-Property $workload 'generatedNodeCount'
                         invalidatedNodeCount = Get-Property $workload 'invalidatedNodeCount'
                         artifactCount        = Get-Property $workload 'artifactCount'
+                        searchChunkCount     = Get-Property $workload 'searchChunkCount'
+                        searchSectionChunkCount = Get-Property $workload 'searchSectionChunkCount'
+                        outputSha256         = Get-Property $workload 'outputSha256'
                         peakWorkingSetBytes  = Get-Property $workload 'peakWorkingSetBytes'
                         timings              = Get-Property $workload 'timings'
                     }

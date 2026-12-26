@@ -15,13 +15,209 @@ public sealed class PublicationTransactionTests
     }
 
     private static string Source(TemporaryWorkspace work) => Path.Combine(work.Root, "content", "a.md");
-    private static string Manifest(BuildRequest request) => Directory.GetFiles(request.StateDir!, "*.json").Single();
+    private static string Manifest(BuildRequest request) => Directory.GetFiles(request.StateDir!, "*.json")
+        .Single(path => !path.EndsWith(".meta.json", StringComparison.Ordinal));
+
+    [Test]
+    public async Task NewLinkedCompileItemsInvalidateProjectReferences()
+    {
+        using var work = new TemporaryWorkspace();
+        var project = Path.Combine(Directory.CreateDirectory(Path.Combine(work.Root, "lib")).FullName, "Lib.csproj");
+        File.WriteAllText(project, """<Project><ItemGroup><Compile Include="../shared/**/*.cs" /></ItemGroup></Project>""");
+        var shared = Directory.CreateDirectory(Path.Combine(work.Root, "shared", "nested"));
+        string Stamp() => CompilerBridge.ProjectStamp(work.Root, [project], false, true);
+        var before = Stamp();
+        File.WriteAllText(Path.Combine(shared.FullName, "New.cs"), "public class NewType {}");
+        await Assert.That(Stamp()).IsNotEqualTo(before);
+    }
+
+    [Test]
+    public async Task SharedStateKeepsResolvedLinksSeparateForEachOutput()
+    {
+        using var work = new TemporaryWorkspace();
+        var request = Setup(work);
+        var target = Path.Combine(work.Root, "content", "target.md");
+        var third = Path.Combine(work.Root, "content", "other.md");
+        File.WriteAllText(Source(work), "# Guide\n\n[Open](target.md)");
+        File.WriteAllText(third, "# Other");
+        const string original = "---\nroute: original\n---\n# Target";
+        File.WriteAllText(target, original);
+        await new SiteBuild().RunAsync(request, default);
+        File.WriteAllText(target, "---\nroute: replacement\n---\n# Target");
+        await new SiteBuild().RunAsync(request with { Output = Path.Combine(work.Root, "another") }, default);
+        File.WriteAllText(target, original);
+        File.AppendAllText(third, "\n\nMore");
+        var result = await new SiteBuild().RunAsync(request, default);
+        await Assert.That(File.ReadAllText(Path.Combine(result.Directory, "a.html"))).Contains("href=\"/original.html\"");
+    }
+
+    [Test]
+    public async Task NavigationChangesReuseBodiesAndRebindOnlyLinksToMovedSources()
+    {
+        using var work = new TemporaryWorkspace();
+        var request = Setup(work);
+        var target = Path.Combine(work.Root, "content", "target.md");
+        File.WriteAllText(Source(work), "# Guide\n\n[Open](target.md?view=full#topic)");
+        File.WriteAllText(target, "# Topic");
+        await new SiteBuild().RunAsync(request, default);
+        File.WriteAllText(Path.Combine(work.Root, "content", "new.md"), "# New guide");
+        var added = await new SiteBuild().RunAsync(request, default);
+        await Assert.That(added.ParsedPages).IsEqualTo(1);
+        var first = Path.Combine(added.Directory, "a.html");
+        await Assert.That(File.ReadAllText(first)).Contains("New guide");
+        File.WriteAllText(target, "---\nroute: moved\n---\n# Topic");
+        var moved = await new SiteBuild().RunAsync(request, default);
+        await Assert.That(moved.ParsedPages).IsEqualTo(2);
+        await Assert.That(File.ReadAllText(first)).Contains("href=\"/moved.html?view=full#topic\"");
+        File.Delete(target);
+        await Assert.That(() => new SiteBuild().RunAsync(request, default)).Throws<InvalidDataException>().WithMessageContaining("LMD003");
+        await Assert.That(File.Exists(Path.Combine(added.Directory, "moved.html"))).IsTrue();
+    }
+
+    [Test]
+    public async Task IdenticalSourcesRetainTheirOwnRelativeLinksInTheCache()
+    {
+        using var work = new TemporaryWorkspace();
+        var request = Setup(work);
+        foreach (var name in new[] { "first", "second" })
+        {
+            var folder = Directory.CreateDirectory(Path.Combine(work.Root, "content", name)).FullName;
+            File.WriteAllText(Path.Combine(folder, "intro.md"), "# Intro\n\n[Next](next.md)");
+            File.WriteAllText(Path.Combine(folder, "next.md"), "# Next");
+        }
+        await new SiteBuild().RunAsync(request, default);
+        File.AppendAllText(Source(work), "\n\nOne edit");
+        var changed = await new SiteBuild().RunAsync(request, default);
+        await Assert.That(changed.ParsedPages).IsEqualTo(1);
+        foreach (var name in new[] { "first", "second" })
+            await Assert.That(File.ReadAllText(Path.Combine(changed.Directory, name, "intro.html"))).Contains($"href=\"/{name}/next.html\"");
+    }
+
+    [Test]
+    public async Task LayoutEditsReuseBodiesButUrlChangesRebuildRelativeLinks()
+    {
+        using var work = new TemporaryWorkspace();
+        var request = Setup(work);
+        File.WriteAllText(Source(work), "# Guide\n\n[More](next.md)");
+        File.WriteAllText(Path.Combine(work.Root, "content", "next.md"), "# Next");
+        await new SiteBuild().RunAsync(request, default);
+        File.WriteAllText(request.Project, """{"footer":"New footer"}""");
+        var layout = await new SiteBuild().RunAsync(request, default);
+        await Assert.That(layout.ParsedPages).IsEqualTo(0);
+        await Assert.That(File.ReadAllText(Path.Combine(layout.Directory, "a.html"))).Contains("New footer");
+        File.WriteAllText(request.Project, """{"routePrefix":"guide","site":{"baseUrl":"https://docs.example.org/v2/"}}""");
+        var routed = await new SiteBuild().RunAsync(request, default);
+        await Assert.That(File.ReadAllText(Path.Combine(routed.Directory, "guide", "a.html"))).Contains("href=\"/v2/guide/next.html\"");
+    }
+
+    [Test]
+    [Arguments(false, false)]
+    [Arguments(true, false)]
+    [Arguments(true, true)]
+    public async Task EditingALinkedFileDuringValidationCannotCommitAnIncorrectHash(bool unlink, bool verify)
+    {
+        using var work = new TemporaryWorkspace();
+        var request = Setup(work);
+        await new SiteBuild().RunAsync(request, default);
+        var target = Path.Combine(request.Output!, "a.html");
+        var files = AtomicPublisher.Files(request.Output!).ToDictionary(
+            f => Path.GetRelativePath(request.Output!, f.FullName).Replace('\\', '/'), f => File.ReadAllBytes(f.FullName));
+        using (var publisher = new AtomicPublisher(work.Root, request.Output!, request.StateDir!, null))
+        {
+            var index = BuildCacheStore.Read(publisher.MetadataPath, SiteJson.Default.StageCacheIndex)!;
+            publisher.Inspect(index, verify);
+            void Change()
+            {
+                var edited = files["a.html"].ToArray();
+                edited[^1] ^= 1;
+                File.WriteAllBytes(target, edited);
+                File.SetLastWriteTimeUtc(target, verify
+                    ? new DateTime(index.Outputs.Single(x => x.Path == "a.html").LastWriteUtcTicks, DateTimeKind.Utc)
+                    : DateTime.UtcNow.AddMinutes(-5));
+                if (unlink)
+                    File.Delete(target);
+            }
+            try
+            {
+                publisher.Publish(index.Fingerprint, files, [], Change, false, default);
+                await Assert.That(File.ReadAllBytes(target).SequenceEqual(files["a.html"])).IsTrue();
+            }
+            catch (IOException error)
+            {
+                await Assert.That(error.Message).Contains("changed during publication");
+            }
+        }
+        await new SiteBuild().RunAsync(request, default);
+        await Assert.That(File.ReadAllBytes(target).SequenceEqual(files["a.html"])).IsTrue();
+    }
+
+    [Test]
+    public async Task ActiveMdxRequiresARenderer()
+    {
+        using var work = new TemporaryWorkspace();
+        var site = new DocsSite { Pages = [new("a.mdx", "# Demo\n\n<Counter />")] };
+        await Assert.That(() => site.BuildAsync(work.Root)).Throws<InvalidDataException>().WithMessageContaining("Configure the MDX renderer");
+    }
+
+    [Test]
+    public async Task ReusesUnchangedPagesAndRecoversFromDamagedCacheData()
+    {
+        using var work = new TemporaryWorkspace();
+        var request = Setup(work);
+        var second = Path.Combine(work.Root, "content", "b.md");
+        File.WriteAllText(second, "# B\n\n[See A](a.md#original)");
+        var initial = await new SiteBuild().RunAsync(request, default);
+        await Assert.That(initial.ParsedPages).IsEqualTo(2);
+        File.AppendAllText(Source(work), "\n\nEdited.");
+        var changed = await new SiteBuild().RunAsync(request, default);
+        await Assert.That(changed.ParsedPages).IsEqualTo(1);
+        var clean = await new SiteBuild().RunAsync(request with
+        {
+            Output = Path.Combine(work.Root, "clean"),
+            StateDir = Path.Combine(work.Root, "clean-state")
+        }, default);
+        await Assert.That(changed.Files.SequenceEqual(clean.Files)).IsTrue();
+        foreach (var name in clean.Files)
+            await Assert.That(File.ReadAllBytes(Path.Combine(changed.Directory, name))
+                .SequenceEqual(File.ReadAllBytes(Path.Combine(clean.Directory, name)))).IsTrue();
+
+        var page = Directory.GetFiles(Path.Combine(request.StateDir!, "pages"),
+            AtomicPublisher.Hash(File.ReadAllBytes(second)) + ".json", SearchOption.AllDirectories).Single();
+        File.WriteAllText(page, "{");
+        File.AppendAllText(Source(work), "\n\nAgain.");
+        await Assert.That((await new SiteBuild().RunAsync(request, default)).ParsedPages).IsEqualTo(2);
+        File.WriteAllText(Directory.GetFiles(request.StateDir!, "*.meta.json").Single(), "null");
+        await Assert.That((await new SiteBuild().RunAsync(request, default)).Cached).IsFalse();
+        await Assert.That((await new SiteBuild().RunAsync(request, default)).Cached).IsTrue();
+        File.WriteAllText(Source(work), "# Moved");
+        await Assert.That(() => new SiteBuild().RunAsync(request, default)).Throws<InvalidDataException>()
+            .WithMessageContaining("b.md(3,9): LMD005");
+    }
+
+    [Test]
+    public async Task ABodyEditCanReuseAPublicAssetWithoutReadingItAgain()
+    {
+        using var work = new TemporaryWorkspace();
+        var request = Setup(work);
+        var asset = Path.Combine(Directory.CreateDirectory(Path.Combine(work.Root, "public")).FullName, "cover.bin");
+        File.WriteAllText(asset, "first");
+        var output = Path.Combine(request.Output!, "cover.bin");
+        await new SiteBuild().RunAsync(request, default);
+        File.AppendAllText(Source(work), "\n\nMore.");
+        using (File.Open(asset, FileMode.Open, FileAccess.Read, FileShare.None))
+            await new SiteBuild().RunAsync(request, default);
+        await Assert.That(File.ReadAllText(output)).IsEqualTo("first");
+        File.WriteAllText(asset, "other");
+        File.SetLastWriteTimeUtc(asset, DateTime.UtcNow.AddMinutes(-2));
+        await new SiteBuild().RunAsync(request, default);
+        await Assert.That(File.ReadAllText(output)).IsEqualTo("other");
+    }
 
     [Test]
     public async Task UnchangedLengthAndTimestampStillInvalidateTheSnapshot()
     {
         using var work = new TemporaryWorkspace();
-        var request = Setup(work);
+        var request = Setup(work) with { VerifyHashes = true };
         var first = await new SiteBuild().RunAsync(request, default);
         var html = Path.Combine(first.Directory, "a.html");
         var script = File.ReadAllBytes(Path.Combine(first.Directory, "assets/search.js"));

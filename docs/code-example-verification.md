@@ -53,3 +53,23 @@ Run the build after a signature change. A removed declaration can fail a symbol 
 ## Check that the example is compiled
 
 In a copy of the example, replace `document.Title` with a nonexistent member and run `lithosharp build --dry-run` from the guide directory. Check that the error points back to the fence. Restore the member and build again. A verified fence checks compilation. Use a test project to exercise behavior.
+
+## Run trusted examples
+
+`lithosharp test-examples MyDocs --timeout-seconds 30 -c Release` runs examples in child processes. Use `--filter` to select source paths. Only run trusted code. A child process can still read files, use the network and change your machine.
+
+````markdown
+```csharp verify run
+Console.WriteLine(6 * 7); // => 42
+```
+````
+
+An expected output comment also opts the example into `test-examples`. A fence with `test="Store.Tests.CartTotals"` delegates to the selected test. A mismatch or timeout produces `LSDOC301` at the source fence. Building, previewing and MCP snippet checks never execute these examples.
+
+## Prepare a migration guide
+
+Run `lithosharp api-diff MyDocs --baseline previous.nupkg --format markdown`. Use a DLL or OpenAPI 3 JSON file in place of the package, or pass `--current` to select another snapshot. The report lists changed API members and the source locations that use them. With `--fail-on-breaking`, a reference to a removed member, a changed signature or a visibility change makes the command exit with code 1.
+
+## Highlight lines without browser scripts
+
+For example, `csharp {1,4-6}` highlights the first line and lines four through six. The build emits CSS classes for C#, JSON, YAML, shell, PowerShell, TypeScript, JavaScript, XML and HTML. Copying the example or reading the Markdown mirror gives you the code without the highlighting markup.

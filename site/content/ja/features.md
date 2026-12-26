@@ -1,6 +1,6 @@
 ---
 title: 機能ガイド
-supported_version: "6.0"
+supported_version: "6.1"
 ---
 
 まず [Markdown のサイト](quickstart.md)を作成し、必要に応じて機能を追加してください。

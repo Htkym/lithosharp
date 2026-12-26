@@ -38,7 +38,9 @@ public sealed class GuideBuildTests
         await Assert.That(glossary).Contains("""id="legacy" """.TrimEnd());
         await Assert.That(result.Warnings.Single()).Contains("nested/a.md(5,1): LMD101");
         await Assert.That(result.Files).Contains("llms-full.txt");
-        await Assert.That(result.Files).Contains("knowledge/posts/glossary/index.md");
+        await Assert.That(result.Files).Contains("posts/glossary/index.md");
+        await Assert.That(result.Files).Contains("knowledge/b.md");
+        await Assert.That(result.Files).DoesNotContain("knowledge/posts/glossary/index.md");
     }
 
     [Test]

@@ -146,7 +146,7 @@ internal sealed partial class OpenApiReferenceReader
                 if (context.StartsWith("path ", StringComparison.Ordinal) || field.Name is "summary" or "description")
                     fields[field.Name] = field.Value;
             }
-        return JsonSerializer.SerializeToElement(fields);
+        return JsonSerializer.SerializeToElement(fields, SiteJson.Default.ElementMap);
     }
 
     private string Text(JsonElement element, string name, string fallback = "", bool required = false)

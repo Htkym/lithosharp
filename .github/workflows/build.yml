@@ -9,7 +9,7 @@ on:
         type: boolean
         default: false
       baseline:
-        description: Optional full baseline commit SHA (default released 5.0.0)
+        description: Optional full baseline commit SHA (default released 6.0.0)
         required: false
         type: string
   pull_request:
@@ -25,11 +25,11 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  LITHOSHARP_CANDIDATE_VERSION: ${{ format('6.0.0-ci.{0}', github.run_id) }}
+  LITHOSHARP_CANDIDATE_VERSION: ${{ format('6.1.0-ci.{0}', github.run_id) }}
   LITHOSHARP_BASELINE_VERSION: '1.1.0'
-  LITHOSHARP_PREVIOUS_STABLE_VERSION: '5.0.0'
+  LITHOSHARP_PREVIOUS_STABLE_VERSION: '6.0.0'
   LITHOSHARP_PREVIOUS_MAJOR_VERSION: '5.0.0'
-  LITHOSHARP_CURRENT_STABLE_VERSION: '5.0.0'
+  LITHOSHARP_CURRENT_STABLE_VERSION: '6.0.0'
 
 jobs:
   site-generation-comparison:
@@ -96,6 +96,19 @@ jobs:
           }
           ./eng/Publish-NativeTool.ps1 -PackageDirectory artifacts/packages -Version $env:LITHOSHARP_CANDIDATE_VERSION -OutputDirectory artifacts/packages
 
+      - name: Check search ranking and transfer on 5,000 Japanese pages
+        shell: pwsh
+        run: |
+          $cli = Join-Path $env:RUNNER_TEMP 'native-search'
+          $guide = Join-Path $env:RUNNER_TEMP 'guide5000'
+          [IO.Compression.ZipFile]::ExtractToDirectory("artifacts/packages/LithoSharp.Tool.$env:LITHOSHARP_CANDIDATE_VERSION.linux-x64.zip", $cli)
+          ./eng/New-GuideFixture.ps1 -Root $guide -Count 5000
+          & "$cli/lithosharp" build $guide
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $index = Get-Content -LiteralPath "$guide/dist/search-index.json" -Raw | ConvertFrom-Json
+          if ($index.pages -ne 5000) { throw "Expected 5,000 indexed pages, found $($index.pages)." }
+          node eng/Measure-SectionSearch.mjs "$guide/dist"
+
       - name: Check package security gate controls
         shell: pwsh
         run: |
@@ -118,11 +131,8 @@ jobs:
     timeout-minutes: 15
     steps:
       - *checkout
-      - uses: actions/setup-java@v6.3.0
-        with:
-          distribution: temurin
-          java-version: '21'
-      - run: pwsh -NoProfile -NonInteractive -File ./eng/verification/Test-Formal.ps1
+      - name: Check watch ordering with Spock
+        run: pwsh -NoProfile -NonInteractive -File ./eng/verification/Test-Formal.ps1
 
   validation:
     name: Validate (ubuntu-latest, ${{ matrix.lane }})
@@ -354,7 +364,9 @@ jobs:
 
       - name: Performance smoke
         if: matrix.lane == 'Sample and browser'
-        run: dotnet run --project benchmarks/LithoSharp.Performance --framework net10.0 --configuration Release --no-build -- --size 100 --smoke --output artifacts/performance-baselines/smoke.json
+        run: |
+          dotnet run --project benchmarks/LithoSharp.Performance --framework net10.0 --configuration Release --no-build -- --size 100 --scenario all --smoke --output artifacts/performance-baselines/smoke.json
+          dotnet run --project benchmarks/LithoSharp.Performance --framework net11.0 --configuration Release --no-build -- --size 100 --scenario all --smoke --profile docs-api-verify --output artifacts/performance-baselines/api/smoke.json
 
       - name: Restore browser tests
         if: matrix.lane == 'Sample and browser'

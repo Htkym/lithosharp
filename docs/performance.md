@@ -31,3 +31,9 @@ Measure the first generation in a fresh directory, a second invocation without e
 Measure from a versioned change to its accepted diagnostics. Include the document size, open file count and workspace size. For search, record bytes transferred before the first result, subsequent chunk requests and latency for warm and cold queries. Test Japanese terms as well as Latin text.
 
 Verify generated output hashes and checked links before comparing times. See [the build graph](build-graph.md) and [incremental builds](incremental-builds.md).
+
+## Measure a 6.1 build
+
+Use the Release build of `benchmarks/LithoSharp.Performance` with `--size 5000 --scenario all`. The `--profile docs-api-verify` workload includes a project and 50 verified fences. Compare the file count and SHA-256 before comparing times. Run a clean build, an unchanged build and a single article edit separately.
+
+For large sites, the current navigation group and pager are static. Other groups load one shared, content-addressed JSON file when opened. Search groups 16 sections per chunk. The index covers the full text even when the result shows a shorter excerpt. Check first-search traffic with `node eng/Measure-SectionSearch.mjs path/to/dist` on the generated Japanese guide fixture.

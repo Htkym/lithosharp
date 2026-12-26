@@ -86,7 +86,9 @@ internal static partial class DevServer
             SingleReader = true,
             FullMode = BoundedChannelFullMode.DropWrite
         });
-        var compiler = new SiteBuild(preview: true, mdx: new Mdx.MdxRenderer());
+        await using var session = new CompilerSession();
+        await using var mdx = new Mdx.MdxRenderer();
+        var compiler = new SiteBuild(preview: true, mdx: mdx) { Compiler = session };
         var hub = new ReloadHub();
         var generation = 1;
         var ignored = new[] { Path.GetFullPath(request.StateDir ?? ".lithosharp", root), Path.GetFullPath(request.Output ?? "dist", root) };

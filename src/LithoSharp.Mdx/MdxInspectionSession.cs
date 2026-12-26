@@ -200,7 +200,7 @@ internal sealed class MdxInspectionSession : IAsyncDisposable
             ["sourcePath"] = sourcePath,
             ["text"] = document.CompilerSource,
         };
-        var response = await worker.SendAsync(request.ToJsonString(), requestId, cancellationToken).ConfigureAwait(false);
+        var response = await worker.SendAsync(request, MdxRenderJson.Default.JsonObject, requestId, cancellationToken).ConfigureAwait(false);
         if (!response.GetProperty("success").GetBoolean())
         {
             throw new SiteBuildExtensionException(response.GetProperty("diagnostics").EnumerateArray().Select(diagnostic =>

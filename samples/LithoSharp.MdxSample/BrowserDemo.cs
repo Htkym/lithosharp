@@ -10,6 +10,7 @@ internal static class BrowserDemo
     internal static async Task BuildAsync(string root)
     {
         var plain = MdxSampleFactory.Create(root);
+        await using var plainRenderer = plain.Renderer as IAsyncDisposable;
         plain.Site.BaseUrl = BaseUrl;
         plain.OutputDir = ".artifacts/plain";
         await plain.BuildAsync(root);
@@ -18,6 +19,7 @@ internal static class BrowserDemo
         {
             var assets = new Dictionary<string, byte[]>();
             var site = MdxSampleFactory.Create(root, assets, name == "retired" ? null : Navigation);
+            await using var renderer = site.Renderer as IAsyncDisposable;
             site.Site.BaseUrl = BaseUrl;
             if (name == "retired")
                 assets["sw.js"] = await File.ReadAllBytesAsync(Path.Combine(root, "Browser", "retire.js"));

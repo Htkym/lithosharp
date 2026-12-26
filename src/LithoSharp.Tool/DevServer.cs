@@ -12,11 +12,48 @@ internal static partial class DevServer
         (() => {
           const events = new EventSource('/_lithosharp/reload');
           let latest = 0;
+          const revision = doc => doc.querySelector('script[data-ls-assets]')?.dataset.lsAssets;
+          const interactive = doc => doc.querySelector('#docs-main .mdx script, [data-island]');
+          document.addEventListener('lithosharp:before-navigate', () => ++latest);
           events.onmessage = async event => {
             const request = ++latest;
             if (event.data === 'reload') {
               document.getElementById('__lithosharp_error')?.remove();
-              if (document.dispatchEvent(new Event('lithosharp:reload', {cancelable:true}))) location.reload();
+              if (!document.dispatchEvent(new Event('lithosharp:reload', {cancelable:true}))) return;
+              const url = location.href;
+              const current = () => request === latest && location.href === url;
+              const client = globalThis[Symbol.for('lithosharp.client')];
+              if (!client || interactive(document)) return location.reload();
+              let next;
+              try {
+                const response = await fetch(url, {cache: 'no-store'});
+                if (!current()) return;
+                if (!response.ok || response.redirected) return location.reload();
+                next = new DOMParser().parseFromString(await response.text(), 'text/html');
+              } catch {
+                if (current()) location.reload();
+                return;
+              }
+              if (!current()) return;
+              const main = document.getElementById('docs-main'), updated = next.getElementById('docs-main');
+              const sidebar = document.getElementById('docs-sidebar'), menu = next.getElementById('docs-sidebar');
+              if (!main || !updated || !sidebar || !menu || interactive(next) || !revision(next) ||
+                  revision(document) !== revision(next)) return location.reload();
+              const x = scrollX, y = scrollY;
+              const search = main.querySelector('[data-site-search]');
+              const input = search?.querySelector('input[type=search]');
+              const focused = input && input === document.activeElement;
+              document.dispatchEvent(new Event('lithosharp:before-navigate'));
+              if (search) updated.querySelector('[data-site-search]')?.replaceWith(search);
+              document.querySelector('.docs-toc')?.remove();
+              main.replaceWith(updated);
+              const toc = next.querySelector('.docs-toc');
+              if (toc) updated.after(toc);
+              sidebar.replaceWith(menu);
+              document.title = next.title;
+              client.page();
+              if (focused) input.focus({preventScroll: true});
+              window.scrollTo(x, y);
             } else if (event.data === 'error') {
               const response = await fetch('/_lithosharp/diagnostics');
               const data = await response.json();

@@ -43,6 +43,15 @@ try {
       });
       await page.goto(startup.url + startup.basePath + 'guide/1.html');
       await page.waitForFunction(() => globalThis.previewConnected && globalThis[Symbol.for('lithosharp.client')]);
+      await page.locator('.docs-header input[type=search]').fill('編集中');
+      await page.evaluate(() => {
+        scrollTo(0, 160);
+        globalThis.previewState = {
+          header: document.querySelector('.docs-header'),
+          sidebar: document.getElementById('docs-sidebar'),
+          scroll: scrollY
+        };
+      });
       const stylesheets = [];
       page.on('request', request => {
         if (request.resourceType() === 'stylesheet') stylesheets.push(request.url());
@@ -72,6 +81,10 @@ try {
       }
       const median = times.toSorted((a,b) => a - b)[Math.floor(times.length / 2)];
       console.log(JSON.stringify({browser:browserName,median,ms:times}));
+      assert.ok(await page.evaluate(() => previewState.header === document.querySelector('.docs-header') &&
+        previewState.sidebar !== document.getElementById('docs-sidebar') && previewState.scroll > 0 &&
+        scrollY === previewState.scroll && document.activeElement === previewState.header.querySelector('input[type=search]')));
+      assert.equal(await page.locator('.docs-header input[type=search]').inputValue(), '編集中');
       assert.deepEqual(stylesheets, [], 'Saving Markdown fetched unchanged stylesheets again');
       const barrier = async () => {
         const response = await fetch(startup.url + '/_lithosharp/watch-barrier', {method:'POST',signal:AbortSignal.timeout(10000)});
@@ -83,8 +96,10 @@ try {
       assert.ok(diagnostics.buildReport.cacheHitCount >= 44);
       await writeFile(doc, original + '\n\n[broken](#absent)\n');
       await page.locator('#__lithosharp_error').filter({hasText:'LMD005'}).waitFor();
-      await writeFile(doc, original + '\n\nRecovered preview\n');
+      await writeFile(doc, original + '\n\n## Recovered preview {#recovered}\n');
       await page.locator('#docs-main').filter({hasText:'Recovered preview'}).waitFor();
+      assert.equal(await page.locator('.docs-toc a[href="#recovered"]').count(), 1);
+      assert.equal(await page.locator('#docs-sidebar [aria-current=page]').count(), 1);
       assert.equal(await page.locator('#__lithosharp_error').count(), 0);
       await barrier();
       const reloaded = page.waitForEvent('load');

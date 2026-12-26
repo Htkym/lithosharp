@@ -1,6 +1,6 @@
 ---
 title: 型付きコンテンツと参照
-supported_version: "6.0"
+supported_version: "6.1"
 ---
 
 タイトルと本文以外の情報を検査する場合は、C# のモデルを使えます。このサイトでは、英語と日本語の実例に共通の `ExampleFrontMatter` を定義しています。

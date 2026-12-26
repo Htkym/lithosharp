@@ -1,9 +1,13 @@
 ---
-title: LithoSharp 6.0 への移行
-supported_version: "6.0"
+title: LithoSharp 6.1 への移行
+supported_version: "6.1"
 ---
 
 CLI とサイトが使用するパッケージをまとめて更新します。以前の公開 URL とアンカーの比較が済むまでは、新しいディレクトリに出力してください。
+
+## バージョン 6.0 から更新する
+
+既存の設定のまま `lithosharp build --verify-hashes` を実行します。公開前に[ビルドキャッシュ、配布ファイル、OKF のパスの変更点](/reference/ja/migration-6.1/)を確認してください。
 
 ## 5.x から更新する
 

@@ -6,6 +6,45 @@ namespace LithoSharp.Tests;
 public sealed class SectionSearchTests
 {
     [Test]
+    public async Task LargeSitesKeepStaticNavigationAndPlainCodeInMirrorsAndSearch()
+    {
+        using var work = new TemporaryWorkspace();
+        var content = Directory.CreateDirectory(Path.Combine(work.Root, "content"));
+        var config = Path.Combine(work.Root, "lithosharp.json");
+        File.WriteAllText(config, """{"site":{"baseUrl":"https://example.org/docs/"}}""");
+        foreach (var name in new[] { "a", "b" })
+        {
+            var group = content.CreateSubdirectory(name);
+            for (var i = 0; i < 51; i++)
+                File.WriteAllText(Path.Combine(group.FullName, $"{i:D2}.md"), $"# Guide {name} {i}\n\n~~~cs\nvar n = 42;\n~~~");
+        }
+        File.WriteAllText(Path.Combine(content.FullName, "a", "01.md"),
+            "# Example\n\n~~~cs {1,3-4}\nvar n = 42;\nvar s = \"<script>\";\nreturn n;\n~~~");
+        var output = (await new SiteBuild(preview: true).RunAsync(new(config), default)).Preview!;
+        var nav = output.Single(pair => pair.Key.StartsWith("assets/nav-", StringComparison.Ordinal));
+        using var entries = JsonDocument.Parse(nav.Value);
+        await Assert.That(entries.RootElement.EnumerateObject().Sum(p => p.Value.GetArrayLength())).IsEqualTo(102);
+        var html = System.Text.Encoding.UTF8.GetString(output["a/01.html"]);
+        await Assert.That(html).Contains("data-nav-src=\"/docs/" + nav.Key + "\"");
+        await Assert.That(html).Contains("/docs/a/50.html");
+        await Assert.That(html).DoesNotContain("/docs/b/50.html");
+        await Assert.That(html).Contains("class=\"docs-pager\"");
+        await Assert.That(html).Contains("rel=\"prev\"");
+        await Assert.That(html).Contains("rel=\"next\"");
+        await Assert.That(html).Contains("class=\"ls-tok-kw\">var</span>");
+        await Assert.That(html.Split("ls-code-line is-highlighted").Length).IsEqualTo(3);
+        await Assert.That(html).Contains("&lt;script&gt;");
+        var mirror = System.Text.Encoding.UTF8.GetString(output["a/01.md"]);
+        await Assert.That(mirror).Contains("var s = \"<script>\";");
+        await Assert.That(mirror).DoesNotContain("<span");
+        using var gzip = new System.IO.Compression.GZipStream(new MemoryStream(output["search/s0.bin"]), System.IO.Compression.CompressionMode.Decompress);
+        using var rows = JsonDocument.Parse(gzip);
+        var body = rows.RootElement.EnumerateArray().Single(row => row[0].GetString()!.StartsWith("/docs/a/01.html#", StringComparison.Ordinal))[3].GetString();
+        await Assert.That(body).Contains("var n = 42;");
+        await Assert.That(body).DoesNotContain("<span");
+    }
+
+    [Test]
     public async Task SmallIndexPreservesSymbolsAndIndexesTheFullBodyBeyondTheExcerpt()
     {
         var prefix = new string('あ', 178);
@@ -46,7 +85,10 @@ public sealed class SectionSearchTests
         var sections = Enumerable.Range(0, pages)
             .Select(id => new SearchSection($"/{id}.html#usage", $"Guide {id}", "使い方", $"例 {id}"))
             .ToArray();
+        using var workspace = new TemporaryWorkspace();
+        var cache = Path.Combine(workspace.Root, "index.json");
         var session = new SearchSession();
+        new SearchSession().Build(sections, pages, cache);
         var first = session.Build(sections, pages);
         await Assert.That(first.Count == 1).IsEqualTo(pages <= 100);
 
@@ -60,10 +102,15 @@ public sealed class SectionSearchTests
         async Task Check(SearchSection[] current, int count)
         {
             var edited = session.Build(current.Reverse().ToArray(), count);
+            var cold = new SearchSession().Build(current, count, cache, BuildCacheStore.Read(cache, SiteJson.Default.SearchSnapshot));
             var fresh = SearchIndexer.Build(current, count);
+            await Assert.That(cold.Count).IsEqualTo(fresh.Count);
             await Assert.That(edited.Count).IsEqualTo(fresh.Count);
             foreach (var (name, bytes) in fresh)
+            {
                 await Assert.That(edited[name].AsSpan().SequenceEqual(bytes)).IsTrue();
+                await Assert.That(cold[name].AsSpan().SequenceEqual(bytes)).IsTrue();
+            }
         }
     }
 }

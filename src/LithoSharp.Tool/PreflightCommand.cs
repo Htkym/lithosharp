@@ -81,7 +81,7 @@ internal static class PreflightCommand
             source = await InspectInputsAsync(inputs, options.GetValueOrDefault("--worker-directory"), nodeExecutable, cancellationToken);
             if (!source.Report.Succeeded)
                 return Print(SourceResponse(source), format);
-            using var host = new FactoryHost(project, options.GetValueOrDefault("--configuration", "Debug"), true);
+            await using var host = new FactoryHost(project, options.GetValueOrDefault("--configuration", "Debug"), true);
             HostResponse response;
             try
             {

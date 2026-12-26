@@ -48,7 +48,8 @@ for (const name of pages) {
     assert.equal(target?.length, 1, `Expected one article as the skip destination: ${name}`);
     if (/^(en|ja)\/tooling\//.test(name)) {
         assert(menu.includes('rel="prev"') && menu.includes('rel="next"'), `Missing adjacent pages: ${name}`);
-        assert(!html.includes('class="docs-toc"'), `Unexpected empty table of contents: ${name}`);
+        const anchor = name.startsWith('ja/') ? 'mcp-で記事を検索する' : 'search-articles-over-mcp';
+        assert(html.includes(`href="#${anchor}"`), `Missing MCP section link: ${name}`);
     }
 }
 

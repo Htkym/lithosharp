@@ -9,14 +9,14 @@
 .NET 10 または 11 の SDK で、次のコマンドを新しい作業ディレクトリから実行します。Windows での実行ファイルは `.tools/lithosharp.exe` です。
 
 ```sh
-dotnet tool install LithoSharp.Tool --version 6.0.0 --tool-path .tools
+dotnet tool install LithoSharp.Tool --version 6.1.0 --tool-path .tools
 .tools/lithosharp init Guide
 .tools/lithosharp build Guide --dry-run
 .tools/lithosharp build Guide --emit-deploy-manifest deploy.json
 .tools/lithosharp serve Guide
 ```
 
-プレビュー中に `Guide/content/welcome.md` を編集して保存すると、ページが再読み込みされます。検証に失敗した場合は前のページを表示したまま、エラーを知らせます。
+プレビュー中に `Guide/content/welcome.md` を編集して保存すると、プレビューが更新されます。検証に失敗した場合は前のページを表示したまま、エラーを知らせます。
 
 配信前に `Guide/lithosharp.json` の `site.baseUrl` を公開先に合わせます。配信するのは `Guide/dist/` の中身です。`Guide/.lithosharp/` は非公開にしてください。管理ファイルの保存先は `--state-dir` で変更できます。配信マニフェストにはサイズ、MIME タイプ、SHA-256 が記録されます。
 
@@ -35,3 +35,9 @@ dotnet tool install LithoSharp.Tool --version 6.0.0 --tool-path .tools
 ```
 
 静的な事前検査はプロジェクトを評価せずに指定したファイルを調べます。`.tools/lithosharp preflight Guide.csproj --mode trusted` はプロジェクトをコンパイルしてファクトリを実行するため、信頼できる入力だけに使ってください。どちらも検査範囲は一部です。描画結果を含めて検査するには `build --dry-run` を使います。
+
+## ローカルサイトを検索する
+
+MCP クライアントに `lithosharp mcp Guide/dist` を登録します。生成済みサイトを検索するだけなら SDK は不要です。
+
+Skills over MCP に対応したクライアントでは `lithosharp-query` を利用できます。ツールから直接調べるときは、`search_docs` で得た URL を `get_section` に渡します。
