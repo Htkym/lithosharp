@@ -32,7 +32,9 @@ internal sealed class WatchLifecycleSidecar
 
     internal static WatchLifecycleSidecar FromEnvironment()
     {
-        long.TryParse(Environment.GetEnvironmentVariable(UntilVariable), NumberStyles.None, CultureInfo.InvariantCulture, out var deadline);
+        long deadline = 0;
+        if (Environment.GetEnvironmentVariable(UntilVariable) is { } value)
+            long.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out deadline);
         Guid.TryParseExact(Environment.GetEnvironmentVariable(HostVariable), "N", out var host);
         return new(Environment.GetEnvironmentVariable(FileVariable), deadline, host == Guid.Empty ? Guid.NewGuid() : host);
     }

@@ -32,6 +32,7 @@ internal sealed class SiteBuild
     private readonly bool preview;
     private readonly IMarkdownRenderer? mdx;
     internal CompilerSession? Compiler { get; init; }
+    internal Action? GenerationStarted { get; init; }
     internal Action<string, string, Routing.SiteRoute>? SourceRoute { get; init; }
 
     internal SiteBuild(bool preview = false, IMarkdownRenderer? mdx = null)
@@ -196,6 +197,8 @@ internal sealed class SiteBuild
             if (publisher?.Check(stamp) is { } previous)
                 return new(output, basePath, previous.Files.Select(f => f.Path).ToArray(), previous.Warnings, true, ReusedPages: sources.Length);
         }
+        if (persist && !hasMdx && site.Api.Projects.Length == 0 && site.Cards is null)
+            GenerationStarted?.Invoke();
         var byName = disk.ToDictionary(f => f.Name, f => f.File.FullName, StringComparer.Ordinal);
         byte[] Bytes(string key) => inputs[key] ?? File.ReadAllBytes(byName[key]);
         var restored = new CachedArticle?[sources.Length];

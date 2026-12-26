@@ -1,6 +1,7 @@
 using LithoSharp.Diagnostics;
 using LithoSharp.Quality;
 using System.Diagnostics;
+using System.Runtime;
 using System.Text.Json.Nodes;
 using LithoSharp.Internal;
 
@@ -80,8 +81,25 @@ internal static class SiteCommands
         var format = options.Value("format");
         var plan = format == "json" ? new JsonArray() : null;
         await using var mdx = new Mdx.MdxRenderer();
+        var reserved = false;
         var build = new SiteBuild(mdx: mdx)
         {
+#if NATIVE_CLI
+            GenerationStarted = () =>
+            {
+                const long budget = 64L << 20;
+                if (GC.GetGCMemoryInfo().TotalAvailableMemoryBytes < 8 * budget)
+                    return;
+                try
+                {
+                    reserved = GC.TryStartNoGCRegion(budget, 8L << 20, disallowFullBlockingGC: true);
+                }
+                catch (Exception error) when (error is ArgumentOutOfRangeException or InvalidOperationException)
+                {
+                    reserved = false;
+                }
+            },
+#endif
             SourceRoute = plan is null ? null : (root, source, route) => plan.Add((JsonNode)new JsonObject
             {
                 ["inputs"] = new JsonArray(
@@ -94,8 +112,24 @@ internal static class SiteCommands
                 })
             })
         };
-        using (project is not null && format is "json" or "sarif" ? new FactoryOutput() : null)
+        try
+        {
+            using var redirect = project is not null && format is "json" or "sarif" ? new FactoryOutput() : null;
             result = await build.RunAsync(request, token);
+        }
+        finally
+        {
+            if (reserved && GCSettings.LatencyMode == GCLatencyMode.NoGCRegion)
+            {
+                try
+                {
+                    GC.EndNoGCRegion();
+                }
+                catch (InvalidOperationException) when (GCSettings.LatencyMode != GCLatencyMode.NoGCRegion)
+                {
+                }
+            }
+        }
         if (format is "json" or "sarif")
         {
             var diagnostics = BuildDiagnostics.Read(string.Join('\n', result.Warnings), SiteDiagnosticSeverity.Warning);
