@@ -2,7 +2,9 @@
 
 English | [日本語](https://github.com/Htkym/lithosharp/blob/main/src/LithoSharp.Tool/README.ja.md)
 
-Build and preview static documentation. The native distribution runs `init`, Markdown `build`, `serve` and `lsp` in a single executable. Keep its companion directories alongside the executable for C# factories, API extraction, additional commands, MDX and optional raster cards.
+Build searchable Markdown, .NET and OpenAPI documentation. **The CLI includes an MCP server and the `lithosharp-query` skill for Skills over MCP.** An assistant can search a local build, read the exact section it cites and check an API signature.
+
+The native executable handles `init`, Markdown builds, `serve`, `lsp` and queries against a built site. Keep its matching companion directories for C# factories, API extraction, MDX, raster cards and the other commands.
 
 ## Start a guide
 
@@ -26,7 +28,7 @@ Set `site.baseUrl` in `Guide/lithosharp.json` before deploying. Publish `Guide/d
 - Run `lithosharp verify-dist -o Guide/dist --base-url https://example.com/` to audit an existing directory. Use the actual deployment base URL.
 - Use `lithosharp --help` for preflight, proofread, Open Knowledge Format and migration commands.
 
-See the [command reference](https://github.com/Htkym/lithosharp/blob/main/docs/cli.md), [JSON Schema](https://github.com/Htkym/lithosharp/blob/main/schemas/lithosharp.schema.json), [upgrade guide](https://github.com/Htkym/lithosharp/blob/main/docs/migration-6.0.md) and [distribution details](https://github.com/Htkym/lithosharp/blob/main/docs/distribution.md).
+See the [command reference](https://github.com/Htkym/lithosharp/blob/main/docs/cli.md), [JSON Schema](https://github.com/Htkym/lithosharp/blob/main/schemas/lithosharp.schema.json), [update from 6.0](https://github.com/Htkym/lithosharp/blob/main/docs/migration-6.1.md), [migrate from 5.x](https://github.com/Htkym/lithosharp/blob/main/docs/migration-6.0.md) and [distribution details](https://github.com/Htkym/lithosharp/blob/main/docs/distribution.md).
 
 ## Preflight checks
 
@@ -38,6 +40,6 @@ Static preflight checks the named file without evaluating a project. Use `.tools
 
 ## Search a local site
 
-Configure your MCP client to run `lithosharp mcp Guide/dist`. A generated site needs no SDK for queries.
+Set the client's stdio command to the absolute path of `.tools/lithosharp` and pass `mcp` and the absolute path of `Guide/dist` as separate arguments. From the working directory above, this is equivalent to `.tools/lithosharp mcp Guide/dist`. The preview can be stopped.
 
-Clients that support Skills over MCP can load `lithosharp-query`. To use the tools directly, pass a URL from `search_docs` to `get_section`.
+Try asking “Which command does the First steps section recommend? Cite the section.” A client with Skills over MCP can load `lithosharp-query` from the server. Clients can also call `search_docs`, `get_section` and `get_api_symbol` directly. See the [MCP guide](https://github.com/Htkym/lithosharp/blob/main/docs/agent-ready.md) for examples and the optional compiler check.

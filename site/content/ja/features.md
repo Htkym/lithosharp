@@ -23,7 +23,7 @@ supported_version: "6.1"
 
 ## ガイドとともに API リファレンスを公開する
 
-`api.projects` にプロジェクトファイルを指定すると、リファレンスを生成できます。[パッケージの一覧](api.md)から宣言とパラメーター名を調べられます。
+`api.projects` に .NET プロジェクトを、`api.openapi` に OpenAPI 3 の JSON を指定できます。`api-diff` を使うと、シグネチャの変更がどの記事に影響するか分かります。[パッケージの一覧](api.md)から宣言とパラメーター名を調べられます。
 
 ## ソースだけでなく出力も検証する
 
@@ -34,5 +34,7 @@ supported_version: "6.1"
 C# のファクトリは、サイトの設定を 1 つの `DocsSite` として返します。[型付きページ](typed-content.md)、[ナビゲーション](documentation.md)、[アセット](images.md)を指定できます。
 
 ## AI アシスタントが読むファイル
+
+MCP クライアントから `lithosharp mcp MyDocs/dist` を起動すると、手元のサイトを検索できます。[`lithosharp-query` スキル](/reference/ja/agent-ready/)は、検索結果から引用元の節と URL を確認する手順や、API のオーバーロードを特定する方法をアシスタントに伝えます。
 
 既定のビルドでは Markdown 版の記事と[機械可読の索引](/reference/ja/agent-ready-metadata/)が生成されます。見出しや .NET のシンボルを指定してからページを取得できます。出典情報を含むバンドルを別に渡す場合は [Open Knowledge Format](knowledge.md) を使います。

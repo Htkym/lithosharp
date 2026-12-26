@@ -2,7 +2,7 @@
 
 [日本語](quickstart.ja.md)
 
-This walkthrough builds a small Markdown site, checks a source link and previews a heading change. All paths are relative to a new working directory. If you already publish a site, see [the 6.0 upgrade guide](migration-6.0.md).
+This walkthrough builds a small Markdown site, checks a source link and previews a heading change. All paths are relative to a new working directory. For existing sites, follow the upgrade steps for [6.0](migration-6.1.md) or [5.x](migration-6.0.md).
 
 ## Create a Markdown site
 
@@ -54,6 +54,10 @@ After fixing the link, validate the edit without replacing `dist/`.
 ```sh
 .tools/lithosharp build MyDocs --dry-run --format json
 ```
+
+## Ask an assistant about the guide
+
+Configure an [MCP client](agent-ready.md) to launch `.tools/lithosharp mcp MyDocs/dist` in your working directory. Ask “Which tool should I install before creating a project? Cite the Install section.” Check that the answer links to `setup.html#install`. A client with Skills over MCP can load `lithosharp-query` to follow search hits to the source text.
 
 ## Use generated references
 

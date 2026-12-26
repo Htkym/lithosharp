@@ -20,8 +20,8 @@
     },
     {
       "id": "features",
-      "sourceSha256": "df1745c1a48b2694eab109ec9ce4760afdc0de48f172fc53d5358df00e99799e",
-      "translationSha256": "e74ee0b926bda07e42d30843ef800cb8aa62b95e42a4a2a5478367d5d8ae0fee"
+      "sourceSha256": "7587e106d1bf16c3f6a817881a54fd90a1f185d21361c6203c499447d82dea64",
+      "translationSha256": "85cf1665c101059fc3238fde1f031131567b1b297f26b7e294eb7045c0e7b0e6"
     },
     {
       "id": "images",
@@ -30,8 +30,8 @@
     },
     {
       "id": "introduction",
-      "sourceSha256": "1868144e8fd5724fad56c1a48388abfa8d7878194c9fdc0372e0dd3ca5b62ed6",
-      "translationSha256": "58592f1e97d84aa8a42fd851cce7fc9d3a76951f98396d890614f8bfe938b061"
+      "sourceSha256": "6c8f1625dde542dd9af08d8b6b327320cd9f01a7dd6c49f8d955ec2a71033e63",
+      "translationSha256": "46f8a52c65dd8306cec6907f0053ab0a02a2ddf788344474f0728e2b8c8db4a2"
     },
     {
       "id": "knowledge",
@@ -356,6 +356,26 @@
       "sourceSha256": "f4027c41661f49d512ad42f9d847d568f257287a214f592b1f5267aa446845d6",
       "translationSha256": "ab1dbf8ba8d2843c3163d124c109e4fcfb5819cf25063017cfa55c469162ade9",
       "scope": "Compared the English and Japanese changes to the supported version and matching examples."
+    },
+    {
+      "id": "features",
+      "reviewedAt": "2026-12-26",
+      "comparison": "agent",
+      "previousSourceSha256": "df1745c1a48b2694eab109ec9ce4760afdc0de48f172fc53d5358df00e99799e",
+      "previousTranslationSha256": "e74ee0b926bda07e42d30843ef800cb8aa62b95e42a4a2a5478367d5d8ae0fee",
+      "sourceSha256": "7587e106d1bf16c3f6a817881a54fd90a1f185d21361c6203c499447d82dea64",
+      "translationSha256": "85cf1665c101059fc3238fde1f031131567b1b297f26b7e294eb7045c0e7b0e6",
+      "scope": "Compared the English and Japanese guidance on OpenAPI, impact reports and citing sections via the bundled skill."
+    },
+    {
+      "id": "introduction",
+      "reviewedAt": "2026-12-26",
+      "comparison": "agent",
+      "previousSourceSha256": "1868144e8fd5724fad56c1a48388abfa8d7878194c9fdc0372e0dd3ca5b62ed6",
+      "previousTranslationSha256": "58592f1e97d84aa8a42fd851cce7fc9d3a76951f98396d890614f8bfe938b061",
+      "sourceSha256": "6c8f1625dde542dd9af08d8b6b327320cd9f01a7dd6c49f8d955ec2a71033e63",
+      "translationSha256": "46f8a52c65dd8306cec6907f0053ab0a02a2ddf788344474f0728e2b8c8db4a2",
+      "scope": "Compared the English and Japanese guidance on the links to MCP and API references."
     }
   ],
   "comparison": "v6 English and Japanese handbook checked together by the authoring agent"

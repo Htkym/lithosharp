@@ -23,7 +23,7 @@ The [version badge](profiles.md) is a registered component. It binds an attribut
 
 ## Publish API reference alongside your guides
 
-Point `api.projects` at your project files to generate reference pages. [Browse the package catalogs](api.md) for declarations and parameter names.
+Set `api.projects` for .NET projects or `api.openapi` for OpenAPI 3 JSON. Use `api-diff` to find articles affected by a signature change. [Browse the package catalogs](api.md) for declarations and parameter names.
 
 ## Verify the published files
 
@@ -34,5 +34,7 @@ Point `api.projects` at your project files to generate reference pages. [Browse 
 A C# factory returns one `DocsSite` for the build. It can supply [typed pages](typed-content.md), [navigation](documentation.md) and [assets](images.md).
 
 ## What does an AI assistant read?
+
+Run `lithosharp mcp MyDocs/dist` from your MCP client to search a local build. The [`lithosharp-query` skill](/reference/en/agent-ready/) guides the assistant from a search result to the original section and its URL. It also shows how to select one API overload.
 
 The default build generates Markdown articles and a [machine-readable index](/reference/en/agent-ready-metadata/). A client can select a heading or .NET symbol before downloading a page. Use [Open Knowledge Format](knowledge.md) to exchange a separate bundle with source metadata.

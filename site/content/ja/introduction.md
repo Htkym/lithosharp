@@ -13,7 +13,8 @@ LithoSharp は、Markdown で書いた文書から静的な HTML を生成しま
 
 - [ドキュメント](documentation.md)には、ナビゲーション、目次、サイト内検索を用意できます。
 - [型付きコレクション](typed-content.md)では、参照を生成し、フロントマターを検査できます。
-- [API リファレンス](api.md)を、その API を使うガイドと一緒に公開できます。
+- [.NET と OpenAPI のリファレンス](api.md)を、その API を使うガイドと一緒に公開できます。
+- [MCP と Skills over MCP](tooling.md) を使うと、AI アシスタントがサイトを検索し、該当する節を引用できます。
 - [ナレッジのバンドル](knowledge.md)や、ツールが読み取れる Markdown ファイルを出力できます。
 - [MDX ページ](extended.md)に React コンポーネントを組み込めます。
 

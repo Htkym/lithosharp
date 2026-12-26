@@ -24,6 +24,12 @@ Windows x64 版の `LithoSharp.Tool.6.1.0.win-x64.zip` は新しいディレク�
 
 Linux x64 のネイティブ版を使う場合は `LithoSharp.Tool.6.1.0.linux-x64.zip` を展開し、同梱ディレクトリを `lithosharp` の隣に置きます。展開後に実行権限がない場合は CLI に付与します。Markdown サイトは `./lithosharp init MyDocs` と `./lithosharp build MyDocs` で作成できます。C# のコンパイル、API プロジェクト、C# コード例の検査には SDK や同梱の .NET プログラムが必要です。配布物の構成は維持してください。
 
+## MCP で生成済みサイトを検索する
+
+.NET ツールとネイティブ版 CLI はどちらも [MCP と Skills over MCP](agent-ready.ja.md) に対応しています。上の手順で .NET ツールを入れた場合は `.tools/lithosharp mcp MyDocs/dist` で起動します。ネイティブ版を使う場合は `.tools/lithosharp` を実行ファイルのパスに置き換えます。ネイティブ版で生成済みのサイトを検索する場合、SDK も Node.js も不要です。
+
+サーバーは `lithosharp-query` スキルと API の使用例を内蔵しています。スキルをディスクから読み込むクライアントには、ネイティブ版 ZIP の `skills/lithosharp-query/` を使えます。`SKILL.md` と `references/` は一緒にコピーしてください。
+
 ## VS Code拡張機能
 
 VS Code で LithoSharp の VSIX をインストールします。拡張機能は `PATH` または `lithosharp.cliPath` にある CLI を起動します。ローカルの `.tools` にインストールし、そのディレクトリにパスを通していない場合は、実行ファイルを明示的に指定します。

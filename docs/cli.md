@@ -45,6 +45,7 @@ Use `context.ProjectDirectory` for files read by the factory. A nonempty `Pages`
 | `build [project] --dry-run` | Validates without replacing the output |
 | `serve [project] --port 4317` | Starts the development preview |
 | `verify-dist -o dist --base-url https://example.org/manual/` | Inspects files already on disk |
+| `mcp MyDocs/dist` | Lets a local client [search and cite sections with MCP or Skills over MCP](agent-ready.md) |
 | `lsp` | Starts the editor server over standard I/O |
 | `capabilities -f json` | Reports the installed tool and contract versions |
 
@@ -101,7 +102,7 @@ The language switcher and `hreflang` links appear when both `guide.md` and `ja/g
 | --- | --- |
 | `build MyDocs --verify-hashes` | Check the actual input and output bytes, including files whose timestamps were preserved. |
 | `build MyDocs --no-build` | Read existing Release assemblies and XML comments without invoking MSBuild. |
-| `mcp MyDocs/dist --max-tokens 4000` | Serve a local Agent Ready site over standard I/O. |
+| `mcp MyDocs --allow-compile` | Enable compiler diagnostics for snippets in a trusted project when the compiler is available. |
 | `translation status MyDocs --format json` | Compare English and Japanese revisions and structure. |
 | `translation record MyDocs` | Save reviewed source and target SHA-256 pairs. |
 | `translation verify MyDocs --strict` | Fail on stale or missing translations and structural differences. |
@@ -109,6 +110,6 @@ The language switcher and `hreflang` links appear when both `guide.md` and `ja/g
 | `api-diff MyDocs --baseline previous.dll --fail-on-breaking` | Find articles that refer to breaking changes. |
 | `test-examples MyDocs --filter "guide*.md" --timeout-seconds 30` | Run explicitly marked examples from trusted sources. |
 
-Prefix each command with `lithosharp`. Translation commands default to `--source-locale en --target-locale ja`. Without locale prefixes, use `guide.md` and `guide.ja.md`. Pass `--ledger` to override `.lithosharp/translation-reviews.json`. Review the translation before recording revisions.
+Prefix each command with `lithosharp`. Translation commands default to `--source-locale en --target-locale ja`. Without locale prefixes, use `guide.md` and `guide.ja.md`. Pass `--ledger` to override `.lithosharp/translation-reviews.json`. `status` reports differences. Use `verify --strict` for a CI check. Without a review record, a pair can pass the structural checks and still be `Unreviewed`. After reviewing the translations, use `record` to save the current hashes. Keep the ledger available to subsequent CI runs to detect changes to the source alone.
 
 `LSTR001` reports a missing translation or a source-only change since review. `LSTR002` checks heading levels and explicit IDs. Both become errors with `--strict`. Fence attributes (`LSTR003`) and API symbols (`LSTR004`) must always agree. Use `--format json` or `--format sarif` for machine-readable reports.

@@ -18,7 +18,7 @@ Docs サイトでは既定のテンプレートを使います。JSON で `"blog
 
 ## 無効化レポート
 
-`lithosharp build --format json` は、出力全体を再利用したかどうかを `cached` で報告します。入力や出力を変更した場合や、実行が必要なサイトでは `false` になります。出力全体の再利用とプレビュー中のキャッシュの違いは[増分ビルド](incremental-builds.ja.md)を参照してください。
+`lithosharp build --format json` は、出力全体を再利用したかどうかを `cached` で報告します。入力や出力を変更した場合や、実行が必要なサイトでは `false` になります。`cached` が `false` でも、[増分ビルド](incremental-builds.ja.md)ではページごとの解析結果、検索用のファイル、コンパイル結果を再利用できる場合があります。
 
 ## 生成レポート
 

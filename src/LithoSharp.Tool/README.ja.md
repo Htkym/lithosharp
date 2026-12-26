@@ -2,7 +2,9 @@
 
 [English](https://github.com/Htkym/lithosharp/blob/main/src/LithoSharp.Tool/README.md) | 日本語
 
-ドキュメントのビルドとプレビューに使う CLI です。ネイティブ版は `init`、Markdown の `build`、`serve`、`lsp` を単一の実行ファイルで処理します。C# ファクトリ、API 抽出、追加コマンド、MDX、画像のラスター化には、配布物に含まれる補助ディレクトリも必要です。
+Markdown、.NET、OpenAPI から検索できるドキュメントを生成する CLI です。**MCP サーバーと Skills over MCP 用の `lithosharp-query` スキルを同梱しています。** AI アシスタントは手元のサイトを検索し、引用する節の本文や API のシグネチャを確認できます。
+
+ネイティブ版は `init`、Markdown のビルド、`serve`、`lsp`、生成済みサイトの検索を単一の実行ファイルで処理します。C# ファクトリ、API 抽出、MDX、画像のラスター化やほかのコマンドで使うため、同梱の補助ディレクトリも一緒に保管してください。
 
 ## ガイドを作る
 
@@ -26,7 +28,7 @@ dotnet tool install LithoSharp.Tool --version 6.1.0 --tool-path .tools
 - 配信ディレクトリは `lithosharp verify-dist -o Guide/dist --base-url https://example.com/` で検査できます。URL は実際の配信先に合わせてください。
 - 事前検査、校正、Open Knowledge Format、移行の各コマンドは `lithosharp --help` で確認できます。
 
-[コマンド一覧](https://github.com/Htkym/lithosharp/blob/main/docs/cli.ja.md)、[JSON Schema](https://github.com/Htkym/lithosharp/blob/main/schemas/lithosharp.schema.json)、[移行手順](https://github.com/Htkym/lithosharp/blob/main/docs/migration-6.0.ja.md)、[配布状況](https://github.com/Htkym/lithosharp/blob/main/docs/distribution.ja.md)もご覧ください。
+[コマンド一覧](https://github.com/Htkym/lithosharp/blob/main/docs/cli.ja.md)、[JSON Schema](https://github.com/Htkym/lithosharp/blob/main/schemas/lithosharp.schema.json)、[6.0 からの更新手順](https://github.com/Htkym/lithosharp/blob/main/docs/migration-6.1.ja.md)、[5.x からの移行手順](https://github.com/Htkym/lithosharp/blob/main/docs/migration-6.0.ja.md)、[配布状況](https://github.com/Htkym/lithosharp/blob/main/docs/distribution.ja.md)もご覧ください。
 
 ## 事前検査
 
@@ -38,6 +40,6 @@ dotnet tool install LithoSharp.Tool --version 6.1.0 --tool-path .tools
 
 ## ローカルサイトを検索する
 
-MCP クライアントに `lithosharp mcp Guide/dist` を登録します。生成済みサイトを検索するだけなら SDK は不要です。
+MCP クライアントで標準入出力を選び、実行ファイルに `.tools/lithosharp` の絶対パスを、引数に `mcp` と `Guide/dist` の絶対パスをそれぞれ指定します。上の作業ディレクトリから起動する場合のコマンドは `.tools/lithosharp mcp Guide/dist` です。プレビューは停止して構いません。
 
-Skills over MCP に対応したクライアントでは `lithosharp-query` を利用できます。ツールから直接調べるときは、`search_docs` で得た URL を `get_section` に渡します。
+「First steps 節ではどのコマンドを勧めていますか。出典を添えてください」と尋ねてみましょう。Skills over MCP に対応したクライアントは、サーバーから `lithosharp-query` を読み込めます。`search_docs`、`get_section`、`get_api_symbol` を直接呼ぶこともできます。[MCP ガイド](https://github.com/Htkym/lithosharp/blob/main/docs/agent-ready.ja.md)に使用例と、コンパイル検査を有効にする条件をまとめています。

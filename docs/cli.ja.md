@@ -45,6 +45,7 @@ public sealed class ManualFactory : ISiteFactory
 | `build [project] --dry-run` | 出力先を置き換えずに検査します |
 | `serve [project] --port 4317` | 開発用プレビューを開始します |
 | `verify-dist -o dist --base-url https://example.org/manual/` | ディスクにある既存の出力を検査します |
+| `mcp MyDocs/dist` | [MCP と Skills over MCP での検索と引用](agent-ready.ja.md)に使うローカルサーバーを起動します |
 | `lsp` | 標準入出力で通信する言語サーバーを起動します |
 | `capabilities -f json` | ツールと処理仕様のバージョンを報告します |
 
@@ -101,7 +102,7 @@ public sealed class ManualFactory : ISiteFactory
 | --- | --- |
 | `build MyDocs --verify-hashes` | タイムスタンプが変わらない場合も、入出力のバイト列を検査します。 |
 | `build MyDocs --no-build` | MSBuild を起動せず、既存の Release アセンブリと XML コメントを読みます。 |
-| `mcp MyDocs/dist --max-tokens 4000` | 生成済みの Agent Ready サイトを標準入出力で提供します。 |
+| `mcp MyDocs --allow-compile` | コンパイラを導入した環境で、信頼できるプロジェクトのコード例をコンパイル検査します。 |
 | `translation status MyDocs --format json` | 英日原稿の更新状況と構造を比較します。 |
 | `translation record MyDocs` | 確認した原文と訳文の SHA-256 を対にして記録します。 |
 | `translation verify MyDocs --strict` | 訳文の更新漏れ、欠落、構造の不一致をエラーにします。 |
@@ -109,6 +110,6 @@ public sealed class ManualFactory : ISiteFactory
 | `api-diff MyDocs --baseline previous.dll --fail-on-breaking` | 破壊的変更の影響を受ける記事を探します。 |
 | `test-examples MyDocs --filter "guide*.md" --timeout-seconds 30` | 信頼できる原稿のうち、実行対象に指定したコード例を検査します。 |
 
-各コマンドの先頭に `lithosharp` を付けます。翻訳検査の既定値は `--source-locale en --target-locale ja` です。言語別のプレフィックスを使わない場合は、`guide.md` と `guide.ja.md` を対にします。記録先を `.lithosharp/translation-reviews.json` から変更するには `--ledger` を指定します。記録前に訳文を確認してください。
+各コマンドの先頭に `lithosharp` を付けます。翻訳検査の既定値は `--source-locale en --target-locale ja` です。言語別のプレフィックスを使わない場合は、`guide.md` と `guide.ja.md` を対にします。記録先を `.lithosharp/translation-reviews.json` から変更するには `--ledger` を指定します。`status` は差分を表示します。CI の合否判定には `verify --strict` を使います。記録がない対訳は構造検査を通過しても `Unreviewed` のままです。訳文を確認してから `record` で現在のハッシュを記録します。原文だけの変更を検出するには、次回以降の CI でもその記録を読み込めるようにしてください。
 
 `LSTR001` は訳文の欠落または確認後の原文だけの変更を、`LSTR002` は見出しの階層や明示 ID の不一致を報告します。どちらも `--strict` でエラーになります。コードフェンスの属性（`LSTR003`）と API シンボル（`LSTR004`）の不一致は常にエラーです。機械処理には `--format json` または `--format sarif` を指定します。

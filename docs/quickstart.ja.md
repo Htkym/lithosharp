@@ -2,7 +2,7 @@
 
 [English](quickstart.md)
 
-この手順では小さな Markdown サイトを作成し、原稿内のリンクを検査して、見出しの変更をプレビューします。新しい作業ディレクトリを用意してください。公開済みのサイトがある場合は [6.0 への移行手順](migration-6.0.ja.md)をご覧ください。
+この手順では小さな Markdown サイトを作成し、原稿内のリンクを検査して、見出しの変更をプレビューします。新しい作業ディレクトリを用意してください。既存サイトには [6.0 からの更新手順](migration-6.1.ja.md)と [5.x からの移行手順](migration-6.0.ja.md)があります。
 
 ## Markdown サイトを作る
 
@@ -54,6 +54,10 @@ C# プロジェクトではタイトルや公開日などのメタデータを�
 ```sh
 .tools/lithosharp build MyDocs --dry-run --format json
 ```
+
+## AI アシスタントにガイドの内容を尋ねる
+
+作業ディレクトリで [MCP クライアント](agent-ready.ja.md)から `.tools/lithosharp mcp MyDocs/dist` を起動します。「最初に何をインストールしますか。インストールの節を引用してください」と尋ね、回答に `setup.html#インストール` へのリンクがあることを確認します。Skills over MCP に対応したクライアントは `lithosharp-query` を読み込んで、検索結果から原文をたどれます。
 
 ## 生成した参照を使う
 
