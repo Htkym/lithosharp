@@ -253,7 +253,7 @@ internal static partial class CompilerBridge
     }
 
     [GeneratedRegex(@"^(?:cs|csharp|c#)\s+verify(?:\s|$)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
-    private static partial Regex VerifyHeader();
+    internal static partial Regex VerifyHeader();
     [GeneratedRegex("""(?:^|\s)(file|region|source)=("[^"]+"|'[^']+'|\S+)""")]
-    private static partial Regex FenceOption();
+    internal static partial Regex FenceOption();
 }

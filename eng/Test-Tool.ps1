@@ -315,6 +315,22 @@ try {
     $blocked = Invoke-Dotnet -Arguments (@($ToolPath, 'build') + $common) -ExpectedExit 1 | ConvertFrom-Json
     Assert-True (!$blocked.success -and $blocked.error -match 'unmanaged output' -and $withUser -ceq (Get-Snapshot $cliOutput)) 'Build replaced or changed an unowned file.'
 
+    $translationRoot = Join-Path $fixture 'translation'
+    $null = New-Item -ItemType Directory -Path (Join-Path $translationRoot 'content/ja') -Force
+    $projectJson = Join-Path $translationRoot 'lithosharp.json'
+    [IO.File]::WriteAllText($projectJson, '{"locales":[{"code":"en","label":"English","prefix":""},{"code":"ja","label":"日本語","prefix":"ja"}]}')
+    $original = Join-Path $translationRoot 'content/guide.md'
+    [IO.File]::WriteAllText($original, '# Topic')
+    [IO.File]::WriteAllText((Join-Path $translationRoot 'content/ja/guide.md'), '# 見出し')
+    $recorded = Invoke-Dotnet -Arguments @($ToolPath, 'translation', 'record', $projectJson, '--format', 'json') | ConvertFrom-Json
+    Assert-True ($recorded.translation.pairs.Count -eq 1 -and $recorded.translation.pairs[0].state -ceq 'Current') 'The default locale paired with its own translated subtree.'
+    $ledger = Join-Path $translationRoot '.lithosharp/translation-reviews.json'
+    $recordHash = (Get-FileHash -LiteralPath $ledger).Hash
+    [IO.File]::WriteAllText($original, '# Updated topic')
+    $stale = Invoke-Dotnet -Arguments @($ToolPath, 'translation', 'verify', $translationRoot, '--strict', '--format', 'sarif') -ExpectedExit 1 | ConvertFrom-Json
+    Assert-True ($stale.runs[0].results[0].ruleId -ceq 'LSTR001' -and $stale.runs[0].results[0].level -ceq 'error' -and
+        $recordHash -ceq (Get-FileHash -LiteralPath $ledger).Hash) 'Strict verification must report a changed original without advancing the review ledger.'
+
     Write-Host 'Checking capability contract...'
     $outsideProject = Join-Path $fixture 'no-project'
     $null = New-Item -ItemType Directory -Path $outsideProject

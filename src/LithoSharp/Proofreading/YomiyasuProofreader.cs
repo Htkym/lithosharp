@@ -103,6 +103,7 @@ internal sealed class ProofreadingResult
             : findings.All(finding => finding.MappingPrecision is not ("Unknown" or "Partial")) ? "Complete" : "Partial";
     }
 
+    internal string? ReportJson { get; init; }
     public ProofreadingSelection Selection { get; }
     public string? ToolVersion { get; }
     public bool WasRun { get; }
@@ -263,7 +264,7 @@ internal static partial class YomiyasuProofreader
             || counts.GetProperty("error").GetInt32() != findings.Count(finding => finding.Severity == "error"))
             throw new InvalidDataException("Yomiyasu finding counts do not agree with its output.");
         cancellationToken.ThrowIfCancellationRequested();
-        return new(selection, root.GetProperty("tool_version").GetString(), true, findings);
+        return new(selection, root.GetProperty("tool_version").GetString(), true, findings) { ReportJson = json };
     }
 
     private static Batch MakeBatch(ProofreadingSelection selection, CancellationToken cancellationToken)

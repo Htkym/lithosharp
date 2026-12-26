@@ -54,7 +54,7 @@ internal static class ContentLoader
         return split;
     }
 
-    internal static GuidePage? Load(string path, string text, CancellationToken token, string? explicitTitle = null)
+    internal static GuidePage? Load(string path, string text, CancellationToken token, string? explicitTitle = null, bool includeDrafts = false)
     {
         RouteGraph.ValidatePath(path);
         var split = ReadHeader(path, text, token);
@@ -67,7 +67,7 @@ internal static class ContentLoader
         {
             if (!bool.TryParse(rawDraft?.ToString(), out var draft))
                 throw new InvalidDataException($"{path}: draft must be true or false.");
-            if (draft)
+            if (draft && !includeDrafts)
                 return null;
         }
         var syntax = MarkdownParser.ParseWithSyntax(body, "lithosharp", path, options: Options, cancellationToken: token);

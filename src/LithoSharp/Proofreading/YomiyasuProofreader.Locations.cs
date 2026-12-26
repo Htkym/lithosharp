@@ -60,14 +60,14 @@ internal static partial class YomiyasuProofreader
         return (null, null);
     }
 
-    internal static string ToSarif(ProofreadingResult result)
+    internal static string ToSarif(IReadOnlyList<ProofreadingFinding> findings)
     {
-        var report = new SiteQualityReport(result.Findings.Select(item => item.Diagnostic));
+        var report = new SiteQualityReport(findings.Select(item => item.Diagnostic));
         var sarif = JsonNode.Parse(report.Format(SiteDiagnosticFormat.Sarif))!;
         var run = sarif["runs"]![0]!;
         run["columnKind"] = "utf16CodeUnits";
         var results = run["results"]!;
-        var fixes = result.Findings.Where(item => item.SuggestedEdit is not null)
+        var fixes = findings.Where(item => item.SuggestedEdit is not null)
             .ToDictionary(item => item.Diagnostic, item => item.SuggestedEdit!);
         for (var i = 0; i < report.Diagnostics.Count; i++)
         {
