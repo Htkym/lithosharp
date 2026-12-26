@@ -62,7 +62,6 @@ public sealed class FixedHtmlSitePlan
         var root = Path.GetDirectoryName(output) ?? throw new ArgumentException("Output cannot be a filesystem root.");
         var assets = pages.ToDictionary(page => page.RelativeOutputPath, page => page.Bytes, StringComparer.OrdinalIgnoreCase);
         using var publisher = new AtomicPublisher(root, output, Path.Combine(root, ".lithosharp"), null);
-        publisher.Check(null);
         await Task.Run(() => publisher.Publish("", assets, [], () => { }, false, cancellationToken), cancellationToken);
         return new SiteGenerationResult(output, assets.Keys.ToArray())
         {

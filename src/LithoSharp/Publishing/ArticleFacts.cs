@@ -57,8 +57,12 @@ internal sealed class ArticleFacts(GuidePage page, RouteGraph routes) : PageRefe
     private int codeStart = -1;
     internal List<Heading> Toc { get; } = [];
     internal List<SearchSection> Sections { get; } = [];
-    internal Dictionary<string, string> Related { get; } = new(StringComparer.Ordinal);
-    internal byte[] MarkdownUtf8 => field ??= Encoding.UTF8.GetBytes(markdown.ToString().TrimEnd() + "\n");
+    internal Dictionary<string, string> Related { get; init; } = new(StringComparer.Ordinal);
+    internal byte[] MarkdownUtf8
+    {
+        get => field ??= Encoding.UTF8.GetBytes(markdown.ToString().TrimEnd() + "\n");
+        init;
+    }
 
     internal void Enter(HtmlNode node)
     {

@@ -38,7 +38,8 @@ internal static class SiteCommands
             return null;
         if (options.Has("dry-run") && options.Has("emit-deploy-manifest"))
             throw new CliUsageException("--dry-run cannot emit a deploy manifest.");
-        return new(path, Full("output"), Full("state-dir"), Full("emit-deploy-manifest"), options.Has("dry-run"));
+        return new(path, Full("output"), Full("state-dir"), Full("emit-deploy-manifest"), options.Has("dry-run"),
+            VerifyHashes: options.Has("verify-hashes"));
 
         string? Full(string key) => options.Value(key) is { } value ? Path.GetFullPath(value) : null;
     }

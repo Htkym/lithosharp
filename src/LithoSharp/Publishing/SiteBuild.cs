@@ -8,7 +8,7 @@ using LithoSharp.Searching;
 namespace LithoSharp;
 
 internal sealed record BuildRequest(string Project, string? Output = null, string? StateDir = null,
-    string? DeployManifest = null, bool DryRun = false, DocsSite? Definition = null);
+    string? DeployManifest = null, bool DryRun = false, DocsSite? Definition = null, bool VerifyHashes = false);
 
 internal sealed record BuildOutput(string Directory, string BasePath, string[] Files, string[] Warnings, bool Cached,
     Dictionary<string, byte[]>? Preview = null, int ReusedPages = 0, int ParsedPages = 0, string AssetRevision = "");
@@ -67,7 +67,7 @@ internal sealed class SiteBuild
         if (AtomicPublisher.Contains(assets, content) || AtomicPublisher.Contains(content, assets))
             throw new InvalidDataException("Public assets must be separate from Markdown sources.");
         var inputs = new Dictionary<string, byte[]>(StringComparer.Ordinal);
-        var disk = new List<(string Name, string Path)>();
+        var disk = new List<(string Name, FileInfo File)>();
         foreach (var directory in new[] { content, assets })
         {
             if (!Directory.Exists(directory) || directory == content && site.Pages.Count > 0)
@@ -83,7 +83,7 @@ internal sealed class SiteBuild
                     continue;
                 if (directory == assets)
                     ValidateAsset(name);
-                disk.Add(((directory == content ? "c/" : "p/") + name, file.FullName));
+                disk.Add(((directory == content ? "c/" : "p/") + name, file));
             }
         }
         foreach (var css in site.Theme.CssFiles)
@@ -92,27 +92,47 @@ internal sealed class SiteBuild
             if (!css.EndsWith(".css", StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException($"Expected a CSS file: {css}");
             if (!site.Assets.ContainsKey(css) && !disk.Any(file => file.Name == "p/" + css))
-                disk.Add(("p/" + css, Input(css)));
+                disk.Add(("p/" + css, new FileInfo(Input(css))));
         }
         var font = site.Cards is null ? null : Input(site.Cards.Font);
+        if (font is not null)
+            disk.Add(("font", new FileInfo(font)));
         using var publisher = preview || request.DryRun ? null : new AtomicPublisher(root, output, state, deploy);
         var parallel = new ParallelOptions { CancellationToken = token };
-        if (disk.Count >= 16)
+        var configHash = AtomicPublisher.Hash(json);
+        var persist = publisher is not null && request.Definition is null;
+        var prior = persist ? BuildCacheStore.Read(publisher!.MetadataPath, SiteJson.Default.StageCacheIndex) : null;
+        if (prior is not null)
         {
-            var buffers = new byte[disk.Count][];
-            void ReadFiles() => Parallel.For(0, disk.Count, parallel, i => buffers[i] = File.ReadAllBytes(disk[i].Path));
-            if (preview)
-                await Parallel.ForAsync(0, disk.Count, parallel, async (i, ct) => buffers[i] = await ReadSnapshotAsync(disk[i].Path, ct));
-            else if (publisher is not null && request.Definition is null && site.Api.Projects.Length == 0 && disk.Count <= 100)
-                Parallel.Invoke(parallel, publisher.VerifyPrevious, ReadFiles);
-            else
-                ReadFiles();
-            for (var i = 0; i < disk.Count; i++)
-                inputs.Add(disk[i].Name, buffers[i]);
+            publisher!.Inspect(prior, request.VerifyHashes);
+            if (prior.CompilerVersion != CompilerVersion || prior.ConfigHash != configHash)
+                prior = null;
         }
-        else
-            foreach (var (key, path) in disk)
-                inputs.Add(key, await ReadAsync(path, token));
+        var savedInputs = prior?.Inputs.ToDictionary(f => f.Path, StringComparer.Ordinal);
+        var stamps = new FileStamp[disk.Count];
+        var buffers = new byte[disk.Count][];
+        var hashes = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (preview)
+            await Parallel.ForAsync(0, disk.Count, parallel, async (i, ct) => buffers[i] = await ReadSnapshotAsync(disk[i].File.FullName, ct));
+        Parallel.For(0, disk.Count, parallel, i =>
+        {
+            var (key, file) = disk[i];
+            var saved = savedInputs?.GetValueOrDefault(key);
+            if (!request.VerifyHashes && saved?.Matches(file) == true)
+            {
+                stamps[i] = saved;
+                return;
+            }
+            var ticks = file.LastWriteTimeUtc.Ticks;
+            var bytes = buffers[i] ??= File.ReadAllBytes(file.FullName);
+            stamps[i] = new(key, bytes.Length, ticks, AtomicPublisher.Hash(bytes));
+        });
+        for (var i = 0; i < disk.Count; i++)
+        {
+            var key = disk[i].Name;
+            inputs.Add(key, buffers[i]);
+            hashes.Add(key, stamps[i].Sha256);
+        }
         foreach (var (name, bytes) in site.Assets)
         {
             ValidateAsset(name);
@@ -124,25 +144,28 @@ internal sealed class SiteBuild
         var sources = inputs.Keys.Where(k => k.StartsWith("c/", StringComparison.Ordinal)).Order(StringComparer.Ordinal).ToArray();
         if (sources.Length == 0 && site.Api.Projects.Length == 0)
             throw new InvalidDataException($"No Markdown files in '{content}'.");
-        var configHash = AtomicPublisher.Hash(json);
         var fingerprint = new StringBuilder(CompilerVersion).Append(configHash);
         var assetsStamp = preview ? new StringBuilder(configHash) : null;
-        var hashes = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var (key, value) in inputs.OrderBy(i => i.Key, StringComparer.Ordinal))
         {
-            var hash = AtomicPublisher.Hash(value);
-            hashes.Add(key, hash);
+            if (!hashes.TryGetValue(key, out var hash))
+                hashes.Add(key, hash = AtomicPublisher.Hash(value));
             if (assetsStamp is not null && key.StartsWith("p/", StringComparison.Ordinal))
                 assetsStamp.Append(key.Length).Append(':').Append(key).Append(hash);
             fingerprint.Append(key.Length).Append(':').Append(key).Append(hash);
         }
         var stamp = AtomicPublisher.Hash(Encoding.UTF8.GetBytes(fingerprint.ToString()));
-        var cacheable = site.Cards is null && request.Definition is null && site.Api.Projects.Length == 0 &&
-            sources.All(k => !k.EndsWith(".mdx", StringComparison.OrdinalIgnoreCase));
+        var hasMdx = sources.Any(k => k.EndsWith(".mdx", StringComparison.OrdinalIgnoreCase));
+        var cacheable = request.Definition is null && site.Api.Projects.Length == 0 && !hasMdx;
         if (preview && cacheable && stamp == snapshotStamp && snapshot is not null)
             return snapshot with { Cached = true, ReusedPages = sources.Length, ParsedPages = 0 };
-        if (publisher?.Check(cacheable ? stamp : null) is { } previous)
-            return new(output, basePath, previous.Files.Select(f => f.Path).ToArray(), previous.Warnings, true);
+        if (cacheable && prior?.Fingerprint == stamp && publisher!.Check(stamp) is { } previous)
+            return new(output, basePath, previous.Files.Select(f => f.Path).ToArray(), previous.Warnings, true, ReusedPages: sources.Length);
+        var byName = disk.ToDictionary(f => f.Name, f => f.File.FullName, StringComparer.Ordinal);
+        byte[] Bytes(string key) => inputs[key] ?? File.ReadAllBytes(byName[key]);
+        var restored = new CachedArticle?[sources.Length];
+        var pageRoot = Path.Combine(state, "pages", BuildCacheStore.Key(CompilerVersion + configHash));
+        string SnapshotPath(string key) => Path.Combine(pageRoot, hashes[key] + ".json");
         _ = TimeZoneInfo.FindSystemTimeZoneById(site.Site.TimeZone);
         var pages = new GuidePage?[sources.Length];
         var reused = 0;
@@ -157,7 +180,15 @@ internal sealed class SiteBuild
                 Interlocked.Increment(ref reused);
                 return;
             }
-            var text = Strict.GetString(inputs[key]);
+            if (prior is { Fingerprint.Length: > 0 } && cacheable && savedInputs?.GetValueOrDefault(key)?.Sha256 == hashes[key]
+                && BuildCacheStore.Read(SnapshotPath(key), SiteJson.Default.CachedArticle) is { } cached && cached.Path == key[2..])
+            {
+                restored[i] = cached;
+                pages[i] = cached.Page();
+                Interlocked.Increment(ref reused);
+                return;
+            }
+            var text = Strict.GetString(Bytes(key));
             var page = ContentLoader.Load(key[2..], text, token, definition?.Title);
             pages[i] = page is null || definition is null ? page :
                 page with { Source = definition, Route = definition.Route ?? page.Route };
@@ -169,6 +200,20 @@ internal sealed class SiteBuild
                 parsed.Add(sources[i], (hashes[sources[i]], pages[i]));
         }
         var active = pages.OfType<GuidePage>().ToList();
+        var routeStamp = BuildCacheStore.Key(string.Join("\n", active.Select(p => p.Path + "\0" + p.Route)));
+        if (prior is not null && prior.RouteStamp != routeStamp && reused > 0)
+        {
+            Parallel.For(0, sources.Length, parallel, i =>
+            {
+                if (restored[i] is null)
+                    return;
+                pages[i] = ContentLoader.Load(sources[i][2..], Strict.GetString(Bytes(sources[i])), token);
+                restored[i] = null;
+            });
+            reused = 0;
+            active = pages.OfType<GuidePage>().ToList();
+        }
+        var cachedArticles = restored.OfType<CachedArticle>().ToDictionary(p => p.Path, StringComparer.Ordinal);
         var (excerpts, compiled) = await CompilerBridge.ExpandAsync(root, site, active, token);
         if (compiled || !cacheable)
         {
@@ -193,17 +238,18 @@ internal sealed class SiteBuild
         var pipeline = new RenderPipeline(site, routes, excerpts);
         var structure = string.Join("\n", routes.Entries.Select((e, i) => active[i].Path + "\0" + e.Url + "\0" + e.Title));
         var reuse = preview && cacheable && configurationHash == configHash && lastStructure == structure;
+        var layoutStamp = BuildCacheStore.Key(structure);
         var articles = new Article[active.Count];
         Parallel.For(0, active.Count, parallel, i =>
         {
             var page = active[i];
             articles[i] = reuse && rendered.TryGetValue(page.Path, out var old) && ReferenceEquals(old.Source, page)
-                ? old : pipeline.Render(page);
+                ? old : cachedArticles.TryGetValue(page.Path, out var cached) ? cached.Restore(page, routes) : pipeline.Render(page);
         });
         var files = RenderPipeline.BaseAssets();
         foreach (var (key, value) in inputs)
             if (key.StartsWith("p/", StringComparison.Ordinal))
-                files.Add(key[2..], value);
+                files.Add(key[2..], Bytes(key));
         if (renderer is not null)
             foreach (var (name, data) in renderer.Assets)
             {
@@ -221,7 +267,8 @@ internal sealed class SiteBuild
             var route = routes[article.Source];
             html[i] = reuse && snapshot is not null && ReferenceEquals(rendered.GetValueOrDefault(article.Source.Path), article)
                 ? snapshot.Preview![route.RelativeOutputPath]
-                : pipeline.Document(article, guides[route.PublicPath].Distinct());
+                : (prior?.Structure == layoutStamp && cachedArticles.ContainsKey(article.Source.Path)
+                    ? publisher!.Reuse(route.RelativeOutputPath) : null) ?? pipeline.Document(article, guides[route.PublicPath].Distinct());
         });
         for (var i = 0; i < articles.Length; i++)
         {
@@ -241,8 +288,22 @@ internal sealed class SiteBuild
             if (name == "index.html")
                 urls.Add(url);
         }
+        string? cardsStamp = null;
         if (site.Cards is not null)
-            await Cards.RasterizeAsync(font!, site.Cards.Format, site.Site.Title, cards, files, token);
+        {
+            cardsStamp = BuildCacheStore.Key(CompilerVersion + hashes["font"] + site.Cards.Format + site.Site.Title + "\0" + structure);
+            var cardPath = Path.Combine(state, "stages", "cards-" + cardsStamp + ".json");
+            if (persist && BuildCacheStore.Read(cardPath, SiteJson.Default.Artifacts) is { } saved)
+                foreach (var (path, data) in saved)
+                    files.Add(path, data);
+            else
+            {
+                await Cards.RasterizeAsync(font!, site.Cards.Format, site.Site.Title, cards, files, token);
+                if (persist)
+                    BuildCacheStore.Write(cardPath, cards.Keys.Select(k => Path.ChangeExtension(k, site.Cards.Format))
+                        .ToDictionary(k => k, k => files[k]), SiteJson.Default.Artifacts);
+            }
+        }
         var index = search.Build(articles.SelectMany(a => a.Facts.Sections).ToArray(), articles.Length);
         foreach (var (key, value) in index)
             files.Add(key, value);
@@ -267,6 +328,18 @@ internal sealed class SiteBuild
         }
         else
             publisher!.Publish(stamp, files, warnings, Validate, false, token);
+        if (persist)
+        {
+            if (cacheable)
+                Parallel.ForEach(articles, parallel, article =>
+                {
+                    if (!cachedArticles.ContainsKey(article.Source.Path))
+                        BuildCacheStore.Write(SnapshotPath("c/" + article.Source.Path), CachedArticle.Capture(article), SiteJson.Default.CachedArticle);
+                });
+            BuildCacheStore.Write(publisher!.MetadataPath,
+                new StageCacheIndex(CompilerVersion, configHash, stamps, publisher.Outputs, null, cardsStamp, null)
+                { Structure = layoutStamp, RouteStamp = routeStamp, Fingerprint = stamp }, SiteJson.Default.StageCacheIndex);
+        }
         var result = new BuildOutput(output, basePath, files.Keys.Order(StringComparer.Ordinal).ToArray(), warnings, false,
             preview ? files : null, reused, sources.Length - reused,
             assetsStamp is null ? "" : AtomicPublisher.Hash(Encoding.UTF8.GetBytes(assetsStamp.ToString())));

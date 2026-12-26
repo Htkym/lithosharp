@@ -15,13 +15,48 @@ public sealed class PublicationTransactionTests
     }
 
     private static string Source(TemporaryWorkspace work) => Path.Combine(work.Root, "content", "a.md");
-    private static string Manifest(BuildRequest request) => Directory.GetFiles(request.StateDir!, "*.json").Single();
+    private static string Manifest(BuildRequest request) => Directory.GetFiles(request.StateDir!, "*.json")
+        .Single(path => !path.EndsWith(".meta.json", StringComparison.Ordinal));
+
+    [Test]
+    public async Task ReusesUnchangedPagesAndRecoversFromDamagedCacheData()
+    {
+        using var work = new TemporaryWorkspace();
+        var request = Setup(work);
+        var second = Path.Combine(work.Root, "content", "b.md");
+        File.WriteAllText(second, "# B\n\n[See A](a.md#original)");
+        var initial = await new SiteBuild().RunAsync(request, default);
+        await Assert.That(initial.ParsedPages).IsEqualTo(2);
+        File.AppendAllText(Source(work), "\n\nEdited.");
+        var changed = await new SiteBuild().RunAsync(request, default);
+        await Assert.That(changed.ParsedPages).IsEqualTo(1);
+        var clean = await new SiteBuild().RunAsync(request with
+        {
+            Output = Path.Combine(work.Root, "clean"),
+            StateDir = Path.Combine(work.Root, "clean-state")
+        }, default);
+        await Assert.That(changed.Files.SequenceEqual(clean.Files)).IsTrue();
+        foreach (var name in clean.Files)
+            await Assert.That(File.ReadAllBytes(Path.Combine(changed.Directory, name))
+                .SequenceEqual(File.ReadAllBytes(Path.Combine(clean.Directory, name)))).IsTrue();
+
+        var page = Directory.GetFiles(Path.Combine(request.StateDir!, "pages"),
+            AtomicPublisher.Hash(File.ReadAllBytes(second)) + ".json", SearchOption.AllDirectories).Single();
+        File.WriteAllText(page, "{");
+        File.AppendAllText(Source(work), "\n\nAgain.");
+        await Assert.That((await new SiteBuild().RunAsync(request, default)).ParsedPages).IsEqualTo(2);
+        File.WriteAllText(Directory.GetFiles(request.StateDir!, "*.meta.json").Single(), "null");
+        await Assert.That((await new SiteBuild().RunAsync(request, default)).Cached).IsFalse();
+        await Assert.That((await new SiteBuild().RunAsync(request, default)).Cached).IsTrue();
+        File.WriteAllText(Source(work), "# Moved");
+        await Assert.That(() => new SiteBuild().RunAsync(request, default)).Throws<InvalidDataException>();
+    }
 
     [Test]
     public async Task UnchangedLengthAndTimestampStillInvalidateTheSnapshot()
     {
         using var work = new TemporaryWorkspace();
-        var request = Setup(work);
+        var request = Setup(work) with { VerifyHashes = true };
         var first = await new SiteBuild().RunAsync(request, default);
         var html = Path.Combine(first.Directory, "a.html");
         var script = File.ReadAllBytes(Path.Combine(first.Directory, "assets/search.js"));
