@@ -178,7 +178,9 @@ internal sealed class AtomicPublisher : IDisposable
         verifyLinkedFiles = verifyHashes;
     }
 
-    internal byte[]? Reuse(string name) => reusable?.ContainsKey(name) == true ? File.ReadAllBytes(Path.Combine(output, name)) : null;
+    private readonly byte[] retainedHtml = new byte[0];
+
+    internal byte[]? ReuseHtml(string name) => reusable?.ContainsKey(name) == true ? retainedHtml : null;
 
     internal BuildState? Check(string fingerprint)
     {
@@ -256,29 +258,39 @@ internal sealed class AtomicPublisher : IDisposable
             }
             var entries = new DeployFile[paths.Length];
             var links = new bool[paths.Length];
+            var outputs = new FileStamp[paths.Length];
             Parallel.For(0, paths.Length, new ParallelOptions { CancellationToken = token }, i =>
             {
                 var name = paths[i];
                 var bytes = artifacts[name];
                 var target = Path.Combine(staging, name);
-                var hash = Hash(bytes);
-                entries[i] = new(name, bytes.Length, Mime(name), hash);
-                if (reusable?.TryGetValue(name, out var old) == true && old.Sha256 == hash &&
-                    LinkFile(Path.Combine(output, name), target))
+                var previousFile = reusable?.GetValueOrDefault(name);
+                var retained = ReferenceEquals(bytes, retainedHtml);
+                var hash = retained ? previousFile!.Sha256 : Hash(bytes);
+                if (previousFile is not null && previousFile.Sha256 == hash)
                 {
-                    links[i] = true;
-                    return;
+                    var source = Path.Combine(output, name);
+                    if (LinkFile(source, target))
+                    {
+                        entries[i] = new(name, previousFile.Size, Mime(name), hash);
+                        outputs[i] = previousFile;
+                        links[i] = true;
+                        return;
+                    }
+                    if (retained)
+                    {
+                        bytes = File.ReadAllBytes(source);
+                        if (Hash(bytes) != hash)
+                            throw new IOException($"Output changed during publication: '{name}'.");
+                    }
                 }
-                using var file = File.OpenHandle(target, FileMode.CreateNew, FileAccess.Write, FileShare.Read);
-                RandomAccess.Write(file, bytes, 0);
+                using (var file = File.OpenHandle(target, FileMode.CreateNew, FileAccess.Write, FileShare.Read))
+                    RandomAccess.Write(file, bytes, 0);
+                entries[i] = new(name, bytes.Length, Mime(name), hash);
+                outputs[i] = new(name, bytes.Length, File.GetLastWriteTimeUtc(target).Ticks, hash);
             });
             var linked = paths.Where((_, i) => links[i]).ToHashSet(StringComparer.Ordinal);
-            var hashes = entries.ToDictionary(f => f.Path, StringComparer.Ordinal);
-            Outputs = Files(staging).Select(file =>
-            {
-                var name = Path.GetRelativePath(staging, file.FullName).Replace('\\', '/');
-                return new FileStamp(name, file.Length, file.LastWriteTimeUtc.Ticks, hashes[name].Sha256);
-            }).ToArray();
+            Outputs = outputs;
             validate();
             token.ThrowIfCancellationRequested();
             if (dryRun)

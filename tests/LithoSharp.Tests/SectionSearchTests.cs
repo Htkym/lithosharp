@@ -102,7 +102,7 @@ public sealed class SectionSearchTests
         async Task Check(SearchSection[] current, int count)
         {
             var edited = session.Build(current.Reverse().ToArray(), count);
-            var cold = new SearchSession().Build(current, count, cache);
+            var cold = new SearchSession().Build(current, count, cache, BuildCacheStore.Read(cache, SiteJson.Default.SearchSnapshot));
             var fresh = SearchIndexer.Build(current, count);
             await Assert.That(cold.Count).IsEqualTo(fresh.Count);
             await Assert.That(edited.Count).IsEqualTo(fresh.Count);

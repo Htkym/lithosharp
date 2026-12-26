@@ -37,12 +37,18 @@ internal sealed partial class SearchSession
     private SearchSection[] previous = [];
     private Dictionary<string, SearchChunk> chunks = new(StringComparer.Ordinal);
 
-    internal Dictionary<string, byte[]> Build(IReadOnlyList<SearchSection> sections, int pageCount, string? cachePath = null)
+    internal Dictionary<string, byte[]> Build(IReadOnlyList<SearchSection> sections, int pageCount, string? cachePath = null,
+        SearchSnapshot? saved = null)
     {
         var rows = sections.OrderBy(s => s.Url, StringComparer.Ordinal).ToArray();
-        var saved = cachePath is null ? null : BuildCacheStore.Read(cachePath, SiteJson.Default.SearchSnapshot);
-        var indexed = cachePath is null ? null : rows.Select(row => new IndexedSection(row.Url,
-            BuildCacheStore.Key($"{row.Title.Length}:{row.Title}{row.Heading.Length}:{row.Heading}{row.Text.Length}:{row.Text}{row.Symbols}"))).ToArray();
+        var indexed = cachePath is null ? null : new IndexedSection[rows.Length];
+        if (indexed is not null)
+            Parallel.For(0, rows.Length, i =>
+            {
+                var row = rows[i];
+                indexed[i] = new(row.Url, BuildCacheStore.Key(
+                    $"{row.Title.Length}:{row.Title}{row.Heading.Length}:{row.Heading}{row.Text.Length}:{row.Text}{row.Symbols}"));
+            });
         if (saved is not null)
         {
             terms.Clear();

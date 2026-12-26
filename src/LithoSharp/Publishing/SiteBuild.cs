@@ -188,12 +188,22 @@ internal sealed class SiteBuild
         var byName = disk.ToDictionary(f => f.Name, f => f.File.FullName, StringComparer.Ordinal);
         byte[] Bytes(string key) => inputs[key] ?? File.ReadAllBytes(byName[key]);
         var restored = new CachedArticle?[sources.Length];
-        var pageRoot = Path.Combine(state, "pages", BuildCacheStore.Key(CompilerVersion + configHash + output));
+        string PageRoot(string? routesHash) => Path.Combine(state, "pages",
+            BuildCacheStore.Key(CompilerVersion + configHash + openApiStamp + apiStamp + routesHash + output));
+        var pageRoot = PageRoot(prior?.RouteStamp);
         string SnapshotPath(string key) => Path.Combine(pageRoot, hashes[key] + ".json");
         _ = TimeZoneInfo.FindSystemTimeZoneById(site.Site.TimeZone);
         var pages = new GuidePage?[sources.Length];
         var reused = 0;
-        Parallel.For(0, sources.Length, parallel, i =>
+        var searchPath = persist && sources.Length > 100
+            ? Path.Combine(state, "stages", "search-" + BuildCacheStore.Key(CompilerVersion + output) + ".json") : null;
+        SearchSnapshot? savedSearch = null;
+        if (searchPath is not null && prior is not null)
+            Parallel.Invoke(parallel, () => savedSearch = BuildCacheStore.Read(searchPath, SiteJson.Default.SearchSnapshot), LoadPages);
+        else
+            LoadPages();
+
+        void LoadPages() => Parallel.For(0, sources.Length, parallel, i =>
         {
             var key = sources[i];
             var definition = definitions.GetValueOrDefault(key[2..]);
@@ -340,14 +350,31 @@ internal sealed class SiteBuild
         var cards = new Dictionary<string, string>();
         var urls = new List<string>();
         var html = new byte[articles.Length][];
-        Parallel.For(0, articles.Length, parallel, i =>
+        Dictionary<string, byte[]> index = null!;
+        Parallel.Invoke(parallel, RenderPages, SavePages,
+            () => index = search.Build(articles.SelectMany(a => a.Facts.Sections).ToArray(), articles.Length, searchPath, savedSearch));
+
+        void SavePages()
+        {
+            if (!persist || !cacheable)
+                return;
+            pageRoot = PageRoot(routeStamp);
+            Parallel.ForEach(articles, parallel, article =>
+            {
+                if (article.Source.ApiSymbols is null && !cachedArticles.ContainsKey(article.Source.Path)
+                    && checkedPages?.Contains(article.Source.Path) != true && !article.Source.Path.EndsWith(".mdx", StringComparison.OrdinalIgnoreCase))
+                    BuildCacheStore.Write(SnapshotPath("c/" + article.Source.Path), CachedArticle.Capture(article), BuildCacheStore.Json.CachedArticle);
+            });
+        }
+
+        void RenderPages() => Parallel.For(0, articles.Length, parallel, i =>
         {
             var article = articles[i];
             var route = routes[article.Source];
             html[i] = reuse && snapshot is not null && ReferenceEquals(rendered.GetValueOrDefault(article.Source.Path), article)
                 ? snapshot.Preview![route.RelativeOutputPath]
                 : (prior?.Structure == layoutStamp && cachedArticles.ContainsKey(article.Source.Path)
-                    ? publisher!.Reuse(route.RelativeOutputPath) : null) ?? pipeline.Document(article, guides[route.PublicPath].Distinct());
+                    ? publisher!.ReuseHtml(route.RelativeOutputPath) : null) ?? pipeline.Document(article, guides[route.PublicPath].Distinct());
         });
         for (var i = 0; i < articles.Length; i++)
         {
@@ -383,9 +410,6 @@ internal sealed class SiteBuild
                         .ToDictionary(k => k, k => files[k]), SiteJson.Default.Artifacts);
             }
         }
-        var searchPath = persist && articles.Length > 100
-            ? Path.Combine(state, "stages", "search-" + BuildCacheStore.Key(CompilerVersion + output) + ".json") : null;
-        var index = search.Build(articles.SelectMany(a => a.Facts.Sections).ToArray(), articles.Length, searchPath);
         foreach (var (key, value) in index)
             files.Add(key, value);
         files.Add("sitemap.xml", Encoding.UTF8.GetBytes("<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">" +
@@ -411,13 +435,6 @@ internal sealed class SiteBuild
             publisher!.Publish(stamp, files, warnings, Validate, false, token);
         if (persist)
         {
-            if (cacheable)
-                Parallel.ForEach(articles, parallel, article =>
-                {
-                    if (article.Source.ApiSymbols is null && !cachedArticles.ContainsKey(article.Source.Path)
-                        && checkedPages?.Contains(article.Source.Path) != true && !article.Source.Path.EndsWith(".mdx", StringComparison.OrdinalIgnoreCase))
-                        BuildCacheStore.Write(SnapshotPath("c/" + article.Source.Path), CachedArticle.Capture(article), BuildCacheStore.Json.CachedArticle);
-                });
             if (mdxStamp is not null && stage is null)
             {
                 var renderedMdx = articles.Where(a => a.Source.Path.EndsWith(".mdx", StringComparison.OrdinalIgnoreCase))
