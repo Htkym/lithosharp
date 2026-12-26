@@ -1,42 +1,49 @@
 # WatchLossFence source map
 
-The model describes the watch code at `d3dc123db80f1584a055913bd6c95199a6a0a1b4`. `BarrierCoversEarlierQueueLoss` requires the completed revision returned by the endpoint to cover every overflow that had already occurred when `FlushAsync` appended its fence. `NoPostStopUnreportedLoss` requires the overflow count to stay fixed after `Stop` and the consumer to report those losses and drain the FIFO before it completes.
+[WatchLossFence.spock](WatchLossFence.spock) models the queue and the rebuild loop at [4649591](https://github.com/Htkym/lithosharp/tree/46495911c17a5df442b39e6c381ae9cc143001d8). Each action represents a lock boundary or a point where another task can run.
 
 ## Bounds and assumptions
 
-- TLC starts with an empty native queue when the watcher is enabled and the initial generation is still building. It explores four enqueue attempts, one slot for native records, and one fence request, including attempts after `Stop`. The production queue counts 256 native records and appends fence records in the same FIFO without charging them against that count. [Queue capacity and state](https://github.com/Htkym/lithosharp/blob/d3dc123db80f1584a055913bd6c95199a6a0a1b4/src/LithoSharp.Tool/WatchEventQueue.cs#L7-L17) · [Creating the watcher](https://github.com/Htkym/lithosharp/blob/d3dc123db80f1584a055913bd6c95199a6a0a1b4/src/LithoSharp.Tool/DevServer.cs#L162-L193) · [Watching before the initial build](https://github.com/Htkym/lithosharp/blob/d3dc123db80f1584a055913bd6c95199a6a0a1b4/src/LithoSharp.Tool/DevServer.Preview.cs#L124-L127)
-- `pendingLoss` represents `lost` by being positive. The model also records the ordinal of the newest coalesced overflow, the last reported ordinal, and the ordinals observed at fence admission and build completion. These values track coverage in TLC. The code increments a revision on admission. A build takes the admitted revision, restart reasons and the set of added Markdown paths under the same progress lock. Later notifications go to a new set. The model checks revision coverage and leaves path contents to the runtime tests. [Watch progress](https://github.com/Htkym/lithosharp/blob/d3dc123db80f1584a055913bd6c95199a6a0a1b4/src/LithoSharp.Tool/WatchBuildProgress.cs#L23-L44)
-- The wake channel holds one token. A write leaves it full if it already contains a token. The model lets the reader run at any time after the token arrives, including between `Invalidate` and `TryWrite` for the next event. Delays, task wakeups, build work, and console I/O can postpone the next action. [.NET channel behavior](https://learn.microsoft.com/dotnet/core/extensions/channels)
-- The model uses ordinary native changes and one synthetic notification per group of overflows. Paths, rename pairs, retained exception payloads, cancellation, and consumer faults are outside this check. A completed rebuild may report success or failure. `Stop` is the graceful queue operation with callbacks accepting work. The server can separately cancel the rebuild or ignore changes during shutdown. [Callback cancellation](https://github.com/Htkym/lithosharp/blob/d3dc123db80f1584a055913bd6c95199a6a0a1b4/src/LithoSharp.Tool/DevServer.Preview.cs#L108-L123) · [Server shutdown](https://github.com/Htkym/lithosharp/blob/d3dc123db80f1584a055913bd6c95199a6a0a1b4/src/LithoSharp.Tool/DevServer.Preview.cs#L237-L244)
+- The model starts with an empty queue and a running initial build. It allows four native enqueue attempts, including late producers after shutdown. Production holds 256 native records. The model holds one, plus one barrier in the same FIFO.
+- A single consumer reports each group of losses before dispatching the captured record. A positive `pending_loss` stores the ordinal of the newest overflow. Overflow requires a full queue. The consumer clears that ordinal and takes a record under the same lock. The `bounded` invariant checks that pending loss always has a queued record.
+- One token wakes the single rebuild loop. A second write leaves the channel full. An invalidation can arrive between draining the channel and taking the batch.
+- Each rebuild can reuse a stage or compute it again. Either path must publish the current batch's input revision, even when the browser needs no reload. The model treats a failed attempt with a published witness like a completed attempt.
+- The check covers graceful queue shutdown while callbacks still accept work. It excludes scheduler fairness, timing, watcher delivery, path contents, rename pairs, retained exception payloads, cancellation, and consumer faults. It checks ordering and deadlocks, with no liveness assumption.
 
 ## Rebuild order
 
 ```mermaid
 stateDiagram-v2
     [*] --> Initial
-    Initial --> Waiting: CompleteInitialBuild
-    Waiting --> Drain: ReadRebuildWake
-    Drain --> Drain: TryRead receives a wake
-    Drain --> Begin: TryRead finds no wake
-    Begin --> Building: BeginBuild snapshots admitted inputs
-    Building --> Waiting: CompleteBuild records the revision
+    Initial --> Waiting: complete_initial_build
+    Waiting --> Drain: read_rebuild_wake
+    Drain --> Drain: another wake
+    Drain --> Begin: channel empty
+    Begin --> Building: snapshot admitted revision
+    Building --> Waiting: publish fresh witness after computation
+    Building --> Waiting: publish fresh witness after cache hit
 ```
 
 ## Model actions
 
-| Action | Source correspondence |
+| Actions | Source correspondence |
 | --- | --- |
-| `Enqueue` | Under `gate`, check `stopped`, append one native record if there is room, or set `lost`. The ordinal changes with the same locked overflow decision. [WatchEventQueue.cs:138–157](https://github.com/Htkym/lithosharp/blob/d3dc123db80f1584a055913bd6c95199a6a0a1b4/src/LithoSharp.Tool/WatchEventQueue.cs#L138-L157) |
-| `FlushAsync` | Under `gate`, append the fence behind existing work or decline to admit it. Consumer completion implies `stopped` in the modeled path. [WatchEventQueue.cs:93–111](https://github.com/Htkym/lithosharp/blob/d3dc123db80f1584a055913bd6c95199a6a0a1b4/src/LithoSharp.Tool/WatchEventQueue.cs#L93-L111) |
-| `TakeLossAndNextItem` | Capture and clear pending loss and remove the first item under the same `gate`. The queue releases a native slot at this point. Loss alone can also wake and advance the consumer. [WatchEventQueue.cs:32–60](https://github.com/Htkym/lithosharp/blob/d3dc123db80f1584a055913bd6c95199a6a0a1b4/src/LithoSharp.Tool/WatchEventQueue.cs#L32-L60) |
-| `InvalidateLoss`, `InvalidateNative` | Outside `gate`, report the captured loss before dispatching the item. Each dispatch reaches `progress.Invalidate`, which admits a revision under its own lock. [WatchEventQueue.cs:62–72](https://github.com/Htkym/lithosharp/blob/d3dc123db80f1584a055913bd6c95199a6a0a1b4/src/LithoSharp.Tool/WatchEventQueue.cs#L62-L72) · [WatchEventQueue.cs:160–173](https://github.com/Htkym/lithosharp/blob/d3dc123db80f1584a055913bd6c95199a6a0a1b4/src/LithoSharp.Tool/WatchEventQueue.cs#L160-L173) · [DevServer.Preview.cs:108–123](https://github.com/Htkym/lithosharp/blob/d3dc123db80f1584a055913bd6c95199a6a0a1b4/src/LithoSharp.Tool/DevServer.Preview.cs#L108-L123) · [WatchBuildProgress.cs:23–32](https://github.com/Htkym/lithosharp/blob/d3dc123db80f1584a055913bd6c95199a6a0a1b4/src/LithoSharp.Tool/WatchBuildProgress.cs#L23-L32) |
-| `WakeAfterLoss`, `WakeAfterNative` | Post the rebuild wake after invalidating. The consumer can then handle the captured item or return to the queue. [DevServer.Preview.cs:82–88](https://github.com/Htkym/lithosharp/blob/d3dc123db80f1584a055913bd6c95199a6a0a1b4/src/LithoSharp.Tool/DevServer.Preview.cs#L82-L88) · [DevServer.Preview.cs:119–122](https://github.com/Htkym/lithosharp/blob/d3dc123db80f1584a055913bd6c95199a6a0a1b4/src/LithoSharp.Tool/DevServer.Preview.cs#L119-L122) |
-| `SignalFence`, `ReturnFromFlush` | Signal the fence after reporting captured loss, then let `FlushAsync` return upon successful completion of the fence task. [WatchEventQueue.cs:62–67](https://github.com/Htkym/lithosharp/blob/d3dc123db80f1584a055913bd6c95199a6a0a1b4/src/LithoSharp.Tool/WatchEventQueue.cs#L62-L67) · [WatchEventQueue.cs:113–135](https://github.com/Htkym/lithosharp/blob/d3dc123db80f1584a055913bd6c95199a6a0a1b4/src/LithoSharp.Tool/WatchEventQueue.cs#L113-L135) |
-| `Stop`, `CompleteConsumer`, `RejectFlush` | Mark `stopped` under `gate`. The consumer exits when there is neither pending loss nor another item. A flush declined at admission waits for the consumer, then throws. [WatchEventQueue.cs:36–60](https://github.com/Htkym/lithosharp/blob/d3dc123db80f1584a055913bd6c95199a6a0a1b4/src/LithoSharp.Tool/WatchEventQueue.cs#L36-L60) · [WatchEventQueue.cs:109–112](https://github.com/Htkym/lithosharp/blob/d3dc123db80f1584a055913bd6c95199a6a0a1b4/src/LithoSharp.Tool/WatchEventQueue.cs#L109-L112) · [WatchEventQueue.cs:135](https://github.com/Htkym/lithosharp/blob/d3dc123db80f1584a055913bd6c95199a6a0a1b4/src/LithoSharp.Tool/WatchEventQueue.cs#L135) · [WatchEventQueue.cs:176–202](https://github.com/Htkym/lithosharp/blob/d3dc123db80f1584a055913bd6c95199a6a0a1b4/src/LithoSharp.Tool/WatchEventQueue.cs#L176-L202) |
-| `CompleteInitialBuild` | Store the completed initial generation for revision zero before serving barrier requests. Subsequent changes still need their rebuild. [DevServer.Preview.cs:124–127](https://github.com/Htkym/lithosharp/blob/d3dc123db80f1584a055913bd6c95199a6a0a1b4/src/LithoSharp.Tool/DevServer.Preview.cs#L124-L127) · [DevServer.Preview.cs:144–153](https://github.com/Htkym/lithosharp/blob/d3dc123db80f1584a055913bd6c95199a6a0a1b4/src/LithoSharp.Tool/DevServer.Preview.cs#L144-L153) |
-| `ReadRebuildWake`, `DrainRebuildWake` | Read the wake token and immediately drain the channel until `TryRead` reports it empty. A write can arrive between the final read and `BeginBuild`. [DevServer.Preview.cs:197–202](https://github.com/Htkym/lithosharp/blob/d3dc123db80f1584a055913bd6c95199a6a0a1b4/src/LithoSharp.Tool/DevServer.Preview.cs#L197-L202) |
-| `BeginBuild`, `CompleteBuild` | Under the progress lock, start a build with the current admitted revision and later publish its completed revision. The model carries each loss ordinal with the revision that covers it. [WatchBuildProgress.cs:34–44](https://github.com/Htkym/lithosharp/blob/d3dc123db80f1584a055913bd6c95199a6a0a1b4/src/LithoSharp.Tool/WatchBuildProgress.cs#L34-L44) · [WatchBuildProgress.cs:55–67](https://github.com/Htkym/lithosharp/blob/d3dc123db80f1584a055913bd6c95199a6a0a1b4/src/LithoSharp.Tool/WatchBuildProgress.cs#L55-L67) · [DevServer.Preview.cs:202–234](https://github.com/Htkym/lithosharp/blob/d3dc123db80f1584a055913bd6c95199a6a0a1b4/src/LithoSharp.Tool/DevServer.Preview.cs#L202-L234) |
-| `ReturnWatchBarrier` | After the queue flush, `BarrierAsync` returns the latest witness under the progress lock once no build is active and admitted and completed revisions match. Waiting for a progress pulse leaves the modeled state unchanged. [DevServer.Preview.cs:144–153](https://github.com/Htkym/lithosharp/blob/d3dc123db80f1584a055913bd6c95199a6a0a1b4/src/LithoSharp.Tool/DevServer.Preview.cs#L144-L153) · [WatchBuildProgress.cs:69–82](https://github.com/Htkym/lithosharp/blob/d3dc123db80f1584a055913bd6c95199a6a0a1b4/src/LithoSharp.Tool/WatchBuildProgress.cs#L69-L82) |
-| `Done` | TLC can stutter once the input budget is exhausted, the consumer has stopped, the request has settled, and the rebuild loop has caught up. Other states still need an enabled action to pass deadlock checking. |
+| `enqueue`, `flush_async`, `stop` | [CreateWatcher](../../src/LithoSharp.Tool/DevServer.cs) sends callbacks to [WatchEventQueue](../../src/LithoSharp.Tool/WatchEventQueue.cs). Under `gate`, check for shutdown, append the record or barrier, record overflow, or stop admission. A rejected flush awaits the consumer. |
+| `take_loss_and_next_item`, `invalidate_loss`, `invalidate_native` | `ConsumeAsync` clears the loss flag and takes the first item under `gate`. Outside the lock, `ReportLoss` and `Dispatch` reach [Invalidate](../../src/LithoSharp.Tool/WatchBuildProgress.cs). The model tracks accepted and dispatched native records separately from coalesced losses. |
+| `wake_after_loss`, `wake_after_native` | In [RunPreviewAsync](../../src/LithoSharp.Tool/DevServer.Preview.cs), the callback writes to the capacity-one channel after invalidation. |
+| `signal_fence`, `return_from_flush`, `complete_consumer`, `reject_flush` | `ConsumeAsync` signals an accepted barrier after reporting loss. An empty, stopped queue lets the consumer exit. A declined `FlushAsync` then throws. |
+| `complete_initial_build`, `read_rebuild_wake`, `drain_rebuild_wake` | The preview publishes revision zero before accepting requests. `ReadAllAsync` and `TryRead` consume rebuild tokens. |
+| `begin_build`, `complete_build(cached)` | `WatchBuildProgress.BeginBuild` snapshots the input revision. `RunPreviewAsync` increments the generation, calls [SiteBuild.RunAsync](../../src/LithoSharp/Publishing/SiteBuild.cs), and uses `Witness(batch, ...)` and `Complete` regardless of cache reuse. |
+| `return_watch_barrier` | After a successful flush, `BarrierAsync` returns the latest witness when no build is active and the admitted and completed revisions match. |
+| `done` | A terminal state requires all attempts, a stopped consumer, a settled barrier, and a rebuild loop caught up with no pending wake. Other deadlocks fail the check. |
 
-Taking a pending loss and the first item together advances the FIFO whenever it has work, even if another producer sets the loss flag before the callbacks finish. The finite input budget checks ordering and deadlocks within the model. Timing and scheduler fairness are outside its scope.
+## Properties and negative control
+
+| Rule | Required observation |
+| --- | --- |
+| `barrier_covers_earlier_queue_loss` | The completed revision returned by a barrier covers every overflow recorded before admission. |
+| `no_post_stop_loss` | No late producer changes the overflow count after the queue stops. |
+| `drains_before_exit` | The consumer dispatches all accepted native records, reports the last loss and leaves no queued barrier. |
+| `witness_matches_batch`, `watch_generation_never_regresses` | The witness equals the completed batch's input revision. That revision never decreases and each completed rebuild advances the generation. |
+
+The `bug_cached_witness` model restores the initial witness on a cache hit. This branch is intentionally disabled in `fixed`. The shortest counterexample admits one native change during startup. After the initial build, the next build reuses cached output for revision 1 but publishes witness 0. Spock must reject this variant on `witness_matches_batch`.

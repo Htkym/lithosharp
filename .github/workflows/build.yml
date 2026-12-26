@@ -118,11 +118,8 @@ jobs:
     timeout-minutes: 15
     steps:
       - *checkout
-      - uses: actions/setup-java@v6.3.0
-        with:
-          distribution: temurin
-          java-version: '21'
-      - run: pwsh -NoProfile -NonInteractive -File ./eng/verification/Test-Formal.ps1
+      - name: Check watch ordering with Spock
+        run: pwsh -NoProfile -NonInteractive -File ./eng/verification/Test-Formal.ps1
 
   validation:
     name: Validate (ubuntu-latest, ${{ matrix.lane }})
