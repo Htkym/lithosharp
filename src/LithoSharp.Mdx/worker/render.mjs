@@ -53,7 +53,7 @@ export async function render({root, workRoot, pages: requested, sources, capture
       options: {root: projectRoot, links, basePath, anchors}}]
   };
   try {
-    const {pages, assets, inputs, workMetrics, bundledPages, memory} = await compileSite(request);
+    const {pages, assets, inputs, workMetrics, bundledPages, memory} = await compileSite(request, {}, {render: true});
     for (let i = 0; i < inputs.length; i += 32) {
       await Promise.all(inputs.slice(i, i + 32).map(async input => {
         if (input.hash !== hash(await readFile(input.file))) throw new Error('An MDX input changed during compilation.');

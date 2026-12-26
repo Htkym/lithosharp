@@ -271,7 +271,7 @@ export async function analyzeMdx(request) {
     imports: info.imports, diagnostics: []};
 }
 
-export async function compileSite(request, workMetrics = {}) {
+export async function compileSite(request, workMetrics = {}, {render = false} = {}) {
   const started = performance.now();
   const rawSuffix = '?raw';
   const packageScopes = new Map();
@@ -857,7 +857,7 @@ export async function compileSite(request, workMetrics = {}) {
   const browserEntries = Object.fromEntries(pages.filter(page => virtualBrowser.has(`virtual:${page.id}`)).map(page => [page.id, `virtual:${page.id}`]));
   const styleHashes = [...inputs].filter(([file]) => file.endsWith('.css')).sort(([left], [right]) => left.localeCompare(right, 'en'));
   const canCacheBrowser = request.cacheable && typeof request.resolutionFingerprint === 'string';
-  const previousBrowser = canCacheBrowser ? browserCache : undefined;
+  const previousBrowser = canCacheBrowser || render ? browserCache : undefined;
   const emptyBrowser = () => ({outputFiles: [], metafile: {inputs: {}, outputs: {}}});
   const inputFile = name => virtualInput(name) ? null
     : name.startsWith('raw:') ? name.slice(4) : path.resolve(projectRoot, name.endsWith(rawSuffix) ? name.slice(0, -rawSuffix.length) : name);
@@ -1040,7 +1040,7 @@ export async function compileSite(request, workMetrics = {}) {
   const records = new Map();
   const changed = new Set();
   const processed = new Set();
-  const cachedPages = previousBrowser?.pageConfigKey === pageConfigKey ? previousBrowser : undefined;
+  const cachedPages = canCacheBrowser && previousBrowser?.pageConfigKey === pageConfigKey ? previousBrowser : undefined;
   let unifiedBrowser = Boolean(cachedPages?.unifiedBrowser);
   const currentHashes = new Map(runtimeDependencies);
   if (cachedPages) for (const [file] of cachedPages.dependencies) {
@@ -1183,7 +1183,8 @@ export async function compileSite(request, workMetrics = {}) {
       + [...record.dependencies, ...record.modules, ...record.inputNames].reduce((length, value) => length + value.length, 0)) * 2, 0)
     + [...runtimeModules].reduce((sum, file) => sum + file.length * 2, 0);
   // Bound data payload/reference counts, not V8 object overhead or the process heap.
-  browserCache = canCacheBrowser && dependencies.size + runtimeDependencies.size <= 20000 && references <= 40000 && cacheBytes <= 64 * 1024 * 1024
+  const workerRuntime = render && [...runtimeDependencies.keys()].every(file => inside(directory, file));
+  browserCache = (canCacheBrowser || workerRuntime) && dependencies.size + runtimeDependencies.size <= 20000 && references <= 40000 && cacheBytes <= 64 * 1024 * 1024
     ? {runtime: {key: runtimeKey, browser: runtime, directory: browserDir, dependencies: runtimeDependencies, modules: runtimeModules, resolutions: runtimeResolutions},
       main, directory: browserDir, pageConfigKey, records, dependencies, resolutionManifests, unifiedBrowser,
       estimatedPayloadBytes: cacheBytes, referenceEntries: references} : undefined;
@@ -1225,7 +1226,8 @@ export async function compileSite(request, workMetrics = {}) {
   const bundledInputs = [...new Set([...Object.keys(server.metafile.inputs), ...Object.keys(browser.metafile.inputs)])];
   await inBatches(bundledInputs, async input => {
     const file = inputFile(input);
-    if (file !== null) await readInput(input.startsWith('raw:') || inputs.has(file) ? file : await resolveInputFile(file));
+    if (render && inputs.has(file)) requiredInputs.add(file);
+    else if (file !== null) await readInput(input.startsWith('raw:') || inputs.has(file) ? file : await resolveInputFile(file));
   });
   for (const file of inputs.keys()) if (!requiredInputs.has(file)) inputs.delete(file);
   const packageRoots = new Set();
