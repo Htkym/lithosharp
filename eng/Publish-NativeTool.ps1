@@ -38,6 +38,46 @@ foreach ($entry in Get-ChildItem -LiteralPath $source) {
     Copy-Item -LiteralPath $entry.FullName -Destination $destination -Recurse
 }
 
+$compiler = Join-Path $stage 'compiler'
+$ready = Join-Path $work 'ready'
+$compilerProject = Join-Path $work 'NativeCompiler.csproj'
+[IO.File]::WriteAllText($compilerProject, @'
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <PublishReadyToRun>true</PublishReadyToRun>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="$(CompilerDirectory)/*.dll" />
+  </ItemGroup>
+</Project>
+'@)
+dotnet publish $compilerProject -c Release --no-self-contained -r $rid -o $ready "-p:CompilerDirectory=$compiler"
+if ($LASTEXITCODE) { throw "Compiler precompilation failed for $rid." }
+
+function Get-CompilerModuleId([string] $Path, [switch] $RequireNativeCode) {
+    $stream = [IO.File]::OpenRead($Path)
+    try {
+        $pe = [System.Reflection.PortableExecutable.PEReader]::new($stream)
+        try {
+            if ($RequireNativeCode -and !$pe.PEHeaders.CorHeader.ManagedNativeHeaderDirectory.Size) {
+                throw "Missing ReadyToRun code: $Path"
+            }
+            $reader = [System.Reflection.Metadata.PEReaderExtensions]::GetMetadataReader($pe)
+            return $reader.GetGuid($reader.GetModuleDefinition().Mvid)
+        } finally { $pe.Dispose() }
+    } finally { $stream.Dispose() }
+}
+
+foreach ($assembly in Get-ChildItem -LiteralPath $compiler -File -Filter '*.dll') {
+    $compiled = Join-Path $ready $assembly.Name
+    if ((Get-CompilerModuleId $assembly.FullName) -ne (Get-CompilerModuleId $compiled -RequireNativeCode)) {
+        throw "Precompiled module does not match the package: $($assembly.Name)"
+    }
+    Copy-Item -LiteralPath $compiled -Destination $assembly.FullName -Force
+}
+
 $archive = Join-Path $work 'tool.zip'
 [IO.Compression.ZipFile]::CreateFromDirectory($stage, $archive)
 $installed = Join-Path $work 'installed'
@@ -56,6 +96,7 @@ $actual = & $tool --version
 if ($LASTEXITCODE -ne 0 -or $actual -cne ($Version -split '-', 2)[0]) { throw "Native CLI version mismatch: $actual" }
 & $tool init $site
 if ($LASTEXITCODE) { throw 'Native CLI initialization failed.' }
+[IO.File]::AppendAllText((Join-Path $site 'content/welcome.md'), "`n~~~csharp verify`nConsole.WriteLine(42);`n~~~`n")
 & $tool build $site
 if ($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath (Join-Path $site 'dist/welcome.html'))) {
     throw 'Native CLI failed to compile the Markdown guide.'
