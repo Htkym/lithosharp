@@ -41,7 +41,7 @@ CLI が報告する安定版の機能は次の 4 つです。名前と適用範�
 | `serve-shutdown` | （なし） | stdin 経由の構造化 serve 停止。重複・実行中・起動途中の停止要求は冪等 | 停止は Ctrl+C のみとし、UI にその制約を表示する |
 | `source-route-lookup` | `project-resolution` | project / collection / variant の識別を保った source→route 取得。複数候補は複数返す | 拡張子推測を行わず、route 未取得として表示する |
 
-## Tool 専用の Preview capability
+### Tool 専用の Preview capability
 
 | name | maturity | schemaVersion | scope | 動作 |
 | --- | --- | --- | --- | --- |
