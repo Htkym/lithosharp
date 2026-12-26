@@ -29,6 +29,9 @@ export interface FakeVscode {
   shown: number;
   lines: string[];
   commands: Map<string, (...args: unknown[]) => Promise<unknown>>;
+  mcpProviders: Map<string, { provideMcpServerDefinitions(token: { isCancellationRequested: boolean }):
+    Promise<{ command: string; args: string[] }[]> }>;
+  clipboard: string;
   editorProviders: Map<string, unknown>;
   window: {
     createOutputChannel(name: string): { appendLine(line: string): void; show(preserveFocus?: boolean): void; dispose(): void };
@@ -103,6 +106,8 @@ export function createFakeVscode(): FakeVscode {
     shown: 0,
     lines: [],
     commands: new Map(),
+    mcpProviders: new Map(),
+    clipboard: '',
     editorProviders: new Map(),
     window: {
       createOutputChannel(_name: string) {
@@ -146,7 +151,7 @@ export function createFakeVscode(): FakeVscode {
       executeCommand: async (id: string) => fake.commands.get(id)?.(),
       registerCommand: (id: string, handler: (...args: unknown[]) => Promise<unknown>) => {
         fake.commands.set(id, handler);
-        return trackDisposable();
+        return { disposed: false, dispose() { this.disposed = true; fake.commands.delete(id); } };
       },
     },
     workspaceApi: {
@@ -267,6 +272,16 @@ export function installFakeVscode(fake: FakeVscode): void {
   const original = Module._load.bind(Module);
   const extended = fake.workspaceApi as Record<string, unknown>;
   const shim = {
+    lm: {
+      registerMcpServerDefinitionProvider(id: string, provider: Parameters<FakeVscode['mcpProviders']['set']>[1]) {
+        fake.mcpProviders.set(id, provider);
+        return { dispose() { fake.mcpProviders.delete(id); } };
+      },
+    },
+    McpStdioServerDefinition: class {
+      constructor(public label: string, public command: string, public args: string[]) {}
+    },
+    env: { clipboard: { writeText: async (text: string) => { fake.clipboard = text; } } },
     window: fake.window,
     commands: fake.commandsApi,
     workspace: {

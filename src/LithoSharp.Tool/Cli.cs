@@ -14,6 +14,7 @@ internal static partial class Cli
           lithosharp migrate docusaurus <source> [--output directory] [--expected-routes file] [--base-url url] [--default-locale locale] [--source-version version] [--source-base-path path] [--compare-normalized-pages] (exit 0 done, 1 failure, 3 unconvertible)
           lithosharp init [directory]
           lithosharp lsp
+          lithosharp mcp [project-or-dist] [--max-tokens 4000] [--allow-compile]
           lithosharp api-diff [project] --baseline file [--current file] [--format text|json|sarif|markdown] [--fail-on-breaking]
           lithosharp test-examples [project] [--filter glob] [--timeout-seconds 30] [-c Release] [--format text|json|sarif] (executes selected trusted examples and tests)
           lithosharp build [project] [--no-restore] [--no-build] [--verify-hashes] [-o directory] [--dry-run] [--state-dir path] [--emit-deploy-manifest path] [--format text|json|sarif] [-c configuration]
@@ -77,6 +78,8 @@ internal sealed class CommandOptions
                 "--host" => "host",
                 "--open" => "open",
                 "--control-stdin" => "control-stdin",
+                "--max-tokens" when command == "mcp" => "max-tokens",
+                "--allow-compile" when command == "mcp" => "allow-compile",
                 _ => null,
             };
             if (key is null)
@@ -89,14 +92,15 @@ internal sealed class CommandOptions
             }
             else if (values.ContainsKey(key))
                 throw new CliUsageException($"Duplicate option '{argument}'.");
-            else if ((command == "api-diff" && key is not ("baseline" or "current" or "format" or "fail-on-breaking"))
+            else if ((command == "mcp" && key is not ("allow-compile" or "max-tokens"))
+                || (command == "api-diff" && key is not ("baseline" or "current" or "format" or "fail-on-breaking"))
                 || (command == "test-examples" && key is not ("filter" or "timeout-seconds" or "configuration" or "format"))
                 || (command != "serve" && key is "open" or "port" or "host" or "control-stdin")
                 || (command == "serve" && key is "dry-run" or "emit-deploy-manifest"))
                 throw new CliUsageException($"Option '{argument}' does not apply to {command}.");
             else if (key == "verify-hashes" && command != "build")
                 throw new CliUsageException("--verify-hashes requires build.");
-            else if (key is "fail-on-breaking" or "open" or "control-stdin" or "dry-run" or "no-restore" or "no-build" or "verify-hashes")
+            else if (key is "allow-compile" or "fail-on-breaking" or "open" or "control-stdin" or "dry-run" or "no-restore" or "no-build" or "verify-hashes")
                 values[key] = null;
             else if (++index >= args.Count || string.IsNullOrWhiteSpace(args[index]) || args[index].StartsWith("--", StringComparison.Ordinal))
                 throw new CliUsageException($"Option '{argument}' requires a value.");

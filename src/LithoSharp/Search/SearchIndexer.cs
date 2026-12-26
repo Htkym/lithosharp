@@ -350,6 +350,13 @@ internal sealed partial class SearchSession
         }
     }
 
+    internal static string[] QueryTerms(string query)
+    {
+        var terms = new Dictionary<string, List<int>>(StringComparer.Ordinal);
+        Index(terms, query.ToLowerInvariant(), 1);
+        return terms.Keys.ToArray();
+    }
+
     private static int ScriptOf(int value) => value switch
     {
         >= 0x3040 and <= 0x309f => 1,
@@ -363,7 +370,7 @@ internal sealed partial class SearchSession
     [GeneratedRegex(@"(?:--|@|(?<![a-z0-9_])\.)?[\p{L}\p{N}_]+(?:-[\p{L}\p{N}_]+)*(?:#|\+\+)?")]
     private static partial Regex Words();
 
-    private static int Bucket(string token, int count)
+    internal static int Bucket(string token, int count)
     {
         uint hash = 2166136261;
         foreach (var c in token)

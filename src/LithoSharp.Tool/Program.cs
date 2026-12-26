@@ -27,6 +27,20 @@ internal static class Program
             }
             if (args[0] == "lsp")
                 return await new LanguageServer.LspServer().RunAsync(shutdown.Token);
+            if (args[0] == "mcp")
+            {
+                var options = CommandOptions.Parse(args[1..], "mcp");
+                if (options.Project?.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase) == true)
+                {
+#if NATIVE_CLI
+                    return await SiteCommands.ManagedAsync(args, shutdown.Token);
+#else
+                    await using var host = new FactoryHost(Path.GetFullPath(options.Project), "Release", true);
+                    return await McpHost.RunAsync(options, shutdown.Token, host);
+#endif
+                }
+                return await McpHost.RunAsync(options, shutdown.Token);
+            }
             if (args.Length > 0 && args[0] == "init")
                 return SiteCommands.Init(args[1..]);
             if (args[0] is "build" or "serve" or "inspect")
@@ -45,7 +59,7 @@ internal static class Program
         {
             return 130;
         }
-        catch (Exception exception) when (CommandOptions.RequestedFormat(args) is "json" or "sarif")
+        catch (Exception exception) when (args[0] != "mcp" && CommandOptions.RequestedFormat(args) is "json" or "sarif")
         {
             return SiteCommands.Error(exception, CommandOptions.RequestedFormat(args));
         }
