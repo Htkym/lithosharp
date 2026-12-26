@@ -193,6 +193,8 @@ internal static class SiteWorkload
                 throw new InvalidOperationException($"{name} generated {current.Count} pages and changed {changed} pages.");
             if (!typed && name == "single-page-change" && built.ParsedPages != 1)
                 throw new InvalidOperationException($"A body edit parsed {built.ParsedPages} sources instead of one.");
+            if (!typed && name == "layout-change" && built.ParsedPages != 0)
+                throw new InvalidOperationException($"A footer edit unnecessarily parsed {built.ParsedPages} sources.");
             if (name is "warm-cache" or "no-op")
             {
                 if (outputHash != cleanHash)

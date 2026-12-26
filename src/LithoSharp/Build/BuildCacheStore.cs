@@ -11,7 +11,6 @@ internal sealed record StageCacheIndex(string CompilerVersion, string ConfigHash
     string? ApiStamp, string? CardsStamp, string? MdxStamp)
 {
     public string OpenApiStamp { get; init; } = "";
-    public string RouteStamp { get; init; } = "";
     public string Structure { get; init; } = "";
     public string Fingerprint { get; init; } = "";
     public FileStamp[] Dependencies { get; init; } = [];
@@ -24,14 +23,23 @@ internal sealed record CachedArticle(string Path, string Title, string? Route, s
 {
     public VerifySnippet[]? Snippets { get; init; }
     public FileStamp[]? Includes { get; init; }
+    public Dictionary<string, string?>? Targets { get; init; }
 
-    internal static CachedArticle Capture(Article article)
+    internal static CachedArticle Capture(Article article, Dictionary<string, GuidePage>? destinations = null)
     {
         var page = article.Source;
         var facts = article.Facts;
         var links = facts.Links.Select(link => link with { Position = page.Position(Math.Max(0, link.Offset)) }).ToArray();
+        Dictionary<string, string?>? targets = null;
+        if (destinations is not null)
+            foreach (var link in links)
+            {
+                var end = link.Value.AsSpan().IndexOfAny('?', '#');
+                if (destinations.TryGetValue(end < 0 ? link.Value : link.Value[..end], out var target))
+                    (targets ??= new(StringComparer.Ordinal))[target.Path] = target.Route;
+            }
         return new(page.Path, page.Title, page.Route, page.Description, page.Aliases, page.Symbols, article.Body, article.Warnings,
-            [.. facts.Toc], [.. facts.Sections], [.. facts.Ids], links, facts.Related, facts.MarkdownUtf8);
+            [.. facts.Toc], [.. facts.Sections], [.. facts.Ids], links, facts.Related, facts.MarkdownUtf8) { Targets = targets };
     }
 
     internal GuidePage Page() => new(Path, Title, Route, Description, "", 1, [],

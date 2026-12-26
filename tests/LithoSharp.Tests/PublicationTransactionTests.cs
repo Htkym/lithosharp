@@ -52,6 +52,65 @@ public sealed class PublicationTransactionTests
     }
 
     [Test]
+    public async Task NavigationChangesReuseBodiesAndRebindOnlyLinksToMovedSources()
+    {
+        using var work = new TemporaryWorkspace();
+        var request = Setup(work);
+        var target = Path.Combine(work.Root, "content", "target.md");
+        File.WriteAllText(Source(work), "# Guide\n\n[Open](target.md?view=full#topic)");
+        File.WriteAllText(target, "# Topic");
+        await new SiteBuild().RunAsync(request, default);
+        File.WriteAllText(Path.Combine(work.Root, "content", "new.md"), "# New guide");
+        var added = await new SiteBuild().RunAsync(request, default);
+        await Assert.That(added.ParsedPages).IsEqualTo(1);
+        var first = Path.Combine(added.Directory, "a.html");
+        await Assert.That(File.ReadAllText(first)).Contains("New guide");
+        File.WriteAllText(target, "---\nroute: moved\n---\n# Topic");
+        var moved = await new SiteBuild().RunAsync(request, default);
+        await Assert.That(moved.ParsedPages).IsEqualTo(2);
+        await Assert.That(File.ReadAllText(first)).Contains("href=\"/moved.html?view=full#topic\"");
+        File.Delete(target);
+        await Assert.That(() => new SiteBuild().RunAsync(request, default)).Throws<InvalidDataException>().WithMessageContaining("LMD003");
+        await Assert.That(File.Exists(Path.Combine(added.Directory, "moved.html"))).IsTrue();
+    }
+
+    [Test]
+    public async Task IdenticalSourcesRetainTheirOwnRelativeLinksInTheCache()
+    {
+        using var work = new TemporaryWorkspace();
+        var request = Setup(work);
+        foreach (var name in new[] { "first", "second" })
+        {
+            var folder = Directory.CreateDirectory(Path.Combine(work.Root, "content", name)).FullName;
+            File.WriteAllText(Path.Combine(folder, "intro.md"), "# Intro\n\n[Next](next.md)");
+            File.WriteAllText(Path.Combine(folder, "next.md"), "# Next");
+        }
+        await new SiteBuild().RunAsync(request, default);
+        File.AppendAllText(Source(work), "\n\nOne edit");
+        var changed = await new SiteBuild().RunAsync(request, default);
+        await Assert.That(changed.ParsedPages).IsEqualTo(1);
+        foreach (var name in new[] { "first", "second" })
+            await Assert.That(File.ReadAllText(Path.Combine(changed.Directory, name, "intro.html"))).Contains($"href=\"/{name}/next.html\"");
+    }
+
+    [Test]
+    public async Task LayoutEditsReuseBodiesButUrlChangesRebuildRelativeLinks()
+    {
+        using var work = new TemporaryWorkspace();
+        var request = Setup(work);
+        File.WriteAllText(Source(work), "# Guide\n\n[More](next.md)");
+        File.WriteAllText(Path.Combine(work.Root, "content", "next.md"), "# Next");
+        await new SiteBuild().RunAsync(request, default);
+        File.WriteAllText(request.Project, """{"footer":"New footer"}""");
+        var layout = await new SiteBuild().RunAsync(request, default);
+        await Assert.That(layout.ParsedPages).IsEqualTo(0);
+        await Assert.That(File.ReadAllText(Path.Combine(layout.Directory, "a.html"))).Contains("New footer");
+        File.WriteAllText(request.Project, """{"routePrefix":"guide","site":{"baseUrl":"https://docs.example.org/v2/"}}""");
+        var routed = await new SiteBuild().RunAsync(request, default);
+        await Assert.That(File.ReadAllText(Path.Combine(routed.Directory, "guide", "a.html"))).Contains("href=\"/v2/guide/next.html\"");
+    }
+
+    [Test]
     public async Task EditingALinkedFileDuringValidationCannotCommitAnIncorrectHash()
     {
         using var work = new TemporaryWorkspace();

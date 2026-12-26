@@ -114,11 +114,12 @@ internal sealed class SiteBuild
         if (prior is not null)
         {
             publisher!.Inspect(prior, request.VerifyHashes);
-            if (prior.CompilerVersion != CompilerVersion || prior.ConfigHash != configHash)
+            if (prior.CompilerVersion != CompilerVersion)
                 prior = null;
         }
+        var sameConfig = prior?.ConfigHash == configHash;
         var savedInputs = prior?.Inputs.ToDictionary(f => f.Path, StringComparer.Ordinal);
-        if (!request.VerifyHashes && prior is { Fingerprint.Length: > 0, ApiStamp: null, MdxStamp: null, Includes.Length: 0 }
+        if (sameConfig && !request.VerifyHashes && prior is { Fingerprint.Length: > 0, ApiStamp: null, MdxStamp: null, Includes.Length: 0 }
             && savedInputs!.Count == disk.Count
             && disk.All(f => savedInputs.TryGetValue(f.Name, out var input) && input.Matches(f.File))
             && publisher!.Check(prior.Fingerprint) is { } unchanged)
@@ -133,7 +134,7 @@ internal sealed class SiteBuild
         {
             var (key, file) = disk[i];
             var saved = savedInputs?.GetValueOrDefault(key);
-            if (!request.VerifyHashes && saved?.Matches(file) == true)
+            if (sameConfig && !request.VerifyHashes && saved?.Matches(file) == true)
             {
                 stamps[i] = saved;
                 return;
@@ -177,27 +178,39 @@ internal sealed class SiteBuild
             CompilerBridge.ProjectStamp(root, site.Api.Projects, request.NoBuild, request.VerifyHashes);
         var apiStamp = ProjectStamp();
         var dependencies = preview ? previewDependencies : prior?.Dependencies ?? [];
-        var mdxCurrent = !hasMdx || (preview ? snapshot is not null : prior?.MdxStamp is not null)
+        var mdxCurrent = !hasMdx || (preview ? snapshot is not null : sameConfig && prior?.MdxStamp is not null)
             && BuildCacheStore.Current(dependencies, request.VerifyHashes);
         var apiCurrent = apiStamp == (preview ? previewApi : prior?.ApiStamp) &&
             (apiStamp is null || request.NoBuild || persist && CompilerBridge.ReferencesCurrent(state, apiStamp, request.VerifyHashes));
-        var previousIncludes = preview ? previewIncludes : prior?.Includes ?? [];
-        foreach (var file in previousIncludes)
-            GeneratedSiteInspector.EnsureSafeAncestors(file.Path);
-        if (cacheable && mdxCurrent && apiCurrent && BuildCacheStore.Current(previousIncludes, request.VerifyHashes))
+        bool IncludesCurrent(FileStamp[] includes)
         {
-            if (preview && stamp == snapshotStamp && snapshot is not null)
+            foreach (var file in includes)
+                GeneratedSiteInspector.EnsureSafeAncestors(file.Path);
+            return BuildCacheStore.Current(includes, request.VerifyHashes);
+        }
+        if (cacheable && mdxCurrent && apiCurrent && stamp == (preview ? snapshotStamp : prior?.Fingerprint)
+            && IncludesCurrent(preview ? previewIncludes : prior!.Includes))
+        {
+            if (preview && snapshot is not null)
                 return snapshot with { Cached = true, ReusedPages = sources.Length, ParsedPages = 0 };
-            if (prior?.Fingerprint == stamp && publisher!.Check(stamp) is { } previous)
+            if (publisher?.Check(stamp) is { } previous)
                 return new(output, basePath, previous.Files.Select(f => f.Path).ToArray(), previous.Warnings, true, ReusedPages: sources.Length);
         }
         var byName = disk.ToDictionary(f => f.Name, f => f.File.FullName, StringComparer.Ordinal);
         byte[] Bytes(string key) => inputs[key] ?? File.ReadAllBytes(byName[key]);
         var restored = new CachedArticle?[sources.Length];
-        string PageRoot(string? routesHash) => Path.Combine(state, "pages",
-            BuildCacheStore.Key(CompilerVersion + configHash + openApiStamp + apiStamp + routesHash + output));
-        var pageRoot = PageRoot(prior?.RouteStamp);
-        string SnapshotPath(string key) => Path.Combine(pageRoot, hashes[key] + ".json");
+        string PageRoot() => Path.Combine(state, "pages", BuildCacheStore.Key(string.Join('\0',
+            CompilerVersion, content, output, site.BaseUri.AbsoluteUri, site.UrlStyle, site.RoutePrefix,
+            site.RewriteRelativeMarkdownLinks.ToString(), (site.StripLeadingH1 && site.Template.DeduplicateLeadingH1).ToString(),
+            openApiStamp, apiStamp, string.Join('\0', site.Api.Projects))));
+        var pageRoot = PageRoot();
+        var duplicates = persist ? sources.CountBy(key => hashes[key]).Where(pair => pair.Value > 1)
+            .Select(pair => pair.Key).ToHashSet(StringComparer.Ordinal) : null;
+        string SnapshotPath(string key)
+        {
+            var hash = hashes[key];
+            return Path.Combine(pageRoot, (duplicates!.Contains(hash) ? BuildCacheStore.Key(key + hash) : hash) + ".json");
+        }
         _ = TimeZoneInfo.FindSystemTimeZoneById(site.Site.TimeZone);
         var pages = new GuidePage?[sources.Length];
         var reused = 0;
@@ -223,7 +236,7 @@ internal sealed class SiteBuild
             if (prior is { Fingerprint.Length: > 0 } && prior.OpenApiStamp == openApiStamp && cacheable && apiCurrent
                 && !key.EndsWith(".mdx", StringComparison.OrdinalIgnoreCase) && savedInputs?.GetValueOrDefault(key)?.Sha256 == hashes[key]
                 && BuildCacheStore.Read(SnapshotPath(key), BuildCacheStore.Json.CachedArticle) is { } cached && cached.Path == key[2..]
-                && (cached.Includes is null || BuildCacheStore.Current(cached.Includes, request.VerifyHashes)))
+                && (cached.Includes is null || IncludesCurrent(cached.Includes)))
             {
                 restored[i] = cached;
                 pages[i] = cached.Page();
@@ -242,19 +255,20 @@ internal sealed class SiteBuild
                 parsed.Add(sources[i], (hashes[sources[i]], pages[i]));
         }
         var active = pages.OfType<GuidePage>().ToList();
-        var routeStamp = BuildCacheStore.Key(string.Join("\n", active.Select(p => p.Path + "\0" + p.Route)));
         if (site.Locales.Length > 1)
-            assetsStamp?.Append(routeStamp);
-        if (prior is not null && prior.RouteStamp != routeStamp && reused > 0)
+            assetsStamp?.Append(BuildCacheStore.Key(string.Join("\n", active.Select(p => p.Path + "\0" + p.Route))));
+        if (prior is not null && reused > 0)
         {
+            var destinations = active.ToDictionary(p => p.Path, StringComparer.Ordinal);
             Parallel.For(0, sources.Length, parallel, i =>
             {
-                if (restored[i] is null)
+                if (restored[i]?.Targets is not { } targets || targets.All(target =>
+                    destinations.TryGetValue(target.Key, out var page) && page.Route == target.Value))
                     return;
                 pages[i] = ContentLoader.Load(sources[i][2..], Strict.GetString(Bytes(sources[i])), token);
                 restored[i] = null;
+                Interlocked.Decrement(ref reused);
             });
-            reused = 0;
             active = pages.OfType<GuidePage>().ToList();
         }
         var cachedArticles = restored.OfType<CachedArticle>().ToDictionary(p => p.Path, StringComparer.Ordinal);
@@ -372,13 +386,14 @@ internal sealed class SiteBuild
         {
             if (!persist || !cacheable)
                 return;
-            pageRoot = PageRoot(routeStamp);
+            pageRoot = PageRoot();
+            var destinations = pages.OfType<GuidePage>().ToDictionary(page => routes[page].PublicPath, StringComparer.Ordinal);
             Parallel.ForEach(articles, parallel, article =>
             {
                 var path = article.Source.Path;
                 if (article.Source.ApiSymbols is not null || cachedArticles.ContainsKey(path) || path.EndsWith(".mdx", StringComparison.OrdinalIgnoreCase))
                     return;
-                var page = CachedArticle.Capture(article);
+                var page = CachedArticle.Capture(article, destinations);
                 if (checkedPages.Contains(path))
                     page = page with { Snippets = [.. checkedPages[path]], Includes = [.. includes![path]] };
                 BuildCacheStore.Write(SnapshotPath("c/" + path), page, BuildCacheStore.Json.CachedArticle);
@@ -391,7 +406,7 @@ internal sealed class SiteBuild
             var route = routes[article.Source];
             html[i] = reuse && snapshot is not null && ReferenceEquals(rendered.GetValueOrDefault(article.Source.Path), article)
                 ? snapshot.Preview![route.RelativeOutputPath]
-                : (prior?.Structure == layoutStamp && cachedArticles.ContainsKey(article.Source.Path)
+                : (sameConfig && prior?.Structure == layoutStamp && cachedArticles.ContainsKey(article.Source.Path)
                     ? publisher!.Reuse(route.RelativeOutputPath) : null) ?? pipeline.Document(article, guides[route.PublicPath].Distinct());
         });
         for (var i = 0; i < articles.Length; i++)
@@ -456,14 +471,14 @@ internal sealed class SiteBuild
             if (mdxStamp is not null && stage is null)
             {
                 var renderedMdx = articles.Where(a => a.Source.Path.EndsWith(".mdx", StringComparison.OrdinalIgnoreCase))
-                    .Select(CachedArticle.Capture).ToArray();
+                    .Select(article => CachedArticle.Capture(article)).ToArray();
                 BuildCacheStore.Write(MdxPath(), new MdxStage(renderedMdx, new(renderer!.Assets)), SiteJson.Default.MdxStage);
             }
             BuildCacheStore.Write(publisher!.MetadataPath,
                 new StageCacheIndex(CompilerVersion, configHash, stamps, publisher.Outputs, apiStamp, cardsStamp, mdxStamp)
                 {
                     Structure = layoutStamp, Dependencies = hasMdx ? dependencies : [], Includes = includedFiles,
-                    OpenApiStamp = openApiStamp, RouteStamp = routeStamp, Fingerprint = stamp
+                    OpenApiStamp = openApiStamp, Fingerprint = stamp
                 }, SiteJson.Default.StageCacheIndex);
         }
         var result = new BuildOutput(output, basePath, files.Keys.Order(StringComparer.Ordinal).ToArray(), warnings, false,
