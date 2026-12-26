@@ -45,5 +45,5 @@ for (const [query, target] of cases) {
     script: source.length, metadata, transferred
   }));
   if (header.pages <= 100) assert.equal(files, 1);
-  if (header.pages >= 5000) assert.ok(transferred <= 50000, 'First search exceeded 50,000 bytes');
+  if (header.pages >= 5000) assert.ok(transferred < 50000, 'First search must transfer fewer than 50,000 bytes');
 }

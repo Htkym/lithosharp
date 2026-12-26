@@ -212,7 +212,7 @@ internal sealed partial class SearchSession
                     return;
                 }
                 using var stream = new MemoryStream();
-                using (var gzip = new GZipStream(stream, CompressionLevel.Fastest, leaveOpen: true))
+                using (var gzip = new GZipStream(stream, CompressionLevel.Optimal, leaveOpen: true))
                     gzip.Write(pending[i].Bytes);
                 compressed[i] = new(hash, stream.ToArray());
             });
