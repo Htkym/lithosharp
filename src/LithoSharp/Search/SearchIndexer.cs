@@ -1,6 +1,7 @@
 using System.Buffers;
 using System.Globalization;
 using System.IO.Compression;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
@@ -25,18 +26,35 @@ internal static class SearchIndexer
         new SearchSession().Build(sections, pageCount);
 }
 
+internal sealed record IndexedSection(string Url, string Stamp);
+internal sealed record SearchChunk(string Hash, byte[] Bytes);
+internal sealed record SearchSnapshot(IndexedSection[] Rows, Dictionary<string, byte[]> Matches, Dictionary<string, SearchChunk> Chunks);
+
 internal sealed partial class SearchSession
 {
     private const int GroupSize = 16;
     private readonly Dictionary<string, List<int>> terms = new(StringComparer.Ordinal);
     private SearchSection[] previous = [];
+    private Dictionary<string, SearchChunk> chunks = new(StringComparer.Ordinal);
 
-    internal Dictionary<string, byte[]> Build(IReadOnlyList<SearchSection> sections, int pageCount)
+    internal Dictionary<string, byte[]> Build(IReadOnlyList<SearchSection> sections, int pageCount, string? cachePath = null)
     {
         var rows = sections.OrderBy(s => s.Url, StringComparer.Ordinal).ToArray();
+        var saved = cachePath is null ? null : BuildCacheStore.Read(cachePath, SiteJson.Default.SearchSnapshot);
+        var indexed = cachePath is null ? null : rows.Select(row => new IndexedSection(row.Url,
+            BuildCacheStore.Key($"{row.Title.Length}:{row.Title}{row.Heading.Length}:{row.Heading}{row.Text.Length}:{row.Text}{row.Symbols}"))).ToArray();
+        if (saved is not null)
+        {
+            terms.Clear();
+            foreach (var (term, bytes) in saved.Matches)
+                terms.Add(term, [.. MemoryMarshal.Cast<byte, int>(bytes)]);
+            chunks = saved.Chunks;
+        }
+        int changedCount;
         try
         {
-            var changed = Remap(rows);
+            var changed = Remap(rows, saved?.Rows, indexed);
+            changedCount = changed.Count;
             var partitions = Math.Clamp(changed.Count / 24, 1, Environment.ProcessorCount);
             if (partitions == 1)
             {
@@ -75,20 +93,27 @@ internal sealed partial class SearchSession
             throw;
         }
 
-        return Write(rows, pageCount);
+        var files = Write(rows, pageCount);
+        if (cachePath is not null && (saved is null || changedCount > rows.Length / 10))
+        {
+            var matches = terms.ToDictionary(pair => pair.Key, pair =>
+                MemoryMarshal.AsBytes(CollectionsMarshal.AsSpan(pair.Value)).ToArray(), StringComparer.Ordinal);
+            BuildCacheStore.Write(cachePath, new SearchSnapshot(indexed!, matches, chunks), SiteJson.Default.SearchSnapshot);
+        }
+        return files;
     }
 
-    private List<int> Remap(SearchSection[] rows)
+    private List<int> Remap(SearchSection[] rows, IndexedSection[]? saved, IndexedSection[]? indexed)
     {
         var changed = new List<int>();
-        var ids = new int[previous.Length];
+        var ids = new int[saved?.Length ?? previous.Length];
         Array.Fill(ids, -1);
         var old = 0;
         for (var id = 0; id < rows.Length; id++)
         {
-            while (old < previous.Length && string.CompareOrdinal(previous[old].Url, rows[id].Url) < 0)
+            while (old < ids.Length && string.CompareOrdinal(saved?[old].Url ?? previous[old].Url, rows[id].Url) < 0)
                 old++;
-            if (old < previous.Length && previous[old] == rows[id])
+            if (old < ids.Length && (saved is null ? previous[old] == rows[id] : saved[old] == indexed![id]))
                 ids[old++] = id;
             else
                 changed.Add(id);
@@ -130,7 +155,7 @@ internal sealed partial class SearchSession
         var files = new Dictionary<string, byte[]>(StringComparer.Ordinal);
         var output = new ArrayBufferWriter<byte>();
         using var writer = new Utf8JsonWriter(output, new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping });
-        var chunks = new List<(string Name, byte[] Bytes)>();
+        var pending = new List<(string Name, byte[] Bytes)>();
         if (pageCount <= 100)
         {
             writer.WriteStartObject();
@@ -169,18 +194,28 @@ internal sealed partial class SearchSession
         }
 
         Save("search-index.json");
-        if (chunks.Count > 0)
+        if (pending.Count > 0)
         {
-            var compressed = new byte[chunks.Count][];
-            Parallel.For(0, chunks.Count, i =>
+            var compressed = new SearchChunk[pending.Count];
+            Parallel.For(0, pending.Count, i =>
             {
+                var hash = AtomicPublisher.Hash(pending[i].Bytes);
+                if (chunks.TryGetValue(pending[i].Name, out var cached) && cached.Hash == hash)
+                {
+                    compressed[i] = cached;
+                    return;
+                }
                 using var stream = new MemoryStream();
                 using (var gzip = new GZipStream(stream, CompressionLevel.Fastest, leaveOpen: true))
-                    gzip.Write(chunks[i].Bytes);
-                compressed[i] = stream.ToArray();
+                    gzip.Write(pending[i].Bytes);
+                compressed[i] = new(hash, stream.ToArray());
             });
-            for (var i = 0; i < chunks.Count; i++)
-                files.Add(chunks[i].Name, compressed[i]);
+            chunks = new(pending.Count, StringComparer.Ordinal);
+            for (var i = 0; i < pending.Count; i++)
+            {
+                chunks.Add(pending[i].Name, compressed[i]);
+                files.Add(pending[i].Name, compressed[i].Bytes);
+            }
         }
         return files;
 
@@ -188,7 +223,7 @@ internal sealed partial class SearchSession
         {
             writer.Flush();
             if (name.EndsWith(".bin", StringComparison.Ordinal))
-                chunks.Add((name, output.WrittenSpan.ToArray()));
+                pending.Add((name, output.WrittenSpan.ToArray()));
             else
                 files.Add(name, output.WrittenSpan.ToArray());
             output.ResetWrittenCount();

@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 using LithoSharp.Quality;
@@ -52,6 +53,11 @@ internal sealed record MdxStage(CachedArticle[] Pages, Dictionary<string, byte[]
 
 internal static class BuildCacheStore
 {
+    internal static SiteJson Json { get; } = new(new JsonSerializerOptions(SiteJson.Default.Options)
+    {
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+    });
+
     internal static string Key(string text) => AtomicPublisher.Hash(Encoding.UTF8.GetBytes(text));
 
     internal static bool Current(FileStamp[] dependencies, bool verifyHashes)
@@ -95,7 +101,9 @@ internal static class BuildCacheStore
         try
         {
             GeneratedSiteInspector.EnsureSafeAncestors(path);
-            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            var directory = Path.GetDirectoryName(path)!;
+            if (!Directory.Exists(directory))
+                Directory.CreateDirectory(directory);
             var bytes = JsonSerializer.SerializeToUtf8Bytes(value, type);
             try
             {
@@ -110,9 +118,10 @@ internal static class BuildCacheStore
                 }
                 File.Move(temporary, path, true);
             }
-            finally
+            catch
             {
                 File.Delete(temporary);
+                throw;
             }
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)

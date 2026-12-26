@@ -85,7 +85,10 @@ public sealed class SectionSearchTests
         var sections = Enumerable.Range(0, pages)
             .Select(id => new SearchSection($"/{id}.html#usage", $"Guide {id}", "使い方", $"例 {id}"))
             .ToArray();
+        using var workspace = new TemporaryWorkspace();
+        var cache = Path.Combine(workspace.Root, "index.json");
         var session = new SearchSession();
+        new SearchSession().Build(sections, pages, cache);
         var first = session.Build(sections, pages);
         await Assert.That(first.Count == 1).IsEqualTo(pages <= 100);
 
@@ -99,10 +102,15 @@ public sealed class SectionSearchTests
         async Task Check(SearchSection[] current, int count)
         {
             var edited = session.Build(current.Reverse().ToArray(), count);
+            var cold = new SearchSession().Build(current, count, cache);
             var fresh = SearchIndexer.Build(current, count);
+            await Assert.That(cold.Count).IsEqualTo(fresh.Count);
             await Assert.That(edited.Count).IsEqualTo(fresh.Count);
             foreach (var (name, bytes) in fresh)
+            {
                 await Assert.That(edited[name].AsSpan().SequenceEqual(bytes)).IsTrue();
+                await Assert.That(cold[name].AsSpan().SequenceEqual(bytes)).IsTrue();
+            }
         }
     }
 }

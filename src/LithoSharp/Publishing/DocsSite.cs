@@ -155,6 +155,7 @@ public sealed class NavigationContext(string Url, string Language, IReadOnlyList
 [JsonSerializable(typeof(DocsSite))]
 [JsonSerializable(typeof(Dictionary<string, SidebarLink[]>), TypeInfoPropertyName = "SidebarLinks")]
 [JsonSerializable(typeof(BuildState))]
+[JsonSerializable(typeof(Searching.SearchSnapshot))]
 [JsonSerializable(typeof(StageCacheIndex))]
 [JsonSerializable(typeof(CachedArticle))]
 [JsonSerializable(typeof(MdxStage))]

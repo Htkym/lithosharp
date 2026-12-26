@@ -115,6 +115,12 @@ internal sealed class SiteBuild
                 prior = null;
         }
         var savedInputs = prior?.Inputs.ToDictionary(f => f.Path, StringComparer.Ordinal);
+        if (!request.VerifyHashes && prior is { Fingerprint.Length: > 0, ApiStamp: null, MdxStamp: null }
+            && savedInputs!.Count == disk.Count
+            && disk.All(f => savedInputs.TryGetValue(f.Name, out var input) && input.Matches(f.File))
+            && publisher!.Check(prior.Fingerprint) is { } unchanged)
+            return new(output, basePath, unchanged.Files.Select(f => f.Path).ToArray(), unchanged.Warnings, true,
+                ReusedPages: disk.Count(f => f.Name.StartsWith("c/", StringComparison.Ordinal)));
         var stamps = new FileStamp[disk.Count];
         var buffers = new byte[disk.Count][];
         var hashes = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -161,7 +167,7 @@ internal sealed class SiteBuild
             fingerprint.Append(key.Length).Append(':').Append(key).Append(hash);
         }
         var stamp = AtomicPublisher.Hash(Encoding.UTF8.GetBytes(fingerprint.ToString()));
-        var openApiStamp = BuildCacheStore.Key(string.Concat(site.Api.OpenApi.Select(path => hashes["api/" + path])));
+        var openApiStamp = site.Api.OpenApi.Length == 0 ? "" : BuildCacheStore.Key(string.Concat(site.Api.OpenApi.Select(path => hashes["api/" + path])));
         var hasMdx = sources.Any(k => k.EndsWith(".mdx", StringComparison.OrdinalIgnoreCase));
         var cacheable = request.Definition is null && (!hasMdx || mdx is IBatchMarkdownRenderer);
         string? ProjectStamp() => site.Api.Projects.Length == 0 ? null :
@@ -200,7 +206,7 @@ internal sealed class SiteBuild
             }
             if (prior is { Fingerprint.Length: > 0 } && prior.OpenApiStamp == openApiStamp && cacheable && apiCurrent
                 && !key.EndsWith(".mdx", StringComparison.OrdinalIgnoreCase) && savedInputs?.GetValueOrDefault(key)?.Sha256 == hashes[key]
-                && BuildCacheStore.Read(SnapshotPath(key), SiteJson.Default.CachedArticle) is { } cached && cached.Path == key[2..])
+                && BuildCacheStore.Read(SnapshotPath(key), BuildCacheStore.Json.CachedArticle) is { } cached && cached.Path == key[2..])
             {
                 restored[i] = cached;
                 pages[i] = cached.Page();
@@ -377,7 +383,9 @@ internal sealed class SiteBuild
                         .ToDictionary(k => k, k => files[k]), SiteJson.Default.Artifacts);
             }
         }
-        var index = search.Build(articles.SelectMany(a => a.Facts.Sections).ToArray(), articles.Length);
+        var searchPath = persist && articles.Length > 100
+            ? Path.Combine(state, "stages", "search-" + BuildCacheStore.Key(CompilerVersion + output) + ".json") : null;
+        var index = search.Build(articles.SelectMany(a => a.Facts.Sections).ToArray(), articles.Length, searchPath);
         foreach (var (key, value) in index)
             files.Add(key, value);
         files.Add("sitemap.xml", Encoding.UTF8.GetBytes("<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">" +
@@ -408,7 +416,7 @@ internal sealed class SiteBuild
                 {
                     if (article.Source.ApiSymbols is null && !cachedArticles.ContainsKey(article.Source.Path)
                         && checkedPages?.Contains(article.Source.Path) != true && !article.Source.Path.EndsWith(".mdx", StringComparison.OrdinalIgnoreCase))
-                        BuildCacheStore.Write(SnapshotPath("c/" + article.Source.Path), CachedArticle.Capture(article), SiteJson.Default.CachedArticle);
+                        BuildCacheStore.Write(SnapshotPath("c/" + article.Source.Path), CachedArticle.Capture(article), BuildCacheStore.Json.CachedArticle);
                 });
             if (mdxStamp is not null && stage is null)
             {
