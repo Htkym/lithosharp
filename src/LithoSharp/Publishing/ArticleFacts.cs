@@ -60,7 +60,16 @@ internal sealed class ArticleFacts(GuidePage page, RouteGraph routes) : PageRefe
     internal Dictionary<string, string> Related { get; init; } = new(StringComparer.Ordinal);
     internal byte[] MarkdownUtf8
     {
-        get => field ??= Encoding.UTF8.GetBytes(markdown.ToString().TrimEnd() + "\n");
+        get
+        {
+            if (field is null)
+            {
+                while (markdown.Length != 0 && char.IsWhiteSpace(markdown[^1]))
+                    markdown.Length--;
+                field = Encoding.UTF8.GetBytes(markdown.Append('\n').ToString());
+            }
+            return field;
+        }
         init;
     }
 

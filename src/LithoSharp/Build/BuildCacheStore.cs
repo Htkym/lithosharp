@@ -60,6 +60,9 @@ internal sealed record MdxStage(CachedArticle[] Pages, Dictionary<string, byte[]
 
 internal static class BuildCacheStore
 {
+    private static ReadOnlySpan<byte> Prefix => "{\"sha256\":\""u8;
+    private static ReadOnlySpan<byte> Separator => "\",\"value\":"u8;
+
     internal static SiteJson Json { get; } = new(new JsonSerializerOptions(SiteJson.Default.Options)
     {
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
@@ -88,14 +91,12 @@ internal static class BuildCacheStore
         {
             GeneratedSiteInspector.EnsureSafeAncestors(path);
             var bytes = File.ReadAllBytes(path).AsSpan();
-            var prefix = "{\"sha256\":\""u8;
-            var separator = "\",\"value\":"u8;
-            var end = prefix.Length + 64;
-            if (bytes.Length <= end + separator.Length || !bytes.StartsWith(prefix) || !bytes[end..].StartsWith(separator)
+            var end = Prefix.Length + 64;
+            if (bytes.Length <= end + Separator.Length || !bytes.StartsWith(Prefix) || !bytes[end..].StartsWith(Separator)
                 || bytes[^1] != '}')
                 return null;
-            var payload = bytes[(end + separator.Length)..^1];
-            return Encoding.ASCII.GetString(bytes[prefix.Length..end]) == AtomicPublisher.Hash(payload)
+            var payload = bytes[(end + Separator.Length)..^1];
+            return Encoding.ASCII.GetString(bytes[Prefix.Length..end]) == AtomicPublisher.Hash(payload)
                 ? JsonSerializer.Deserialize(payload, type) : null;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
@@ -117,13 +118,12 @@ internal static class BuildCacheStore
             try
             {
                 using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-                using (var writer = new Utf8JsonWriter(stream))
                 {
-                    writer.WriteStartObject();
-                    writer.WriteString("sha256", AtomicPublisher.Hash(bytes));
-                    writer.WritePropertyName("value");
-                    writer.WriteRawValue(bytes, skipInputValidation: true);
-                    writer.WriteEndObject();
+                    stream.Write(Prefix);
+                    stream.Write(Encoding.ASCII.GetBytes(AtomicPublisher.Hash(bytes)));
+                    stream.Write(Separator);
+                    stream.Write(bytes);
+                    stream.WriteByte((byte)'}');
                 }
                 File.Move(temporary, path, true);
             }

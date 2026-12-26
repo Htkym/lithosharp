@@ -44,21 +44,22 @@ internal sealed class RenderPipeline(DocsSite site, RouteGraph routes, IReadOnly
         var page = article.Source;
         var facts = article.Facts;
         var path = routes[page].PublicPath;
-        var content = new StringBuilder(article.Body);
+        StringBuilder? content = null;
         if (facts.Related.Count != 0)
             Related(japanese ? "関連 API リファレンス" : "Related APIs", facts.Related.Select(pair => (pair.Value, pair.Key)));
         if (page.ApiSymbols is not null && guides.Any())
             Related(japanese ? "関連ガイド" : "Conceptual Guides", guides.Select(g => (g.Url, g.Title)));
-        content.Append(Sidebar.Pager(path));
+        var pager = Sidebar.Pager(path);
         var language = page.Source?.Language ?? routes.Language(path);
         var localized = (language ?? site.Site.Language).StartsWith("ja", StringComparison.OrdinalIgnoreCase);
         var toc = facts.Toc.Count == 0 ? "" : Element("nav", facts.Toc.Select(h =>
             new HtmlNode("a", h.Text).With(("href", "#" + h.Id), ("class", "level-" + h.Level))).ToArray())
             .With(("class", "docs-toc"), ("aria-label", localized ? "目次" : "On this page")).ToHtml();
-        return Layout(path, page.Title, page.Description, content.ToString(), toc, language, routes[page].RelativeOutputPath);
+        var body = content?.Append(pager).ToString() ?? article.Body + pager;
+        return Layout(path, page.Title, page.Description, body, toc, language, routes[page].RelativeOutputPath);
 
         void Related(string label, IEnumerable<(string Url, string Text)> items) =>
-            content.Append(Element("aside", [new("strong", label), .. items.Select(i => new HtmlNode("a", i.Text)
+            (content ??= new StringBuilder(article.Body)).Append(Element("aside", [new("strong", label), .. items.Select(i => new HtmlNode("a", i.Text)
                 .With(("href", i.Url), ("class", "badge")))]).With(("class", "related")).ToHtml());
     }
 
@@ -123,7 +124,8 @@ internal sealed class RenderPipeline(DocsSite site, RouteGraph routes, IReadOnly
         var japanese = language.StartsWith("ja", StringComparison.OrdinalIgnoreCase);
         var search = url == root + "search.html" ? "" : site.Template.EnableHeaderSearch ? Search(true, japanese)
             : new HtmlNode("a", japanese ? "検索" : "Search").With(("href", root + "search.html")).ToHtml();
-        var output = new ArrayBufferWriter<byte>(body.Length + nav.Length + 2048);
+        var output = new ArrayBufferWriter<byte>(Encoding.UTF8.GetByteCount(body) + Encoding.UTF8.GetByteCount(nav)
+            + Encoding.UTF8.GetByteCount(toc) + 2048);
         void Write(string value) => Encoding.UTF8.GetBytes(value, output);
         void WriteLine(string value)
         {
