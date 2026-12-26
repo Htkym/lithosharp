@@ -2,7 +2,9 @@
 
 [English](https://github.com/Htkym/lithosharp/blob/main/extensions/lithosharp-vscode/README.md)
 
-VS CodeからLithoSharpサイトをビルド・プレビューできます。Markdown/MDXの診断、Markdownのスキーマ補完、見出しによる移動、プロジェクト内の参照プレビューにも対応しています。
+VS Code で LithoSharp サイトをビルドし、プレビューできます。見出しや参照先への移動、Markdown のメタデータ補完、Markdown や MDX の診断と修正を支援します。
+
+**MCP と Skills over MCP** を使って、信頼したプロジェクトに AI アシスタントを接続できます。拡張機能がサーバーの設定を提供し、LithoSharp.Tool 6.1.0 が検索ツールと `lithosharp-query` スキルを提供します。
 
 このガイドは拡張機能 0.8.0 と Core/Tool 6.1.0 を対象とします。Tool はサイトと同じバージョンを使います。拡張機能と NuGet パッケージにはそれぞれ独自のバージョンがあります。利用できる機能は、選択した Tool の capability で確認してください。
 
@@ -122,6 +124,8 @@ Markdownの対応範囲、コード実行の境界、対応する環境は[既�
 
 ## MCP クライアントを接続する
 
-信頼できるワークスペースで LithoSharp プロジェクトを含むフォルダーを開くと、拡張機能がローカルの標準入出力サーバーを登録します。**LithoSharp: Copy MCP Server Configuration** を実行すると、`.vscode/mcp.json` 用の設定をコピーできます。既定ではコード例のコンパイルを無効にしています。信頼していないワークスペースではサーバーの登録も設定のコピーもできません。
+VS Code で信頼したワークスペースに LithoSharp プロジェクトが見つかると、拡張機能はそのプロジェクト用のローカル MCP サーバーを登録します。複数ある場合は **LithoSharp: Select Project** で選べます。**LithoSharp: Copy MCP Server Configuration** を実行すると、設定の JSON がクリップボードに入ります。必要に応じて `servers` の項目を `.vscode/mcp.json` に追加します。信頼していないワークスペースでは、サーバーの登録も設定のコピーもできません。
 
-Skills over MCP に対応したクライアントでは `lithosharp-query` を利用できます。ツールから直接調べるときは、`search_docs` で得た URL を `get_section` に渡します。
+この設定では `verify_csharp_snippet` は無効です。プロジェクトをビルドすると、ビルドターゲット、C# ファクトリや MDX のコードが実行されることがあります。生成済みのサイトだけを読み取るには、クライアントから `lithosharp mcp Guide/dist` を起動します。[MCP の利用手順](https://github.com/Htkym/lithosharp/blob/main/docs/agent-ready.ja.md)もご覧ください。
+
+該当する節を探し、出典の URL を添えるようアシスタントに頼んでみましょう。Skills over MCP に対応したクライアントは `lithosharp-query` を読み込めます。ほかの MCP クライアントでも `search_docs` と `get_section` を直接呼び出せます。

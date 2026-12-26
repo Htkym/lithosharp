@@ -2,7 +2,7 @@
 
 [English](agent-ready.md)
 
-既定では、各記事の Markdown 版、テキストの一覧、JSON の索引を公開します。ツールから記事を読む場合に利用できます。配信前に Markdown 版の内容を確認してください。
+AI アシスタントから手元のサイトを検索するには、[MCP と Skills over MCP](#mcp-でローカルサイトを検索する) を使います。HTTP で記事を取得する場合は、既定で出力される記事ごとの Markdown、一覧、JSON 索引を利用できます。配信前に Markdown 版の内容を確認してください。
 
 ## 機能の有効化
 
@@ -51,14 +51,26 @@ MDX ワーカーは構造化した本文を返します。操作例やコード�
 
 ## MCP でローカルサイトを検索する
 
-標準入出力で通信するサーバーとして `lithosharp mcp MyDocs/dist --max-tokens 4000` を起動します。生成した索引、検索チャンク、Markdown ミラーは一緒に保管してください。`search_docs` で日本語の複合語や API 名を検索し、結果の URL とアンカーを `get_section` に渡すと該当箇所を読めます。`get_api_symbol` には `M:Store.Cart.Clear` や `O:GET /items` などの ID を指定します。
+[サイトをビルド](quickstart.ja.md)したら、MCP クライアントで標準入出力（`stdio`）を選びます。実行ファイルには CLI のパスを、引数には `mcp` と `MyDocs/dist` の絶対パスを別々に指定します。作業ディレクトリから起動するコマンドは `.tools/lithosharp mcp MyDocs/dist` です。プロセスは標準入力からの要求を待ちます。プレビューの起動は不要です。
 
-生成済みサイトの参照に SDK は不要です。信頼できるプロジェクトでコンパイラを導入済みなら、`lithosharp mcp MyDocs --allow-compile` で `verify_csharp_snippet` を有効にできます。コード例は実行せず、コンパイラの診断を返します。プロジェクトの評価や MDX の描画ではプロジェクト内のコードが動く場合があるため、信頼できない原稿には生成済みサイトを使ってください。
+`llms-index.json`、`search-index.json`、Markdown 版の記事、生成された `search/` 内のファイルは一緒に保管します。ネイティブ版 CLI は SDK を使わずにローカルで読み込みます。内容を更新したら再ビルドし、MCP サーバーを再起動してください。非公開の文書をモデルに渡す前に、クライアントがデータをどう扱うか確認してください。
+
+| ツール | 引数の例 | 取得できる情報と使い方 |
+| --- | --- | --- |
+| `search_docs` | `{"query":"インストール","limit":3}` | 関連する節が原稿のパス、抜粋、URL とともに並びます。出典には見出しのアンカーを含む URL を使います。 |
+| `get_section` | `{"pathOrUrl":"setup.md","anchor":"インストール"}` | クイックスタートで作った記事の該当する節を取得します。検索結果の URL を `pathOrUrl` に渡すこともできます。アンカーを省くと、記事の冒頭と見出し ID が返ります。 |
+| `get_api_symbol` | `{"symbol":"O:GET /items"}` | サイトにこの操作の情報があれば、宣言、引数、関連ガイドを取得できます。`M:Store.Cart.Clear` などの .NET ID も使えます。 |
+
+検索結果は既定で最大 8 件です。`limit` は 1〜20 で指定できます。検索と節の取得では、サーバーの `--max-tokens`（既定は 4,000）より小さい値を `maxTokens` で指定できます。トークン数は概算です。本文が途中で切れたら、節を絞るか上限を増やしてください。
+
+信頼できるプロジェクトでコンパイラを導入済みなら、`lithosharp mcp MyDocs --allow-compile` で `verify_csharp_snippet` を有効にできます。たとえば `{"code":"int n = 42;"}` を渡すと、コード例を実行せずにコンパイルの診断を返します。生成済みサイトを指定した場合、このツールは使えません。プロジェクトを指定すると、コード例の検査を無効にしていても、ビルドターゲット、ファクトリや MDX のコードが動くことがあります。
 
 ### Skills over MCP で記事を調べる
 
 [Skills over MCP](https://modelcontextprotocol.io/extensions/skills/overview) に対応したクライアントは、`skills/list` または `skills/get` で `skill://lithosharp-query/SKILL.md` を取得対象として確認できます。`resources/read` は CLI に同梱したスキル本文と API の参照資料だけを返します。プロジェクトにある同名ファイルは配信しません。クライアントで読み込みを許可する前に、接続先とスキルの内容を確認してください。
 
 たとえば「レイアウトを作る手順を出典付きで教えて」と尋ねるときは、`search_docs` で「レイアウト作成」を検索し、該当する URL をアンカーごと `get_section` に渡します。シグネチャを調べる場合は、オーバーロードを区別できる完全なドキュメント ID を `get_api_symbol` に渡します。
+
+Copilot CLI 1.0.129 で試すには、`MCP_SKILLS=true` を設定してクライアントを起動し、サーバーに接続して `/skills list` を実行します。サーバー名が `litho` なら `mcp:litho:lithosharp-query` と表示されます。読み込みの確認が出たら、内容を確認して必要な場合だけ許可してください。
 
 スキル配信に未対応のクライアントでも、MCP のツールは直接使えます。ローカルのスキルを読み込める場合は、ネイティブ版の ZIP から `skills/lithosharp-query` をフォルダーごとクライアントのスキル用ディレクトリにコピーします。

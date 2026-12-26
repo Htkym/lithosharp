@@ -10,6 +10,10 @@ LithoSharp 6.1 では、Markdown と JSON の設定ファイルからドキュ�
 |---|---|
 | `lithosharp.json` と Markdown | [ビルドとプレビュー](quickstart.ja.md)を試し、[ナビゲーションと検索](docs-template.ja.md)を設定する |
 | `.csproj` または `.slnx` | [.NET API のページを生成](code-example-verification.ja.md)する。サイトの構成を C# で決める場合は[ファクトリを実装](cli.ja.md)する |
+| MCP クライアント | [サイトの検索、出典の引用、Skills over MCP での `lithosharp-query` の読み込み](agent-ready.ja.md)を試す |
+| OpenAPI 3 の JSON | [操作、スキーマ、サイドバーを設定](cli.ja.md)し、[`api-diff` で影響を受ける記事を特定](code-example-verification.ja.md)する |
+| 翻訳した記事 | [原文と訳文の更新状況や構造を検査](cli.ja.md)し、[Git の差分を校正](proofreading.ja.md)する |
+| C# のコード例 | [コンパイルを検査し、信頼できる例を `test-examples` で実行](code-example-verification.ja.md)する |
 | 6.0 のサイト | [CLI を更新して公開ファイルを確認](migration-6.1.ja.md)する |
 | 外部からリンクされている v5 サイト | [パッケージ、コマンド、URL を移行](migration-6.0.ja.md)する |
 | `LMD005` や `LSM013` などの診断 | [エラーが発生した段階を調べ、原稿を修正](diagnostics.ja.md)する |
@@ -21,7 +25,7 @@ LithoSharp 6.1 では、Markdown と JSON の設定ファイルからドキュ�
 
 - 新しいディレクトリで[サイトの作成、ビルド、プレビュー](quickstart.ja.md)を試します。
 - 意図的にリンクを壊し、[編集から修正までの流れ](golden-path.ja.md)を確認します。
-- 公開先の URL を維持しながら[5.x から移行](migration-6.0.ja.md)します。
+- 公開先の URL を維持しながら[6.0 から更新](migration-6.1.ja.md)するか、[5.x から移行](migration-6.0.ja.md)します。
 - [C# の実例](../samples/LithoSharp.DocsSample/README.ja.md#cの型定義から生成物の検査まで)を参照できます。
 
 ## コンテンツと表示を選ぶ

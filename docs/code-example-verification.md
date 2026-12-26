@@ -35,7 +35,7 @@ Each method family has a single reference page. Each signature has a separate an
 
 ## Compile a code block
 
-A `csharp verify` fence compiles in memory with the selected references. A compiler diagnostic points to the code in the Markdown source. A normal `csharp` fence only displays code. Compilation does not execute the snippet or assert its runtime behavior.
+A `csharp verify` fence compiles in memory with the selected references. A compiler diagnostic points to the code in the Markdown source. During a build, a plain `csharp` fence only displays code. Compilation does not execute the snippet or assert its runtime behavior.
 
 To include existing code, put an empty fence in the article. Resolve the file relative to the article.
 
@@ -64,11 +64,11 @@ Console.WriteLine(6 * 7); // => 42
 ```
 ````
 
-An expected output comment also opts the example into `test-examples`. A fence with `test="Store.Tests.CartTotals"` delegates to the selected test. A mismatch or timeout produces `LSDOC301` at the source fence. Building, previewing and MCP snippet checks never execute these examples.
+An expected output comment also opts the example into `test-examples`. A fence with `test="Store.Tests.CartTotals"` delegates to the selected test. Pass the test `.csproj` as the project or list it in `api.projects`. If several projects are listed, exactly one path must end in `Tests.csproj`. A mismatch or timeout produces `LSDOC301` at the source fence. Building, previewing and MCP snippet checks never execute these examples.
 
 ## Prepare a migration guide
 
-Run `lithosharp api-diff MyDocs --baseline previous.nupkg --format markdown`. Use a DLL or OpenAPI 3 JSON file in place of the package, or pass `--current` to select another snapshot. The report lists changed API members and the source locations that use them. With `--fail-on-breaking`, a reference to a removed member, a changed signature or a visibility change makes the command exit with code 1.
+Run `lithosharp api-diff MyDocs --baseline previous.nupkg --format markdown`. Use a DLL or OpenAPI 3 JSON file in place of the package, or pass `--current` to select another snapshot. The report lists changed API members and their references in `sharpdeps.symbols`, inline code and verified C# fences. For an included source region, it points to the fence that includes it. With `--fail-on-breaking`, a reference to a removed member, a changed signature or a visibility change makes the command exit with code 1.
 
 ## Highlight lines without browser scripts
 

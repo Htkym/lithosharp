@@ -13,7 +13,8 @@ LithoSharp publishes documentation as static HTML. Write your first guide in Mar
 
 - [Documentation](documentation.md) with navigation, a table of contents and local search.
 - [Typed collections](typed-content.md) with generated references and front matter checks.
-- [API references](api.md) alongside the guides that use the API.
+- [.NET and OpenAPI references](api.md) alongside the guides that use the API.
+- [MCP and Skills over MCP](tooling.md) for assistants that search your site and cite individual sections.
 - [Knowledge bundles](knowledge.md) and Markdown mirrors for tools.
 - [MDX pages](extended.md) with interactive React components.
 

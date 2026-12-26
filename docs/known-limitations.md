@@ -10,7 +10,7 @@ LithoSharp pins Syntamark 4.0.1. The Docs renderer supports structured Markdown,
 
 ## Build cost and platform coverage
 
-A native Markdown build and a project build do different work. C# projects need an installed SDK. API extraction evaluates the selected projects, and verified fences invoke the compiler. A warm, unchanged Markdown build cannot predict that cost.
+A .NET API project can require an SDK build and Roslyn diagnostics. Reusing those results depends on the project, its dependencies and the verified examples. A Markdown-only edit can skip that work. Budget for private page snapshots and stage data as well as your public files. See [build times and storage costs](performance.md).
 
 ## MDX and browser scope
 

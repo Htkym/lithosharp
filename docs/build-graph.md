@@ -18,7 +18,7 @@ Use `DocsSite.Navigation` to produce a menu from the current URL, language and a
 
 ## Invalidation report
 
-`lithosharp build --format json` reports `cached` when the complete output was reused. A false value can mean changed inputs, changed output or a site that requires execution. See [incremental builds](incremental-builds.md) for the distinction between full output reuse and preview caching.
+`lithosharp build --format json` reports `cached` when the complete output was reused. A false value can mean changed inputs, changed output or a site that requires execution. Even when `cached` is `false`, [incremental builds](incremental-builds.md) can reuse individual page snapshots, search chunks and compiler results.
 
 ## Generation report
 

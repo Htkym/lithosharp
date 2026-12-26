@@ -4,6 +4,27 @@
 
 Measure the exact CLI and project that you intend to deploy. Record the runtime identifier, SDK, command, source and output counts, validation options and machine configuration.
 
+## What changed in 6.1
+
+Rebuilding after a single edit, rechecking C# examples and refreshing MDX previews took less time in 6.1. Budget more time and disk space for the first build of a large site.
+
+| Workload | 6.0.0 median (ms) | 6.1.0 candidate median (ms) |
+| --- | ---: | ---: |
+| Linux, 45 Japanese articles, first build | 45.85 | 28.95 |
+| Linux, 45 articles, unchanged | 10.57 | 8.86 |
+| Windows, 1,000 articles, first build | 6,277 | 7,713 |
+| Windows, 1,000 articles, one body edit | 5,989 | 1,223 |
+| Linux, 5,000 articles, first build | 3,178 | 5,116 |
+| Linux, 5,000 articles, one body edit | 4,490 | 1,658 |
+| Windows, API project, change all 50 verified C# examples | 1,841 | 564 |
+| Windows, MDX preview, second and third saves | 7,032 | 501 |
+
+The comparison alternated Release NativeAOT builds of `4649591` and `d6375d1` on an Intel Core Ultra 7 258V with 32 GB RAM. Windows used ReFS. Linux used Ubuntu 26.04 on WSL 2 with ext4. The 45-article test used 21 pairs with at least 80% CPU idle before each pair. The other rows used five pairs. The API and MDX tests set `DOTNET_PROCESSOR_COUNT=4`. Each CLI build includes process startup and exit. MDX timing ends when the preview serves the updated HTML.
+
+For each version, the article builds matched the paths and SHA-256 digests of a separate clean build. On the fixed 5,000-article input, `.lithosharp/` grew from 3.95 MB to 224.45 MB and `dist/` grew from 166.71 MB to 210.20 MB. The number of search section files fell from 6,318 to 1,580. The largest first search across the three queries below transferred 34,867 bytes in 6.1. These figures depend on the inputs.
+
+For `lithosharp mcp` against a built 45-article site, the median from process creation to the first `tools/list` response was 8.91 ms on Linux and 18.69 ms on Windows with low load before each pair. Windows medians rose to 21.54 ms for back-to-back launches and 28.85 ms with `CREATE_NO_WINDOW`. Each series used 21 launches.
+
 ## Measurements for LithoSharp 6.0.0
 
 The table uses the NativeAOT CLI built from [f48e670](https://github.com/Htkym/lithosharp/commit/f48e670f7edd5a11e10fd411925fa4bd3a4cfe9b) with Syntamark 4.0.1. The test site contained 45 Japanese Markdown articles (397,135 bytes) and produced 150 files. A first build includes generation and validation. An unchanged build still checks all published files. Both timings include process startup and exit.
@@ -36,4 +57,4 @@ Verify generated output hashes and checked links before comparing times. See [th
 
 Use the Release build of `benchmarks/LithoSharp.Performance` with `--size 5000 --scenario all`. The `--profile docs-api-verify` workload includes a project and 50 verified fences. Compare the file count and SHA-256 before comparing times. Run a clean build, an unchanged build and a single article edit separately.
 
-For large sites, the current navigation group and pager are static. Other groups load one shared, content-addressed JSON file when opened. Search groups 16 sections per chunk. The index covers the full text even when the result shows a shorter excerpt. Check first-search traffic with `node eng/Measure-SectionSearch.mjs path/to/dist` on the generated Japanese guide fixture.
+For large sites, the current navigation group and pager are static. Other groups load one shared, content-addressed JSON file when opened. Search groups 16 sections per chunk. The index covers the full text. Above 100 pages, each result excerpt is limited to 84 UTF-16 code units, down from 180. The excerpt ends on a text element boundary. Check first-search traffic with `node eng/Measure-SectionSearch.mjs path/to/dist` on the generated Japanese guide fixture.

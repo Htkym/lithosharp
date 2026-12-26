@@ -10,6 +10,10 @@ LithoSharp 6.1 publishes documentation from Markdown and a small JSON file. Star
 |---|---|
 | `lithosharp.json` and Markdown | [Build and preview](quickstart.md), then [configure navigation and search](docs-template.md) |
 | A `.csproj` or `.slnx` | [Generate .NET API pages](code-example-verification.md) or [implement a C# site factory](cli.md) |
+| An MCP client | [Search a site, cite a section and load `lithosharp-query` with Skills over MCP](agent-ready.md) |
+| OpenAPI 3 JSON | [Configure operations, schemas and sidebar groups](cli.md) and [find affected articles with `api-diff`](code-example-verification.md) |
+| Translated articles | [Check revisions and structure](cli.md) and [proofread the Git diff](proofreading.md) |
+| C# examples | [Compile fences and run trusted examples with `test-examples`](code-example-verification.md) |
 | A 6.0 site | [Update the CLI and check published files](migration-6.1.md) |
 | A v5 site with inbound links | [Map old packages, commands and URLs](migration-6.0.md) |
 | A diagnostic such as `LMD005` or `LSM013` | [Find the failing stage and repair the source](diagnostics.md) |
@@ -21,7 +25,7 @@ LithoSharp 6.1 publishes documentation from Markdown and a small JSON file. Star
 
 - [Create, build and preview a site](quickstart.md) in a fresh directory.
 - [Try the complete editing workflow](golden-path.md) with a deliberately broken link.
-- [Upgrade from 5.x](migration-6.0.md) while retaining published URLs.
+- [Update a 6.0 project](migration-6.1.md) or [migrate from 5.x](migration-6.0.md) while retaining published URLs.
 - Browse the [C# example](../samples/LithoSharp.DocsSample/README.md#from-a-c-model-to-checked-output).
 
 ## Choose the content and presentation

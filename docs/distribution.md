@@ -24,6 +24,12 @@ For a Windows x64 package, extract `LithoSharp.Tool.6.1.0.win-x64.zip` into a ne
 
 For native Linux x64 distribution, unpack `LithoSharp.Tool.6.1.0.linux-x64.zip` and keep the companion directories beside `lithosharp`. If the archive utility did not retain the executable bit, set it on the CLI. Use `./lithosharp init MyDocs` and `./lithosharp build MyDocs` for a Markdown site. C# compilation, API projects and verified C# snippets still need their SDK or managed companion. Keep the full installation together.
 
+## Use MCP with a built site
+
+Both the .NET tool and the native CLI serve [MCP and Skills over MCP](agent-ready.md). Start with `.tools/lithosharp mcp MyDocs/dist` for the local .NET tool above. With the native CLI, use its executable path in place of `.tools/lithosharp`. A native query against a built site needs no SDK or Node.js.
+
+The server embeds the `lithosharp-query` skill and its API examples. For clients that only load skills from disk, the native archive also includes `skills/lithosharp-query/`. Keep its `references/` directory with `SKILL.md`.
+
 ## VS Code extension
 
 Install the LithoSharp VSIX in VS Code. The extension launches the CLI found on `PATH` or at `lithosharp.cliPath`. A local installation under `.tools` requires an explicit path if that directory is absent from `PATH`.

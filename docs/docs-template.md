@@ -32,6 +32,10 @@ A JSON project discovers Markdown below `contentDir`. A C# project can set `Docs
 
 ## Shared site navigation
 
+For a JSON project, use the [`sidebar` and `locales` example](cli.md). Groups appear in the order you specify. Within each group, `pages` lists individual sources in order, then `prefix` adds the remaining sources below that directory. Use each page only once. The language switcher pairs the same relative paths under different locale prefixes, such as `guide.md` and `ja/guide.md`.
+
+With more than 100 pages, the default sidebar includes the current group's links and the page includes links to adjacent articles. Opening another group fetches a shared `assets/nav-*.json` file. Deploy it alongside the HTML.
+
 Use `DocsSite.Navigation` in a C# factory to group entries across collections. The callback receives the resolved URLs, current page URL and language. Return a structured node. For example, use the following expression as a property initializer.
 
 ```csharp

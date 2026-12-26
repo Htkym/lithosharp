@@ -2,8 +2,9 @@
 
 [日本語](https://github.com/Htkym/lithosharp/blob/main/extensions/lithosharp-vscode/README.ja.md)
 
-Build and preview LithoSharp sites from VS Code, with Markdown/MDX diagnostics,
-Markdown schema completion, heading navigation and project reference previews.
+Build and preview LithoSharp sites in VS Code. Navigate headings and references, complete Markdown metadata and fix Markdown or MDX diagnostics.
+
+**MCP and Skills over MCP** connect an assistant to a trusted project. The extension supplies the server configuration. LithoSharp.Tool 6.1.0 supplies the search tools and the `lithosharp-query` skill.
 
 This guide covers extension 0.8.0 and LithoSharp 6.1.0. Install a Tool version that matches the site.
 
@@ -125,6 +126,8 @@ Run `lithosharp --version` in the workspace terminal. If you installed the CLI i
 
 ## Connect an MCP client
 
-Trust the workspace and open a folder containing a LithoSharp project. The extension registers a local stdio server. Run **LithoSharp: Copy MCP Server Configuration** to copy the configuration for `.vscode/mcp.json`. The default configuration leaves snippet compilation disabled. An untrusted workspace cannot register the server or copy its configuration.
+When VS Code trusts the workspace and the extension finds a LithoSharp project, the extension registers a local MCP server for the project. If several projects appear, use **LithoSharp: Select Project** to choose one. To reuse the settings, run **LithoSharp: Copy MCP Server Configuration**. The command copies JSON to the clipboard. Merge its `servers` entry into `.vscode/mcp.json` if needed. In an untrusted workspace, both registration and copying are disabled.
 
-Clients that support Skills over MCP can load `lithosharp-query`. To use the tools directly, pass a URL from `search_docs` to `get_section`.
+The configuration leaves `verify_csharp_snippet` disabled. Project builds can still run build targets, C# factories and MDX. For read-only access to an existing build, configure the client to run `lithosharp mcp Guide/dist` instead. See [local MCP queries](https://github.com/Htkym/lithosharp/blob/main/docs/agent-ready.md).
+
+Ask the assistant to find a section and cite its URL. Clients with Skills over MCP can load `lithosharp-query`. Other MCP clients can use `search_docs` and `get_section` directly.

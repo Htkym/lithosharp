@@ -5,16 +5,18 @@
 
 [English](README.md) | 日本語
 
-**LithoSharp は Markdown と .NET API リファレンスのための静的サイトジェネレーターです。** `lithosharp.json` と Markdown 原稿を用意すると、CLI がページや見出しへのリンクを検査し、検索できる HTML、サイトマップ、AI が読める Markdown を生成します。Markdown だけのサイトなら、C# プロジェクトも Node.js もアプリケーションサーバーも不要です。
+LithoSharp は Markdown、.NET プロジェクト、OpenAPI 3 から検索できるドキュメントサイトを生成します。ネイティブ版 CLI がリンクと見出しを検査し、静的な HTML を出力します。Markdown だけのサイトなら C# プロジェクトも Node.js もアプリケーションサーバーも不要です。
 
-このガイドの対象は **LithoSharp 6.1.0** と **Syntamark 4.0.1** です。導入時は[配布状況とインストール手順](docs/distribution.ja.md)、既存サイトがある場合は [v5 からの移行手順](docs/migration-6.0.ja.md)をご覧ください。
+**MCP と Skills over MCP に標準対応しています。** 生成した `dist/` を指定すると、AI アシスタントが手元のドキュメントを検索し、該当する節を出典リンク付きで引用したり、API のシグネチャを調べたりできます。CLI には検索手順をまとめた `lithosharp-query` スキルが付属します。サイトを公開する前でも検索できます。
+
+このガイドの対象は **LithoSharp 6.1.0** と **Syntamark 4.0.1** です。[インストール手順](docs/distribution.ja.md)と、[6.0 からの更新手順](docs/migration-6.1.ja.md)、[5.x からの移行手順](docs/migration-6.0.ja.md)を用意しています。
 
 | 目的 | 参照先 |
 | --- | --- |
 | Markdown を GitHub Pages などの静的ホストで公開する | [クイックスタート](docs/quickstart.ja.md)・[公開 URL と配信先の検査](docs/generated-output-checks.ja.md) |
 | .NET API リファレンスを生成し、C# のコード例をコンパイルする | [`api.projects` と `csharp verify`](docs/code-example-verification.ja.md) |
 | VS Code でリンク切れを調べ、編集結果を確認する | [言語サーバー](docs/language-server.ja.md)・[診断コード](docs/diagnostics.ja.md) |
-| AI アシスタントに記事や API の情報を渡す | [Markdown 版と `llms.txt`](docs/agent-ready.ja.md)・[JSON 索引の各項目](docs/agent-ready-metadata.ja.md) |
+| AI アシスタントで手元のガイドを検索する | [MCP、Skills over MCP と Markdown 版](docs/agent-ready.ja.md)・[JSON 索引の各項目](docs/agent-ready-metadata.ja.md) |
 
 ## ガイドを公開する
 
@@ -52,31 +54,51 @@ Ctrl+C でプレビューを終了し、設定の変更後にもう一度ビル�
 | パス、サイズ、MIME タイプ、SHA-256 を記録する | `.tools/lithosharp build Guide --emit-deploy-manifest deploy.json` |
 | 生成済みの配信ディレクトリを検査する | `.tools/lithosharp verify-dist -o Guide/dist --base-url https://example.org/help/` |
 
+## MCP と Skills over MCP でガイドを検索する
+
+MCP クライアントから `.tools/lithosharp mcp Guide/dist` を起動します。CLI は生成済みのサイトを読み、標準入出力でクライアントと通信します。プレビューは停止して構いません。ネイティブ版なら .NET SDK がない環境でもオフラインで検索できます。
+
+VS Code では`.tools/` と `Guide/` があるフォルダーを開き、[`.vscode/mcp.json`](https://code.visualstudio.com/docs/agents/reference/mcp-configuration) に次のサーバーを登録します。Windows では `command` のパスの末尾に `.exe` を付けてください。
+
+```json
+{
+  "servers": {
+    "lithosharp": {
+      "type": "stdio",
+      "command": "${workspaceFolder}/.tools/lithosharp",
+      "args": ["mcp", "${workspaceFolder}/Guide/dist"]
+    }
+  }
+}
+```
+
+「Welcome ページを編集したら何を実行しますか。First steps 節へのリンクを添えてください」と尋ねてみましょう。初期状態のガイドには `lithosharp build` を実行するよう書かれており、出典 URL の末尾は `welcome.html#first-steps` です。
+
+Skills over MCP に対応したクライアントはサーバーから `lithosharp-query` を読み込めます。このスキルは引用前に該当する節を開く手順や、完全な API ID でオーバーロードを特定する方法をアシスタントに伝えます。スキルに未対応でも `search_docs`、`get_section`、`get_api_symbol` を直接呼び出せます。[ツールの使用例とプロジェクトの権限](docs/agent-ready.ja.md)もご覧ください。
+
 ## .NET ライブラリと連携する
 
 設定に `"api": { "projects": ["../src/Library/Library.csproj"] }` を加えます。信頼できる `.slnx` ソリューションも指定可能です。メソッドのオーバーロードは 1 ページにまとまり、null 許容注釈や継承した説明も読めます。コードブロックの言語に `csharp verify` を指定すると、対象ライブラリを参照して[コード例を検証](docs/code-example-verification.ja.md)できます。
 
 原稿の `sharpdeps.symbols` で型を指定するか、本文のインラインコードで既知の型に触れると、ガイドと API ページの双方にリンクが付きます。[型付きコレクション](docs/typed-markdown-collections.ja.md)を使えば、ページやナビゲーションを C# から組み立てられます。
 
-OpenAPI 3 の JSON があれば、`"api": { "openapi": ["spec/store.json"] }` を指定します。`O:GET /items` や `S:Item` でガイドから操作やスキーマを参照できます。`lithosharp api-diff Guide --baseline previous.json` で変更の影響を受ける記事と行番号を確認できます。
+OpenAPI 3 の JSON があれば、`"api": { "openapi": ["spec/store.json"] }` を指定します。`O:GET /items` や `S:Item` でガイドから操作やスキーマを参照できます。`.tools/lithosharp api-diff Guide --baseline previous.json` で変更の影響を受ける記事と行番号を確認できます。
 
-英日サイトでは、`lithosharp translation verify Guide --strict` で訳文の欠落や見出し、コード例、シンボルのずれを検査します。[CLI の設定例](docs/cli.ja.md)ではサイドバーのグループと対応する言語を指定しています。
+英日サイトでは`.tools/lithosharp translation verify Guide --strict` で訳文の欠落や見出し、コード例、シンボルのずれを検査します。[CLI の設定例](docs/cli.ja.md)ではサイドバーのグループと対応する言語を指定しています。
 
 ## 用途に合わせて選ぶ
 
 | 配布物 | 用途 |
 | --- | --- |
 | [LithoSharp](docs/source-generators.ja.md) | C# によるサイト定義、ソーシャルカード、ソース生成、静的解析、コード修正 |
-| [LithoSharp.Tool](src/LithoSharp.Tool/README.ja.md) | ビルド、プレビュー、検査、言語サーバーの起動 |
+| [LithoSharp.Tool](src/LithoSharp.Tool/README.ja.md) | ビルド、プレビュー、検査、MCP サーバーと言語サーバーの起動 |
 | [LithoSharp.Mdx](docs/mdx.ja.md) | Node.js を使った、信頼できる MDX と React コンポーネントの描画 |
 | [LithoSharp.Testing](docs/testing.ja.md) | テスト用にサイトを生成し、ページ、診断、配信ファイルを確認 |
-| [VS Code 拡張](extensions/lithosharp-vscode/README.ja.md) | リンクや見出しへの移動、診断の確認、校正結果の反映 |
+| [VS Code 拡張](extensions/lithosharp-vscode/README.ja.md) | リンクや見出しへの移動、修正の適用、信頼したプロジェクトの MCP 接続 |
 
 サイト内検索では日本語の複合語を検索し、該当する見出しへ直接移動できます。ページが多いサイトでは、必要な索引だけを読み込みます。
 
 ## AI アシスタントで LithoSharp の使い方を調べる
-
-生成済みのサイトを検索するには、MCP クライアントに `lithosharp mcp Guide/dist` を登録します。Skills over MCP に対応したクライアントでは、同梱の `lithosharp-query` で記事の該当箇所や API を調べられます。[設定と取得できる情報](docs/agent-ready.ja.md)をご覧ください。
 
 このリポジトリでは[ドキュメント一覧](docs/README.ja.md)から調べられます。[公式サイト](https://htkym.github.io/lithosharp/)では [llms.txt](https://htkym.github.io/lithosharp/llms.txt) に Markdown へのリンクが並びます。[llms-index.json](https://htkym.github.io/lithosharp/llms-index.json) を使えば、`title` と `headings` から記事を選べます。このサイトで `WebsiteExamples.HasPublishedVersion` などの API 名を探すときは `title` を検索します。開発ブランチを使う場合は、公開サイトの対象バージョンも確認してください。
 

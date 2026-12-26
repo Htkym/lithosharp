@@ -5,16 +5,18 @@
 
 English | [日本語](https://github.com/Htkym/lithosharp/blob/main/README.ja.md)
 
-**LithoSharp is a static site generator for Markdown and .NET API documentation.** Build a searchable documentation site with `lithosharp.json` and a directory of Markdown files. The native CLI checks links and headings, then writes static HTML, a sitemap and Markdown for AI assistants. A Markdown-only site needs no C# project, Node.js or application server.
+LithoSharp builds searchable documentation from Markdown, .NET projects and OpenAPI 3. The native CLI checks links and headings, then writes a static site. A Markdown guide needs no C# project, Node.js or application server.
 
-This guide targets **LithoSharp 6.1.0** with **Syntamark 4.0.1**. Check [installation options](https://github.com/Htkym/lithosharp/blob/main/docs/distribution.md) for availability or [upgrade from v5](https://github.com/Htkym/lithosharp/blob/main/docs/migration-6.0.md).
+**MCP and Skills over MCP are built in.** Point an AI assistant at `dist/` to search a local copy of your docs, cite the exact section and check API signatures. The CLI includes the `lithosharp-query` skill and can answer queries before you publish the site.
+
+This guide targets **LithoSharp 6.1.0** with **Syntamark 4.0.1**. Check [installation options](https://github.com/Htkym/lithosharp/blob/main/docs/distribution.md) or upgrade from [6.0](https://github.com/Htkym/lithosharp/blob/main/docs/migration-6.1.md) or [5.x](https://github.com/Htkym/lithosharp/blob/main/docs/migration-6.0.md).
 
 | I want to… | Start here |
 | --- | --- |
 | Publish Markdown on GitHub Pages or another static host | [Quick start](https://github.com/Htkym/lithosharp/blob/main/docs/quickstart.md) · [Base URL and deployment checks](https://github.com/Htkym/lithosharp/blob/main/docs/generated-output-checks.md) |
 | Generate .NET API reference pages and compile C# examples | [`api.projects` and `csharp verify`](https://github.com/Htkym/lithosharp/blob/main/docs/code-example-verification.md) |
 | Check broken links and preview changes in VS Code | [Language server](https://github.com/Htkym/lithosharp/blob/main/docs/language-server.md) · [Diagnostic codes](https://github.com/Htkym/lithosharp/blob/main/docs/diagnostics.md) |
-| Give an AI assistant the right article or API symbol | [Markdown mirrors and `llms.txt`](https://github.com/Htkym/lithosharp/blob/main/docs/agent-ready.md) · [JSON index fields](https://github.com/Htkym/lithosharp/blob/main/docs/agent-ready-metadata.md) |
+| Connect an AI assistant to a local guide | [MCP, Skills over MCP and Markdown mirrors](https://github.com/Htkym/lithosharp/blob/main/docs/agent-ready.md) · [JSON index fields](https://github.com/Htkym/lithosharp/blob/main/docs/agent-ready-metadata.md) |
 
 ## Publish a guide
 
@@ -50,31 +52,51 @@ Stop the preview with Ctrl+C and rebuild after changing the configuration.
 | Record paths, sizes, MIME types and SHA-256 | `.tools/lithosharp build Guide --emit-deploy-manifest deploy.json` |
 | Audit an existing deployment directory | `.tools/lithosharp verify-dist -o Guide/dist --base-url https://example.org/help/` |
 
+## Query your guide with MCP and Skills over MCP
+
+Have your client start `.tools/lithosharp mcp Guide/dist`. It reads the built site and communicates over standard I/O. You can stop the preview server. The native CLI searches this directory offline without a .NET SDK.
+
+For example, open the folder containing `.tools/` and `Guide/` in VS Code. Add this server to [`.vscode/mcp.json`](https://code.visualstudio.com/docs/agents/reference/mcp-configuration). On Windows, append `.exe` to the command path.
+
+```json
+{
+  "servers": {
+    "lithosharp": {
+      "type": "stdio",
+      "command": "${workspaceFolder}/.tools/lithosharp",
+      "args": ["mcp", "${workspaceFolder}/Guide/dist"]
+    }
+  }
+}
+```
+
+Ask “What should I do after editing the Welcome page? Cite the First steps section.” The starter guide tells you to run `lithosharp build`. The source link ends in `welcome.html#first-steps`.
+
+A client with Skills over MCP can load `lithosharp-query` from the server. The skill tells the assistant to open the matching section before citing it and to use the full API ID for an overload. Clients without skill support can call `search_docs`, `get_section` and `get_api_symbol` directly. See [tool examples and project permissions](https://github.com/Htkym/lithosharp/blob/main/docs/agent-ready.md).
+
 ## Connect a .NET library
 
 Add `"api": { "projects": ["../src/Library/Library.csproj"] }` to the configuration. A trusted `.slnx` solution works too. The compiler groups overloaded methods, preserves nullable annotations and resolves inherited documentation. Use a `csharp verify` fence to compile an example against the library. See [code example verification](https://github.com/Htkym/lithosharp/blob/main/docs/code-example-verification.md).
 
 The guide and API pages link to each other when an article declares `sharpdeps.symbols` or mentions a known type in inline code. A [typed collection](https://github.com/Htkym/lithosharp/blob/main/docs/typed-markdown-collections.md) can also supply pages and navigation through a C# factory.
 
-For an OpenAPI 3 document, set `"api": { "openapi": ["spec/store.json"] }`. Refer to operations and schemas by ID, for example `O:GET /items` or `S:Item`. Run `lithosharp api-diff Guide --baseline previous.json` to locate articles and lines affected by a change.
+For an OpenAPI 3 document, set `"api": { "openapi": ["spec/store.json"] }`. Refer to operations and schemas by ID, for example `O:GET /items` or `S:Item`. Run `.tools/lithosharp api-diff Guide --baseline previous.json` to locate articles and lines affected by a change.
 
-For an English and Japanese site, run `lithosharp translation verify Guide --strict` to find missing translations and differences in headings, examples and symbols. The [CLI guide](https://github.com/Htkym/lithosharp/blob/main/docs/cli.md) shows how to set up sidebar groups and language links.
+For an English and Japanese site, run `.tools/lithosharp translation verify Guide --strict` to find missing translations and differences in headings, examples and symbols. The [CLI guide](https://github.com/Htkym/lithosharp/blob/main/docs/cli.md) shows how to set up sidebar groups and language links.
 
 ## Choose the integration
 
 | Distribution | Use |
 | --- | --- |
 | [LithoSharp](https://github.com/Htkym/lithosharp/blob/main/docs/source-generators.md) | C# site definitions, social cards, source generation, analyzers and code fixes |
-| [LithoSharp.Tool](https://github.com/Htkym/lithosharp/blob/main/src/LithoSharp.Tool/README.md) | Build, preview, inspect and run the language server |
+| [LithoSharp.Tool](https://github.com/Htkym/lithosharp/blob/main/src/LithoSharp.Tool/README.md) | Build, preview, inspect and run the MCP or language server |
 | [LithoSharp.Mdx](https://github.com/Htkym/lithosharp/blob/main/docs/mdx.md) | Render trusted MDX and React components with the optional Node.js worker |
 | [LithoSharp.Testing](https://github.com/Htkym/lithosharp/blob/main/docs/testing.md) | Inspect pages, diagnostics and artifacts in isolated site tests |
-| [VS Code extension](https://github.com/Htkym/lithosharp/blob/main/extensions/lithosharp-vscode/README.md) | Navigate links and headings, inspect diagnostics and apply proofreading fixes |
+| [VS Code extension](https://github.com/Htkym/lithosharp/blob/main/extensions/lithosharp-vscode/README.md) | Navigate links, apply fixes and connect trusted projects to MCP |
 
 Local search opens the matching section and supports Japanese terms. Larger sites load index chunks on demand.
 
 ## Find LithoSharp documentation with an AI assistant
-
-To query a built site, configure your MCP client to launch `lithosharp mcp Guide/dist`. Clients that support Skills over MCP can load `lithosharp-query` to find a section or check an API declaration. See [local MCP queries](https://github.com/Htkym/lithosharp/blob/main/docs/agent-ready.md).
 
 Start with the [documentation map](https://github.com/Htkym/lithosharp/blob/main/docs/README.md) in this repository. On the [published site](https://htkym.github.io/lithosharp/), use [llms.txt](https://htkym.github.io/lithosharp/llms.txt) to browse Markdown links or [llms-index.json](https://htkym.github.io/lithosharp/llms-index.json) to select an article by `title` or `headings`. On this site, look up API names such as `WebsiteExamples.HasPublishedVersion` in `title`. Check the version on the published site when working from a development branch.
 

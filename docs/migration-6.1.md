@@ -15,9 +15,11 @@ lithosharp build MyDocs --verify-hashes
 
 Check that `tool.version` and `core.version` both report `6.1.0`. Keep the state directory separate from the published files. The first build refreshes the cache. Use `--verify-hashes` when a copy or restore could preserve file sizes and timestamps.
 
+Allow extra disk space for `.lithosharp/pages/` and `.lithosharp/stages/`. A first build of a large site can take longer than in 6.0. Subsequent builds can reuse page bodies and stage results. See [measurements and storage costs](performance.md).
+
 ## Compare the published files
 
-Check inbound links and anchors against the previous site. Deploy the whole output directory together so pages and their hashed navigation and search assets match. Review custom code block styles in both themes. Markdown mirrors contain the original code.
+Check inbound links and anchors against the previous site. Deploy the whole output directory together. Large sites need the current `assets/nav-*.json` file, `search-index.json` and matching `search/` chunks. Review custom code block styles in both themes. Markdown mirrors contain the original code.
 
 If you set `"okf": true`, the generated bundle uses OKF 0.3. Read concept paths from `knowledge/index.md`. A clean URL such as `guide/` can point to `knowledge/guide.md`. Validate the bundle with `lithosharp okf validate --input MyDocs/dist/knowledge --strict-lint`.
 
