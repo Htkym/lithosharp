@@ -32,6 +32,7 @@
     <Compile Remove="*Command.cs;ContentCommands.cs;CompilerDiagnostic*.cs;CSharpRenamePreview.cs;ExplicitCSharpSnapshot.cs;FactoryHost.cs;ManagedCli.cs;ProjectCompiler.cs" />
   </ItemGroup>
   <ItemGroup Condition="'$(PublishAot)' != 'true'">
+    <Compile Include="../LithoSharp.Compiler/SnippetSource.cs" Link="SnippetSource.cs" />
     <ProjectReference Include="../LithoSharp.Testing/LithoSharp.Testing.csproj" />
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.13.0" />
   </ItemGroup>

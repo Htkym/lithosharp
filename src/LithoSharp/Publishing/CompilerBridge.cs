@@ -175,7 +175,7 @@ internal static partial class CompilerBridge
         return response;
     }
 
-    internal static async Task<CompilerResponse> InvokeAsync(CompilerRequest request, CancellationToken token)
+    private static async Task<CompilerResponse> InvokeAsync(CompilerRequest request, CancellationToken token)
     {
         var (result, exit, error) = await RunAsync(request.BaseDir, "compiler", "Compiler",
             JsonSerializer.Serialize(request, SiteJson.Default.CompilerRequest), token);

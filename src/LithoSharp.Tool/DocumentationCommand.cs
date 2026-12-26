@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using LithoSharp.Compiler;
 using LithoSharp.Internal;
 using LithoSharp.Quality;
 using Microsoft.CodeAnalysis;
@@ -37,11 +38,21 @@ internal sealed record DocumentationProject(string Root, DocsSite Site, string[]
         return new(root, site, selected);
     }
 
+    internal Snippet ResolveSnippet(string path, string header, string code)
+    {
+        string? Option(string name) => CompilerBridge.FenceOption().Matches(header)
+            .FirstOrDefault(m => m.Groups[1].Value == name)?.Groups[2].Value.Trim('"', '\'');
+        var source = new Snippet(path, 1, 1, code, Option("file") ?? Option("source"), Option("region"));
+        return SnippetSource.Resolve(Root, source, CSharpParseOptions.Default, Sources);
+    }
+
+    private HashSet<string> Sources { get; } = new(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+
     internal async Task<string[]> BuildAssembliesAsync(string configuration, CancellationToken token)
     {
         var assemblies = new List<string>();
         foreach (var project in Projects)
-            assemblies.Add(await ProjectCompiler.BuildAsync(project, configuration, token, logToStandardError: true, documentation: true));
+            assemblies.Add(await ProjectCompiler.BuildAsync(project, configuration, token, logToStandardError: true, documentationSources: Sources));
         return assemblies.ToArray();
     }
 

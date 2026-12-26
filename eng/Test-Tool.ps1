@@ -381,9 +381,11 @@ try {
     [IO.File]::WriteAllText($checkConfig, '{"api":{"projects":["api/Example.csproj"]}}')
     $guide = Join-Path $checkContent 'guide.md'
     [IO.File]::WriteAllText($guide, "  ~~~csharp verify`n  using Sample;`n  Console.WriteLine(Api.Show());`n  ~~~`n")
+    [IO.File]::WriteAllText((Join-Path $checks 'external.cs'), "#region Use`nConsole.WriteLine(Sample.Api.Show());`n#endregion`n")
+    [IO.File]::AppendAllText($guide, "~~~csharp verify file=`"../external.cs`" region=`"Use`"`n~~~`n")
     $diff = @($ToolPath, 'api-diff', $checks, '--baseline', (Join-Path $checks 'Example.1.0.0.nupkg'), '--fail-on-breaking', '--format', 'json')
     $changes = Invoke-Dotnet -Arguments $diff -ExpectedExit 1 | ConvertFrom-Json
-    Assert-True ($changes.impacts.Count -eq 1 -and $changes.impacts[0].id -ceq 'M:Sample.Api.Show' -and
+    Assert-True ($changes.impacts.Count -eq 2 -and $changes.impacts[1].line -eq 5 -and $changes.impacts[0].id -ceq 'M:Sample.Api.Show' -and
         $changes.impacts[0].kind -ceq 'signature' -and $changes.impacts[0].line -eq 3 -and $changes.impacts[0].column -eq 25) 'API signature impact lost the original C# method location.'
     $spec = '{"openapi":"3.0.0","paths":{"/v1":{"get":{"responses":{"200":{"description":"ok"}}}}},"components":{"schemas":{"Item":{"type":"integer"}}}}'
     $baseline = Join-Path $checks 'old.json'

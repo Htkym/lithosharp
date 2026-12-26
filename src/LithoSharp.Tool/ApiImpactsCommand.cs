@@ -86,9 +86,12 @@ internal static partial class ApiDiffCommand
                             Add(id, link.RawSpan.Start);
             foreach (var fence in syntax.Facts.Fences)
             {
-                if (!fence.Closed || !CompilerBridge.VerifyHeader().IsMatch(fence.Info ?? ""))
+                if (before.Compilation is null || !fence.Closed || !CompilerBridge.VerifyHeader().IsMatch(fence.Info ?? ""))
                     continue;
-                var tree = CSharpSyntaxTree.ParseText(fence.Content.Text ?? "", cancellationToken: token);
+                var snippet = site.ResolveSnippet(path, fence.Info ?? "", fence.Content.Text ?? "");
+                var tree = CSharpSyntaxTree.ParseText(snippet.Code ?? "", cancellationToken: token);
+                var offset = snippet.Line == 1 || snippet.File is not null ? 0 :
+                    Microsoft.CodeAnalysis.Text.SourceText.From(fence.Content.Text ?? "").Lines[snippet.Line - 1].Start;
                 foreach (var compilation in new[] { before.Compilation, after.Compilation }.OfType<CSharpCompilation>())
                 {
                     var model = compilation.AddSyntaxTrees(tree).GetSemanticModel(tree);
@@ -99,8 +102,13 @@ internal static partial class ApiDiffCommand
                             symbol = method;
                         if (symbol?.OriginalDefinition.GetDocumentationCommentId() is not { } id || !affected.Contains(id))
                             continue;
-                        var locations = fence.Content.Map(new(node.SpanStart, node.Span.Length)).RawFragments;
-                        Add(id, locations.Count == 0 ? fence.RawSpan.Start : locations[0].Start);
+                        if (snippet.File is not null)
+                            Add(id, fence.RawSpan.Start);
+                        else
+                        {
+                            var locations = fence.Content.Map(new(offset + node.SpanStart, node.Span.Length)).RawFragments;
+                            Add(id, locations.Count == 0 ? fence.RawSpan.Start : locations[0].Start);
+                        }
                     }
                 }
             }

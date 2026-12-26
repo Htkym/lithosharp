@@ -1,7 +1,6 @@
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
-using Microsoft.CodeAnalysis.Text;
 
 namespace LithoSharp.Compiler;
 
@@ -26,10 +25,9 @@ internal sealed class SnippetVerification(List<Project> projects)
             var source = snippets[index];
             try
             {
-                if (source.File is not null)
-                    source = Include(root, projects, source);
-                if (source.Region is not null)
-                    source = Region(source, options);
+                if (source.File is not null || source.Region is not null)
+                    source = SnippetSource.Resolve(root, source, options,
+                        projects.SelectMany(p => p.Build?.Items.Compile ?? []).Select(item => item.FullPath));
                 if (string.IsNullOrWhiteSpace(source.Code))
                     throw new InvalidDataException("The verified snippet is empty.");
                 if (source.File is not null || source.Region is not null)
@@ -92,43 +90,5 @@ internal sealed class SnippetVerification(List<Project> projects)
             nullableContextOptions: projects.FirstOrDefault()?.Compilation.Options.NullableContextOptions ?? NullableContextOptions.Enable);
         return CSharpCompilation.Create("LithoSharp.VerifiedSnippet", [CSharpSyntaxTree.ParseText(imports, options)],
             references, compilationOptions);
-    }
-
-    private static Snippet Include(string root, List<Project> projects, Snippet source)
-    {
-        if (!string.IsNullOrWhiteSpace(source.Code))
-            throw new InvalidDataException("A file include requires an empty fence.");
-        if (!source.File!.EndsWith(".cs", StringComparison.OrdinalIgnoreCase) || Path.IsPathRooted(source.File) || source.File.Contains(':'))
-            throw new InvalidDataException("An include requires a relative .cs path.");
-        var directory = Path.GetDirectoryName(Path.GetFullPath(source.Path, root))!;
-        var file = Path.GetFullPath(source.File, directory);
-        var relative = Path.GetRelativePath(root, file).Replace('\\', '/');
-        var comparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
-        if ((Path.IsPathRooted(relative) || relative.StartsWith("../", StringComparison.Ordinal))
-            && !projects.Any(p => p.Build?.Items.Compile.Any(t => comparer.Equals(t.FullPath, file)) == true))
-            throw new InvalidDataException("The include is outside the site and selected project sources.");
-        for (var path = file; path is not null; path = Path.GetDirectoryName(path))
-            if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
-                throw new InvalidDataException("An include cannot traverse a symbolic link.");
-        return source with { Code = File.ReadAllText(file), Path = relative, Line = 1, Column = 1 };
-    }
-
-    private static Snippet Region(Snippet source, CSharpParseOptions options)
-    {
-        var tree = CSharpSyntaxTree.ParseText(source.Code ?? "", options);
-        var starts = tree.GetRoot().DescendantTrivia().Where(t => t.IsKind(SyntaxKind.RegionDirectiveTrivia))
-            .Select(t => (RegionDirectiveTriviaSyntax)t.GetStructure()!)
-            .Where(d => d.EndOfDirectiveToken.LeadingTrivia.ToFullString().Trim() == source.Region).ToArray();
-        if (starts.Length != 1 || starts[0].GetRelatedDirectives().OfType<EndRegionDirectiveTriviaSyntax>().SingleOrDefault() is not { } end)
-            throw new InvalidDataException($"Expected one complete region named '{source.Region}'.");
-        var text = tree.GetText();
-        var first = text.Lines.GetLineFromPosition(starts[0].SpanStart);
-        var last = text.Lines.GetLineFromPosition(end.SpanStart);
-        return source with
-        {
-            Code = text.ToString(TextSpan.FromBounds(first.EndIncludingLineBreak, last.Start)),
-            Line = source.Line + first.LineNumber + 1,
-            Column = 1
-        };
     }
 }

@@ -49,9 +49,7 @@ internal static partial class TestExamplesCommand
                     if (!test.Success && !run && (!CSharp().IsMatch(header) || !code.Contains("=>", StringComparison.Ordinal)))
                         continue;
                     var tree = CSharpSyntaxTree.ParseText(code, path: path, cancellationToken: token);
-                    var expected = tree.GetRoot(token).DescendantTrivia().Where(t => t.IsKind(SyntaxKind.SingleLineCommentTrivia))
-                        .Select(t => t.ToString()[2..].TrimStart()).Where(s => s.StartsWith("=>", StringComparison.Ordinal))
-                        .Select(s => s[2..].Trim()).ToArray();
+                    var expected = Expected(tree, token);
                     if (!test.Success && !run && expected.Length == 0)
                         continue;
                     count++;
@@ -81,17 +79,6 @@ internal static partial class TestExamplesCommand
                                 Fail(report.Message);
                             continue;
                         }
-                        if (CompilerBridge.FenceOption().IsMatch(header))
-                        {
-                            string? Option(string name) => CompilerBridge.FenceOption().Matches(header)
-                                .FirstOrDefault(m => m.Groups[1].Value == name)?.Groups[2].Value.Trim('"', '\'');
-                            var source = new VerifySnippet(path, line + 1, 1, code, Option("file") ?? Option("source"), Option("region"));
-                            timeout.CancelAfter(TimeSpan.FromSeconds(seconds));
-                            var response = await CompilerBridge.InvokeAsync(new(site.Root, site.Projects, [source]), timeout.Token);
-                            if (response.Errors.Length != 0)
-                                throw new InvalidDataException(response.ErrorText());
-                            tree = CSharpSyntaxTree.ParseText(response.Excerpts.Single().Code, path: path, cancellationToken: timeout.Token);
-                        }
                         if (template is null)
                         {
                             GeneratedSiteInspector.EnsureSafeAncestors(runner);
@@ -100,6 +87,11 @@ internal static partial class TestExamplesCommand
                             if (site.Projects.Length > 0)
                                 timeout.CancelAfter(TimeSpan.FromSeconds(seconds));
                             template = await PrepareAsync(site, configuration, runner, timeout.Token);
+                        }
+                        if (CompilerBridge.FenceOption().IsMatch(header))
+                        {
+                            tree = CSharpSyntaxTree.ParseText(site.ResolveSnippet(path, header, code).Code ?? "", path: path, cancellationToken: timeout.Token);
+                            expected = Expected(tree, token);
                         }
                         var assembly = Path.Combine(runner, template.AssemblyName + ".dll");
                         using (var output = File.Create(assembly))
@@ -200,6 +192,11 @@ internal static partial class TestExamplesCommand
         await File.WriteAllTextAsync(Path.Combine(runner, name + ".runtimeconfig.json"), JsonSerializer.Serialize(config), token);
         return CSharpCompilation.Create(name, [DocumentationProject.Imports], metadata, new CSharpCompilationOptions(OutputKind.ConsoleApplication));
     }
+
+    private static string[] Expected(SyntaxTree tree, CancellationToken token) =>
+        tree.GetRoot(token).DescendantTrivia().Where(t => t.IsKind(SyntaxKind.SingleLineCommentTrivia))
+            .Select(t => t.ToString()[2..].TrimStart()).Where(s => s.StartsWith("=>", StringComparison.Ordinal))
+            .Select(s => s[2..].Trim()).ToArray();
 
     private static bool Matches(string glob, string value) => FileSystemName.MatchesSimpleExpression(glob, value, OperatingSystem.IsWindows());
 
