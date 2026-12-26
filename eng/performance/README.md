@@ -6,7 +6,7 @@ Reserve the shared machine before a measurement campaign. Use fresh, short outpu
 
 ## Comparing the release with a candidate
 
-Run `python eng/compare-site-generation.py --framework net10.0 --sdk 11.0.100 --runtime 10.0.16 --output <new-directory>` with an installed runtime. The default baseline is v5.0.0 at `aba89217e8177fb73371c19290cedcb6cfa5425b`. The runner builds each revision against its own project and lockfile. Revisions with the legacy generator use their checked-in harness. The report records source hashes for each revision and checks that the final input files match across the four observations in A/B/B/A order.
+Run `python eng/compare-site-generation.py --framework net10.0 --sdk 11.0.100 --runtime 10.0.16 --output <new-directory>` with an installed runtime. The default baseline is v6.0.0 at `46495911c17a5df442b39e6c381ae9cc143001d8`. The runner builds each revision against its own project and lockfile. Revisions with the legacy generator use their checked-in harness. The report records source hashes for each revision and checks that the final input files match across the four observations in A/B/B/A order.
 
 The release harness reads its corpus before timing generation. The v6 harness includes input discovery, parsing, link and asset checks, search indexing and publication. The outputs also differ because v6 emits a different site. Read the raw durations as measurements of those two workloads. The comparison alone cannot establish a speedup for identical work. Add `--candidate-only` for a single observation.
 

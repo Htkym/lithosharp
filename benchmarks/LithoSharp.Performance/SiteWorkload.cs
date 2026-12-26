@@ -21,6 +21,7 @@ internal static class SiteWorkload
         var site = Path.Combine(root, siteName);
         var typed = arguments.Profile == "typed-docs-quality";
         var verify = arguments.Profile == "docs-api-verify";
+        var incremental = !typed && ToolingCapabilities.TryGet("incremental-stage-cache", out _);
         var api = Path.Combine(root, $"api-{count}");
         var apiProject = Path.Combine(api, "Example.csproj");
         var config = Path.Combine(root, $"site-{count}.json");
@@ -191,9 +192,9 @@ internal static class SiteWorkload
             var changed = previous.Count == 0 ? 0 : current.Count(p => previous.GetValueOrDefault(p.Key) != p.Value);
             if (current.Count != count || changed != (name switch { "single-page-change" => 1, "layout-change" => count, _ => 0 }))
                 throw new InvalidOperationException($"{name} generated {current.Count} pages and changed {changed} pages.");
-            if (!typed && name == "single-page-change" && built.ParsedPages != 1)
+            if (incremental && name == "single-page-change" && built.ParsedPages != 1)
                 throw new InvalidOperationException($"A body edit parsed {built.ParsedPages} sources instead of one.");
-            if (!typed && name == "layout-change" && built.ParsedPages != 0)
+            if (incremental && name == "layout-change" && built.ParsedPages != 0)
                 throw new InvalidOperationException($"A footer edit unnecessarily parsed {built.ParsedPages} sources.");
             if (name is "warm-cache" or "no-op")
             {
