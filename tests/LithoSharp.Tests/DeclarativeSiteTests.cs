@@ -6,6 +6,26 @@ namespace LithoSharp.Tests;
 public sealed class DeclarativeSiteTests
 {
     [Test]
+    public async Task NewTranslationInvalidatesThePreviewHeaderWhileBodyChangesDoNot()
+    {
+        using var work = new TemporaryWorkspace();
+        var config = Path.Combine(work.Root, "lithosharp.json");
+        File.WriteAllText(config, """{"locales":[{"code":"en","label":"English"},{"code":"ja","label":"日本語","prefix":"ja"}]}""");
+        var content = Directory.CreateDirectory(Path.Combine(work.Root, "content"));
+        var file = Path.Combine(content.FullName, "guide.md");
+        File.WriteAllText(file, "# Guide");
+        var build = new SiteBuild(preview: true);
+        var initial = await build.RunAsync(new(config), default);
+        File.AppendAllText(file, "\n\nMain text");
+        var edited = await build.RunAsync(new(config), default);
+        await Assert.That(edited.AssetRevision).IsEqualTo(initial.AssetRevision);
+        File.WriteAllText(Path.Combine(content.CreateSubdirectory("ja").FullName, "guide.md"), "# ガイド");
+        var translated = await build.RunAsync(new(config), default);
+        await Assert.That(translated.AssetRevision).IsNotEqualTo(initial.AssetRevision);
+        await Assert.That(System.Text.Encoding.UTF8.GetString(translated.Preview!["guide.html"])).Contains("hreflang=\"ja\"");
+    }
+
+    [Test]
     [Arguments("html")]
     [Arguments("clean")]
     public async Task PublishesRestAndTranslatedGuidesWithPortableConceptPaths(string style)
@@ -54,6 +74,10 @@ public sealed class DeclarativeSiteTests
         var definitions = metadata.RootElement.EnumerateArray().Where(row => row.TryGetProperty("apiSymbols", out _)).ToArray();
         await Assert.That(definitions.Length).IsEqualTo(2);
         var operation = definitions.Single(row => row.GetProperty("apiSymbols").TryGetProperty("O:GET /items", out _));
+        using var search = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(result.Directory, "search-index.json")));
+        var terms = search.RootElement.GetProperty("terms");
+        foreach (var term in new[] { "o", "get", "items" })
+            await Assert.That(terms.TryGetProperty(term, out _)).IsTrue();
         var mirror = Path.Combine(result.Directory, operation.GetProperty("mirror").GetString()!);
         await Assert.That(File.ReadAllText(mirror)).Contains("limit");
         var published = Path.ChangeExtension(mirror, ".html");

@@ -182,7 +182,7 @@ internal sealed class SiteBuild
         var byName = disk.ToDictionary(f => f.Name, f => f.File.FullName, StringComparer.Ordinal);
         byte[] Bytes(string key) => inputs[key] ?? File.ReadAllBytes(byName[key]);
         var restored = new CachedArticle?[sources.Length];
-        var pageRoot = Path.Combine(state, "pages", BuildCacheStore.Key(CompilerVersion + configHash));
+        var pageRoot = Path.Combine(state, "pages", BuildCacheStore.Key(CompilerVersion + configHash + output));
         string SnapshotPath(string key) => Path.Combine(pageRoot, hashes[key] + ".json");
         _ = TimeZoneInfo.FindSystemTimeZoneById(site.Site.TimeZone);
         var pages = new GuidePage?[sources.Length];
@@ -220,6 +220,8 @@ internal sealed class SiteBuild
         }
         var active = pages.OfType<GuidePage>().ToList();
         var routeStamp = BuildCacheStore.Key(string.Join("\n", active.Select(p => p.Path + "\0" + p.Route)));
+        if (site.Locales.Length > 1)
+            assetsStamp?.Append(routeStamp);
         if (prior is not null && prior.RouteStamp != routeStamp && reused > 0)
         {
             Parallel.For(0, sources.Length, parallel, i =>
@@ -263,8 +265,9 @@ internal sealed class SiteBuild
                 if (page is not null)
                     SourceRoute(relativeRoot, page.Path, routes[page]);
         }
-        var renderer = active.Any(p => p.Path.EndsWith(".mdx", StringComparison.OrdinalIgnoreCase))
-            ? site.Renderer ?? mdx : null;
+        var firstMdx = active.FirstOrDefault(p => p.Path.EndsWith(".mdx", StringComparison.OrdinalIgnoreCase));
+        var renderer = firstMdx is null ? null : site.Renderer ?? mdx
+            ?? throw new InvalidDataException($"{firstMdx.Path}: Configure the MDX renderer.");
         var structure = string.Join("\n", active.Select(page => page.Path + "\0" + routes[page].PublicPath + "\0" + page.Title));
         var layoutStamp = BuildCacheStore.Key(structure);
         string? mdxStamp = null;

@@ -19,6 +19,81 @@ public sealed class PublicationTransactionTests
         .Single(path => !path.EndsWith(".meta.json", StringComparison.Ordinal));
 
     [Test]
+    public async Task NewLinkedCompileItemsInvalidateProjectReferences()
+    {
+        using var work = new TemporaryWorkspace();
+        var project = Path.Combine(Directory.CreateDirectory(Path.Combine(work.Root, "lib")).FullName, "Lib.csproj");
+        File.WriteAllText(project, """<Project><ItemGroup><Compile Include="../shared/**/*.cs" /></ItemGroup></Project>""");
+        var shared = Directory.CreateDirectory(Path.Combine(work.Root, "shared", "nested"));
+        string Stamp() => CompilerBridge.ProjectStamp(work.Root, [project], false, true);
+        var before = Stamp();
+        File.WriteAllText(Path.Combine(shared.FullName, "New.cs"), "public class NewType {}");
+        await Assert.That(Stamp()).IsNotEqualTo(before);
+    }
+
+    [Test]
+    public async Task SharedStateKeepsResolvedLinksSeparateForEachOutput()
+    {
+        using var work = new TemporaryWorkspace();
+        var request = Setup(work);
+        var target = Path.Combine(work.Root, "content", "target.md");
+        var third = Path.Combine(work.Root, "content", "other.md");
+        File.WriteAllText(Source(work), "# Guide\n\n[Open](target.md)");
+        File.WriteAllText(third, "# Other");
+        const string original = "---\nroute: original\n---\n# Target";
+        File.WriteAllText(target, original);
+        await new SiteBuild().RunAsync(request, default);
+        File.WriteAllText(target, "---\nroute: replacement\n---\n# Target");
+        await new SiteBuild().RunAsync(request with { Output = Path.Combine(work.Root, "another") }, default);
+        File.WriteAllText(target, original);
+        File.AppendAllText(third, "\n\nMore");
+        var result = await new SiteBuild().RunAsync(request, default);
+        await Assert.That(File.ReadAllText(Path.Combine(result.Directory, "a.html"))).Contains("href=\"/original.html\"");
+    }
+
+    [Test]
+    public async Task EditingALinkedFileDuringValidationCannotCommitAnIncorrectHash()
+    {
+        using var work = new TemporaryWorkspace();
+        var request = Setup(work);
+        await new SiteBuild().RunAsync(request, default);
+        var target = Path.Combine(request.Output!, "a.html");
+        var files = AtomicPublisher.Files(request.Output!).ToDictionary(
+            f => Path.GetRelativePath(request.Output!, f.FullName).Replace('\\', '/'), f => File.ReadAllBytes(f.FullName));
+        using (var publisher = new AtomicPublisher(work.Root, request.Output!, request.StateDir!, null))
+        {
+            var index = BuildCacheStore.Read(publisher.MetadataPath, SiteJson.Default.StageCacheIndex)!;
+            publisher.Inspect(index, false);
+            void Change()
+            {
+                var edited = files["a.html"].ToArray();
+                edited[^1] ^= 1;
+                File.WriteAllBytes(target, edited);
+                File.SetLastWriteTimeUtc(target, DateTime.UtcNow.AddMinutes(-5));
+            }
+            try
+            {
+                publisher.Publish(index.Fingerprint, files, [], Change, false, default);
+                await Assert.That(File.ReadAllBytes(target).SequenceEqual(files["a.html"])).IsTrue();
+            }
+            catch (IOException error)
+            {
+                await Assert.That(error.Message).Contains("changed during publication");
+            }
+        }
+        await new SiteBuild().RunAsync(request, default);
+        await Assert.That(File.ReadAllBytes(target).SequenceEqual(files["a.html"])).IsTrue();
+    }
+
+    [Test]
+    public async Task ActiveMdxRequiresARenderer()
+    {
+        using var work = new TemporaryWorkspace();
+        var site = new DocsSite { Pages = [new("a.mdx", "# Demo\n\n<Counter />")] };
+        await Assert.That(() => site.BuildAsync(work.Root)).Throws<InvalidDataException>().WithMessageContaining("Configure the MDX renderer");
+    }
+
+    [Test]
     public async Task ReusesUnchangedPagesAndRecoversFromDamagedCacheData()
     {
         using var work = new TemporaryWorkspace();

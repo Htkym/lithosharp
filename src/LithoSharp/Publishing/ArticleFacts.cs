@@ -233,7 +233,17 @@ internal sealed class ArticleFacts(GuidePage page, RouteGraph routes) : PageRefe
     {
         Flush();
         if (page.ApiSymbols is not null)
+        {
+            var names = page.ApiSymbols.ToLookup(pair => pair.Value, pair => pair.Key, StringComparer.Ordinal);
+            for (var i = 0; i < Sections.Count; i++)
+            {
+                var item = Sections[i];
+                var fragment = item.Url[(item.Url.IndexOf('#') + 1)..];
+                var symbols = i == 0 ? names[fragment].Concat(names[""]) : names[fragment];
+                Sections[i] = item with { Symbols = string.Join(' ', symbols) };
+            }
             return;
+        }
         foreach (var symbol in page.Symbols.Concat(inlineSymbols).Distinct(StringComparer.Ordinal))
         {
             if (routes.Symbol(symbol) is { } url)

@@ -12,7 +12,7 @@ internal interface IBatchMarkdownRenderer : IMarkdownRenderer, IAsyncDisposable
 
 internal static class MarkdownRendering
 {
-    internal static async Task RenderAsync(IMarkdownRenderer? renderer, string root, string content,
+    internal static async Task RenderAsync(IMarkdownRenderer renderer, string root, string content,
         bool stripLeadingH1, List<GuidePage> active, CancellationToken token)
     {
         Dictionary<string, string>? bodies = null;
@@ -23,8 +23,6 @@ internal static class MarkdownRendering
             if (!page.Path.EndsWith(".mdx", StringComparison.OrdinalIgnoreCase))
                 continue;
             token.ThrowIfCancellationRequested();
-            if (renderer is null)
-                throw new InvalidDataException($"{page.Path}: Configure the MDX renderer.");
             var path = Path.GetFullPath(page.Path, content);
             var body = WithoutLeadingHeading(page, stripLeadingH1);
             if (renderer is IBatchMarkdownRenderer)

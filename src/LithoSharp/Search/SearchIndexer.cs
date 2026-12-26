@@ -8,7 +8,7 @@ using System.Text.RegularExpressions;
 
 namespace LithoSharp.Searching;
 
-internal sealed record SearchSection(string Url, string Title, string Heading, string Text);
+internal sealed record SearchSection(string Url, string Title, string Heading, string Text, string? Symbols = null);
 
 internal static class SearchIndexer
 {
@@ -60,6 +60,8 @@ internal sealed partial class SearchSession
                     var id = changed[i];
                     var section = rows[id];
                     Index(batch, section.Heading, id * 4 + 3);
+                    if (section.Symbols is not null)
+                        Index(batch, section.Symbols, id * 4 + 3);
                     Index(batch, section.Title, id * 4 + 2);
                     Index(batch, section.Text, id * 4 + (section.Text.Length < 180 ? 2 : 1));
                 }

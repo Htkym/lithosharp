@@ -52,6 +52,7 @@ internal sealed class ApiProject(string path)
         var comparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
         var visited = new HashSet<string>(comparer);
         var files = new HashSet<string>(comparer);
+        var scanned = new HashSet<string>(comparer);
         var pending = new Stack<string>(Expand(root, entries));
         foreach (var entry in entries)
             files.Add(Path.GetFullPath(entry, root));
@@ -65,8 +66,11 @@ internal sealed class ApiProject(string path)
             if (noBuild)
             {
                 var assembly = project.OutputAssembly("Release");
-                files.UnionWith(Directory.EnumerateFiles(Path.GetDirectoryName(assembly)!, "*.dll"));
-                files.Add(Path.ChangeExtension(assembly, ".xml"));
+                foreach (var dll in Directory.EnumerateFiles(Path.GetDirectoryName(assembly)!, "*.dll"))
+                {
+                    files.Add(dll);
+                    files.Add(Path.ChangeExtension(dll, ".xml"));
+                }
                 continue;
             }
             Scan(folder);
@@ -79,11 +83,27 @@ internal sealed class ApiProject(string path)
                     "Import" => (string?)item.Attribute("Project"),
                     _ => null
                 };
-                if (input is null || input.IndexOfAny(['*', '?', '$']) >= 0)
+                if (input is null)
                     continue;
                 foreach (var name in input.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
                 {
-                    var full = Path.GetFullPath(name.Replace('\\', '/'), folder.FullName);
+                    var source = name.Replace('\\', '/').Replace("$(MSBuildThisFileDirectory)", folder.FullName + "/", StringComparison.OrdinalIgnoreCase)
+                        .Replace("$(MSBuildProjectDirectory)", folder.FullName, StringComparison.OrdinalIgnoreCase);
+                    if (source.Contains('$'))
+                        continue;
+                    var wildcard = source.IndexOfAny(['*', '?']);
+                    if (wildcard >= 0)
+                    {
+                        if (item.Name.LocalName == "Compile")
+                        {
+                            var prefix = source[..(source.LastIndexOf('/', wildcard) + 1)];
+                            var external = prefix.Length == 0 ? folder : new DirectoryInfo(Path.GetFullPath(prefix, folder.FullName));
+                            if (external.Exists)
+                                Scan(external);
+                        }
+                        continue;
+                    }
+                    var full = Path.GetFullPath(source, folder.FullName);
                     files.Add(full);
                     if (item.Name.LocalName == "ProjectReference" && File.Exists(full))
                         pending.Push(full);
@@ -116,6 +136,8 @@ internal sealed class ApiProject(string path)
 
         void Scan(DirectoryInfo directory)
         {
+            if (!scanned.Add(Path.TrimEndingDirectorySeparator(directory.FullName)))
+                return;
             foreach (var entry in directory.EnumerateFileSystemInfos())
             {
                 if ((entry.Attributes & FileAttributes.ReparsePoint) != 0)
