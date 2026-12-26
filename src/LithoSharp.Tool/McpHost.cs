@@ -269,8 +269,13 @@ internal sealed class McpCatalog
                 return true;
             var item = new JsonObject
             {
-                ["url"] = url, ["sourcePath"] = page.SourcePath, ["title"] = page.Title, ["heading"] = heading,
-                ["anchor"] = anchor, ["excerpt"] = excerpt, ["symbols"] = Strings(page.Symbols)
+                ["url"] = url,
+                ["sourcePath"] = page.SourcePath,
+                ["title"] = page.Title,
+                ["heading"] = heading,
+                ["anchor"] = anchor,
+                ["excerpt"] = excerpt,
+                ["symbols"] = Strings(page.Symbols)
             };
             var cost = (JsonSerializer.SerializeToUtf8Bytes(item, McpJsonContext.Default.JsonNode).Length + 32) / 3;
             if (cost > budget)
@@ -305,8 +310,13 @@ internal sealed class McpCatalog
             }
         return new JsonObject
         {
-            ["url"] = page.PublicUrl, ["sourcePath"] = page.SourcePath, ["title"] = page.Title,
-            ["anchor"] = anchor, ["markdown"] = text, ["headings"] = headings, ["estimatedTokens"] = (size + 2) / 3
+            ["url"] = page.PublicUrl,
+            ["sourcePath"] = page.SourcePath,
+            ["title"] = page.Title,
+            ["anchor"] = anchor,
+            ["markdown"] = text,
+            ["headings"] = headings,
+            ["estimatedTokens"] = (size + 2) / 3
         };
     }
 
@@ -424,8 +434,11 @@ internal sealed class McpCatalog
             guides.Add((JsonNode)new JsonObject { ["url"] = related.PublicUrl, ["sourcePath"] = related.SourcePath, ["title"] = related.Title });
         return new JsonObject
         {
-            ["symbol"] = id, ["url"] = page.PublicUrl + (anchor.Length > 0 ? "#" + anchor : ""),
-            ["signature"] = signature, ["description"] = description.ToString().Trim(), ["parameters"] = parameters,
+            ["symbol"] = id,
+            ["url"] = page.PublicUrl + (anchor.Length > 0 ? "#" + anchor : ""),
+            ["signature"] = signature,
+            ["description"] = description.ToString().Trim(),
+            ["parameters"] = parameters,
             ["guides"] = guides
         };
     }

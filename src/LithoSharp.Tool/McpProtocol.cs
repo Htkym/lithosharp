@@ -30,8 +30,10 @@ internal sealed partial class McpProtocol(McpHost host)
                 ["description"] = Description,
                 ["inputSchema"] = new JsonObject
                 {
-                    ["type"] = "object", ["required"] = new JsonArray(Required),
-                    ["properties"] = properties, ["additionalProperties"] = false
+                    ["type"] = "object",
+                    ["required"] = new JsonArray(Required),
+                    ["properties"] = properties,
+                    ["additionalProperties"] = false
                 }
             };
         }
@@ -142,7 +144,8 @@ internal sealed partial class McpProtocol(McpHost host)
 
     private static JsonObject ServerInfo() => new()
     {
-        ["name"] = "lithosharp", ["version"] = typeof(Program).Assembly.GetName().Version?.ToString(3)
+        ["name"] = "lithosharp",
+        ["version"] = typeof(Program).Assembly.GetName().Version?.ToString(3)
     };
 
     private JsonObject Initialize(JsonElement parameters)

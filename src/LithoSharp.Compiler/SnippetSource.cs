@@ -41,7 +41,10 @@ internal static class SnippetSource
         using var text = new StreamReader(new MemoryStream(bytes));
         return source with
         {
-            Code = text.ReadToEnd(), Path = relative, Line = 1, Column = 1,
+            Code = text.ReadToEnd(),
+            Path = relative,
+            Line = 1,
+            Column = 1,
             Input = new(file, bytes.Length, ticks, Convert.ToHexStringLower(SHA256.HashData(bytes)))
         };
     }

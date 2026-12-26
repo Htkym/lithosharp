@@ -43,7 +43,9 @@ internal sealed partial class McpProtocol
                 {
                     ["contents"] = new JsonArray(new JsonObject
                     {
-                        ["uri"] = file.Uri, ["mimeType"] = "text/markdown", ["text"] = file.Text
+                        ["uri"] = file.Uri,
+                        ["mimeType"] = "text/markdown",
+                        ["text"] = file.Text
                     })
                 },
                 _ => throw new Fault(-32602, "Expected a published LithoSharp skill URI for this method.")
@@ -56,7 +58,9 @@ internal sealed partial class McpProtocol
             ["frontmatter"] = new JsonObject { ["name"] = Name, ["description"] = Description },
             ["resources"] = new JsonArray(Files.Select(file => (JsonNode)new JsonObject
             {
-                ["uri"] = file.Uri, ["size"] = file.Size, ["digest"] = file.Digest
+                ["uri"] = file.Uri,
+                ["size"] = file.Size,
+                ["digest"] = file.Digest
             }).ToArray())
         };
 
@@ -70,13 +74,18 @@ internal sealed partial class McpProtocol
                     continue;
                 resources.Add((JsonNode)new JsonObject
                 {
-                    ["uri"] = file.Uri, ["name"] = file.Uri[(slash + 1)..], ["size"] = file.Size, ["mimeType"] = "text/markdown"
+                    ["uri"] = file.Uri,
+                    ["name"] = file.Uri[(slash + 1)..],
+                    ["size"] = file.Size,
+                    ["mimeType"] = "text/markdown"
                 });
             }
             if (directory == Root)
                 resources.Add((JsonNode)new JsonObject
                 {
-                    ["uri"] = References, ["name"] = "references", ["mimeType"] = "inode/directory"
+                    ["uri"] = References,
+                    ["name"] = "references",
+                    ["mimeType"] = "inode/directory"
                 });
             return new() { ["resources"] = resources };
         }

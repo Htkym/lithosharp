@@ -39,7 +39,8 @@ internal sealed record CachedArticle(string Path, string Title, string? Route, s
                     (targets ??= new(StringComparer.Ordinal))[target.Path] = target.Route;
             }
         return new(page.Path, page.Title, page.Route, page.Description, page.Aliases, page.Symbols, article.Body, article.Warnings,
-            [.. facts.Toc], [.. facts.Sections], [.. facts.Ids], links, facts.Related, facts.MarkdownUtf8) { Targets = targets };
+            [.. facts.Toc], [.. facts.Sections], [.. facts.Ids], links, facts.Related, facts.MarkdownUtf8)
+        { Targets = targets };
     }
 
     internal GuidePage Page() => new(Path, Title, Route, Description, "", 1, [],

@@ -480,8 +480,11 @@ internal sealed class SiteBuild
             BuildCacheStore.Write(publisher!.MetadataPath,
                 new StageCacheIndex(CompilerVersion, configHash, stamps, publisher.Outputs, apiStamp, cardsStamp, mdxStamp)
                 {
-                    Structure = layoutStamp, Dependencies = hasMdx ? dependencies : [], Includes = includedFiles,
-                    OpenApiStamp = openApiStamp, Fingerprint = stamp
+                    Structure = layoutStamp,
+                    Dependencies = hasMdx ? dependencies : [],
+                    Includes = includedFiles,
+                    OpenApiStamp = openApiStamp,
+                    Fingerprint = stamp
                 }, SiteJson.Default.StageCacheIndex);
         }
         var result = new BuildOutput(output, basePath, files.Keys.Order(StringComparer.Ordinal).ToArray(), warnings, false,
