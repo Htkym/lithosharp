@@ -36,6 +36,8 @@ internal sealed class DocumentSnippet
     public string DocumentPath { get; }
     public string ProjectPath { get; }
     public string? TestFilter { get; }
+    internal int? FenceStart { get; init; }
+    internal string? DocumentHash { get; init; }
     public string? SkipReason { get; }
     public IReadOnlyList<DocumentKey> ApiReferences
     {

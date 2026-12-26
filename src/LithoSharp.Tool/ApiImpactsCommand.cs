@@ -1,0 +1,136 @@
+using System.Text;
+using LithoSharp.Content;
+using LithoSharp.Documentation;
+using LithoSharp.Inspection;
+using LithoSharp.Internal;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Syntamark;
+
+namespace LithoSharp.Tool;
+
+internal static partial class ApiDiffCommand
+{
+    private static Impact[] FindImpacts(DocumentationProject site, IReadOnlyList<ApiChange> changes,
+        Dictionary<string, ApiMember> members, ApiSnapshot before, ApiSnapshot after, CancellationToken token)
+    {
+        if (changes.Count == 0)
+            return [];
+        var affected = changes.ToLookup(c => c.Id, StringComparer.Ordinal);
+        var locale = site.Site.Site.Language;
+        DocumentKey Key(string id) => new("api", "current", locale, id);
+        var selected = affected.ToDictionary(g => Key(g.Key), g => (IReadOnlyList<ApiChange>)g.ToArray());
+        var pages = affected.Select(g => new DocumentPage(Key(g.Key), "api.xml", new() { Title = members[g.Key].Title },
+            ApiReferenceSite.RouteFor("api", g.Key)));
+        var catalog = new DocumentCatalog(pages);
+        var hash = "sha256:" + AtomicPublisher.Hash(Encoding.UTF8.GetBytes(string.Join('\n', affected.Select(g => g.Key))));
+        var aliases = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
+        var published = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+        foreach (var id in members.Keys)
+        {
+            Alias(id, id);
+            Alias(id[2..], id);
+            var group = before.Groups.GetValueOrDefault(id) ?? after.Groups.GetValueOrDefault(id);
+            if (group is not null)
+            {
+                Alias(group, id);
+                Alias(id[..2] + group, id);
+                var parts = group.Split('.');
+                Alias(parts[^1], id);
+                if (parts.Length > 1)
+                    Alias(string.Join('.', parts[^2..]), id);
+            }
+            if (!affected.Contains(id))
+                continue;
+            var source = group is null ? OpenApiPage.Create(members[id]).Path : "api/" + ApiProject.PageFileName(group);
+            var url = RouteGraph.RouteFor(site.Site, source, null).PublicPath;
+            if (!published.TryGetValue(url, out var urls))
+                published.Add(url, urls = []);
+            urls.Add(id);
+        }
+        var result = new HashSet<Impact>();
+        foreach (var (path, text) in site.Documents(token))
+        {
+            var content = Path.GetRelativePath(Path.GetFullPath(site.Site.ContentDir, site.Root), Path.Combine(site.Root, path)).Replace('\\', '/');
+            if (ContentLoader.Load(content, text, token) is not { } page)
+                continue;
+            var route = RouteGraph.RouteFor(site.Site, content, page.Route).PublicPath;
+            var project = ProjectInspectionSnapshot.Create("api-diff", 1, "docs", "markdown", "document", "current", locale,
+                [new(path, route, "api-diff", "docs", "current", locale, DocumentPublicationState.Published)])
+                .WithMarkdownProfile(MarkdownOptions.DocumentationProfile)
+                .WithSemantics(hash, new(catalog, [], true), new Dictionary<string, DocumentSemanticRuleSet>());
+            var document = new DocumentReferenceDocument(Path.Combine(site.Root, path), text, 1, path);
+            var snapshot = new DocumentReferenceSnapshot(project, [document], catalogComplete: true, cancellationToken: token);
+            var syntax = MarkdownParser.ParseWithSyntax(text, "api-diff", path, options:
+                new MarkdownParseOptions(MarkdownFrontMatterRecovery.TreatAsBody, profileId: MarkdownProfile.Documentation), cancellationToken: token);
+            var coordinates = syntax.Facts.Coordinates;
+            foreach (var impact in snapshot.FindApiImpacts(selected, [], token).Impacts)
+                Add(impact.Api.Id, impact.Location.Start);
+            var header = text.AsSpan(0, text.Length - page.Body.Length);
+            var key = Math.Max(0, header.IndexOf("sharpdeps", StringComparison.Ordinal));
+            foreach (var symbol in page.Symbols)
+            {
+                var offset = header[key..].IndexOf(symbol, StringComparison.Ordinal);
+                Match(symbol, offset < 0 ? key : key + offset);
+            }
+            foreach (var inline in syntax.Root!.DescendantsAndSelf(token).OfType<MarkdownCodeSpanNode>())
+                Match(inline.Code, inline.Span.Start);
+            var origin = new Uri(site.Site.BaseUri, route);
+            foreach (var link in syntax.Facts.Links)
+                if (!link.Image && link.Kind != MarkdownLinkKind.ReferenceDefinition && link.Target is { } target
+                    && Uri.TryCreate(origin, target, out var uri) && uri.Authority == origin.Authority
+                    && published.TryGetValue(uri.AbsolutePath, out var ids))
+                    foreach (var id in ids)
+                        if (uri.Fragment.Length == 0 || uri.Fragment == "#signature-" + ApiProject.SymbolHash(id))
+                            Add(id, link.RawSpan.Start);
+            foreach (var fence in syntax.Facts.Fences)
+            {
+                if (!fence.Closed || !CompilerBridge.VerifyHeader().IsMatch(fence.Info ?? ""))
+                    continue;
+                var tree = CSharpSyntaxTree.ParseText(fence.Content.Text ?? "", cancellationToken: token);
+                foreach (var compilation in new[] { before.Compilation, after.Compilation }.OfType<CSharpCompilation>())
+                {
+                    var model = compilation.AddSyntaxTrees(tree).GetSemanticModel(tree);
+                    foreach (var node in tree.GetRoot(token).DescendantNodes().Where(n => n is SimpleNameSyntax or ObjectCreationExpressionSyntax))
+                    {
+                        var symbol = model.GetSymbolInfo(node, token).Symbol;
+                        if (symbol is IMethodSymbol { ReducedFrom: { } method })
+                            symbol = method;
+                        if (symbol?.OriginalDefinition.GetDocumentationCommentId() is not { } id || !affected.Contains(id))
+                            continue;
+                        var locations = fence.Content.Map(new(node.SpanStart, node.Span.Length)).RawFragments;
+                        Add(id, locations.Count == 0 ? fence.RawSpan.Start : locations[0].Start);
+                    }
+                }
+            }
+
+            void Match(string value, int offset)
+            {
+                if (affected.Contains(value))
+                    Add(value, offset);
+                else if (aliases.TryGetValue(value, out var ids) && (ids.Count == 1 || ids
+                    .Select(id => before.Groups.GetValueOrDefault(id) ?? after.Groups.GetValueOrDefault(id) ?? id)
+                    .Distinct(StringComparer.Ordinal).Count() == 1))
+                    foreach (var id in ids)
+                        Add(id, offset);
+            }
+
+            void Add(string id, int offset)
+            {
+                var (line, column) = coordinates.GetLinePosition(offset);
+                foreach (var change in affected[id])
+                    result.Add(new(path, line, column, id, change.Kind));
+            }
+        }
+        return result.OrderBy(i => i.Path, StringComparer.Ordinal).ThenBy(i => i.Line).ThenBy(i => i.Column)
+            .ThenBy(i => i.Id, StringComparer.Ordinal).ThenBy(i => i.Kind, StringComparer.Ordinal).ToArray();
+
+        void Alias(string name, string id)
+        {
+            if (!aliases.TryGetValue(name, out var names))
+                aliases.Add(name, names = new(StringComparer.Ordinal));
+            names.Add(id);
+        }
+    }
+}

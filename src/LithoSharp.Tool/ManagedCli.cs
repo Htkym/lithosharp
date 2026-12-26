@@ -12,6 +12,10 @@ internal static partial class Cli
             return await OkfCommand.RunAsync(args[1..], cancellationToken);
         if (args[0] == "translation")
             return await TranslationCommand.RunAsync(args[1..], cancellationToken);
+        if (args[0] == "api-diff")
+            return await ApiDiffCommand.RunAsync(CommandOptions.Parse(args[1..], args[0]), cancellationToken);
+        if (args[0] == "test-examples")
+            return await TestExamplesCommand.RunAsync(CommandOptions.Parse(args[1..], args[0]), cancellationToken);
         if (args[0] == "proofread")
             return await ProofreadCommand.RunAsync(args[1..], cancellationToken);
         if (args[0] == "preview-csharp-rename")

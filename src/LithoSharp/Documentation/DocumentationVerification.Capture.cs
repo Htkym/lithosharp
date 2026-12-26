@@ -18,14 +18,18 @@ internal static partial class DocumentationVerification
     {
         var path = Path.GetFullPath(snippet.DocumentPath, root);
         var original = await ContentPath.ReadAllBytesAsync(root, path, cancellationToken).ConfigureAwait(false);
+        var documentHash = Hash(original);
+        if (snippet.DocumentHash is not null && snippet.DocumentHash != documentHash)
+            return null;
         var raw = SnippetUtf8.GetString(original);
         var analysis = MarkdownParser.Analyze(raw, MarkdownAnalysisParts.Fences, "snippet-verification", snippet.DocumentPath,
             null, new MarkdownParseOptions(MarkdownFrontMatterRecovery.TreatAsBody, profileId: MarkdownProfile.Documentation), cancellationToken);
         if (analysis.Status != MarkdownParseStatus.Complete || analysis.Fences is null)
             return null;
-        var fences = analysis.Fences.Where(fence => SnippetId().Matches(fence.Info ?? string.Empty)
-            .Select(match => match.Groups[1].Value.Normalize(NormalizationForm.FormC)).Contains(snippet.Id, StringComparer.Ordinal)).ToArray();
-        if (fences.Length != 1 || !fences[0].Closed || SnippetId().Matches(fences[0].Info ?? string.Empty).Count != 1)
+        var fences = analysis.Fences.Where(fence => snippet.FenceStart is { } start ? fence.RawSpan.Start == start
+            : SnippetId().Matches(fence.Info ?? string.Empty).Select(match => match.Groups[1].Value.Normalize(NormalizationForm.FormC))
+                .Contains(snippet.Id, StringComparer.Ordinal)).ToArray();
+        if (fences.Length != 1 || !fences[0].Closed || snippet.FenceStart is null && SnippetId().Matches(fences[0].Info ?? string.Empty).Count != 1)
             return null;
         var fence = fences[0];
         var source = analysis.Document.Coordinates;
@@ -63,7 +67,7 @@ internal static partial class DocumentationVerification
         }
         var hashes = new SortedDictionary<string, string>(StringComparer.Ordinal)
         {
-            ["document/" + snippet.DocumentPath] = Hash(original),
+            ["document/" + snippet.DocumentPath] = documentHash,
             ["code"] = selectedInclude is null ? Hash(SnippetUtf8.GetBytes(fence.Content.Text ?? string.Empty)) : Hash(selectedInclude.TargetBytes),
         };
         var project = Path.GetFullPath(snippet.ProjectPath, root);

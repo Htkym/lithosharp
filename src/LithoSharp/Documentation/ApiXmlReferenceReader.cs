@@ -42,11 +42,11 @@ internal sealed class ApiXmlReferenceReader
         }
     }
 
-    internal IEnumerable<KeyValuePair<DocumentKey, ApiMember>> Read(Func<DocumentKey, SiteUrl?> findUrl)
+    internal IEnumerable<KeyValuePair<DocumentKey, ApiMember>> Read(Func<DocumentKey, SiteUrl?> findUrl, bool expandInheritDoc = true)
     {
         foreach (var entry in entries.Values)
         {
-            var element = Expand(entry, []);
+            var element = expandInheritDoc ? Expand(entry, []) : entry.Element;
             string Render(XNode node) => node switch
             {
                 XText text => Html.Encode(text.Value),

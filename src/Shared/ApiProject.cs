@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Xml;
 using System.Xml.Linq;
 
@@ -46,6 +47,14 @@ internal sealed class ApiProject(string path)
         }
         throw new InvalidDataException($"--no-build requires an existing output assembly: {target}");
     }
+
+    internal static string PageFileName(string key)
+    {
+        var slug = Regex.Replace(key.ToLowerInvariant(), "[^a-z0-9]+", "-").Trim('-');
+        return $"{slug[..Math.Min(80, slug.Length)]}-{SymbolHash(key)}.md";
+    }
+
+    internal static string SymbolHash(string value) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(value)))[..16];
 
     internal static string Stamp(string root, string[] entries, bool noBuild, bool verifyHashes, HashSet<string>? missingLocks = null)
     {

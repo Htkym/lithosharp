@@ -27,10 +27,17 @@ internal static class ProjectCompiler
     }
 
     internal static async Task<string> BuildAsync(
-        string project, string configuration, CancellationToken cancellationToken, bool logToStandardError = false, string? compilerErrorLog = null, bool noRestore = false)
+        string project, string configuration, CancellationToken cancellationToken, bool logToStandardError = false, string? compilerErrorLog = null, bool noRestore = false,
+        bool documentation = false)
     {
         var workingDirectory = Directory.GetCurrentDirectory();
         var arguments = new List<string> { "build", project, "--nologo", "-c", configuration, "-t:Build", "-getProperty:TargetPath" };
+        if (documentation)
+        {
+            if (new ApiProject(project).Framework is { } framework)
+                arguments.AddRange(["-f", framework]);
+            arguments.Add("-p:GenerateDocumentationFile=true");
+        }
         if (noRestore)
             arguments.Add("--no-restore");
         using var capture = compilerErrorLog is null ? null : await CompilerDiagnosticCapture.CreateAsync(

@@ -1,4 +1,4 @@
-using System.Security.Cryptography;
+using LithoSharp.Internal;
 using System.Text;
 using System.Text.RegularExpressions;
 using Microsoft.CodeAnalysis;
@@ -45,7 +45,7 @@ internal static class ApiCatalog
             foreach (var entry in group)
             {
                 var symbol = entry.Symbol;
-                var fragment = "signature-" + Hash(entry.Id);
+                var fragment = "signature-" + ApiProject.SymbolHash(entry.Id);
                 Add(entry.Id, fragment);
                 if (entry.Id.Contains('('))
                     Add(entry.Id[2..], fragment);
@@ -73,13 +73,13 @@ internal static class ApiCatalog
             {
                 body.Append("## Members {#members}\n\n");
                 foreach (var child in children[first.TypeId])
-                    body.Append("- [").Append(Code(child.First().Title)).Append("](./").Append(FileName(child.Key)).Append(")\n");
+                    body.Append("- [").Append(Code(child.First().Title)).Append("](./").Append(ApiProject.PageFileName(child.Key)).Append(")\n");
             }
             else if (!first.IsType)
             {
-                body.Append('[').Append(Code(first.Owner.ToDisplayString())).Append("](./").Append(FileName(first.TypeId)).Append(")\n");
+                body.Append('[').Append(Code(first.Owner.ToDisplayString())).Append("](./").Append(ApiProject.PageFileName(first.TypeId)).Append(")\n");
             }
-            yield return new Page($"api/{FileName(group.Key)}", first.Title, body.ToString(), names);
+            yield return new Page($"api/{ApiProject.PageFileName(group.Key)}", first.Title, body.ToString(), names);
 
             void Add(string alias, string target)
             {
@@ -134,14 +134,6 @@ internal static class ApiCatalog
                 MethodKind: MethodKind.Ordinary or MethodKind.Constructor or MethodKind.UserDefinedOperator or MethodKind.Conversion
             };
     }
-
-    private static string FileName(string key)
-    {
-        var slug = Regex.Replace(key.ToLowerInvariant(), "[^a-z0-9]+", "-").Trim('-');
-        return $"{slug[..Math.Min(80, slug.Length)]}-{Hash(key)}.md";
-    }
-
-    private static string Hash(string value) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(value)))[..16];
 
     private static string Fence(string value) => new('`', Math.Max(3, LongestRun(value) + 1));
 

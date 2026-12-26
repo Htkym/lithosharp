@@ -14,6 +14,8 @@ internal static partial class Cli
           lithosharp migrate docusaurus <source> [--output directory] [--expected-routes file] [--base-url url] [--default-locale locale] [--source-version version] [--source-base-path path] [--compare-normalized-pages] (exit 0 done, 1 failure, 3 unconvertible)
           lithosharp init [directory]
           lithosharp lsp
+          lithosharp api-diff [project] --baseline file [--current file] [--format text|json|sarif|markdown] [--fail-on-breaking]
+          lithosharp test-examples [project] [--filter glob] [--timeout-seconds 30] [-c Release] [--format text|json|sarif] (executes selected trusted examples and tests)
           lithosharp build [project] [--no-restore] [--no-build] [--verify-hashes] [-o directory] [--dry-run] [--state-dir path] [--emit-deploy-manifest path] [--format text|json|sarif] [-c configuration]
           lithosharp serve [project] [-o directory] [--port number] [--host address] [--format text|json] [--control-stdin] [-c configuration]
           lithosharp verify-dist -o directory --base-url url [--format text|json|sarif] [--http] [--baseline file --require-publication-compatibility --site-id id] [--allow-removals file] [--exclude-output path] (reads existing output; public HTTP only with --http; no generation or cache writes)
@@ -60,6 +62,8 @@ internal sealed class CommandOptions
                 "-o" => "output",
                 "-c" => "configuration",
                 "-f" => "format",
+                "--baseline" or "--current" or "--fail-on-breaking" when command == "api-diff" => argument[2..],
+                "--filter" or "--timeout-seconds" when command == "test-examples" => argument[2..],
                 "--no-restore" => "no-restore",
                 "--no-build" when command == "build" => "no-build",
                 "--verify-hashes" => "verify-hashes",
@@ -85,12 +89,14 @@ internal sealed class CommandOptions
             }
             else if (values.ContainsKey(key))
                 throw new CliUsageException($"Duplicate option '{argument}'.");
-            else if ((command != "serve" && key is "open" or "port" or "host" or "control-stdin")
+            else if ((command == "api-diff" && key is not ("baseline" or "current" or "format" or "fail-on-breaking"))
+                || (command == "test-examples" && key is not ("filter" or "timeout-seconds" or "configuration" or "format"))
+                || (command != "serve" && key is "open" or "port" or "host" or "control-stdin")
                 || (command == "serve" && key is "dry-run" or "emit-deploy-manifest"))
                 throw new CliUsageException($"Option '{argument}' does not apply to {command}.");
             else if (key == "verify-hashes" && command != "build")
                 throw new CliUsageException("--verify-hashes requires build.");
-            else if (key is "open" or "control-stdin" or "dry-run" or "no-restore" or "no-build" or "verify-hashes")
+            else if (key is "fail-on-breaking" or "open" or "control-stdin" or "dry-run" or "no-restore" or "no-build" or "verify-hashes")
                 values[key] = null;
             else if (++index >= args.Count || string.IsNullOrWhiteSpace(args[index]) || args[index].StartsWith("--", StringComparison.Ordinal))
                 throw new CliUsageException($"Option '{argument}' requires a value.");
@@ -98,7 +104,7 @@ internal sealed class CommandOptions
                 values[key] = args[index];
         }
         if (values.TryGetValue("format", out var format) && format is not ("json" or "text")
-            && (format != "sarif" || command == "serve"))
+            && (format != "sarif" || command == "serve") && (format != "markdown" || command != "api-diff"))
             throw new CliUsageException($"Unsupported output format '{format}' for {command}.");
         if (command == "inspect" && values.ContainsKey("emit-deploy-manifest"))
             throw new CliUsageException("inspect cannot emit a deploy manifest.");
