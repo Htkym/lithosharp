@@ -120,6 +120,7 @@ public sealed class NavigationContext(string Url, string Language, IReadOnlyList
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
     AllowDuplicateProperties = false, UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow)]
 [JsonSerializable(typeof(DocsSite))]
+[JsonSerializable(typeof(Dictionary<string, SidebarLink[]>), TypeInfoPropertyName = "SidebarLinks")]
 [JsonSerializable(typeof(BuildState))]
 [JsonSerializable(typeof(StageCacheIndex))]
 [JsonSerializable(typeof(CachedArticle))]

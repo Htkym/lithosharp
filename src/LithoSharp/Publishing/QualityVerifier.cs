@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text;
 using LithoSharp.Quality;
 
@@ -14,11 +15,18 @@ internal static class QualityVerifier
     }
 
     internal static void Verify(DocsSite site, RouteGraph routes, IEnumerable<Article> articles,
-        IReadOnlyDictionary<string, byte[]> output, IReadOnlyDictionary<string, PageReferences>? menus, CancellationToken token)
+        IReadOnlyDictionary<string, byte[]> output, IReadOnlyDictionary<string, PageReferences>? menus, CancellationToken token, string? navigation = null)
     {
         var byPath = articles.ToDictionary(a => routes[a.Source].RelativeOutputPath, StringComparer.Ordinal);
         var origin = site.BaseUri;
         var paths = output.Keys.ToHashSet(StringComparer.Ordinal);
+        if (navigation is not null)
+        {
+            var groups = JsonSerializer.Deserialize(output[navigation], SiteJson.Default.SidebarLinks)
+                ?? throw new InvalidDataException("Invalid navigation data.");
+            foreach (var link in groups.Values.SelectMany(links => links))
+                VerifyLink(origin, new(link.Url, 0), navigation);
+        }
         foreach (var path in site.Theme.CssFiles)
             if (!paths.Contains(path))
                 throw new InvalidDataException($"Missing stylesheet '{path}'.");

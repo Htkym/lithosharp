@@ -247,6 +247,8 @@ internal sealed class SiteBuild
                 ? old : cachedArticles.TryGetValue(page.Path, out var cached) ? cached.Restore(page, routes) : pipeline.Render(page);
         });
         var files = RenderPipeline.BaseAssets();
+        if (pipeline.Sidebar is { Path: { } navigation, Data: { } navigationBytes })
+            files.Add(navigation, navigationBytes);
         foreach (var (key, value) in inputs)
             if (key.StartsWith("p/", StringComparison.Ordinal))
                 files.Add(key[2..], Bytes(key));
@@ -313,7 +315,7 @@ internal sealed class SiteBuild
             KnowledgeIndex.Write(site, routes, articles, files);
         QualityVerifier.CheckPaths(files);
         var warnings = articles.SelectMany(a => a.Warnings).ToArray();
-        void Validate() => QualityVerifier.Verify(site, routes, articles, files, pipeline.Menus, token);
+        void Validate() => QualityVerifier.Verify(site, routes, articles, files, pipeline.Menus, token, pipeline.Sidebar.Path);
         if (preview)
         {
             Validate();

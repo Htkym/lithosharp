@@ -2,6 +2,7 @@
 (() => {
   const key = Symbol.for('lithosharp.sidebar-sizing');
   if (globalThis[key]) { globalThis[key](); return; }
+  const menus = new Map();
   let cleanup = () => {};
   const compact = globalThis.matchMedia?.('(max-width:52rem)') ?? {matches:false};
   const storageKey = 'lithosharp:sidebar-width:' + new URL(document.querySelector('.docs-brand')?.href || '/', location.href).pathname.replace(/index\.html$/, '');
@@ -79,7 +80,31 @@
       event.preventDefault(); update(value); persist();
     });
     handle.addEventListener('dblclick', () => { saved = undefined; try { localStorage.removeItem(storageKey); } catch {} refresh(); });
-    const toggled = () => { if (saved === undefined) refresh(); };
+    const toggled = async ({target}) => {
+      const source = sidebar.dataset.navSrc;
+      if (source && target.open && target.hasAttribute('data-nav-group') && !target.querySelector('a')) {
+        if (!menus.has(source)) menus.set(source, fetch(source, {mode:'same-origin'}).then(response => {
+          if (!response.ok) throw new Error('Navigation unavailable');
+          return response.json();
+        }).catch(error => { menus.delete(source); throw error; }));
+        try {
+          const groups = await menus.get(source);
+          if (!sidebar.isConnected || !target.open || target.querySelector('a')) return;
+          const links = groups[target.dataset.navGroup].map(({url,title}) => {
+            const link = document.createElement('a');
+            const address = new URL(url, location.href);
+            if (address.origin !== location.origin || !['http:', 'https:'].includes(address.protocol)) throw new Error('Invalid navigation link');
+            link.href = address.href;
+            link.title = link.textContent = title;
+            return link;
+          });
+          target.append(...links);
+        } catch {
+          if (sidebar.isConnected) target.open = false;
+        }
+      }
+      if (saved === undefined) refresh();
+    };
     sidebar.addEventListener('toggle', toggled, true);
     addEventListener('resize', refresh);
     compact.addEventListener?.('change', refresh);

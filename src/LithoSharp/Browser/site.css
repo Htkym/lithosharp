@@ -26,3 +26,11 @@ nav a[aria-current]{color:inherit;font-weight:700}.docs-sidebar-collapsed #docs-
 :is(.docs-sidebar-collapsed main,main:not(:has(#docs-sidebar))){grid-template-columns:minmax(0,1fr)}
 :is(.docs-sidebar-collapsed main,main:not(:has(#docs-sidebar))) .docs-toc{grid-column:1}}
 @media(max-width:52rem){main{display:flex;flex-direction:column;grid-template-columns:none}.docs-nav{position:static;max-height:55vh;width:100%}article{width:100%}header form{order:1;width:100%}}
+pre{background:light-dark(#f6f8fa,#161b22);color:light-dark(#24292f,#e6edf3)}
+.ls-tok-kw{color:light-dark(#7928a1,#d2a8ff)}.ls-tok-str{color:light-dark(#07503b,#a5e5b5)}
+.ls-tok-num{color:light-dark(#12468a,#90ccff)}.ls-tok-cmt{color:light-dark(#435363,#b2c2cf);font-style:italic}
+.ls-tok-typ{color:light-dark(#8d2912,#ffb49e)}.ls-tok-attr{color:light-dark(#694307,#ffd580)}
+.ls-tok-pun{color:light-dark(#32465c,#d6deef)}
+.ls-code-line.is-highlighted{display:inline-block;min-width:100%;background:light-dark(#dcedff,#263952);box-shadow:inset .2rem 0 var(--link);padding-left:.6em;margin-left:-.6em}
+.docs-pager{position:static;display:flex;justify-content:space-between;gap:1rem;border-top:1px solid var(--rule);margin-top:2rem;padding-top:1rem}
+.docs-pager a[rel=next]{margin-inline-start:auto;text-align:end}

@@ -27,7 +27,7 @@ internal static class SearchIndexer
 
 internal sealed partial class SearchSession
 {
-    private const int GroupSize = 4;
+    private const int GroupSize = 16;
     private readonly Dictionary<string, List<int>> terms = new(StringComparer.Ordinal);
     private SearchSection[] previous = [];
 
@@ -61,7 +61,7 @@ internal sealed partial class SearchSession
                     var section = rows[id];
                     Index(batch, section.Heading, id * 4 + 3);
                     Index(batch, section.Title, id * 4 + 2);
-                    Index(batch, section.Text, id * 4 + 1);
+                    Index(batch, section.Text, id * 4 + (section.Text.Length < 180 ? 2 : 1));
                 }
                 return batch;
             }
@@ -128,7 +128,7 @@ internal sealed partial class SearchSession
         var files = new Dictionary<string, byte[]>(StringComparer.Ordinal);
         var output = new ArrayBufferWriter<byte>();
         using var writer = new Utf8JsonWriter(output, new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping });
-        using var compressed = new MemoryStream();
+        var chunks = new List<(string Name, byte[] Bytes)>();
         if (pageCount <= 100)
         {
             writer.WriteStartObject();
@@ -167,22 +167,28 @@ internal sealed partial class SearchSession
         }
 
         Save("search-index.json");
+        if (chunks.Count > 0)
+        {
+            var compressed = new byte[chunks.Count][];
+            Parallel.For(0, chunks.Count, i =>
+            {
+                using var stream = new MemoryStream();
+                using (var gzip = new GZipStream(stream, CompressionLevel.Fastest, leaveOpen: true))
+                    gzip.Write(chunks[i].Bytes);
+                compressed[i] = stream.ToArray();
+            });
+            for (var i = 0; i < chunks.Count; i++)
+                files.Add(chunks[i].Name, compressed[i]);
+        }
         return files;
 
         void Save(string name)
         {
             writer.Flush();
             if (name.EndsWith(".bin", StringComparison.Ordinal))
-            {
-                compressed.SetLength(0);
-                using (var gzip = new GZipStream(compressed, CompressionLevel.Fastest, leaveOpen: true))
-                    gzip.Write(output.WrittenSpan);
-                files.Add(name, compressed.ToArray());
-            }
+                chunks.Add((name, output.WrittenSpan.ToArray()));
             else
-            {
                 files.Add(name, output.WrittenSpan.ToArray());
-            }
             output.ResetWrittenCount();
             writer.Reset(output);
         }
@@ -196,7 +202,7 @@ internal sealed partial class SearchSession
                 writer.WriteStringValue(entry.Url);
                 writer.WriteStringValue(entry.Title);
                 writer.WriteStringValue(entry.Heading);
-                writer.WriteStringValue(Excerpt(entry.Text));
+                writer.WriteStringValue(Excerpt(entry.Text, pageCount <= 100 ? 180 : 84));
                 writer.WriteEndArray();
             }
             writer.WriteEndArray();
@@ -322,23 +328,23 @@ internal sealed partial class SearchSession
         return (int)(hash & (count - 1));
     }
 
-    private static string Excerpt(string text)
+    private static string Excerpt(string text, int limit)
     {
-        if (text.Length <= 180)
+        if (text.Length <= limit)
             return text;
 
         var end = 0;
         var boundary = 0;
-        while (end < 179)
+        while (end < limit - 1)
         {
             var next = end + StringInfo.GetNextTextElementLength(text.AsSpan(end));
-            if (next > 179)
+            if (next >= limit)
                 break;
             end = next;
             if (char.IsWhiteSpace(text[end - 1]) || text[end - 1] is '。' or '！' or '？')
                 boundary = end;
         }
 
-        return text[..(boundary >= 140 ? boundary : end)].TrimEnd() + "…";
+        return text[..(boundary >= limit * 3 / 4 ? boundary : end)].TrimEnd() + "…";
     }
 }
