@@ -60,6 +60,8 @@ internal sealed class SiteBuild
         if (deploy is not null && (AtomicPublisher.Contains(deploy, request.Project) || request.DryRun))
             throw new InvalidDataException("A deploy manifest requires a separate file and a publishing build.");
         var json = request.Definition is null ? await ReadAsync(request.Project, token) : [];
+        var configTask = OperatingSystem.IsLinux() && !preview && !request.DryRun
+            ? Task.Run(() => AtomicPublisher.Hash(json), token) : null;
         var site = request.Definition ?? JsonSerializer.Deserialize(json.AsSpan().StartsWith(Encoding.UTF8.Preamble) ? json.AsSpan(3) : json, SiteJson.Default.DocsSite)
             ?? throw new InvalidDataException("Expected a site configuration.");
         site.Validate();
@@ -105,7 +107,7 @@ internal sealed class SiteBuild
             disk.Add(("font", new FileInfo(font)));
         using var publisher = preview || request.DryRun ? null : new AtomicPublisher(root, output, state, deploy);
         var parallel = new ParallelOptions { CancellationToken = token };
-        var configHash = AtomicPublisher.Hash(json);
+        var configHash = configTask is null ? AtomicPublisher.Hash(json) : await configTask.ConfigureAwait(false);
         var persist = publisher is not null && request.Definition is null;
         var prior = persist ? BuildCacheStore.Read(publisher!.MetadataPath, SiteJson.Default.StageCacheIndex) : null;
         if (prior is not null)

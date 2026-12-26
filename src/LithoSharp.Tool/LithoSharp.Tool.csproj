@@ -10,6 +10,7 @@
     <PublishAot Condition="'$(RuntimeIdentifier)' != '' and '$(TargetFramework)' == 'net11.0'">true</PublishAot>
     <DefineConstants Condition="'$(PublishAot)' == 'true'">$(DefineConstants);NATIVE_CLI</DefineConstants>
     <OptimizationPreference Condition="'$(PublishAot)' == 'true'">Speed</OptimizationPreference>
+    <XmlResolverIsNetworkingEnabledByDefault Condition="'$(PublishAot)' == 'true'">false</XmlResolverIsNetworkingEnabledByDefault>
     <ToolCommandName>lithosharp</ToolCommandName>
     <PackageId>LithoSharp.Tool</PackageId>
     <PackageTags>documentation;markdown;dotnet;mcp-server;skills-over-mcp;agent-skills</PackageTags>
