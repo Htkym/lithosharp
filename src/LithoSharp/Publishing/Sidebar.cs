@@ -21,15 +21,18 @@ internal sealed class Sidebar
         var groups = new Dictionary<string, SidebarLink[]>(StringComparer.Ordinal);
         var large = entries.Count > 100;
         var labels = new Dictionary<string, string>();
+        var collapsed = new Dictionary<string, bool?>();
         var groupFor = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var group in entries.GroupBy(entry => entry.Group))
         {
+            var definition = site.Sidebar.FirstOrDefault(g => g.Title == group.Key);
             var offset = 0;
             var count = group.Count();
-            foreach (var batch in group.Chunk(100))
+            foreach (var batch in group.Chunk(definition is null ? 100 : count))
             {
                 var id = groups.Count.ToString(System.Globalization.CultureInfo.InvariantCulture);
-                labels[id] = count <= 100 ? group.Key : $"{group.Key} ({offset + 1}–{offset + batch.Length})";
+                collapsed[id] = definition?.Collapsed;
+                labels[id] = definition is not null || count <= 100 ? group.Key : $"{group.Key} ({offset + 1}–{offset + batch.Length})";
                 offset += batch.Length;
                 groups[id] = batch.Select(entry => new SidebarLink(entry.Url, entry.Title)).ToArray();
                 foreach (var entry in batch)
@@ -55,12 +58,12 @@ internal sealed class Sidebar
         {
             var items = groups.Keys.Select(id =>
             {
-                var visible = !large || id == current;
+                var visible = !large || id == current || collapsed[id] == false;
                 var children = visible ? links[id] : [];
-                if (!large && !site.Template.CollapseTopics)
+                if (!large && collapsed[id] is null && !site.Template.CollapseTopics)
                     return Element("section", [new("strong", labels[id]), .. children]);
                 return Element("details", [new("summary", labels[id]), .. children])
-                    .With(("data-nav-group", large ? id : null), ("open", large && visible ? "" : null));
+                    .With(("data-nav-group", large ? id : null), ("open", collapsed[id] == false || large && id == current && collapsed[id] is null ? "" : null));
             });
             return Element("nav", items.ToArray()).With(("id", "docs-sidebar"), ("data-docs-sidebar", ""),
                 ("class", "docs-nav"), ("aria-label", site.Site.Title),

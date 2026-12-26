@@ -50,11 +50,12 @@ internal sealed class RenderPipeline(DocsSite site, RouteGraph routes, IReadOnly
         if (page.ApiSymbols is not null && guides.Any())
             Related(japanese ? "関連ガイド" : "Conceptual Guides", guides.Select(g => (g.Url, g.Title)));
         content.Append(Sidebar.Pager(path));
-        var localized = (page.Source?.Language ?? site.Site.Language).StartsWith("ja", StringComparison.OrdinalIgnoreCase);
+        var language = page.Source?.Language ?? routes.Language(path);
+        var localized = (language ?? site.Site.Language).StartsWith("ja", StringComparison.OrdinalIgnoreCase);
         var toc = facts.Toc.Count == 0 ? "" : Element("nav", facts.Toc.Select(h =>
             new HtmlNode("a", h.Text).With(("href", "#" + h.Id), ("class", "level-" + h.Level))).ToArray())
             .With(("class", "docs-toc"), ("aria-label", localized ? "目次" : "On this page")).ToHtml();
-        return Layout(path, page.Title, page.Description, content.ToString(), toc, page.Source?.Language, routes[page].RelativeOutputPath);
+        return Layout(path, page.Title, page.Description, content.ToString(), toc, language, routes[page].RelativeOutputPath);
 
         void Related(string label, IEnumerable<(string Url, string Text)> items) =>
             content.Append(Element("aside", [new("strong", label), .. items.Select(i => new HtmlNode("a", i.Text)
@@ -114,6 +115,7 @@ internal sealed class RenderPipeline(DocsSite site, RouteGraph routes, IReadOnly
         }
         else
             nav = Sidebar.MenuFor(url);
+        var alternates = routes.Alternates(url).ToArray();
         var social = new Uri(site.BaseUri, Path.ChangeExtension(Cards.Path(url), site.Cards?.Format ?? "svg")).AbsoluteUri;
         var canonical = new Uri(site.BaseUri, url).AbsoluteUri;
         var styles = string.Concat(site.Theme.CssFiles.Select(css => new HtmlNode("link")
@@ -133,6 +135,10 @@ internal sealed class RenderPipeline(DocsSite site, RouteGraph routes, IReadOnly
         WriteLine("""<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">""");
         WriteLine($"""<title>{Html.Encode(title)} | {Html.Encode(site.Site.Title)}</title>""");
         WriteLine($"""<link rel="canonical" href="{Html.Encode(canonical)}">{KnowledgeIndex.Discovery(site, article)}""");
+        if (alternates.Length > 1)
+            foreach (var (locale, target) in alternates)
+                WriteLine(new HtmlNode("link").With(("rel", "alternate"), ("hreflang", locale.Code),
+                    ("href", new Uri(site.BaseUri, target).AbsoluteUri)).ToHtml());
         WriteLine($"""<meta name="description" content="{Html.Encode(string.IsNullOrWhiteSpace(description) ? site.Site.Description : description)}">""");
         WriteLine($"""<meta property="og:description" content="{Html.Encode(string.IsNullOrWhiteSpace(description) ? site.Site.Description : description)}">""");
         WriteLine($"""<meta property="og:url" content="{Html.Encode(canonical)}">""");
@@ -144,6 +150,9 @@ internal sealed class RenderPipeline(DocsSite site, RouteGraph routes, IReadOnly
         WriteLine($"""<script defer src="{Html.Encode(root)}assets/search.js"></script></head>""");
         WriteLine($"""<body class="docs-body"><a class="skip" href="#docs-main">{(japanese ? "本文へ移動" : "Skip to content")}</a>""");
         WriteLine($"""<header class="docs-header"><a class="docs-brand" href="{Html.Encode(home)}">{Html.Encode(site.Site.Title)}</a>""");
+        foreach (var (locale, target) in alternates)
+            if (target != url)
+                WriteLine(new HtmlNode("a", locale.Label).With(("href", target), ("lang", locale.Code), ("hreflang", locale.Code)).ToHtml());
         WriteLine($"""<button hidden type="button" data-docs-menu-toggle aria-controls="docs-sidebar" aria-expanded="false">{(japanese ? "メニュー" : "Menu")}</button>""");
         WriteLine($"""{search}<button hidden type="button" data-site-theme-toggle data-ls-theme>{(japanese ? "テーマ" : "Theme")}</button></header>""");
         Write("""<main class="docs-shell">""");

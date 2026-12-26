@@ -131,6 +131,8 @@ internal sealed class MarkdownNodes(DocsSite site, GuidePage page, RouteGraph ro
             var node = inline switch
             {
                 MarkdownTextNode t => Text(t.Text),
+                MarkdownCodeSpanNode c when !insideLink && page.ApiSymbols is null && routes.Symbol(c.Code) is { } symbol =>
+                    Element("a", new HtmlNode("code", c.Code)).With(("href", symbol)),
                 MarkdownCodeSpanNode c => new HtmlNode("code", c.Code),
                 MarkdownEmphasisNode e => new(e.Level == 2 ? "strong" : "em"),
                 MarkdownStrikeNode => new("del"),

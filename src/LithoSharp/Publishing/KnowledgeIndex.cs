@@ -27,6 +27,8 @@ internal static class KnowledgeIndex
     {
         var index = new StringBuilder("# ").Append(AgentReadyLlmsFormatting.Heading(config.Site.Title)).Append("\n\n");
         byte[]? home = null;
+        var concepts = new StringBuilder();
+        var reserved = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "index.md", "log.md" };
         var metadata = new ArrayBufferWriter<byte>();
         using var writer = new Utf8JsonWriter(metadata, new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping });
         writer.WriteStartArray();
@@ -36,12 +38,26 @@ internal static class KnowledgeIndex
             var facts = article.Facts;
             var mirror = Path.ChangeExtension(routes[page].RelativeOutputPath, ".md");
             var bytes = facts.MarkdownUtf8;
-            if (config.Okf && mirror == "index.md")
+            if (config.Okf && page.Path == "index.md")
                 home = bytes;
             else if (config.Okf)
             {
                 var header = Encoding.UTF8.GetBytes("---\ntype: Reference\ntitle: \"" + JsonEncodedText.Encode(page.Title) + "\"\n---\n");
-                files.Add("knowledge/" + mirror, [.. header, .. bytes]);
+                var logical = Path.ChangeExtension(page.Path, ".md");
+                var name = Path.GetFileNameWithoutExtension(logical);
+                var stem = name.ToLowerInvariant() switch
+                {
+                    "index" => "overview",
+                    "log" => "log-article",
+                    _ => name
+                };
+                var prefix = logical[..(logical.Length - name.Length - 3)];
+                var path = prefix + stem + ".md";
+                for (var i = 2; !reserved.Add(path); i++)
+                    path = $"{prefix}{stem}-{i}.md";
+                files.Add("knowledge/" + path, [.. header, .. bytes]);
+                var target = string.Join('/', path.Split('/').Select(Uri.EscapeDataString));
+                concepts.Append("- [").Append(AgentReadyLlmsFormatting.Heading(page.Title)).Append("](").Append(target).Append(")\n");
             }
             if (!config.AgentReady)
                 continue;
@@ -51,6 +67,16 @@ internal static class KnowledgeIndex
             writer.WriteStartObject();
             writer.WriteString("url", url);
             writer.WriteString("title", page.Title);
+            writer.WriteString("sourcePath", page.Path);
+            writer.WriteString("mirror", mirror);
+            writer.WriteString("publicUrl", new Uri(config.BaseUri, routes[page].PublicPath).AbsoluteUri);
+            if (page.ApiSymbols is not null)
+            {
+                writer.WriteStartObject("apiSymbols");
+                foreach (var (id, anchor) in page.ApiSymbols.OrderBy(pair => pair.Key, StringComparer.Ordinal))
+                    writer.WriteString(id, anchor);
+                writer.WriteEndObject();
+            }
             writer.WriteNumber("bytes", bytes.Length);
             writer.WriteNumber("estimatedTokens", (bytes.Length + 2) / 3);
             writer.WriteStartArray("headings");
@@ -75,7 +101,7 @@ internal static class KnowledgeIndex
         if (config.Okf)
         {
             home ??= Encoding.UTF8.GetBytes("# " + config.Site.Title + "\n");
-            files.Add("knowledge/index.md", [.. "---\nokf_version: \"0.2\"\n---\n"u8, .. home]);
+            files.Add("knowledge/index.md", [.. "---\nokf_version: \"0.3\"\n---\n"u8, .. home, .. "\n"u8, .. Encoding.UTF8.GetBytes(concepts.ToString())]);
         }
         if (config.AgentReady)
         {

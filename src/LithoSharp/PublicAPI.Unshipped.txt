@@ -1,1 +1,25 @@
 #nullable enable
+LithoSharp.ApiProjects.OpenApi.get -> string![]!
+LithoSharp.ApiProjects.OpenApi.set -> void
+LithoSharp.DocsSite.Locales.get -> LithoSharp.SiteLocale![]!
+LithoSharp.DocsSite.Locales.set -> void
+LithoSharp.DocsSite.Sidebar.get -> LithoSharp.SidebarGroup![]!
+LithoSharp.DocsSite.Sidebar.set -> void
+LithoSharp.SidebarGroup
+LithoSharp.SidebarGroup.Collapsed.get -> bool
+LithoSharp.SidebarGroup.Collapsed.set -> void
+LithoSharp.SidebarGroup.Pages.get -> string![]!
+LithoSharp.SidebarGroup.Pages.set -> void
+LithoSharp.SidebarGroup.Prefix.get -> string?
+LithoSharp.SidebarGroup.Prefix.set -> void
+LithoSharp.SidebarGroup.SidebarGroup() -> void
+LithoSharp.SidebarGroup.Title.get -> string!
+LithoSharp.SidebarGroup.Title.set -> void
+LithoSharp.SiteLocale
+LithoSharp.SiteLocale.Code.get -> string!
+LithoSharp.SiteLocale.Code.set -> void
+LithoSharp.SiteLocale.Label.get -> string!
+LithoSharp.SiteLocale.Label.set -> void
+LithoSharp.SiteLocale.Prefix.get -> string!
+LithoSharp.SiteLocale.Prefix.set -> void
+LithoSharp.SiteLocale.SiteLocale() -> void

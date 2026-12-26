@@ -7,6 +7,9 @@ internal sealed class RouteGraph
     private readonly Dictionary<string, SiteRoute> routes = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> symbols = new(StringComparer.Ordinal);
     private readonly DocsSite config;
+    private readonly Dictionary<string, NavigationEntry> entries = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, (SiteLocale Locale, string Key)> localized = new(StringComparer.Ordinal);
+    private readonly Dictionary<(string Locale, string Key), string> translations = new();
 
     internal RouteGraph(DocsSite config, IReadOnlyList<GuidePage> pages)
     {
@@ -25,9 +28,65 @@ internal sealed class RouteGraph
                         symbols[symbol] = "";
                 }
         }
-        Entries = pages.Select(p => new NavigationEntry(this[p].PublicPath, p.Title,
-            p.Path.Contains('/') ? p.Path[..p.Path.IndexOf('/')] : config.Site.Title)
-        { Description = p.Description }).ToArray();
+        var ordered = new List<NavigationEntry>(pages.Count);
+        var unmapped = pages.ToDictionary(p => p.Path, StringComparer.Ordinal);
+        foreach (var group in config.Sidebar)
+        {
+            foreach (var path in group.Pages)
+            {
+                var key = path.TrimStart('/');
+                if (!unmapped.ContainsKey(key) && group.Prefix?.Trim('/') is { Length: > 0 } parent)
+                    key = parent + "/" + key;
+                if (!unmapped.TryGetValue(key, out var page))
+                    throw new InvalidDataException($"Unknown or duplicate sidebar page '{path}'.");
+                Add(page, group.Title);
+            }
+            if (group.Prefix is not null)
+                foreach (var page in pages)
+                    if (unmapped.ContainsKey(page.Path) && InPrefix(page.Path, group.Prefix.Trim('/')))
+                        Add(page, group.Title);
+        }
+        foreach (var page in pages)
+            if (unmapped.ContainsKey(page.Path))
+                Add(page, page.Path.Contains('/') ? page.Path[..page.Path.IndexOf('/')] : config.Site.Title);
+        Entries = ordered;
+        if (config.Locales.Length > 0)
+        {
+            var locales = config.Locales.OrderByDescending(locale => locale.Prefix.Trim('/').Length).ToArray();
+            foreach (var page in pages)
+            {
+                var locale = locales.FirstOrDefault(l => InPrefix(page.Path, l.Prefix.Trim('/')));
+                if (locale is null)
+                    continue;
+                var prefix = locale.Prefix.Trim('/');
+                var key = prefix.Length == 0 ? page.Path : page.Path[(prefix.Length + 1)..];
+                var url = this[page].PublicPath;
+                localized[url] = (locale, key);
+                translations[(locale.Code, key)] = url;
+            }
+        }
+
+        void Add(GuidePage page, string group)
+        {
+            unmapped.Remove(page.Path);
+            var entry = new NavigationEntry(this[page].PublicPath, page.Title, group) { Description = page.Description };
+            ordered.Add(entry);
+            entries.Add(page.Path, entry);
+        }
+
+        static bool InPrefix(string path, string prefix) => prefix.Length == 0 || path.StartsWith(prefix + "/", StringComparison.Ordinal);
+    }
+
+    internal NavigationEntry EntryFor(GuidePage page) => entries[page.Path];
+    internal string? Language(string url) => localized.GetValueOrDefault(url).Locale?.Code;
+
+    internal IEnumerable<(SiteLocale Locale, string Url)> Alternates(string url)
+    {
+        if (config.Locales.Length < 2 || !localized.TryGetValue(url, out var current))
+            yield break;
+        foreach (var locale in config.Locales)
+            if (translations.TryGetValue((locale.Code, current.Key), out var target))
+                yield return (locale, target);
     }
 
     internal Uri Origin => config.BaseUri;

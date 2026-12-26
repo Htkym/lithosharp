@@ -1,3 +1,4 @@
+using LithoSharp.Documentation;
 using System.Diagnostics;
 using System.Reflection;
 using System.Text;
@@ -95,6 +96,8 @@ internal sealed class SiteBuild
             if (!site.Assets.ContainsKey(css) && !disk.Any(file => file.Name == "p/" + css))
                 disk.Add(("p/" + css, new FileInfo(Input(css))));
         }
+        foreach (var path in site.Api.OpenApi)
+            disk.Add(("api/" + path, new FileInfo(Input(path))));
         var font = site.Cards is null ? null : Input(site.Cards.Font);
         if (font is not null)
             disk.Add(("font", new FileInfo(font)));
@@ -143,7 +146,7 @@ internal sealed class SiteBuild
         foreach (var page in site.Pages)
             inputs.Add("c/" + page.Path, Strict.GetBytes(page.Markdown));
         var sources = inputs.Keys.Where(k => k.StartsWith("c/", StringComparison.Ordinal)).Order(StringComparer.Ordinal).ToArray();
-        if (sources.Length == 0 && site.Api.Projects.Length == 0)
+        if (sources.Length == 0 && site.Api.Projects.Length == 0 && site.Api.OpenApi.Length == 0)
             throw new InvalidDataException($"No Markdown files in '{content}'.");
         var fingerprint = new StringBuilder(CompilerVersion).Append(configHash);
         var assetsStamp = preview ? new StringBuilder(configHash) : null;
@@ -156,6 +159,7 @@ internal sealed class SiteBuild
             fingerprint.Append(key.Length).Append(':').Append(key).Append(hash);
         }
         var stamp = AtomicPublisher.Hash(Encoding.UTF8.GetBytes(fingerprint.ToString()));
+        var openApiStamp = BuildCacheStore.Key(string.Concat(site.Api.OpenApi.Select(path => hashes["api/" + path])));
         var hasMdx = sources.Any(k => k.EndsWith(".mdx", StringComparison.OrdinalIgnoreCase));
         var cacheable = request.Definition is null && site.Api.Projects.Length == 0 && !hasMdx;
         if (preview && cacheable && stamp == snapshotStamp && snapshot is not null)
@@ -181,7 +185,7 @@ internal sealed class SiteBuild
                 Interlocked.Increment(ref reused);
                 return;
             }
-            if (prior is { Fingerprint.Length: > 0 } && cacheable && savedInputs?.GetValueOrDefault(key)?.Sha256 == hashes[key]
+            if (prior is { Fingerprint.Length: > 0 } && prior.OpenApiStamp == openApiStamp && cacheable && savedInputs?.GetValueOrDefault(key)?.Sha256 == hashes[key]
                 && BuildCacheStore.Read(SnapshotPath(key), SiteJson.Default.CachedArticle) is { } cached && cached.Path == key[2..])
             {
                 restored[i] = cached;
@@ -222,6 +226,18 @@ internal sealed class SiteBuild
             stamp = "";
             cacheable = false;
         }
+        foreach (var path in site.Api.OpenApi)
+        {
+            try
+            {
+                foreach (var member in OpenApiReferenceReader.Read(Bytes("api/" + path), includeSchemas: true))
+                    active.Add(OpenApiPage.Create(member));
+            }
+            catch (Exception error) when (error is ArgumentException or JsonException or InvalidOperationException or System.Xml.XmlException)
+            {
+                throw new InvalidDataException($"{path}: LSAPI001 {error.Message}", error);
+            }
+        }
         var routes = new RouteGraph(site, active);
         if (SourceRoute is not null && definitions.Count == 0)
         {
@@ -233,13 +249,13 @@ internal sealed class SiteBuild
         var renderer = active.Any(p => p.Path.EndsWith(".mdx", StringComparison.OrdinalIgnoreCase))
             ? site.Renderer ?? mdx : null;
         if (renderer is not null)
-            renderer.Configure(basePath, active.Select((page, i) => (Path: Path.GetFullPath(page.Path, content), Entry: routes.Entries[i]))
+            renderer.Configure(basePath, active.Select(page => (Path: Path.GetFullPath(page.Path, content), Entry: routes.EntryFor(page)))
                 .ToDictionary(p => p.Path, p => p.Entry, StringComparer.Ordinal));
         await MarkdownRendering.RenderAsync(renderer, root, content,
             site.StripLeadingH1 && site.Template.DeduplicateLeadingH1, active, token);
         var pipeline = new RenderPipeline(site, routes, excerpts);
-        var structure = string.Join("\n", routes.Entries.Select((e, i) => active[i].Path + "\0" + e.Url + "\0" + e.Title));
-        var reuse = preview && cacheable && configurationHash == configHash && lastStructure == structure;
+        var structure = string.Join("\n", active.Select(page => page.Path + "\0" + routes[page].PublicPath + "\0" + page.Title));
+        var reuse = preview && site.Api.OpenApi.Length == 0 && cacheable && configurationHash == configHash && lastStructure == structure;
         var layoutStamp = BuildCacheStore.Key(structure);
         var articles = new Article[active.Count];
         Parallel.For(0, active.Count, parallel, i =>
@@ -337,12 +353,12 @@ internal sealed class SiteBuild
             if (cacheable)
                 Parallel.ForEach(articles, parallel, article =>
                 {
-                    if (!cachedArticles.ContainsKey(article.Source.Path))
+                    if (article.Source.ApiSymbols is null && !cachedArticles.ContainsKey(article.Source.Path))
                         BuildCacheStore.Write(SnapshotPath("c/" + article.Source.Path), CachedArticle.Capture(article), SiteJson.Default.CachedArticle);
                 });
             BuildCacheStore.Write(publisher!.MetadataPath,
                 new StageCacheIndex(CompilerVersion, configHash, stamps, publisher.Outputs, null, cardsStamp, null)
-                { Structure = layoutStamp, RouteStamp = routeStamp, Fingerprint = stamp }, SiteJson.Default.StageCacheIndex);
+                { Structure = layoutStamp, OpenApiStamp = openApiStamp, RouteStamp = routeStamp, Fingerprint = stamp }, SiteJson.Default.StageCacheIndex);
         }
         var result = new BuildOutput(output, basePath, files.Keys.Order(StringComparer.Ordinal).ToArray(), warnings, false,
             preview ? files : null, reused, sources.Length - reused,

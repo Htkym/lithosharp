@@ -14,6 +14,7 @@ internal sealed record FileStamp(string Path, long Size, long LastWriteUtcTicks,
 internal sealed record StageCacheIndex(string CompilerVersion, string ConfigHash, FileStamp[] Inputs, FileStamp[] Outputs,
     string? ApiStamp, string? CardsStamp, string? MdxStamp)
 {
+    public string OpenApiStamp { get; init; } = "";
     public string RouteStamp { get; init; } = "";
     public string Structure { get; init; } = "";
     public string Fingerprint { get; init; } = "";

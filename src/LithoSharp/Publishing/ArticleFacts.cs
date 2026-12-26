@@ -222,7 +222,7 @@ internal sealed class ArticleFacts(GuidePage page, RouteGraph routes) : PageRefe
                 markdown.Append('\n');
                 section.Append(' ');
                 break;
-            case "p" or "h1" or "h2" or "h3" or "h4" or "h5" or "h6" or "aside" or "blockquote" or "div":
+            case "dt" or "dd" or "p" or "h1" or "h2" or "h3" or "h4" or "h5" or "h6" or "aside" or "blockquote" or "div":
                 markdown.Append("\n\n");
                 section.Append(' ');
                 break;
