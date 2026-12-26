@@ -18,7 +18,7 @@ internal sealed record StageCacheIndex(string CompilerVersion, string ConfigHash
     public string RouteStamp { get; init; } = "";
     public string Structure { get; init; } = "";
     public string Fingerprint { get; init; } = "";
-    public string[] Dependencies { get; init; } = [];
+    public FileStamp[] Dependencies { get; init; } = [];
 }
 
 internal sealed record CachedArticle(string Path, string Title, string? Route, string Description, string Body, int FirstLine,
@@ -53,6 +53,17 @@ internal sealed record MdxStage(CachedArticle[] Pages, Dictionary<string, byte[]
 internal static class BuildCacheStore
 {
     internal static string Key(string text) => AtomicPublisher.Hash(Encoding.UTF8.GetBytes(text));
+
+    internal static bool Current(FileStamp[] dependencies, bool verifyHashes)
+    {
+        return Parallel.ForEach(dependencies, (dependency, loop) =>
+        {
+            var file = new FileInfo(dependency.Path);
+            if (!file.Exists || !dependency.Matches(file)
+                || verifyHashes && AtomicPublisher.Hash(File.ReadAllBytes(file.FullName)) != dependency.Sha256)
+                loop.Stop();
+        }).IsCompleted;
+    }
 
     internal static T? Read<T>(string path, JsonTypeInfo<T> type) where T : class
     {

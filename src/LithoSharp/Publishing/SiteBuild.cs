@@ -21,6 +21,8 @@ internal sealed class SiteBuild
         typeof(SiteBuild).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion + "/" + ContentLoader.Fingerprint;
     private BuildOutput? snapshot;
     private string? snapshotStamp;
+    private FileStamp[] previewDependencies = [];
+    private string? previewApi;
     private readonly Dictionary<string, (string Hash, GuidePage? Page)> parsed = new(StringComparer.Ordinal);
     private Dictionary<string, Article> rendered = new(StringComparer.Ordinal);
     private string? configurationHash;
@@ -161,11 +163,22 @@ internal sealed class SiteBuild
         var stamp = AtomicPublisher.Hash(Encoding.UTF8.GetBytes(fingerprint.ToString()));
         var openApiStamp = BuildCacheStore.Key(string.Concat(site.Api.OpenApi.Select(path => hashes["api/" + path])));
         var hasMdx = sources.Any(k => k.EndsWith(".mdx", StringComparison.OrdinalIgnoreCase));
-        var cacheable = request.Definition is null && site.Api.Projects.Length == 0 && !hasMdx;
-        if (preview && cacheable && stamp == snapshotStamp && snapshot is not null)
-            return snapshot with { Cached = true, ReusedPages = sources.Length, ParsedPages = 0 };
-        if (cacheable && prior?.Fingerprint == stamp && publisher!.Check(stamp) is { } previous)
-            return new(output, basePath, previous.Files.Select(f => f.Path).ToArray(), previous.Warnings, true, ReusedPages: sources.Length);
+        var cacheable = request.Definition is null && (!hasMdx || mdx is IBatchMarkdownRenderer);
+        string? ProjectStamp() => site.Api.Projects.Length == 0 ? null :
+            CompilerBridge.ProjectStamp(root, site.Api.Projects, request.NoBuild, request.VerifyHashes);
+        var apiStamp = ProjectStamp();
+        var dependencies = preview ? previewDependencies : prior?.Dependencies ?? [];
+        var mdxCurrent = !hasMdx || (preview ? snapshot is not null : prior?.MdxStamp is not null)
+            && BuildCacheStore.Current(dependencies, request.VerifyHashes);
+        var apiCurrent = apiStamp == (preview ? previewApi : prior?.ApiStamp) &&
+            (apiStamp is null || request.NoBuild || persist && CompilerBridge.ReferencesCurrent(state, apiStamp, request.VerifyHashes));
+        if (cacheable && mdxCurrent && apiCurrent)
+        {
+            if (preview && stamp == snapshotStamp && snapshot is not null)
+                return snapshot with { Cached = true, ReusedPages = sources.Length, ParsedPages = 0 };
+            if (prior?.Fingerprint == stamp && publisher!.Check(stamp) is { } previous)
+                return new(output, basePath, previous.Files.Select(f => f.Path).ToArray(), previous.Warnings, true, ReusedPages: sources.Length);
+        }
         var byName = disk.ToDictionary(f => f.Name, f => f.File.FullName, StringComparer.Ordinal);
         byte[] Bytes(string key) => inputs[key] ?? File.ReadAllBytes(byName[key]);
         var restored = new CachedArticle?[sources.Length];
@@ -185,7 +198,8 @@ internal sealed class SiteBuild
                 Interlocked.Increment(ref reused);
                 return;
             }
-            if (prior is { Fingerprint.Length: > 0 } && prior.OpenApiStamp == openApiStamp && cacheable && savedInputs?.GetValueOrDefault(key)?.Sha256 == hashes[key]
+            if (prior is { Fingerprint.Length: > 0 } && prior.OpenApiStamp == openApiStamp && cacheable && apiCurrent
+                && !key.EndsWith(".mdx", StringComparison.OrdinalIgnoreCase) && savedInputs?.GetValueOrDefault(key)?.Sha256 == hashes[key]
                 && BuildCacheStore.Read(SnapshotPath(key), SiteJson.Default.CachedArticle) is { } cached && cached.Path == key[2..])
             {
                 restored[i] = cached;
@@ -221,11 +235,14 @@ internal sealed class SiteBuild
         var cachedArticles = restored.OfType<CachedArticle>().ToDictionary(p => p.Path, StringComparer.Ordinal);
         var (excerpts, compiled) = await CompilerBridge.ExpandAsync(root, site, active, token,
             publisher is null ? null : state, Compiler, request.NoBuild, request.VerifyHashes);
-        if (compiled || !cacheable)
+        var checkedPages = compiled ? CompilerBridge.Fences(active).Select(f => f.Snippet.Path).ToHashSet(StringComparer.Ordinal) : null;
+        if (compiled)
         {
-            stamp = "";
-            cacheable = false;
+            apiStamp = ProjectStamp();
+            cacheable &= !CompilerBridge.Includes(active);
         }
+        if (!cacheable)
+            stamp = "";
         foreach (var path in site.Api.OpenApi)
         {
             try
@@ -248,15 +265,48 @@ internal sealed class SiteBuild
         }
         var renderer = active.Any(p => p.Path.EndsWith(".mdx", StringComparison.OrdinalIgnoreCase))
             ? site.Renderer ?? mdx : null;
-        if (renderer is not null)
-            renderer.Configure(basePath, active.Select(page => (Path: Path.GetFullPath(page.Path, content), Entry: routes.EntryFor(page)))
-                .ToDictionary(p => p.Path, p => p.Entry, StringComparer.Ordinal));
-        await MarkdownRendering.RenderAsync(renderer, root, content,
-            site.StripLeadingH1 && site.Template.DeduplicateLeadingH1, active, token);
-        var pipeline = new RenderPipeline(site, routes, excerpts);
         var structure = string.Join("\n", active.Select(page => page.Path + "\0" + routes[page].PublicPath + "\0" + page.Title));
-        var reuse = preview && site.Api.OpenApi.Length == 0 && cacheable && configurationHash == configHash && lastStructure == structure;
         var layoutStamp = BuildCacheStore.Key(structure);
+        string? mdxStamp = null;
+        MdxStage? stage = null;
+        string MdxPath() => Path.Combine(state, "stages", "mdx-" + mdxStamp + ".json");
+        if (renderer is not null)
+        {
+            var siblings = active.ToDictionary(page => Path.GetFullPath(page.Path, content), routes.EntryFor, StringComparer.Ordinal);
+            var signature = new StringBuilder(CompilerVersion).Append(configHash).Append(layoutStamp);
+            foreach (var page in active)
+            {
+                signature.Append('\0').Append(page.Description);
+                if (page.Path.EndsWith(".mdx", StringComparison.OrdinalIgnoreCase))
+                    signature.Append('\0').Append(hashes["c/" + page.Path]);
+            }
+            string Signature() => BuildCacheStore.Key(signature.ToString() +
+                string.Concat(dependencies.Select(file => file.Sha256)));
+            if (persist && mdxCurrent && (mdxStamp = Signature()) == prior?.MdxStamp)
+                stage = BuildCacheStore.Read(MdxPath(), SiteJson.Default.MdxStage);
+            if (stage is not null)
+            {
+                foreach (var page in stage.Pages)
+                    cachedArticles.Add(page.Path, page);
+            }
+            else
+            {
+                renderer.Configure(basePath, siblings);
+                await MarkdownRendering.RenderAsync(renderer, root, content,
+                    site.StripLeadingH1 && site.Template.DeduplicateLeadingH1, active, token);
+                if (cacheable && renderer is IBatchMarkdownRenderer batch)
+                {
+                    dependencies = batch.Inputs.OrderBy(pair => pair.Key, StringComparer.Ordinal).Select(pair =>
+                    {
+                        var file = new FileInfo(pair.Key);
+                        return new FileStamp(file.FullName, file.Length, file.LastWriteTimeUtc.Ticks, pair.Value);
+                    }).ToArray();
+                    mdxStamp = Signature();
+                }
+            }
+        }
+        var pipeline = new RenderPipeline(site, routes, excerpts);
+        var reuse = preview && !compiled && site.Api.OpenApi.Length == 0 && cacheable && configurationHash == configHash && lastStructure == structure;
         var articles = new Article[active.Count];
         Parallel.For(0, active.Count, parallel, i =>
         {
@@ -271,7 +321,7 @@ internal sealed class SiteBuild
             if (key.StartsWith("p/", StringComparison.Ordinal))
                 files.Add(key[2..], Bytes(key));
         if (renderer is not null)
-            foreach (var (name, data) in renderer.Assets)
+            foreach (var (name, data) in stage?.Assets ?? renderer.Assets)
             {
                 RouteGraph.ValidatePath(name);
                 files.Add(name, data);
@@ -353,12 +403,19 @@ internal sealed class SiteBuild
             if (cacheable)
                 Parallel.ForEach(articles, parallel, article =>
                 {
-                    if (article.Source.ApiSymbols is null && !cachedArticles.ContainsKey(article.Source.Path))
+                    if (article.Source.ApiSymbols is null && !cachedArticles.ContainsKey(article.Source.Path)
+                        && checkedPages?.Contains(article.Source.Path) != true && !article.Source.Path.EndsWith(".mdx", StringComparison.OrdinalIgnoreCase))
                         BuildCacheStore.Write(SnapshotPath("c/" + article.Source.Path), CachedArticle.Capture(article), SiteJson.Default.CachedArticle);
                 });
+            if (mdxStamp is not null && stage is null)
+            {
+                var renderedMdx = articles.Where(a => a.Source.Path.EndsWith(".mdx", StringComparison.OrdinalIgnoreCase))
+                    .Select(CachedArticle.Capture).ToArray();
+                BuildCacheStore.Write(MdxPath(), new MdxStage(renderedMdx, new(renderer!.Assets)), SiteJson.Default.MdxStage);
+            }
             BuildCacheStore.Write(publisher!.MetadataPath,
-                new StageCacheIndex(CompilerVersion, configHash, stamps, publisher.Outputs, null, cardsStamp, null)
-                { Structure = layoutStamp, OpenApiStamp = openApiStamp, RouteStamp = routeStamp, Fingerprint = stamp }, SiteJson.Default.StageCacheIndex);
+                new StageCacheIndex(CompilerVersion, configHash, stamps, publisher.Outputs, apiStamp, cardsStamp, mdxStamp)
+                { Structure = layoutStamp, Dependencies = hasMdx ? dependencies : [], OpenApiStamp = openApiStamp, RouteStamp = routeStamp, Fingerprint = stamp }, SiteJson.Default.StageCacheIndex);
         }
         var result = new BuildOutput(output, basePath, files.Keys.Order(StringComparer.Ordinal).ToArray(), warnings, false,
             preview ? files : null, reused, sources.Length - reused,
@@ -367,6 +424,8 @@ internal sealed class SiteBuild
         {
             snapshot = cacheable ? result : null;
             snapshotStamp = cacheable ? stamp : null;
+            previewDependencies = hasMdx ? dependencies : [];
+            previewApi = apiStamp;
         }
         return result;
 

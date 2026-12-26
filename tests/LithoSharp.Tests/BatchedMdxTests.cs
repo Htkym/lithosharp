@@ -6,6 +6,34 @@ namespace LithoSharp.Tests;
 public sealed class BatchedMdxTests
 {
     [Test]
+    public async Task DiskBuildReusesMdxUntilAnImportedPartialChanges()
+    {
+        using var workspace = new TemporaryWorkspace();
+        var config = Path.Combine(workspace.Root, "lithosharp.json");
+        File.WriteAllText(config, "{}");
+        var content = Directory.CreateDirectory(Path.Combine(workspace.Root, "content")).FullName;
+        var partial = Path.Combine(content, "_Part.mdx");
+        var guide = Path.Combine(content, "guide.md");
+        File.WriteAllText(partial, "Original");
+        File.WriteAllText(guide, "# Guide");
+        File.WriteAllText(Path.Combine(content, "example.mdx"), "import Part from './_Part.mdx'\n\n<Part />");
+        var calls = 0;
+        await using var renderer = new MdxRenderer(Worker()) { ObserveWorker = (_, _) => calls++ };
+        Task<BuildOutput> Build() => new SiteBuild(mdx: renderer).RunAsync(new(config), default);
+        var build = await Build();
+        await Assert.That((await Build()).Cached).IsTrue();
+        File.AppendAllText(guide, "\n\nText only.");
+        await Assert.That((await Build()).Cached).IsFalse();
+        await Assert.That(calls).IsEqualTo(1);
+        var path = Path.Combine(build.Directory, "example.html");
+        await Assert.That(File.ReadAllText(path)).Contains("Original");
+        File.WriteAllText(partial, "Updated content");
+        await Assert.That((await Build()).Cached).IsFalse();
+        await Assert.That(calls).IsEqualTo(2);
+        await Assert.That(File.ReadAllText(path)).Contains("Updated content");
+    }
+
+    [Test]
     public async Task MixedGuideKeepsPerPageRoutesAndHeadingsInOneWorker()
     {
         using var workspace = new TemporaryWorkspace();

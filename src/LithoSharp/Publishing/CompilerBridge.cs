@@ -23,7 +23,7 @@ internal static partial class CompilerBridge
 {
     internal static bool Includes(IEnumerable<GuidePage> pages) => Fences(pages).Any(f => f.Snippet.File is not null);
 
-    private static IEnumerable<(MarkdownCodeNode Node, VerifySnippet Snippet)> Fences(IEnumerable<GuidePage> pages)
+    internal static IEnumerable<(MarkdownCodeNode Node, VerifySnippet Snippet)> Fences(IEnumerable<GuidePage> pages)
     {
         foreach (var page in pages)
         {
