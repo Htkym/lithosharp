@@ -67,7 +67,7 @@ if (!$SkipPack) {
     if ($IsWindows) {
         # VSCE invokes npm through cmd.exe, which cannot retain an oversized PATH.
         $toolDirectories = @((Split-Path -Parent $nodePath), (Join-Path $env:SystemRoot 'System32'), $env:SystemRoot)
-        foreach ($name in @('dotnet', 'git', 'pwsh')) {
+        foreach ($name in @('npm.cmd', 'dotnet', 'git', 'pwsh')) {
             $resolved = Get-Command $name -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
             if ($resolved) { $toolDirectories += Split-Path -Parent $resolved.Source }
         }

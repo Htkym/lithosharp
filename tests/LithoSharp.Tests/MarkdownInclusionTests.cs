@@ -3,6 +3,7 @@ using LithoSharp.Content;
 using LithoSharp.Content.Compilation;
 using LithoSharp.Pages;
 using LithoSharp.Routing;
+using LithoSharp.Testing;
 
 namespace LithoSharp.Tests;
 
@@ -109,7 +110,8 @@ public sealed class MarkdownInclusionTests
         {
             var pages = collection.ToPages(entry => entry.Body, DateTimeOffset.UnixEpoch);
             await new DocsSite { OutputDir = output, Pages = pages.ToArray() }.BuildAsync(project.Root);
-            return await File.ReadAllTextAsync(Path.Combine(output, "entry.html"));
+            using var document = SiteTestDocument.Parse(await File.ReadAllTextAsync(Path.Combine(output, "entry.html")));
+            return document.Snapshot.Query("pre > code.language-csharp")!.TextContent;
         }
         await WriteAsync(workspace.Root, "entry.md", """
             ---
