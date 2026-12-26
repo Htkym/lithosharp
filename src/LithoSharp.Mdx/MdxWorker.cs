@@ -68,8 +68,8 @@ internal sealed class MdxWorker(MdxOptions options, bool render = false) : IAsyn
                 workerId = Guid.NewGuid();
                 lifecycle.Write(WatchLifecycleEvent.WorkerStarted, startReason, workerId: workerId);
                 Starts++;
-                outputDrain = ChildProcess.CreateOutputDrain();
-                stderrTask = DrainErrorsAsync(process.StandardError, outputDrain?.Token ?? CancellationToken.None);
+                outputDrain = new CancellationTokenSource();
+                stderrTask = DrainErrorsAsync(process.StandardError, outputDrain.Token);
                 var ready = await ReadMessageAsync(timeout.Token).ConfigureAwait(false);
                 if (ready.GetProperty("protocol").GetInt32() != 1 || ready.GetProperty("type").GetString() != "ready"
                     || ready.GetProperty("node").GetString() != "24.13.0" || ready.GetProperty("mdx").GetString() != "3.1.1"
