@@ -186,7 +186,7 @@ export async function selectProjectHandler(deps: {
   return { candidate, cli: resolved.command.command.join(' '), version };
 }
 
-export function activate(context: vscode.ExtensionContext): void {
+export function activate(context: vscode.ExtensionContext): Promise<void> {
   const output = vscode.window.createOutputChannel('LithoSharp');
   const status = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 100);
   status.command = 'lithosharp.showStatus';
@@ -1410,8 +1410,9 @@ export function activate(context: vscode.ExtensionContext): void {
       await previews.openExternal(editor.document.uri.fsPath, keyOf(selected));
     }),
   );
-  void refresh();
+  const initialProjects = refresh();
   openExistingDocuments();
+  return initialProjects;
 }
 
 export function deactivate(): void {

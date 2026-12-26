@@ -150,6 +150,23 @@ test('untrusted build and serve commands never execute', async () => {
   }
 });
 
+test('MCP discovery sees distinct same-name projects when extension activation completes', async () => {
+  const fake = createFakeVscode();
+  fake.folders = [folder(fixturePath('multi'), 'suite')];
+  fake.isTrusted = true;
+  fake.settings['cliPath'] = process.execPath;
+  const subscriptions: { dispose(): void }[] = [];
+  try {
+    await loadExtension(fake).activate({ subscriptions } as never);
+    const provider = fake.mcpProviders.get('lithosharp')!;
+    const servers = await provider.provideMcpServerDefinitions({ isCancellationRequested: false });
+    assert.equal(new Set(servers.map(server => server.label)).size, 2);
+    assert.deepEqual(servers.map(server => server.args), ['a', 'b'].map(name => ['mcp', fixturePath('multi', name, 'site.csproj')]));
+  } finally {
+    for (const subscription of subscriptions) subscription.dispose();
+  }
+});
+
 test('MCP registration and configuration follow workspace trust and detected projects', async () => {
   const fake = createFakeVscode();
   const root = fixturePath('single');

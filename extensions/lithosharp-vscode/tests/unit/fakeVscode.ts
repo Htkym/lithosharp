@@ -30,7 +30,7 @@ export interface FakeVscode {
   lines: string[];
   commands: Map<string, (...args: unknown[]) => Promise<unknown>>;
   mcpProviders: Map<string, { provideMcpServerDefinitions(token: { isCancellationRequested: boolean }):
-    Promise<{ command: string; args: string[] }[]> }>;
+    Promise<{ label: string; command: string; args: string[] }[]> }>;
   clipboard: string;
   editorProviders: Map<string, unknown>;
   window: {
