@@ -21,7 +21,8 @@ internal sealed class McpHost(string root, string? project, IProjectSite? factor
         var target = Path.GetFullPath(options.Project ?? ".");
         var root = Directory.Exists(target) ? target : Path.GetDirectoryName(target)!;
         var project = Directory.Exists(target) ? Path.Combine(root, "lithosharp.json") : target;
-        if (Directory.Exists(target) && File.Exists(Path.Combine(root, "llms-index.json")) && !File.Exists(project))
+        if (Directory.Exists(target) && File.Exists(Path.Combine(root, "llms-index.json")) &&
+            (File.Exists(Path.Combine(root, "search-index.json")) || !File.Exists(project)))
             project = null;
         else if (!File.Exists(project) || factory is null && !string.Equals(Path.GetFileName(project), "lithosharp.json", StringComparison.OrdinalIgnoreCase))
             throw new CliUsageException("Specify a LithoSharp project or a built directory containing llms-index.json.");

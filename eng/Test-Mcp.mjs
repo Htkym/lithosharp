@@ -146,6 +146,7 @@ try {
   put('content/intro.md', '---\nsharpdeps:\n  symbols:\n    - "T:Demo.Widget"\n    - "O:GET /v1/items"\n---\n# Intro\n\nStart here.\n\n## レイアウトを作る {#layout}\n\n新規作成します。\n\n### Save\n\nNested text.\n\n## Next\n\nOther steps.');
   for (let i = 0; i < 101; i++) put('content/guide' + i + '.md', '# Guide ' + i + '\n\n## Overview\n\nOrdinary text.');
   run(['build', root]);
+  put('dist/lithosharp.json', '{');
   skills(dist, false);
   const [hits, intro, part, type, method, operation, schema, disabled, invalid, budget, symbolHits, overload] =
     session(dist, true, '2025-06-18', [
