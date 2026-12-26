@@ -349,7 +349,7 @@ try {
     Assert-True (@($capabilities.contracts).Count -eq 5) 'Capability report did not list the five stable contracts.'
     $capabilityNames = @($capabilities.capabilities | ForEach-Object name)
     Assert-True (@($capabilityNames | Sort-Object -Unique).Count -eq $capabilityNames.Count) 'Capability report duplicated a capability name.'
-    foreach ($required in @('document-inspection', 'versioned-snapshot', 'serve-shutdown', 'source-route-lookup', 'csharp-reference-rename', 'proofreading', 'open-knowledge-format', 'publication-compatibility', 'preflight-static-inputs', 'preflight-trusted-catalog')) {
+    foreach ($required in @('document-inspection', 'versioned-snapshot', 'serve-shutdown', 'source-route-lookup', 'mcp-stdio', 'openapi-reference', 'translation-verification', 'api-diff', 'test-examples', 'incremental-stage-cache', 'csharp-reference-rename', 'proofreading', 'open-knowledge-format', 'publication-compatibility', 'preflight-static-inputs', 'preflight-trusted-catalog')) {
         Assert-True ($capabilityNames -contains $required) "Capability report omitted '$required'."
     }
     foreach ($name in @('preflight-static-inputs', 'preflight-trusted-catalog')) {

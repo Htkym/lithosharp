@@ -16,7 +16,9 @@ public sealed class ToolingCapabilitiesTests
     public async Task CatalogIsClassified()
     {
         await Assert.That(ToolingCapabilities.All.Select(capability => capability.Name)).IsEquivalentTo(
-            ["document-inspection", "versioned-snapshot", "serve-shutdown", "source-route-lookup"]);
+            ["document-inspection", "versioned-snapshot", "serve-shutdown", "source-route-lookup",
+             "mcp-stdio", "openapi-reference", "translation-verification",
+             "api-diff", "test-examples", "incremental-stage-cache"]);
 
         foreach (var capability in ToolingCapabilities.All)
         {

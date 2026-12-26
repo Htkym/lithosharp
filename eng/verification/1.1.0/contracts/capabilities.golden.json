@@ -88,6 +88,60 @@
       "scope": [
         "project-resolution"
       ]
+    },
+    {
+      "name": "mcp-stdio",
+      "maturity": "Stable",
+      "schemaVersion": "1.0",
+      "description": "Search local documentation and inspect API symbols over MCP stdio. Compilation requires explicit opt-in.",
+      "scope": [
+        "mcp"
+      ]
+    },
+    {
+      "name": "openapi-reference",
+      "maturity": "Stable",
+      "schemaVersion": "1.0",
+      "description": "Generate reference pages from bundled OpenAPI 3 JSON files.",
+      "scope": [
+        "api.openapi"
+      ]
+    },
+    {
+      "name": "translation-verification",
+      "maturity": "Stable",
+      "schemaVersion": "1.0",
+      "description": "Check source and translation revisions, headings, code fences and symbol sets.",
+      "scope": [
+        "translation"
+      ]
+    },
+    {
+      "name": "api-diff",
+      "maturity": "Stable",
+      "schemaVersion": "1.0",
+      "description": "Compare API contracts and list affected guides and examples.",
+      "scope": [
+        "api-diff"
+      ]
+    },
+    {
+      "name": "test-examples",
+      "maturity": "Stable",
+      "schemaVersion": "1.0",
+      "description": "Run explicitly selected code examples and tests in child processes.",
+      "scope": [
+        "test-examples"
+      ]
+    },
+    {
+      "name": "incremental-stage-cache",
+      "maturity": "Stable",
+      "schemaVersion": "1.0",
+      "description": "Reuse unchanged articles, API references, MDX and social cards across builds.",
+      "scope": [
+        "build"
+      ]
     }
   ],
   "error": null

@@ -103,5 +103,7 @@ if ($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath (Join-Path $site 'dist/welc
 }
 & $tool verify-dist -o (Join-Path $site 'dist') --base-url https://example.com/
 if ($LASTEXITCODE) { throw 'Native CLI failed to run the managed distribution verifier.' }
+& node (Join-Path $PSScriptRoot 'Test-Mcp.mjs') $tool
+if ($LASTEXITCODE) { throw 'Native CLI failed the MCP stdio checks.' }
 Copy-Item -LiteralPath $archive -Destination $zip
 Get-FileHash -LiteralPath $zip -Algorithm SHA256
