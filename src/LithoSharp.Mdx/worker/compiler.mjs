@@ -567,6 +567,9 @@ export async function compileSite(request, workMetrics = {}, {render = false} = 
     const resolvedBrowser = file => browserExports.has(file) ? {path: browserExports.get(file), external: true} : {path: file};
     return {name: 'lithosharp-mdx', setup(builder) {
       const stableWorkerPaths = platform === 'browser' && builder.initialOptions.splitting;
+      if (platform === 'node') builder.onResolve({filter: /^mermaid$/}, args =>
+        args.kind === 'dynamic-import' && args.importer === path.join(directory, 'runtime', 'components.mjs')
+          ? {path: args.path, external: true} : undefined);
       if (browserExports.size) builder.onResolve({filter: /.*/}, args => [...browserExports.values()].includes(args.path) ? {path: args.path, external: true} : undefined);
       if (browserExports.size) builder.onResolve({filter: /^(?:\.|\/|[A-Za-z]:[\\/])/}, args => {
         const file = path.resolve(args.resolveDir, args.path);
