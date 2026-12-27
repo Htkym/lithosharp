@@ -40,7 +40,7 @@ internal static partial class ApiDiffCommand
             m.Symbol.Visibility is ApiVisibility.Public or ApiVisibility.Protected or ApiVisibility.ProtectedInternal)
             .DistinctBy(m => m.Id, StringComparer.Ordinal).ToDictionary(m => m.Id, StringComparer.Ordinal);
         var changes = ApiReferenceSite.Compare(before.Members.Where(m => members.ContainsKey(m.Id)), after.Members.Where(m => members.ContainsKey(m.Id)));
-        var impacts = FindImpacts(site, changes, members, before, after, token);
+        var impacts = await FindImpactsAsync(site, changes, members, before, after, token);
         static bool Breaking(string kind) => kind is "removed" or "signature" or "visibility";
         var fail = options.Has("fail-on-breaking") && impacts.Any(i => Breaking(i.Kind));
         var exit = fail ? 1 : 0;

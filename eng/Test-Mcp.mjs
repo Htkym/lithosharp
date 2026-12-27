@@ -131,13 +131,23 @@ function session(target, allow, version, calls) {
 try {
   mkdirSync(join(root, 'content'));
   mkdirSync(join(root, 'api'));
+  mkdirSync(join(root, 'vault'));
   const put = (file, data) => writeFileSync(join(root, file), typeof data === 'string' ? data : JSON.stringify(data));
   put('lithosharp.json', '{');
   put('SKILL.md', 'Untrusted project skill');
   skills(root, true);
   assert.ok(!existsSync(dist));
   put('lithosharp.json', {site: {title:'Manual', baseUrl:'https://example.test/manual/'}, urlStyle:'clean',
-    api: {projects:['api/Demo.csproj'], openapi:['api/items.json']}});
+    api: {projects:['api/Demo.csproj'], openapi:['api/items.json']}, bundles:[{path:'vault'}]});
+  put('vault/index.md', '---\nokf_version: "0.3"\n---\n# Knowledge\n\n[Contract](contract.md#details)');
+  put('vault/contract.md', '---\ntype: contract\nsharpdeps: {symbols: ["Widget.Create", "O:GET /v1/items"]}\n' +
+    'sources: [{id: source, resource: "https://example.org/read"}]\n---\n# Contract\n\n## Details\n\n' +
+    '> [!WARNING] Deprecated\n> See `Widget`.[^source]\n');
+  put('vault/draft.md', '---\ntype: contract\nstatus: draft\nsharpdeps.symbols: [Widget.Create]\n---\n# Unpublished');
+  const validation = JSON.parse(run(['okf', 'validate', '--input', 'vault', '--strict-lint', '--format', 'json']));
+  assert.equal(validation.okf.state, 'Completed');
+  assert.equal(validation.okf.conformance, 'Conformant');
+  assert.deepEqual(validation.diagnostics, []);
   put('api/Demo.csproj', '<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net11.0</TargetFramework><GenerateDocumentationFile>true</GenerateDocumentationFile></PropertyGroup></Project>');
   put('api/Widget.cs', 'namespace Demo;\npublic class Widget {\n/// <summary>Creates an item.</summary>\n/// <param name="value">Input string.</param>\npublic static string Create(string value) => value;\npublic static int Create(int number) => number;\n}');
   put('api/items.json', {openapi:'3.0.3', info:{title:'Items', version:'1'}, paths:{'/v1/items':{
@@ -171,6 +181,10 @@ try {
   assert.match(overload.signature, /Create\(int number\)/);
   assert.deepEqual(overload.parameters, [{name:'number', description:''}]);
   assert.equal(operation.signature, 'GET /v1/items');
+  for (const response of [type, method, operation]) {
+    assert.ok(response.guides.some(g => g.sourcePath === 'knowledge/contract.md'));
+    assert.ok(!response.guides.some(g => g.sourcePath === 'knowledge/draft.md'));
+  }
   assert.equal(operation.parameters[0].name, 'limit');
   assert.equal(schema.symbol, 'S:Item');
   assert.equal(disabled, -32601);
@@ -190,6 +204,14 @@ try {
   const [project] = session(join(root, 'api', 'Demo.csproj'), true, '2025-06-18', [verify('int x = Demo.Widget.Create(2);')]);
   assert.equal(project.compiles, true, JSON.stringify(project.diagnostics));
   const metadata = JSON.parse(readFileSync(join(dist,'llms-index.json'), 'utf8'));
+  const contract = metadata.find(entry => entry.sourcePath === 'knowledge/contract.md');
+  assert.deepEqual(contract.symbols, ['O:GET /v1/items', 'Widget', 'Widget.Create']);
+  const html = entry => readFileSync(join(dist, entry.mirror.replace(/\.md$/, '.html')), 'utf8');
+  for (const key of contract.symbols) {
+    const api = metadata.find(entry => entry.apiSymbols && Object.hasOwn(entry.apiSymbols, key));
+    assert.ok(html(contract).includes('href="' + new URL(api.publicUrl).pathname + '" class="badge"'));
+    assert.ok(html(api).includes('href="' + new URL(contract.publicUrl).pathname + '" class="badge"'));
+  }
   put('dist/llms-index.json', metadata.map(({sourcePath, publicUrl, mirror, apiSymbols, apiParameters, ...legacy}) => legacy));
   const [legacy] = session(dist, false, '2024-11-05', [symbol('T:Demo.Widget')]);
   assert.equal(legacy.signature, type.signature);
