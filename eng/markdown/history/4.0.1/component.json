@@ -1,0 +1,19 @@
+{
+  "packageId": "Syntamark",
+  "componentVersion": "4.0.1",
+  "fileName": "Syntamark.4.0.1.nupkg",
+  "byteLength": 527497,
+  "sha256": "d07b62298ebc5296232904454591b9f2a7ad85a143c6be69cd5340e501f39da8",
+  "assemblySha256": {
+    "net10.0": "b067019848adb7ebc22fa580ac241fdc68475223844e9f9a6d8b512e95ea260b",
+    "net11.0": "5259097696877c6bf0d9764303a414eed4d6108e86b858f49bdb6619a5c96ae3",
+    "netstandard2.0": "6ded22a0fc1b519b9a0d4a2d6be92664b1ead3b7f43d182dc568338726475888"
+  },
+  "sourceRepository": "https://github.com/Htkym/syntamark",
+  "sourceCommit": "e7146561a5e7bbcbb110e6bef3cd26b910257728",
+  "producerRunId": 50696475026,
+  "producerArtifactId": 17394905629,
+  "producerArtifactSha256": "b089aa19d415319bf6b88d60636dca6a90c5440f2cdd5c5039ac2d92d3086212",
+  "publishRunId": 50696736569,
+  "releaseSha256": "0439404d20b59957cd07ec8d52b5ee167f537a86eaca2fab751e7d8935cff1cd"
+}

@@ -9,7 +9,7 @@ on:
         type: boolean
         default: false
       baseline:
-        description: Optional full baseline commit SHA (default released 6.0.0)
+        description: Optional full baseline commit SHA (default released 6.1.0)
         required: false
         type: string
   pull_request:
@@ -25,11 +25,11 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  LITHOSHARP_CANDIDATE_VERSION: ${{ format('6.1.0-ci.{0}', github.run_id) }}
+  LITHOSHARP_CANDIDATE_VERSION: ${{ format('6.2.0-ci.{0}', github.run_id) }}
   LITHOSHARP_BASELINE_VERSION: '1.1.0'
-  LITHOSHARP_PREVIOUS_STABLE_VERSION: '6.0.0'
+  LITHOSHARP_PREVIOUS_STABLE_VERSION: '6.1.0'
   LITHOSHARP_PREVIOUS_MAJOR_VERSION: '5.0.0'
-  LITHOSHARP_CURRENT_STABLE_VERSION: '6.0.0'
+  LITHOSHARP_CURRENT_STABLE_VERSION: '6.1.0'
 
 jobs:
   site-generation-comparison:
