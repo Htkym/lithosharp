@@ -1,9 +1,13 @@
 ---
-title: LithoSharp 6.1 への移行
-supported_version: "6.1"
+title: LithoSharp 6.2 への移行
+supported_version: "6.2"
 ---
 
 CLI とサイトが使用するパッケージをまとめて更新します。以前の公開 URL とアンカーの比較が済むまでは、新しいディレクトリに出力してください。
+
+## バージョン 6.1 から更新する
+
+[6.2 への移行手順](/reference/ja/migration-6.2/)に沿ってパッケージを更新します。既存の OKF バンドルから取り込む場合は、[公開するノートの範囲](knowledge.md)を確認してください。
 
 ## バージョン 6.0 から更新する
 
@@ -23,7 +27,7 @@ CLI とサイトが使用するパッケージをまとめて更新します。�
 
 ## 4.x から更新する
 
-SDK と描画処理の変更は [5.0 への移行手順](/reference/ja/migration-5.0/)で確認してください。6.0 では [Syntamark 4.0.1](/reference/ja/syntamark-contracts/) を使います。移行後に見出しの ID と脚注のリンクを確認してください。
+SDK と描画処理の変更は [5.0 への移行手順](/reference/ja/migration-5.0/)で確認してください。6.2 では [Syntamark 4.0.2](/reference/ja/syntamark-contracts/) を使います。移行後に見出しの ID と脚注のリンクを確認してください。
 
 ## 3.x から更新する
 

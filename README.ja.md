@@ -9,7 +9,7 @@ LithoSharp は Markdown、.NET プロジェクト、OpenAPI 3 から検索でき
 
 **MCP と Skills over MCP に標準対応しています。** 生成した `dist/` を指定すると、AI アシスタントが手元のドキュメントを検索し、該当する節を出典リンク付きで引用したり、API のシグネチャを調べたりできます。CLI には検索手順をまとめた `lithosharp-query` スキルが付属します。サイトを公開する前でも検索できます。
 
-このガイドの対象は **LithoSharp 6.1.0** と **Syntamark 4.0.1** です。[インストール手順](docs/distribution.ja.md)と、[6.0 からの更新手順](docs/migration-6.1.ja.md)、[5.x からの移行手順](docs/migration-6.0.ja.md)を用意しています。
+このガイドの対象は **LithoSharp 6.2.0** と **Syntamark 4.0.2** です。[インストール手順](docs/distribution.ja.md)と、[6.1 からの更新手順](docs/migration-6.2.ja.md)、[6.0 からの更新手順](docs/migration-6.1.ja.md)、[5.x からの移行手順](docs/migration-6.0.ja.md)を用意しています。
 
 | 目的 | 参照先 |
 | --- | --- |
@@ -17,13 +17,14 @@ LithoSharp は Markdown、.NET プロジェクト、OpenAPI 3 から検索でき
 | .NET API リファレンスを生成し、C# のコード例をコンパイルする | [`api.projects` と `csharp verify`](docs/code-example-verification.ja.md) |
 | VS Code でリンク切れを調べ、編集結果を確認する | [言語サーバー](docs/language-server.ja.md)・[診断コード](docs/diagnostics.ja.md) |
 | AI アシスタントで手元のガイドを検索する | [MCP、Skills over MCP と Markdown 版](docs/agent-ready.ja.md)・[JSON 索引の各項目](docs/agent-ready-metadata.ja.md) |
+| 設計ノートと .NET API の間を行き来する | [OKF、SharpDeps、LithoSharp の使い方](docs/knowledge-network.ja.md) |
 
 ## ガイドを公開する
 
 Markdown のサイトにはネイティブ版の `lithosharp` を使えます。ここでは .NET 10 または 11 の SDK で、作業ディレクトリに .NET ツールをインストールします。
 
 ```sh
-dotnet tool install LithoSharp.Tool --version 6.1.0 --tool-path .tools
+dotnet tool install LithoSharp.Tool --version 6.2.0 --tool-path .tools
 .tools/lithosharp init Guide
 .tools/lithosharp build Guide
 .tools/lithosharp serve Guide --port 4317
@@ -105,6 +106,8 @@ OpenAPI 3 の JSON があれば、`"api": { "openapi": ["spec/store.json"] }` �
 たとえば「公開中のサイトを置き換えずに検証するには」と尋ねられたら、索引から [CLIとサイトファクトリ](https://htkym.github.io/lithosharp/reference/ja/cli/index.md)を選び、`url` の本文で `build MyDocs --dry-run` を探します。回答にガイド名と該当の節を添えると、読者が手順を確認できます。索引の `bytes` と `estimatedTokens` を使えば、全文を収めた `llms-full.txt` を読み込む前に必要なページを絞れます。
 
 自分のサイトでも既定で同じファイルが生成されます。公開前に Markdown 版の内容を確認し、不要なら `"agentReady": false` を指定してください。
+
+knowledge-compiler などで管理する OKF バンドルを `bundles` に指定すると、ノートと .NET API の間に相互リンクが付きます。[設計ノートと .NET API をつなぐ](docs/knowledge-network.ja.md)では、SharpDeps で変更の影響を調べ、選んだノートだけを公開する手順を説明します。
 
 設定に `"okf": true` を加えると、OKF 0.3 の知識バンドルも出力します。既存の [Open Knowledge Format バンドル](docs/open-knowledge-format.ja.md)を読み込む場合は、ルートの `index.md` に `okf_version: "0.2"` または `okf_version: "0.3"` と書きます。公開前に補助ファイルの内容と公開条件を確認してください。
 

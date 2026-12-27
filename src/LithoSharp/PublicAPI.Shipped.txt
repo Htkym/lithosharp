@@ -201,6 +201,8 @@ LithoSharp.DocsSite.Assets.init -> void
 LithoSharp.DocsSite.Blog.get -> bool
 LithoSharp.DocsSite.Blog.set -> void
 LithoSharp.DocsSite.BuildAsync(string! projectDirectory, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<string!>!>!
+LithoSharp.DocsSite.Bundles.get -> LithoSharp.OpenKnowledgeBundleMount![]!
+LithoSharp.DocsSite.Bundles.set -> void
 LithoSharp.DocsSite.Cards.get -> LithoSharp.SocialCards?
 LithoSharp.DocsSite.Cards.set -> void
 LithoSharp.DocsSite.Component.get -> System.Func<string!, System.Collections.Generic.IReadOnlyDictionary<string!, object?>!, LithoSharp.HtmlNode!>?
@@ -257,6 +259,8 @@ LithoSharp.DocsSiteTemplate.ShowTopicCards.set -> void
 LithoSharp.GuideSource
 LithoSharp.GuideSource.AnchorAliases.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
 LithoSharp.GuideSource.AnchorAliases.init -> void
+LithoSharp.GuideSource.Description.get -> string?
+LithoSharp.GuideSource.Description.init -> void
 LithoSharp.GuideSource.GuideSource(string! Path, string! Markdown) -> void
 LithoSharp.GuideSource.Language.get -> string?
 LithoSharp.GuideSource.Language.init -> void
@@ -264,6 +268,8 @@ LithoSharp.GuideSource.Markdown.get -> string!
 LithoSharp.GuideSource.Path.get -> string!
 LithoSharp.GuideSource.Route.get -> string?
 LithoSharp.GuideSource.Route.init -> void
+LithoSharp.GuideSource.Symbols.get -> System.Collections.Generic.IReadOnlyList<string!>!
+LithoSharp.GuideSource.Symbols.init -> void
 LithoSharp.GuideSource.Title.get -> string?
 LithoSharp.GuideSource.Title.init -> void
 LithoSharp.Html
@@ -297,6 +303,28 @@ LithoSharp.NavigationEntry.Group.get -> string!
 LithoSharp.NavigationEntry.NavigationEntry(string! Url, string! Title, string! Group) -> void
 LithoSharp.NavigationEntry.Title.get -> string!
 LithoSharp.NavigationEntry.Url.get -> string!
+LithoSharp.OpenKnowledgeBundleMount
+LithoSharp.OpenKnowledgeBundleMount.OpenKnowledgeBundleMount() -> void
+LithoSharp.OpenKnowledgeBundleMount.Path.get -> string!
+LithoSharp.OpenKnowledgeBundleMount.Path.set -> void
+LithoSharp.OpenKnowledgePublishOptions
+LithoSharp.OpenKnowledgePublishOptions.ExcludePaths.get -> string![]!
+LithoSharp.OpenKnowledgePublishOptions.ExcludePaths.set -> void
+LithoSharp.OpenKnowledgePublishOptions.ExcludeTypes.get -> string![]!
+LithoSharp.OpenKnowledgePublishOptions.ExcludeTypes.set -> void
+LithoSharp.OpenKnowledgePublishOptions.IncludeAuxiliary.get -> bool
+LithoSharp.OpenKnowledgePublishOptions.IncludeAuxiliary.set -> void
+LithoSharp.OpenKnowledgePublishOptions.IncludeDeprecated.get -> bool
+LithoSharp.OpenKnowledgePublishOptions.IncludeDeprecated.set -> void
+LithoSharp.OpenKnowledgePublishOptions.IncludeDrafts.get -> bool
+LithoSharp.OpenKnowledgePublishOptions.IncludeDrafts.set -> void
+LithoSharp.OpenKnowledgePublishOptions.IncludeLogs.get -> bool
+LithoSharp.OpenKnowledgePublishOptions.IncludeLogs.set -> void
+LithoSharp.OpenKnowledgePublishOptions.IncludePaths.get -> string![]!
+LithoSharp.OpenKnowledgePublishOptions.IncludePaths.set -> void
+LithoSharp.OpenKnowledgePublishOptions.OpenKnowledgePublishOptions() -> void
+LithoSharp.OpenKnowledgePublishOptions.RoutePrefix.get -> string!
+LithoSharp.OpenKnowledgePublishOptions.RoutePrefix.set -> void
 LithoSharp.Pages.PageId
 LithoSharp.Pages.PageId.Equals(LithoSharp.Pages.PageId? other) -> bool
 LithoSharp.Pages.PageId.PageId(string! value) -> void
@@ -375,6 +403,7 @@ static LithoSharp.Content.MarkdownContentCollectionLoader<TFrontMatter>.FromCata
 static LithoSharp.Content.SlugHelper.ToSlug(string! value) -> string!
 static LithoSharp.Content.StaticSiteManifest.Create(LithoSharp.Content.StaticContentCatalog! catalog, string! sourceFingerprint) -> LithoSharp.Content.StaticSiteManifest!
 static LithoSharp.Content.StaticSiteManifest.Open(LithoSharp.Content.StaticContentCatalog! catalog, System.Func<string!, LithoSharp.SiteUrl!>? resolver = null) -> LithoSharp.Content.StaticSiteManifest!
+static LithoSharp.DocsSite.FromOpenKnowledgeAsync(string! inputDirectory, LithoSharp.Configuration.SiteSettings! site, LithoSharp.OpenKnowledgePublishOptions! options, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<LithoSharp.DocsSite!>!
 static LithoSharp.DocsSite.FromOpenKnowledgeAsync(string! inputDirectory, LithoSharp.Configuration.SiteSettings! site, System.DateTimeOffset? asOf = null, bool includeDrafts = true, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<LithoSharp.DocsSite!>!
 static LithoSharp.Html.Encode(string? value) -> string!
 static LithoSharp.Html.UnsafeRaw(string! html) -> LithoSharp.IHtmlContent!

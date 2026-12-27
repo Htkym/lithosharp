@@ -4,30 +4,30 @@
     "net11.0": {
       "LithoSharp": {
         "type": "Direct",
-        "requested": "[6.0.0, )",
-        "resolved": "6.0.0",
-        "contentHash": "PnMoz8EtyXrmNw5A5m+jeHpp1GuXmKONvZ8XweJyFhQfu3wQqfK0KNh40ZCsknGgQT8JKvTgWTxH1B8Ii4qW1A==",
+        "requested": "[6.2.0, )",
+        "resolved": "6.2.0",
+        "contentHash": "rKjsYQnfsjPlDY7Vvn6njjxxIPUPLBJ6azC13O9QijZpbBU8pYPIhtYOU6jZSm7i5JdoRMtCgnWpvAFTHdM3Yg==",
         "dependencies": {
           "AngleSharp": "[1.11.2]",
-          "Syntamark": "[4.0.1]"
+          "Syntamark": "[4.0.2]"
         }
       },
       "LithoSharp.Mdx": {
         "type": "Direct",
-        "requested": "[6.0.0, )",
-        "resolved": "6.0.0",
-        "contentHash": "AadK52DIWpWL/6aDI69qOMdpRuzdQzA5YmGMkPg/IxAJN3JeepfPhUjBqtmbpGnxdROe+muOgyMuotZifNCUFg==",
+        "requested": "[6.2.0, )",
+        "resolved": "6.2.0",
+        "contentHash": "l7nnC2DBvns7z4lXi1C23sBa9UfL5UEbxm+cm5yUQ2fKS4dIju1QS5u7cm93GvPM4+AZ0KsuEpwpsxOpBvJ4LQ==",
         "dependencies": {
-          "LithoSharp": "6.0.0"
+          "LithoSharp": "6.2.0"
         }
       },
       "LithoSharp.Testing": {
         "type": "Direct",
-        "requested": "[6.0.0, )",
-        "resolved": "6.0.0",
-        "contentHash": "rniipT2EfxTGext1VCRdJhLt9UdSrs3yE2ei86NgzpI9ajMIArg/tuF3uf3v56WmJA/3SHLlIrHHNxgMkFofrw==",
+        "requested": "[6.2.0, )",
+        "resolved": "6.2.0",
+        "contentHash": "lOaWjtXfuIJRwwbCxF9EqT8j9aU7Zl5MYEotvqJY+ikrCrNTCOgbckiVv98q4FL/oUBQ2iQRQEaenCsuZlOorA==",
         "dependencies": {
-          "LithoSharp": "6.0.0"
+          "LithoSharp": "6.2.0"
         }
       },
       "Microsoft.CodeAnalysis.CSharp": {
@@ -60,8 +60,8 @@
       },
       "Syntamark": {
         "type": "Transitive",
-        "resolved": "4.0.1",
-        "contentHash": "dMashh+TX6fspQI9FBIGQmYiu+HYHzqXgPn/pLynqMpLaLAFvba3LOMSWRg+1JuhnzKOEMRp7cyfBkCH6EXDpA=="
+        "resolved": "4.0.2",
+        "contentHash": "2bSJ+XLrHL9kg8KYhMC5z5kHK+M0PfcVH3sLIEgRpc3WRfvrkX014fl628lfHPDGl+f9Y5x2d3CqT7fMrkbNMw=="
       }
     }
   }

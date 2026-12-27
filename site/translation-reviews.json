@@ -5,68 +5,68 @@
   "reviews": [
     {
       "id": "api",
-      "sourceSha256": "1b523992467cd14a07c3b55f76d3476676c7c4b685bd3eb72860de342fb38da6",
-      "translationSha256": "09863315e67255149ae7b1ec93fabcb90444bfa99dd2bca77b03a3e62fb605ba"
+      "sourceSha256": "3b3fff1ada57f76d3a9dce8535c0dc0991e7cc451af641c139288314bac3bff3",
+      "translationSha256": "60d07c76870453d17d5372c5bedae3f5d8f4697bb91fbb0c93293e28ca76275d"
     },
     {
       "id": "documentation",
-      "sourceSha256": "60e5f94663caea531e3d2f9662979df1c8bf41f357c6cefb8a038ed6ddca605c",
-      "translationSha256": "03abafefab17d54a72cf231d5992ae46eed658cb507a20075b712950cee67616"
+      "sourceSha256": "c389503b8c76fb61cdf73745a643a4e523722303bc2b6ed0cba01fb735655f7a",
+      "translationSha256": "fc0737a80466e3095b10e19cfb5edc79c7de339abe7a2ba8342cc31a94b781b5"
     },
     {
       "id": "extended",
-      "sourceSha256": "59d6220bd1512e7b97efd0b89aef4ac66584e6db1f431c01eaf0941e1e31de2c",
-      "translationSha256": "4ecd8e63b6545b9fc6a5263ecebf858d4b33ba4fc719ae01d537c33ad282b93e"
+      "sourceSha256": "a2cf8112b8aebe7d2c3236740af724f5e7f1581b67d61fb690de7d0d52c81cfd",
+      "translationSha256": "8cf7d3ce994a35e4f17d4c4ee9a3a757efe51cd64a8effc632110878172014fa"
     },
     {
       "id": "features",
-      "sourceSha256": "7587e106d1bf16c3f6a817881a54fd90a1f185d21361c6203c499447d82dea64",
-      "translationSha256": "85cf1665c101059fc3238fde1f031131567b1b297f26b7e294eb7045c0e7b0e6"
+      "sourceSha256": "887870c1313a4d1a0b46ea2b9e203a21105b33afa8af474dd491d1c5d7245666",
+      "translationSha256": "5eecf24b9a9e6cee1dba436101578f08f67f8a8b7753ca2901b2880fb112f94a"
     },
     {
       "id": "images",
-      "sourceSha256": "a5a9e726962da6e85e9b343be3c725530a173b2b3ac586d8e561d4562d7160ec",
-      "translationSha256": "5e6b7c081c304667799601fba3c2a37a8f3f5eaee88acfc1bcfdd88696a82aad"
+      "sourceSha256": "85969b818f59f0df58b06015d9091c834dc05793933405014b1fc4623903e0dd",
+      "translationSha256": "eaa82eec7222a8031723b7bfa63e3debf9f6a5943e13d1fc42ae19f08728073e"
     },
     {
       "id": "introduction",
-      "sourceSha256": "6c8f1625dde542dd9af08d8b6b327320cd9f01a7dd6c49f8d955ec2a71033e63",
-      "translationSha256": "46f8a52c65dd8306cec6907f0053ab0a02a2ddf788344474f0728e2b8c8db4a2"
+      "sourceSha256": "3949e86aaa687b23fbbca7fd56e8e001ab126181404a5cacb9c2cc6685121538",
+      "translationSha256": "2553e1b154da4a77821484b1e6967145017a2a3e577e57d422a322c9d3756f04"
     },
     {
       "id": "knowledge",
-      "sourceSha256": "c5de3c597fdc246c92eec742a5d0b054c82c8633b6b83732ecdf9eb0de9fbfd1",
-      "translationSha256": "c80376ebd6cad04a94a849a9305975e2f084c14a08ce2f9893b7a38a18702ff9"
+      "sourceSha256": "d6ea1d680de405daae88fcf2a6a78aeab0343e385e092c5a3eddaaf7b3d81db9",
+      "translationSha256": "c69c7f5f54f969c6e3ba6695d6e4842eef3450bc9d4d08f9b1224985c7d54384"
     },
     {
       "id": "migration",
-      "sourceSha256": "8378b14b1cb375dc607f2e781ea2149947686be5a440cabfb0602c9c44e719fb",
-      "translationSha256": "f2c6a54ac94c442dd451622fac3d8b6057ad2750c08a6dd88fed4fe52ebf3f1e"
+      "sourceSha256": "a8213ee6fbb68324392b96d536ffa690dbd99c9f7732bf25017d78d236b3cab2",
+      "translationSha256": "0f6b6178590e5cc8de50ba49c7d94cc34840b6f3c5bc67b42106520691d124d6"
     },
     {
       "id": "operations",
-      "sourceSha256": "78ac33fefed2a2946714cffba2aa9557187b012a4c2f7e9378578e324819a38e",
-      "translationSha256": "9d1897a2e822fcb1709ece56fd55b732825b44f53ac822c2960fd4d813e90da9"
+      "sourceSha256": "4bfb3d3fc86b5c58cc311fc5cc5dea714314e8b77c68a33474b40af320500c2b",
+      "translationSha256": "28f9db7b6632dcdc6ef86c8802428a8184dfc633f384f14353092709c2520a0e"
     },
     {
       "id": "profiles",
-      "sourceSha256": "1b4cacc1d27a78530d6496516ff861d76881d98118c848a842ac4ba8f2cb9618",
-      "translationSha256": "c5c37362b78d1d5766e2cd2621740a67a83a82b080a83578ecaead7c76fd795d"
+      "sourceSha256": "153c6d9f7ab5e92b0fd2299dae6d5b7fccbed0661f775f0c822f667f9ff0de8f",
+      "translationSha256": "8e8123f130dd99e641516d68dff54386f85936168fcbfb3a50c539537149c39e"
     },
     {
       "id": "quickstart",
-      "sourceSha256": "eeefeb0ae375e67f52308964d3fb297d23ae8e5fe569c17d69448dca48222fb5",
-      "translationSha256": "8a99e72789fef436fb16092d3749032be49630f368c3aed731e8e49b5ad07759"
+      "sourceSha256": "b75939cf32239c95ea29155585f5670c62265178c987d198946c37ceceee91e5",
+      "translationSha256": "2003790591d67c5bae1d9a30df6ac1fff49a0a1585efdcd3e28caa4a104d90a4"
     },
     {
       "id": "tooling",
-      "sourceSha256": "89b546ee6267026197876d1f3b19d84ca3f7d5310ff7691cedd6c80c38b7d321",
-      "translationSha256": "0a1c335aaa292bb12364734a3fd2d1db20af4052b1ba84bd0a06aa4a947fb586"
+      "sourceSha256": "013eb7ebb4e7f1c82857aafabd20ba29b51ea6cb0411070415e45ff3c78336f4",
+      "translationSha256": "a6ec5d3a73ada0f9e01ccd2bca93ca748c69834ecaba245928ca009be308141e"
     },
     {
       "id": "typed-content",
-      "sourceSha256": "f4027c41661f49d512ad42f9d847d568f257287a214f592b1f5267aa446845d6",
-      "translationSha256": "ab1dbf8ba8d2843c3163d124c109e4fcfb5819cf25063017cfa55c469162ade9"
+      "sourceSha256": "d5c0e06cd28b59110aedc3cea295766f8a38210919077a30e76a85fc179b557d",
+      "translationSha256": "751ee695be91893b3eea8017f9dcabd1c20fb2738114f57ed944043c68c83585"
     }
   ],
   "reviewUpdates": [
@@ -376,6 +376,136 @@
       "sourceSha256": "6c8f1625dde542dd9af08d8b6b327320cd9f01a7dd6c49f8d955ec2a71033e63",
       "translationSha256": "46f8a52c65dd8306cec6907f0053ab0a02a2ddf788344474f0728e2b8c8db4a2",
       "scope": "Compared the English and Japanese guidance on the links to MCP and API references."
+    },
+    {
+      "id": "api",
+      "reviewedAt": "2026-12-27",
+      "comparison": "agent",
+      "previousSourceSha256": "1b523992467cd14a07c3b55f76d3476676c7c4b685bd3eb72860de342fb38da6",
+      "previousTranslationSha256": "09863315e67255149ae7b1ec93fabcb90444bfa99dd2bca77b03a3e62fb605ba",
+      "sourceSha256": "3b3fff1ada57f76d3a9dce8535c0dc0991e7cc451af641c139288314bac3bff3",
+      "translationSha256": "60d07c76870453d17d5372c5bedae3f5d8f4697bb91fbb0c93293e28ca76275d",
+      "scope": "Checked the matching version and example changes in both languages. Earlier reviews cover unchanged sections."
+    },
+    {
+      "id": "documentation",
+      "reviewedAt": "2026-12-27",
+      "comparison": "agent",
+      "previousSourceSha256": "60e5f94663caea531e3d2f9662979df1c8bf41f357c6cefb8a038ed6ddca605c",
+      "previousTranslationSha256": "03abafefab17d54a72cf231d5992ae46eed658cb507a20075b712950cee67616",
+      "sourceSha256": "c389503b8c76fb61cdf73745a643a4e523722303bc2b6ed0cba01fb735655f7a",
+      "translationSha256": "fc0737a80466e3095b10e19cfb5edc79c7de339abe7a2ba8342cc31a94b781b5",
+      "scope": "Checked the matching version and example changes in both languages. Earlier reviews cover unchanged sections."
+    },
+    {
+      "id": "extended",
+      "reviewedAt": "2026-12-27",
+      "comparison": "agent",
+      "previousSourceSha256": "59d6220bd1512e7b97efd0b89aef4ac66584e6db1f431c01eaf0941e1e31de2c",
+      "previousTranslationSha256": "4ecd8e63b6545b9fc6a5263ecebf858d4b33ba4fc719ae01d537c33ad282b93e",
+      "sourceSha256": "a2cf8112b8aebe7d2c3236740af724f5e7f1581b67d61fb690de7d0d52c81cfd",
+      "translationSha256": "8cf7d3ce994a35e4f17d4c4ee9a3a757efe51cd64a8effc632110878172014fa",
+      "scope": "Checked the matching version and example changes in both languages. Earlier reviews cover unchanged sections."
+    },
+    {
+      "id": "features",
+      "reviewedAt": "2026-12-27",
+      "comparison": "agent",
+      "previousSourceSha256": "7587e106d1bf16c3f6a817881a54fd90a1f185d21361c6203c499447d82dea64",
+      "previousTranslationSha256": "85cf1665c101059fc3238fde1f031131567b1b297f26b7e294eb7045c0e7b0e6",
+      "sourceSha256": "887870c1313a4d1a0b46ea2b9e203a21105b33afa8af474dd491d1c5d7245666",
+      "translationSha256": "5eecf24b9a9e6cee1dba436101578f08f67f8a8b7753ca2901b2880fb112f94a",
+      "scope": "Checked the matching version and example changes in both languages. Earlier reviews cover unchanged sections."
+    },
+    {
+      "id": "images",
+      "reviewedAt": "2026-12-27",
+      "comparison": "agent",
+      "previousSourceSha256": "a5a9e726962da6e85e9b343be3c725530a173b2b3ac586d8e561d4562d7160ec",
+      "previousTranslationSha256": "5e6b7c081c304667799601fba3c2a37a8f3f5eaee88acfc1bcfdd88696a82aad",
+      "sourceSha256": "85969b818f59f0df58b06015d9091c834dc05793933405014b1fc4623903e0dd",
+      "translationSha256": "eaa82eec7222a8031723b7bfa63e3debf9f6a5943e13d1fc42ae19f08728073e",
+      "scope": "Checked the matching version and example changes in both languages. Earlier reviews cover unchanged sections."
+    },
+    {
+      "id": "introduction",
+      "reviewedAt": "2026-12-27",
+      "comparison": "agent",
+      "previousSourceSha256": "6c8f1625dde542dd9af08d8b6b327320cd9f01a7dd6c49f8d955ec2a71033e63",
+      "previousTranslationSha256": "46f8a52c65dd8306cec6907f0053ab0a02a2ddf788344474f0728e2b8c8db4a2",
+      "sourceSha256": "3949e86aaa687b23fbbca7fd56e8e001ab126181404a5cacb9c2cc6685121538",
+      "translationSha256": "2553e1b154da4a77821484b1e6967145017a2a3e577e57d422a322c9d3756f04",
+      "scope": "Compared the English and Japanese entry points for the knowledge network walkthrough."
+    },
+    {
+      "id": "knowledge",
+      "reviewedAt": "2026-12-27",
+      "comparison": "agent",
+      "previousSourceSha256": "c5de3c597fdc246c92eec742a5d0b054c82c8633b6b83732ecdf9eb0de9fbfd1",
+      "previousTranslationSha256": "c80376ebd6cad04a94a849a9305975e2f084c14a08ce2f9893b7a38a18702ff9",
+      "sourceSha256": "d6ea1d680de405daae88fcf2a6a78aeab0343e385e092c5a3eddaaf7b3d81db9",
+      "translationSha256": "c69c7f5f54f969c6e3ba6695d6e4842eef3450bc9d4d08f9b1224985c7d54384",
+      "scope": "Compared the bundle configuration, privacy guidance and links to the walkthrough."
+    },
+    {
+      "id": "migration",
+      "reviewedAt": "2026-12-27",
+      "comparison": "agent",
+      "previousSourceSha256": "8378b14b1cb375dc607f2e781ea2149947686be5a440cabfb0602c9c44e719fb",
+      "previousTranslationSha256": "f2c6a54ac94c442dd451622fac3d8b6057ad2750c08a6dd88fed4fe52ebf3f1e",
+      "sourceSha256": "a8213ee6fbb68324392b96d536ffa690dbd99c9f7732bf25017d78d236b3cab2",
+      "translationSha256": "0f6b6178590e5cc8de50ba49c7d94cc34840b6f3c5bc67b42106520691d124d6",
+      "scope": "Compared the instructions for upgrading an existing 6.1 site and checking filters."
+    },
+    {
+      "id": "operations",
+      "reviewedAt": "2026-12-27",
+      "comparison": "agent",
+      "previousSourceSha256": "78ac33fefed2a2946714cffba2aa9557187b012a4c2f7e9378578e324819a38e",
+      "previousTranslationSha256": "9d1897a2e822fcb1709ece56fd55b732825b44f53ac822c2960fd4d813e90da9",
+      "sourceSha256": "4bfb3d3fc86b5c58cc311fc5cc5dea714314e8b77c68a33474b40af320500c2b",
+      "translationSha256": "28f9db7b6632dcdc6ef86c8802428a8184dfc633f384f14353092709c2520a0e",
+      "scope": "Checked the matching version and example changes in both languages. Earlier reviews cover unchanged sections."
+    },
+    {
+      "id": "profiles",
+      "reviewedAt": "2026-12-27",
+      "comparison": "agent",
+      "previousSourceSha256": "1b4cacc1d27a78530d6496516ff861d76881d98118c848a842ac4ba8f2cb9618",
+      "previousTranslationSha256": "c5c37362b78d1d5766e2cd2621740a67a83a82b080a83578ecaead7c76fd795d",
+      "sourceSha256": "153c6d9f7ab5e92b0fd2299dae6d5b7fccbed0661f775f0c822f667f9ff0de8f",
+      "translationSha256": "8e8123f130dd99e641516d68dff54386f85936168fcbfb3a50c539537149c39e",
+      "scope": "Checked the matching version and example changes in both languages. Earlier reviews cover unchanged sections."
+    },
+    {
+      "id": "quickstart",
+      "reviewedAt": "2026-12-27",
+      "comparison": "agent",
+      "previousSourceSha256": "eeefeb0ae375e67f52308964d3fb297d23ae8e5fe569c17d69448dca48222fb5",
+      "previousTranslationSha256": "8a99e72789fef436fb16092d3749032be49630f368c3aed731e8e49b5ad07759",
+      "sourceSha256": "b75939cf32239c95ea29155585f5670c62265178c987d198946c37ceceee91e5",
+      "translationSha256": "2003790591d67c5bae1d9a30df6ac1fff49a0a1585efdcd3e28caa4a104d90a4",
+      "scope": "Checked the matching version and example changes in both languages. Earlier reviews cover unchanged sections."
+    },
+    {
+      "id": "tooling",
+      "reviewedAt": "2026-12-27",
+      "comparison": "agent",
+      "previousSourceSha256": "89b546ee6267026197876d1f3b19d84ca3f7d5310ff7691cedd6c80c38b7d321",
+      "previousTranslationSha256": "0a1c335aaa292bb12364734a3fd2d1db20af4052b1ba84bd0a06aa4a947fb586",
+      "sourceSha256": "013eb7ebb4e7f1c82857aafabd20ba29b51ea6cb0411070415e45ff3c78336f4",
+      "translationSha256": "a6ec5d3a73ada0f9e01ccd2bca93ca748c69834ecaba245928ca009be308141e",
+      "scope": "Checked the matching version and example changes in both languages. Earlier reviews cover unchanged sections."
+    },
+    {
+      "id": "typed-content",
+      "reviewedAt": "2026-12-27",
+      "comparison": "agent",
+      "previousSourceSha256": "f4027c41661f49d512ad42f9d847d568f257287a214f592b1f5267aa446845d6",
+      "previousTranslationSha256": "ab1dbf8ba8d2843c3163d124c109e4fcfb5819cf25063017cfa55c469162ade9",
+      "sourceSha256": "d5c0e06cd28b59110aedc3cea295766f8a38210919077a30e76a85fc179b557d",
+      "translationSha256": "751ee695be91893b3eea8017f9dcabd1c20fb2738114f57ed944043c68c83585",
+      "scope": "Checked the matching version and example changes in both languages. Earlier reviews cover unchanged sections."
     }
   ],
   "comparison": "v6 English and Japanese handbook checked together by the authoring agent"

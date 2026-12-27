@@ -2,10 +2,10 @@
 
 English | [日本語](https://github.com/Htkym/lithosharp/blob/main/src/LithoSharp.Mdx/README.ja.md)
 
-Use `MdxRenderer` to render trusted MDX and React in a `DocsSite`. Markdown pages continue to use Syntamark 4.0.1.
+Use `MdxRenderer` to render trusted MDX and React in a `DocsSite`. Markdown pages continue to use Syntamark 4.0.2.
 
 ```sh
-dotnet add package LithoSharp.Mdx --version 6.1.0
+dotnet add package LithoSharp.Mdx --version 6.2.0
 lithosharp restore-mdx path/to/worker
 ```
 

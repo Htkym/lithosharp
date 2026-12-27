@@ -34,9 +34,43 @@ Use `okf inspect --format json` to review metadata and diagnostics. In 0.3, rela
 
 In 0.3, verification records older than `generated.at` remain historical. Inspect current records, dates and sources independently. A label such as `HumanReviewed` describes declared metadata and cannot establish the actor's identity or prove the contents.
 
-## Use the existing Docs pipeline
+## Mount a bundle in a Docs site
 
-A C# factory can publish a local bundle through the common renderer. Set `includeDrafts` explicitly. Review auxiliary files before publication.
+Add `bundles` to `lithosharp.json`. This example publishes the index and selected notes from a sibling folder. The site can also have ordinary pages in `content/`. A site with only mounted pages needs no content directory.
+
+```json
+{
+  "bundles": [
+    {
+      "path": "../knowledge",
+      "routePrefix": "knowledge",
+      "includePaths": ["index.md", "wiki/"]
+    }
+  ]
+}
+```
+
+| Setting | Default | Effect |
+| --- | --- | --- |
+| `path` | Required | Directory relative to the project. Use a local folder inside the project or its parent. Symlinks and paths outside that boundary are rejected. |
+| `routePrefix` | `"knowledge"` | Unique public route prefix for each mount |
+| `includePaths` | `[]` | Allow all paths or select exact files and directory prefixes ending in `/` |
+| `excludePaths` | `["raw/", "archive/"]` | Exclude matching files and directory trees even if included above |
+| `excludeTypes` | `["raw-source"]` | Exclude notes by OKF type |
+| `includeDrafts` | `false` | Include notes marked `draft` |
+| `includeDeprecated` | `true` | Include deprecated notes and link to a published replacement from `superseded_by` |
+| `includeLogs` | `false` | Publish change logs |
+| `includeAuxiliary` | `false` | Copy selected non-Markdown files |
+
+Specifying an array replaces its defaults. Review every change to the exclusions. Links to excluded files become non-clickable spans. Their labels and `data-okf-target` can still identify a private source. Keep sensitive names out of public text and link targets.
+
+A unique `sources[].id` resolves a footnote even when the note omits its body definition. An explicit body definition takes precedence. Published files and HTTP(S) sources can become links. Other sources render as text. An unresolved citation still produces a diagnostic.
+
+Set `sharpdeps.symbols` in the YAML header to associate a note with configured .NET or OpenAPI pages. The site reads both a nested mapping and a dotted key. See [Connect knowledge notes to a .NET API](knowledge-network.md) for a working configuration and release checks.
+
+## Publish from C#
+
+Use the overload with `OpenKnowledgePublishOptions` for the same defaults as a JSON mount. The older overload with `asOf` preserves its original behavior. It includes drafts by default and can publish logs, raw sources and auxiliary files.
 
 ```csharp
 using LithoSharp;
@@ -49,8 +83,8 @@ public sealed class KnowledgeFactory : ISiteFactory
         DocsSite.FromOpenKnowledgeAsync(
             Path.Combine(context.ProjectDirectory, "knowledge"),
             new SiteSettings { Title = "Knowledge", BaseUrl = "https://example.org/" },
-            asOf: DateTimeOffset.Parse("2026-11-13T00:00:00Z"),
-            includeDrafts: false, cancellationToken: cancellationToken);
+            new OpenKnowledgePublishOptions { IncludePaths = ["index.md", "wiki/"] },
+            cancellationToken);
 }
 ```
 
@@ -67,6 +101,8 @@ Use a new export directory. Export preserves captured bytes. Inspect the report 
 Set `"okf": true` in `lithosharp.json` to generate a new 0.3 bundle of published reference articles under `knowledge/`. Reserve the generated paths. This operation creates a representation of published content. For exact preservation of an existing bundle, use `okf export`.
 
 The root `knowledge/index.md` links to every concept using relative paths. Both URL styles keep `guide.md` as a concept. Reserved names such as `dir/index.md` and `log.md` map to `dir/overview.md` and `log-article.md` or a unique numbered variant. Run `lithosharp okf validate --input dist/knowledge --strict-lint` before publication.
+
+Links between concepts use relative `.md` paths with `%20` for spaces and fragments for headings. API pages and HTML-only anchors retain public URLs. Descriptions and explicit `sharpdeps.symbols` travel with the article in its YAML header.
 
 ## Choose between an index and a bundle
 

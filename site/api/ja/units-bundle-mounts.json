@@ -1,0 +1,111 @@
+{
+  "schemaVersion": 1,
+  "provenance": "Compiler XML from the LithoSharp 6.2.0 candidate packages.",
+  "units": {
+    "0928083f92235d7ba52df56ce0e4285cadb96099573e175a58d7e4c052357ed5": {
+      "english": "Supplies the guide description in place of the Markdown header's description.",
+      "contexts": [
+        "P:LithoSharp.GuideSource.Description/summary"
+      ],
+      "japanese": "Markdown ヘッダーの説明に代えて使用するガイドの説明です。"
+    },
+    "214241f207dd61ced03ed2f27d067fb4d38ca4df6bde8f729d096a8fceeec6f5": {
+      "english": "Gets or sets the site-relative route prefix. The default is {0}.",
+      "contexts": [
+        "P:LithoSharp.OpenKnowledgePublishOptions.RoutePrefix/summary"
+      ],
+      "japanese": "サイト内の公開パスの接頭辞を取得または設定します。既定値は {0} です。"
+    },
+    "2c9ee2f10f6671886270d5e5555c0037864ac793c9aa7e8e844fa7eb209ea12d": {
+      "english": "Adds .NET or OpenAPI identifiers to the guide's {0} references.",
+      "contexts": [
+        "P:LithoSharp.GuideSource.Symbols/summary"
+      ],
+      "japanese": "ガイドの {0} に .NET または OpenAPI の識別子を追加します。"
+    },
+    "35917d7bb81273c40f8dc2c87e4d291f41a58ae15038b8a08a0b3a9baec05550": {
+      "english": "Creates a site from a captured OKF bundle using the supplied route prefix and publication filters.",
+      "contexts": [
+        "M:LithoSharp.DocsSite.FromOpenKnowledgeAsync(System.String,LithoSharp.Configuration.SiteSettings,LithoSharp.OpenKnowledgePublishOptions,System.Threading.CancellationToken)/summary"
+      ],
+      "japanese": "読み込んだ OKF バンドルから、指定した公開パスの接頭辞と公開条件を使ってサイトを作成します。"
+    },
+    "4ebe5862e37a26935cc5b1081b8fa2aaff3d471e96cb96bdc59b0c759cf8adc2": {
+      "english": "Excludes concepts by type. The default list contains {0}.",
+      "contexts": [
+        "P:LithoSharp.OpenKnowledgePublishOptions.ExcludeTypes/summary"
+      ],
+      "japanese": "指定した型の概念を除外します。既定では {0} を除外します。"
+    },
+    "5c3afefc7cbb0f3f8405818fe391b75a366a1fa3fc578f9ca2555d2132d299cd": {
+      "english": "Adds a bundle to the site build under a unique route prefix.",
+      "contexts": [
+        "T:LithoSharp.OpenKnowledgeBundleMount/summary"
+      ],
+      "japanese": "他と重複しない公開パスの接頭辞を指定し、サイトのビルドにバンドルを追加します。"
+    },
+    "63851f363311e3d68da45bb5d42bb1ad252fe0f7e9cca6bb4f486f98db6ffa4d": {
+      "english": "Gets or sets whether to publish {0} histories. Defaults to false.",
+      "contexts": [
+        "P:LithoSharp.OpenKnowledgePublishOptions.IncludeLogs/summary"
+      ],
+      "japanese": "{0} の変更履歴を公開するかどうかを取得または設定します。既定値は false です。"
+    },
+    "79f46901b6fc82a2dc546e26b71fb9f464de664d30a27cce058485a682892c25": {
+      "english": "Specifies a required bundle directory relative to the site project, such as {0}.",
+      "contexts": [
+        "P:LithoSharp.OpenKnowledgeBundleMount.Path/summary"
+      ],
+      "japanese": "サイトのプロジェクトからの相対パスでバンドルのディレクトリを指定します。{0} などのパスが必要です。"
+    },
+    "898bdabb673865fa06f6080a617c243977ee00770f5a02dd9a1398d3aece1728": {
+      "english": "Gets or sets the OKF bundles to publish alongside the site's Markdown files. Defaults to an empty array.",
+      "contexts": [
+        "P:LithoSharp.DocsSite.Bundles/summary"
+      ],
+      "japanese": "サイトの Markdown ファイルと一緒に公開する OKF バンドルを取得または設定します。既定値は空の配列です。"
+    },
+    "89a5318c532605aa5eb87f18424b9e29f29ae8c403a80eae82c0643047e462ee": {
+      "english": "Gets or sets whether to publish deprecated concepts. Defaults to true.",
+      "contexts": [
+        "P:LithoSharp.OpenKnowledgePublishOptions.IncludeDeprecated/summary"
+      ],
+      "japanese": "廃止した概念を公開するかどうかを取得または設定します。既定値は true です。"
+    },
+    "b44619534f11b59acdc82e4d74301968157aa54e3c350052efa85f7d4e8ee2c8": {
+      "english": "Controls which documents and files from an Open Knowledge Format bundle appear on a site.",
+      "contexts": [
+        "T:LithoSharp.OpenKnowledgePublishOptions/summary"
+      ],
+      "japanese": "Open Knowledge Format バンドルのうち、サイトで公開する文書とファイルを指定します。"
+    },
+    "be64bf81436fde5575bfa4a3769acc046a388a0934c9d8e0d923cbff4656d56f": {
+      "english": "Gets or sets whether to publish drafts. Defaults to false.",
+      "contexts": [
+        "P:LithoSharp.OpenKnowledgePublishOptions.IncludeDrafts/summary"
+      ],
+      "japanese": "下書きを公開するかどうかを取得または設定します。既定値は false です。"
+    },
+    "d067a86640238ff3983f64e15f4b5bf177cf48c6b5ae54b960101789cf56096b": {
+      "english": "Limits publication to exact filenames or directory prefixes ending in {0}. An empty list permits all paths before exclusions.",
+      "contexts": [
+        "P:LithoSharp.OpenKnowledgePublishOptions.IncludePaths/summary"
+      ],
+      "japanese": "ファイル名の完全一致か、末尾に {0} を付けたディレクトリの接頭辞で公開対象を絞り込みます。空のリストでは、除外条件を適用する前のすべてのパスが候補になります。"
+    },
+    "d14b3399734fcd07c7ed3d1f1e89c1f83cd4c904722fb83657575d0e38126fb5": {
+      "english": "Excludes files and directory prefixes even when included. The defaults are {0} and {1}.",
+      "contexts": [
+        "P:LithoSharp.OpenKnowledgePublishOptions.ExcludePaths/summary"
+      ],
+      "japanese": "公開対象に含まれるファイルやディレクトリも、ここで指定すると除外します。既定値は {0} と {1} です。"
+    },
+    "ea1805e79bb892f4bcec2ee07ba161727d192f607dc5bff5b3d32f1b0d7d3989": {
+      "english": "Gets or sets whether to copy auxiliary files as public assets. Defaults to false.",
+      "contexts": [
+        "P:LithoSharp.OpenKnowledgePublishOptions.IncludeAuxiliary/summary"
+      ],
+      "japanese": "補助ファイルを公開用のアセットとしてコピーするかどうかを取得または設定します。既定値は false です。"
+    }
+  }
+}

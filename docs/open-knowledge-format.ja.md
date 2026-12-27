@@ -34,9 +34,43 @@ okf_version: "0.3"
 
 0.3 では `generated.at` より前の検証記録を履歴として残します。現在の記録、日時、出典をそれぞれ確認してください。`HumanReviewed` などの表示は記載されたメタデータに基づきます。本人の確認や、内容の正しさの検証は別途必要です。
 
-## 既存の Docs パイプラインを使う
+## Docs サイトにバンドルを追加する
 
-C# のファクトリから、共通のレンダラーを使って手元のバンドルを公開できます。`includeDrafts` を明示し、公開前に補助ファイルの内容を確認してください。
+`lithosharp.json` に `bundles` を追加します。次の例では、隣のディレクトリから索引と選んだノートを公開します。`content/` に通常の記事を置いて一緒に公開することもできます。バンドルだけで構成するサイトには原稿ディレクトリは不要です。
+
+```json
+{
+  "bundles": [
+    {
+      "path": "../knowledge",
+      "routePrefix": "knowledge",
+      "includePaths": ["index.md", "wiki/"]
+    }
+  ]
+}
+```
+
+| 設定 | 既定値 | 動作 |
+| --- | --- | --- |
+| `path` | 必須 | プロジェクトからの相対パス。プロジェクト内か親ディレクトリの配下にあるローカルのフォルダーを指定します。範囲外のパスやシンボリックリンクは使えません。 |
+| `routePrefix` | `"knowledge"` | バンドルごとに異なる公開先の接頭辞を指定します。 |
+| `includePaths` | `[]` | 空ならすべてのパスが候補です。ファイル名の完全一致か、末尾に `/` を付けたディレクトリで絞り込めます。 |
+| `excludePaths` | `["raw/", "archive/"]` | 指定したファイルとディレクトリ配下を除外します。`includePaths` より優先します。 |
+| `excludeTypes` | `["raw-source"]` | 指定した OKF の型を除外します。 |
+| `includeDrafts` | `false` | `draft` のノートを公開します。 |
+| `includeDeprecated` | `true` | 廃止したノートも公開します。`superseded_by` の参照先が公開されていれば、そちらに案内します。 |
+| `includeLogs` | `false` | 変更履歴を公開します。 |
+| `includeAuxiliary` | `false` | 選択した Markdown 以外のファイルをコピーします。 |
+
+配列を指定すると既定値を置き換えます。除外条件を変更したら公開対象を確認してください。除外したファイルへのリンクはクリックできない `span` になります。ラベルや `data-okf-target` から参照先の名前が分かることがあります。機密情報を本文やリンク先に含めないでください。
+
+`sources[].id` が一意なら、本文に定義がない脚注も出典と照合できます。本文に定義がある場合はそちらを優先します。公開ファイルや HTTP(S) の出典にはリンクを付け、それ以外の出典はテキストで表示します。解決できない脚注は診断に残ります。
+
+YAML ヘッダーに `sharpdeps.symbols` を指定すると、設定済みの .NET や OpenAPI のページとノートを関連付けられます。入れ子のマッピングとドット区切りのキーの両方を使えます。設定例と公開前の検査は[設計ノートと .NET API をつなぐ](knowledge-network.ja.md)をご覧ください。
+
+## C# から公開する
+
+JSON で追加したときと同じ既定値を使うには、`OpenKnowledgePublishOptions` を渡します。`asOf` を受け取る従来のメソッドは既定で下書きも含めます。変更履歴、原資料や補助ファイルも公開対象になるため、事前に確認してください。
 
 ```csharp
 using LithoSharp;
@@ -49,8 +83,8 @@ public sealed class KnowledgeFactory : ISiteFactory
         DocsSite.FromOpenKnowledgeAsync(
             Path.Combine(context.ProjectDirectory, "knowledge"),
             new SiteSettings { Title = "Knowledge", BaseUrl = "https://example.org/" },
-            asOf: DateTimeOffset.Parse("2026-11-13T00:00:00Z"),
-            includeDrafts: false, cancellationToken: cancellationToken);
+            new OpenKnowledgePublishOptions { IncludePaths = ["index.md", "wiki/"] },
+            cancellationToken);
 }
 ```
 
@@ -67,6 +101,8 @@ lithosharp okf export --input knowledge --output exported-knowledge --format jso
 `lithosharp.json` に `"okf": true` を指定すると、公開記事を含む 0.3 のバンドルを `knowledge/` 以下に新しく生成します。生成先のパスは空けてください。既存のバンドルのバイト列を正確に保つには `okf export` を使います。
 
 HTML の URL 形式にかかわらず、ルートの `knowledge/index.md` に各概念への相対リンクを出力します。原稿の `guide.md` は同じ名前で保存します。予約名との衝突を避けるため、`dir/index.md` は `dir/overview.md`、`log.md` は `log-article.md` などに変換します。公開前に `lithosharp okf validate --input dist/knowledge --strict-lint` を実行してください。
+
+概念同士のリンクは相対 `.md` パスになります。空白は `%20` で表し、見出しの参照先も引き継ぎます。API ページや HTML でしか参照できない脚注には公開 URL を使います。記事の説明と `sharpdeps.symbols` は YAML ヘッダーに残ります。
 
 ## 記事の索引とバンドルを使い分ける
 

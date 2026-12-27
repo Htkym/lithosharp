@@ -1,6 +1,6 @@
 ---
 title: Features
-supported_version: "6.1"
+supported_version: "6.2"
 ---
 
 Start with [a Markdown site](quickstart.md). Choose the tools below as your site grows.

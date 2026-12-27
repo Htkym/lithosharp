@@ -1,13 +1,13 @@
 {
   "schemaVersion": 1,
   "publicationState": "development-candidate-not-published",
-  "lithosharpTarget": "6.1.0",
-  "languageServerTarget": "6.1.0",
-  "vscodeExtensionTarget": "0.8.0",
-  "syntamarkTarget": "4.0.1",
-  "coreApiCompatibilityBaseline": "6.0.0",
+  "lithosharpTarget": "6.2.0",
+  "languageServerTarget": "6.2.0",
+  "vscodeExtensionTarget": "0.8.1",
+  "syntamarkTarget": "4.0.2",
+  "coreApiCompatibilityBaseline": "6.1.0",
   "previousMajorConsumerBaseline": "5.0.0",
-  "currentStableConsumerBaseline": "6.0.0",
+  "currentStableConsumerBaseline": "6.1.0",
   "toolingProtocol": "1.0",
-  "performanceBaselineCommit": "46495911c17a5df442b39e6c381ae9cc143001d8"
+  "performanceBaselineCommit": "57b62c3f0bfbdd673a751f7854935de3bafd89f8"
 }

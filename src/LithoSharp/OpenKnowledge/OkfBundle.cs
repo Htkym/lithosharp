@@ -27,7 +27,7 @@ internal sealed partial class OkfBundle
         Links = SpecificationVersion is not null ? ResolveLinks(diagnostics) : [];
         PathReferences = ResolvePathReferences();
         Diagnostics = Array.AsReadOnly(diagnostics.ToArray());
-        IsComplete = snapshotComplete && documents.All(static document => document.Syntax?.Analysis.Status == MarkdownParseStatus.Complete)
+        IsComplete = snapshotComplete && documents.All(static document => document.HasCompleteStructure)
             && !diagnostics.Any(static diagnostic => diagnostic.Category is "Unsupported" or "ResourceLimit" or "Canceled" or "Io");
         Conformance = diagnostics.Any(static diagnostic => diagnostic.Category == "Structure" && diagnostic.Severity == SiteDiagnosticSeverity.Error)
             ? OkfConformance.NonConformant
@@ -297,23 +297,27 @@ internal sealed partial class OkfBundle
                     _ => OkfDiagnosticCategory.Structure,
                 }, diagnostic.Reason + ": " + diagnostic.Message, file.Path, analysis,
                     diagnostic.RawSpan);
+        var metadata = validateProfile ? OkfDocumentValidation.FrontMatter(file.Kind, file.Path,
+            frontMatter?.State, yaml, 0,
+            frontMatter?.OpeningSpan, frontMatter?.YamlSpan, asOf,
+            (id, severity, category, message, span) => Add(diagnostics, id, severity, category, message, file.Path, analysis, span), isVersion03) : null;
+        var document = new OkfDocument(file, raw, syntax, metadata, isVersion03);
+        var attributed = document.Citations.Where(c => c.Source is not null).Select(c => c.Reference.LabelSpan).ToHashSet();
         foreach (var diagnostic in analysis.Diagnostics.Where(diagnostic => diagnostic.Id != "LMD005" || yaml is null || yaml.Diagnostics.Count == 0))
         {
+            if (diagnostic.Id == "LMD031" && diagnostic.RawSpan is { } span && attributed.Contains(span))
+                continue;
             var category = diagnostic.Origin == "resource" || diagnostic.Id is "LMD002" or "LMD003" ? OkfDiagnosticCategory.ResourceLimit
                 : diagnostic.Origin == "frontmatter" ? OkfDiagnosticCategory.Structure : OkfDiagnosticCategory.Quality;
             Add(diagnostics, "OKF003", category == OkfDiagnosticCategory.Quality ? SiteDiagnosticSeverity.Warning : SiteDiagnosticSeverity.Error,
                 category, diagnostic.Reason + ": " + diagnostic.Message, file.Path, analysis, diagnostic.RawSpan);
         }
-        var metadata = validateProfile ? OkfDocumentValidation.FrontMatter(file.Kind, file.Path,
-            frontMatter?.State, yaml, 0,
-            frontMatter?.OpeningSpan, frontMatter?.YamlSpan, asOf,
-            (id, severity, category, message, span) => Add(diagnostics, id, severity, category, message, file.Path, analysis, span), isVersion03) : null;
         if (validateProfile && file.Kind == ContentInputKind.Log && analysis.Headings is { } headings)
             foreach (var heading in headings.Where(static heading => heading.RawLevel == 2))
                 if (!OkfDocumentValidation.IsLogDate(heading.Text.Text))
                     Add(diagnostics, "OKF008", SiteDiagnosticSeverity.Error, OkfDiagnosticCategory.Structure,
                         "Log date headings must use a valid YYYY-MM-DD date.", file.Path, analysis, heading.TextRawSpan ?? heading.RawSpan);
-        return new OkfDocument(file, raw, syntax, metadata, isVersion03);
+        return document;
     }
 
     private StaticContentCatalog? CreateCatalog(string? baseUrl, List<SiteDiagnostic> diagnostics)

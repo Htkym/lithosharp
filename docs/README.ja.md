@@ -2,7 +2,7 @@
 
 [English](README.md)
 
-LithoSharp 6.1 では、Markdown と JSON の設定ファイルからドキュメントを公開できます。最初の手順は[クイックスタート](quickstart.ja.md)、既存サイトへの導入判断は[導入ガイド](adoption-guide.ja.md)をご覧ください。
+LithoSharp 6.2 では、Markdown と JSON の設定ファイルからドキュメントを公開できます。最初の手順は[クイックスタート](quickstart.ja.md)、既存サイトへの導入判断は[導入ガイド](adoption-guide.ja.md)をご覧ください。
 
 ## ファイルや診断から v6 の手順を探す
 
@@ -14,11 +14,13 @@ LithoSharp 6.1 では、Markdown と JSON の設定ファイルからドキュ�
 | OpenAPI 3 の JSON | [操作、スキーマ、サイドバーを設定](cli.ja.md)し、[`api-diff` で影響を受ける記事を特定](code-example-verification.ja.md)する |
 | 翻訳した記事 | [原文と訳文の更新状況や構造を検査](cli.ja.md)し、[Git の差分を校正](proofreading.ja.md)する |
 | C# のコード例 | [コンパイルを検査し、信頼できる例を `test-examples` で実行](code-example-verification.ja.md)する |
+| 6.1 のサイト | [バンドルと API の設定を確認する](migration-6.2.ja.md) |
 | 6.0 のサイト | [CLI を更新して公開ファイルを確認](migration-6.1.ja.md)する |
 | 外部からリンクされている v5 サイト | [パッケージ、コマンド、URL を移行](migration-6.0.ja.md)する |
 | `LMD005` や `LSM013` などの診断 | [エラーが発生した段階を調べ、原稿を修正](diagnostics.ja.md)する |
 | 生成済みの `dist/` | [リンクを検査し、公開済みの基準と比較](generated-output-checks.ja.md)する |
 | `llms-index.json` | [記事やシンボルから Markdown の URL を探す](agent-ready-metadata.ja.md) |
+| 設計ノートと C# のコード | [SharpDeps で検査し、ノートと .NET API を一緒に公開する](knowledge-network.ja.md) |
 | ローカルの OKF バンドル | [内容を調べて検証](open-knowledge-format.ja.md)する |
 
 ## 最初のサイトを作る

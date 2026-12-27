@@ -15,6 +15,7 @@ internal static class ApiCatalog
         internal string TypeId => Owner.GetDocumentationCommentId()![2..];
         internal string Name => Symbol is IMethodSymbol { MethodKind: MethodKind.Constructor } ? "#ctor" : Symbol.Name;
         internal string Group => IsType ? TypeId : $"{TypeId}.{Name}";
+        internal string LocalName => IsType ? Owner.Name : $"{Owner.Name}.{Name}";
         internal string Title => IsType ? Owner.ToDisplayString() : $"{Owner.ToDisplayString()}.{(Name == "#ctor" ? Owner.Name : Name)}";
     }
 
@@ -30,7 +31,8 @@ internal static class ApiCatalog
         var docs = new XmlComments(symbols);
         var aliases = new HashSet<string>(StringComparer.Ordinal);
         var groups = entries.GroupBy(e => e.Group, StringComparer.Ordinal).OrderBy(g => g.Key, StringComparer.Ordinal).ToArray();
-        var shortNames = groups.ToLookup(g => Regex.Replace(g.Key, "`[0-9]+", ""), StringComparer.Ordinal);
+        var shortNames = groups.ToLookup(g => ApiProject.WithoutArity(g.Key), StringComparer.Ordinal);
+        var localNames = groups.ToLookup(g => g.First().LocalName, StringComparer.Ordinal);
         var children = groups.Where(g => !g.First().IsType).ToLookup(g => g.First().TypeId, StringComparer.Ordinal);
         foreach (var group in groups)
         {
@@ -40,9 +42,11 @@ internal static class ApiCatalog
             var body = new StringBuilder();
             Add(first.Group, "");
             Add(first.Title, "");
-            var shortName = Regex.Replace(first.Group, "`[0-9]+", "");
+            var shortName = ApiProject.WithoutArity(first.Group);
             if (shortNames[shortName].Count() == 1)
                 Add(shortName, "");
+            if (!shortNames.Contains(first.LocalName) && localNames[first.LocalName].Count() == 1)
+                Add(first.LocalName, "");
             foreach (var entry in group)
             {
                 var symbol = entry.Symbol;

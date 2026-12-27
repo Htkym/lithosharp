@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.Json;
 using LithoSharp.Quality;
 using LithoSharp.Searching;
+using LithoSharp.OpenKnowledge;
 
 namespace LithoSharp;
 
@@ -34,6 +35,7 @@ internal sealed class SiteBuild
     internal CompilerSession? Compiler { get; init; }
     internal Action? GenerationStarted { get; init; }
     internal Action<string, string, Routing.SiteRoute>? SourceRoute { get; init; }
+    internal Action<string[]>? WatchBundles { get; init; }
 
     internal SiteBuild(bool preview = false, IMarkdownRenderer? mdx = null)
     {
@@ -74,6 +76,26 @@ internal sealed class SiteBuild
         var basePath = site.BaseUri.AbsolutePath;
         if (AtomicPublisher.Contains(assets, content) || AtomicPublisher.Contains(content, assets))
             throw new InvalidDataException("Public assets must be separate from Markdown sources.");
+        var directories = site.Bundles.Select(mount => mount.DirectoryFor(root)).ToArray();
+        foreach (var directory in directories)
+            if (new[] { content, assets, output, state, deploy }.Any(path => path is not null
+                && (AtomicPublisher.Contains(directory, path) || AtomicPublisher.Contains(path, directory))))
+                throw new InvalidDataException($"OKF inputs cannot overlap content, public assets, output or build state: {directory}");
+        WatchBundles?.Invoke(directories);
+        var mounts = new List<DocsSite>(directories.Length);
+        var bundleStamp = "";
+        if (directories.Length != 0)
+        {
+            var snapshots = new StringBuilder(JsonSerializer.Serialize(site.Bundles, SiteJson.Default.OpenKnowledgeBundleMountArray));
+            for (var i = 0; i < directories.Length; i++)
+            {
+                var bundle = await OkfBundle.ReadAsync(directories[i], new() { BaseUrl = site.Site.BaseUrl }, token);
+                token.ThrowIfCancellationRequested();
+                snapshots.Append(bundle.SnapshotFingerprint);
+                mounts.Add(bundle.Project(site, site.Bundles[i]));
+            }
+            bundleStamp = BuildCacheStore.Key(snapshots.ToString());
+        }
         var inputs = new Dictionary<string, byte[]>(StringComparer.Ordinal);
         var disk = new List<(string Name, FileInfo File)>();
         foreach (var directory in new[] { content, assets })
@@ -110,6 +132,8 @@ internal sealed class SiteBuild
         using var publisher = preview || request.DryRun ? null : new AtomicPublisher(root, output, state, deploy);
         var parallel = new ParallelOptions { CancellationToken = token };
         var configHash = configTask is null ? AtomicPublisher.Hash(json) : await configTask.ConfigureAwait(false);
+        if (mounts.Count != 0)
+            configHash = BuildCacheStore.Key(configHash + bundleStamp);
         var persist = publisher is not null && request.Definition is null;
         var prior = persist ? BuildCacheStore.Read(publisher!.MetadataPath, SiteJson.Default.StageCacheIndex) : null;
         if (prior is not null)
@@ -125,7 +149,7 @@ internal sealed class SiteBuild
             && disk.All(f => savedInputs.TryGetValue(f.Name, out var input) && input.Matches(f.File))
             && publisher!.Check(prior.Fingerprint) is { } unchanged)
             return new(output, basePath, unchanged.Files.Select(f => f.Path).ToArray(), unchanged.Warnings, true,
-                ReusedPages: disk.Count(f => f.Name.StartsWith("c/", StringComparison.Ordinal)));
+                ReusedPages: disk.Count(f => f.Name.StartsWith("c/", StringComparison.Ordinal)) + mounts.Sum(m => m.Pages.Count));
         var stamps = new FileStamp[disk.Count];
         var buffers = new byte[disk.Count][];
         var hashes = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -150,13 +174,13 @@ internal sealed class SiteBuild
             inputs.Add(key, buffers[i]);
             hashes.Add(key, stamps[i].Sha256);
         }
-        foreach (var (name, bytes) in site.Assets)
+        foreach (var (name, bytes) in site.Assets.Concat(mounts.SelectMany(m => m.Assets)))
         {
             ValidateAsset(name);
             inputs.Add("p/" + name, bytes);
         }
-        var definitions = site.Pages.ToDictionary(p => p.Path, StringComparer.Ordinal);
-        foreach (var page in site.Pages)
+        var definitions = site.Pages.Concat(mounts.SelectMany(m => m.Pages)).ToDictionary(p => p.Path, StringComparer.Ordinal);
+        foreach (var page in definitions.Values)
             inputs.Add("c/" + page.Path, Strict.GetBytes(page.Markdown));
         var sources = inputs.Keys.Where(k => k.StartsWith("c/", StringComparison.Ordinal)).Order(StringComparer.Ordinal).ToArray();
         if (sources.Length == 0 && site.Api.Projects.Length == 0 && site.Api.OpenApi.Length == 0)
@@ -205,7 +229,7 @@ internal sealed class SiteBuild
         string PageRoot() => Path.Combine(state, "pages", BuildCacheStore.Key(string.Join('\0',
             CompilerVersion, content, output, site.BaseUri.AbsoluteUri, site.UrlStyle, site.RoutePrefix,
             site.RewriteRelativeMarkdownLinks.ToString(), (site.StripLeadingH1 && site.Template.DeduplicateLeadingH1).ToString(),
-            openApiStamp, apiStamp, string.Join('\0', site.Api.Projects))));
+            openApiStamp, apiStamp, bundleStamp, site.Okf.ToString(), string.Join('\0', site.Api.Projects))));
         var pageRoot = PageRoot();
         var duplicates = persist ? sources.CountBy(key => hashes[key]).Where(pair => pair.Value > 1)
             .Select(pair => pair.Key).ToHashSet(StringComparer.Ordinal) : null;
@@ -230,14 +254,18 @@ internal sealed class SiteBuild
             var key = sources[i];
             var definition = definitions.GetValueOrDefault(key[2..]);
             if (preview && parsed.TryGetValue(key, out var hit) && hashes[key] == hit.Hash
-                && hit.Page?.Source?.Title == definition?.Title && hit.Page?.Source?.Route == definition?.Route)
+                && hit.Page?.Source?.Title == definition?.Title && hit.Page?.Source?.Route == definition?.Route
+                && hit.Page?.Source?.Description == definition?.Description
+                && hit.Page?.Source?.OkfBodyStartLine == definition?.OkfBodyStartLine
+                && (definition is null || hit.Page?.Source?.Symbols.SequenceEqual(definition.Symbols) == true))
             {
                 pages[i] = hit.Page is not null && definition is not null ? hit.Page with { Source = definition } : hit.Page;
                 Interlocked.Increment(ref reused);
                 return;
             }
             if (prior is { Fingerprint.Length: > 0 } && prior.OpenApiStamp == openApiStamp && cacheable && apiCurrent
-                && !key.EndsWith(".mdx", StringComparison.OrdinalIgnoreCase) && savedInputs?.GetValueOrDefault(key)?.Sha256 == hashes[key]
+                && !key.EndsWith(".mdx", StringComparison.OrdinalIgnoreCase)
+                && (definition is not null || savedInputs?.GetValueOrDefault(key)?.Sha256 == hashes[key])
                 && BuildCacheStore.Read(SnapshotPath(key), BuildCacheStore.Json.CachedArticle) is { } cached && cached.Path == key[2..]
                 && (cached.Includes is null || IncludesCurrent(cached.Includes)))
             {
@@ -247,9 +275,7 @@ internal sealed class SiteBuild
                 return;
             }
             var text = Strict.GetString(Bytes(key));
-            var page = ContentLoader.Load(key[2..], text, token, definition?.Title);
-            pages[i] = page is null || definition is null ? page :
-                page with { Source = definition, Route = definition.Route ?? page.Route };
+            pages[i] = ContentLoader.Load(key[2..], text, token, definition: definition);
         });
         if (preview)
         {
@@ -268,7 +294,8 @@ internal sealed class SiteBuild
                 if (restored[i]?.Targets is not { } targets || targets.All(target =>
                     destinations.TryGetValue(target.Key, out var page) && page.Route == target.Value))
                     return;
-                pages[i] = ContentLoader.Load(sources[i][2..], Strict.GetString(Bytes(sources[i])), token);
+                var path = sources[i][2..];
+                pages[i] = ContentLoader.Load(path, Strict.GetString(Bytes(sources[i])), token, definition: definitions.GetValueOrDefault(path));
                 restored[i] = null;
                 Interlocked.Decrement(ref reused);
             });

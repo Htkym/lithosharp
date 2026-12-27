@@ -100,7 +100,7 @@ internal sealed class MarkdownNodes(DocsSite site, GuidePage page, RouteGraph ro
         var content = Inline(h.Inlines);
         if (content.LastOrDefault() is { Tag: "", Value: { } last } && last.EndsWith(" {#" + heading.Id + "}", StringComparison.Ordinal))
             content[^1] = Text(last[..^(heading.Id.Length + 4)]);
-        return Element("h" + Math.Max(2, (int)h.Level), content).With(("id", heading.Id));
+        return Element("h" + Math.Max(2, heading.Level), content).With(("id", heading.Id));
     }
 
     private HtmlNode[] Inline(IReadOnlyList<MarkdownInline> inlines)

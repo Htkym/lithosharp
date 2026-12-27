@@ -2,10 +2,10 @@
 
 [English](https://github.com/Htkym/lithosharp/blob/main/src/LithoSharp.Generators/README.md) | [日本語](https://github.com/Htkym/lithosharp/blob/main/src/LithoSharp.Generators/README.ja.md)
 
-LithoSharp 6.1.0 includes a source generator that checks Markdown inputs and generates binders, catalogs and typed references during a C# build. Add this reference to your project.
+LithoSharp 6.2.0 includes a source generator that checks Markdown inputs and generates binders, catalogs and typed references during a C# build. Add this reference to your project.
 
 ```xml
-<PackageReference Include="LithoSharp" Version="6.1.0" />
+<PackageReference Include="LithoSharp" Version="6.2.0" />
 ```
 
 Declare a top-level, nongeneric `static partial` class with
@@ -106,7 +106,7 @@ The compiler fingerprint records original C# and AdditionalText buffers, relevan
 
 ## Markdown parsing
 
-The generator uses Syntamark 4.0.1 to read Markdown headers and parse YAML.
+The generator uses Syntamark 4.0.2 to read Markdown headers and parse YAML.
 The compiler loads the `netstandard2.0` build of `Syntamark.dll` from
 `analyzers/dotnet/cs` in the package. It loads neither Core nor YamlDotNet.
 See the [migration guide](https://github.com/Htkym/lithosharp/blob/main/docs/migration-6.0.md)
@@ -129,4 +129,4 @@ the lookup `Open`.
 
 ## Upgrade a collection from v5
 
-Keep the collection declaration and its `AdditionalFiles` metadata together when moving to the combined `LithoSharp` package. The compiler extension includes the netstandard2.0 assembly of Syntamark 4.0.1. Remove any previous `Syntamark.Source` import and check the generated catalog after restoring.
+Keep the collection declaration and its `AdditionalFiles` metadata together when moving to the combined `LithoSharp` package. The compiler extension includes the netstandard2.0 assembly of Syntamark 4.0.2. Remove any previous `Syntamark.Source` import and check the generated catalog after restoring.

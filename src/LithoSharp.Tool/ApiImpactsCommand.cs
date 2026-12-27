@@ -3,6 +3,7 @@ using LithoSharp.Content;
 using LithoSharp.Documentation;
 using LithoSharp.Inspection;
 using LithoSharp.Internal;
+using LithoSharp.OpenKnowledge;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -12,7 +13,7 @@ namespace LithoSharp.Tool;
 
 internal static partial class ApiDiffCommand
 {
-    private static Impact[] FindImpacts(DocumentationProject site, IReadOnlyList<ApiChange> changes,
+    private static async Task<Impact[]> FindImpactsAsync(DocumentationProject site, IReadOnlyList<ApiChange> changes,
         Dictionary<string, ApiMember> members, ApiSnapshot before, ApiSnapshot after, CancellationToken token)
     {
         if (changes.Count == 0)
@@ -34,12 +35,20 @@ internal static partial class ApiDiffCommand
             var group = before.Groups.GetValueOrDefault(id) ?? after.Groups.GetValueOrDefault(id);
             if (group is not null)
             {
-                Alias(group, id);
-                Alias(id[..2] + group, id);
-                var parts = group.Split('.');
-                Alias(parts[^1], id);
-                if (parts.Length > 1)
-                    Alias(string.Join('.', parts[^2..]), id);
+                GroupAliases(group);
+                var shortName = ApiProject.WithoutArity(group);
+                if (shortName != group)
+                    GroupAliases(shortName);
+
+                void GroupAliases(string name)
+                {
+                    Alias(name, id);
+                    Alias(id[..2] + name, id);
+                    var parts = name.Split('.');
+                    Alias(parts[^1], id);
+                    if (parts.Length > 1)
+                        Alias(string.Join('.', parts[^2..]), id);
+                }
             }
             if (!affected.Contains(id))
                 continue;
@@ -50,12 +59,8 @@ internal static partial class ApiDiffCommand
             urls.Add(id);
         }
         var result = new HashSet<Impact>();
-        foreach (var (path, text) in site.Documents(token))
+        await foreach (var (path, text, route, headerLength, symbols) in Documents())
         {
-            var content = Path.GetRelativePath(Path.GetFullPath(site.Site.ContentDir, site.Root), Path.Combine(site.Root, path)).Replace('\\', '/');
-            if (ContentLoader.Load(content, text, token) is not { } page)
-                continue;
-            var route = RouteGraph.RouteFor(site.Site, content, page.Route).PublicPath;
             var project = ProjectInspectionSnapshot.Create("api-diff", 1, "docs", "markdown", "document", "current", locale,
                 [new(path, route, "api-diff", "docs", "current", locale, DocumentPublicationState.Published)])
                 .WithMarkdownProfile(MarkdownOptions.DocumentationProfile)
@@ -67,9 +72,9 @@ internal static partial class ApiDiffCommand
             var coordinates = syntax.Facts.Coordinates;
             foreach (var impact in snapshot.FindApiImpacts(selected, [], token).Impacts)
                 Add(impact.Api.Id, impact.Location.Start);
-            var header = text.AsSpan(0, text.Length - page.Body.Length);
+            var header = text.AsSpan(0, headerLength);
             var key = Math.Max(0, header.IndexOf("sharpdeps", StringComparison.Ordinal));
-            foreach (var symbol in page.Symbols)
+            foreach (var symbol in symbols)
             {
                 var offset = header[key..].IndexOf(symbol, StringComparison.Ordinal);
                 Match(symbol, offset < 0 ? key : key + offset);
@@ -133,6 +138,31 @@ internal static partial class ApiDiffCommand
         }
         return result.OrderBy(i => i.Path, StringComparer.Ordinal).ThenBy(i => i.Line).ThenBy(i => i.Column)
             .ThenBy(i => i.Id, StringComparer.Ordinal).ThenBy(i => i.Kind, StringComparer.Ordinal).ToArray();
+
+        async IAsyncEnumerable<(string Path, string Text, string Route, int HeaderLength, IReadOnlyList<string> Symbols)> Documents()
+        {
+            var content = Path.GetFullPath(site.Site.ContentDir, site.Root);
+            foreach (var (path, text) in site.Documents(token))
+            {
+                var relative = Path.GetRelativePath(content, Path.Combine(site.Root, path)).Replace('\\', '/');
+                if (ContentLoader.Load(relative, text, token) is { } page)
+                    yield return (path, text, RouteGraph.RouteFor(site.Site, relative, page.Route).PublicPath,
+                        text.Length - page.Body.Length, page.Symbols);
+            }
+            foreach (var mount in site.Site.Bundles)
+            {
+                var directory = mount.DirectoryFor(site.Root);
+                var bundle = await OkfBundle.ReadAsync(directory, new() { BaseUrl = site.Site.Site.BaseUrl }, token);
+                token.ThrowIfCancellationRequested();
+                foreach (var note in bundle.PublishedDocuments(mount))
+                {
+                    var path = Path.GetRelativePath(site.Root, Path.Combine(directory, note.Path)).Replace('\\', '/');
+                    var route = RouteGraph.RouteFor(site.Site, mount.RoutePrefix + "/" + note.Path, null);
+                    yield return (path, note.RawText!, route.PublicPath, note.Syntax!.Analysis.BodySpan!.Value.Start,
+                        note.Metadata?.SharpDepsSymbols ?? []);
+                }
+            }
+        }
 
         void Alias(string name, string id)
         {

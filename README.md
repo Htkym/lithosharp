@@ -9,7 +9,7 @@ LithoSharp builds searchable documentation from Markdown, .NET projects and Open
 
 **MCP and Skills over MCP are built in.** Point an AI assistant at `dist/` to search a local copy of your docs, cite the exact section and check API signatures. The CLI includes the `lithosharp-query` skill and can answer queries before you publish the site.
 
-This guide targets **LithoSharp 6.1.0** with **Syntamark 4.0.1**. Check [installation options](https://github.com/Htkym/lithosharp/blob/main/docs/distribution.md) or upgrade from [6.0](https://github.com/Htkym/lithosharp/blob/main/docs/migration-6.1.md) or [5.x](https://github.com/Htkym/lithosharp/blob/main/docs/migration-6.0.md).
+This guide targets **LithoSharp 6.2.0** with **Syntamark 4.0.2**. Check [installation options](https://github.com/Htkym/lithosharp/blob/main/docs/distribution.md) or upgrade from [6.1](https://github.com/Htkym/lithosharp/blob/main/docs/migration-6.2.md), [6.0](https://github.com/Htkym/lithosharp/blob/main/docs/migration-6.1.md) or [5.x](https://github.com/Htkym/lithosharp/blob/main/docs/migration-6.0.md).
 
 | I want to… | Start here |
 | --- | --- |
@@ -17,13 +17,14 @@ This guide targets **LithoSharp 6.1.0** with **Syntamark 4.0.1**. Check [install
 | Generate .NET API reference pages and compile C# examples | [`api.projects` and `csharp verify`](https://github.com/Htkym/lithosharp/blob/main/docs/code-example-verification.md) |
 | Check broken links and preview changes in VS Code | [Language server](https://github.com/Htkym/lithosharp/blob/main/docs/language-server.md) · [Diagnostic codes](https://github.com/Htkym/lithosharp/blob/main/docs/diagnostics.md) |
 | Connect an AI assistant to a local guide | [MCP, Skills over MCP and Markdown mirrors](https://github.com/Htkym/lithosharp/blob/main/docs/agent-ready.md) · [JSON index fields](https://github.com/Htkym/lithosharp/blob/main/docs/agent-ready-metadata.md) |
+| Connect design notes to .NET API pages | [Use OKF, SharpDeps and LithoSharp together](https://github.com/Htkym/lithosharp/blob/main/docs/knowledge-network.md) |
 
 ## Publish a guide
 
 Use the native `lithosharp` executable for Markdown, or install the .NET tool with the .NET 10 or 11 SDK. The example uses a local .NET tool.
 
 ```sh
-dotnet tool install LithoSharp.Tool --version 6.1.0 --tool-path .tools
+dotnet tool install LithoSharp.Tool --version 6.2.0 --tool-path .tools
 .tools/lithosharp init Guide
 .tools/lithosharp build Guide
 .tools/lithosharp serve Guide --port 4317
@@ -103,6 +104,8 @@ Start with the [documentation map](https://github.com/Htkym/lithosharp/blob/main
 For example, to answer “How do I validate a site without replacing it?”, find [CLI and site factories](https://htkym.github.io/lithosharp/reference/en/cli/index.md) in the index, fetch its `url` and look up `build MyDocs --dry-run`. Cite the guide and the matching section. The index includes `bytes` and `estimatedTokens` so a client can choose individual pages before loading the entire `llms-full.txt` export.
 
 Your own sites publish the same files by default. Set `"agentReady": false` to omit them. Review the Markdown output before deploying.
+
+Mount an OKF vault from knowledge-compiler or another authoring tool with `bundles`. [Connect notes to .NET APIs](https://github.com/Htkym/lithosharp/blob/main/docs/knowledge-network.md) shows how to check references with SharpDeps and publish selected notes with links in both directions.
 
 Enable `"okf": true` for a separate OKF 0.3 knowledge bundle. When importing an existing [Open Knowledge Format bundle](https://github.com/Htkym/lithosharp/blob/main/docs/open-knowledge-format.md), declare `okf_version: "0.2"` or `okf_version: "0.3"` in the root `index.md`. Review auxiliary files and the publication policy before serving a bundle.
 

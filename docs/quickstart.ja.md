@@ -2,14 +2,14 @@
 
 [English](quickstart.md)
 
-この手順では小さな Markdown サイトを作成し、原稿内のリンクを検査して、見出しの変更をプレビューします。新しい作業ディレクトリを用意してください。既存サイトには [6.0 からの更新手順](migration-6.1.ja.md)と [5.x からの移行手順](migration-6.0.ja.md)があります。
+この手順では小さな Markdown サイトを作成し、原稿内のリンクを検査して、見出しの変更をプレビューします。新しい作業ディレクトリを用意してください。既存サイトには [6.1 からの更新手順](migration-6.2.ja.md)、[6.0 からの更新手順](migration-6.1.ja.md)と [5.x からの移行手順](migration-6.0.ja.md)があります。
 
 ## Markdown サイトを作る
 
-ネイティブ版の CLI を使うか、.NET 10 または 11 の SDK で .NET ツールをインストールします。次の例ではローカルにツールをインストールします。対象は 6.1.0 です。インストール前に[配布状況](distribution.ja.md)を確認してください。
+ネイティブ版の CLI を使うか、.NET 10 または 11 の SDK で .NET ツールをインストールします。次の例ではローカルにツールをインストールします。対象は 6.2.0 です。インストール前に[配布状況](distribution.ja.md)を確認してください。
 
 ```sh
-dotnet tool install LithoSharp.Tool --version 6.1.0 --tool-path .tools
+dotnet tool install LithoSharp.Tool --version 6.2.0 --tool-path .tools
 .tools/lithosharp init MyDocs
 ```
 

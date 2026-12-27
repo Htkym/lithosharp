@@ -11,7 +11,7 @@ The native executable handles `init`, Markdown builds, `serve`, `lsp` and querie
 With the .NET 10 or 11 SDK, run the following commands from a new directory. On Windows the local executable is `.tools/lithosharp.exe`.
 
 ```sh
-dotnet tool install LithoSharp.Tool --version 6.1.0 --tool-path .tools
+dotnet tool install LithoSharp.Tool --version 6.2.0 --tool-path .tools
 .tools/lithosharp init Guide
 .tools/lithosharp build Guide --dry-run
 .tools/lithosharp build Guide --emit-deploy-manifest deploy.json

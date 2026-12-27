@@ -189,8 +189,8 @@ internal sealed partial class OkfBundle
             if (markdownLink && fragmentAt >= 0 && suffix.Length > fragmentAt + 1 && kind != OkfLinkKind.Auxiliary)
             {
                 var fragment = suffix[fragmentAt..];
-                if (document?.Syntax?.Analysis.Status != MarkdownParseStatus.Complete
-                    || document.Syntax.Analysis.Document.ResolveAnchor(fragment) is null)
+                if (document?.HasCompleteStructure != true
+                    || document.Syntax!.Analysis.Document.ResolveAnchor(fragment) is null)
                     return new(OkfLinkKind.Unresolved, relative, conceptId);
             }
             return new(kind, relative, conceptId, catalog.GetInput(normalized).Route.PublicPath + suffix);
@@ -271,8 +271,8 @@ internal sealed partial class OkfBundle
         {
             var fragment = suffix[fragmentAt..];
             var targetDocument = Documents.FirstOrDefault(doc => doc.Path == originalPath);
-            if (targetDocument?.Syntax?.Analysis.Status != MarkdownParseStatus.Complete
-                || targetDocument.Syntax.Analysis.Document.ResolveAnchor(fragment) is null)
+            if (targetDocument?.HasCompleteStructure != true
+                || targetDocument.Syntax!.Analysis.Document.ResolveAnchor(fragment) is null)
                 return new(document.Path, link, originalPath, originalConceptId, null, OkfLinkKind.Unresolved);
         }
         return new(document.Path, link, originalPath, originalConceptId, entry.Route.PublicPath + suffix, kind);

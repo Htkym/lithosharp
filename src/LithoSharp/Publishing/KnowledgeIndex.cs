@@ -16,8 +16,15 @@ internal static class KnowledgeIndex
         var index = link.With(("rel", "describedby"), ("href", new Uri(site.BaseUri, "llms.txt").AbsoluteUri)).ToHtml();
         if (article is null)
             return index;
-        var url = MirrorUrl(site, Path.ChangeExtension(article, ".md"));
+        var url = MirrorUrl(site, MirrorPath(site, article));
         return link.With(("rel", "alternate"), ("type", "text/markdown"), ("href", url)).ToHtml() + index;
+    }
+
+    private static string MirrorPath(DocsSite site, string article)
+    {
+        var path = Path.ChangeExtension(article, ".md");
+        return site.Okf && (path.StartsWith("knowledge/", StringComparison.OrdinalIgnoreCase)
+            || path.StartsWith("mirrors/", StringComparison.OrdinalIgnoreCase)) ? "mirrors/" + path : path;
     }
 
     private static string MirrorUrl(DocsSite config, string mirror) =>
@@ -25,10 +32,11 @@ internal static class KnowledgeIndex
 
     internal static void Write(DocsSite config, RouteGraph routes, Article[] articles, Dictionary<string, byte[]> files)
     {
+        if (config.Okf)
+            WriteBundle(config, routes, articles, files);
+        if (!config.AgentReady)
+            return;
         var index = new StringBuilder("# ").Append(AgentReadyLlmsFormatting.Heading(config.Site.Title)).Append("\n\n");
-        byte[]? home = null;
-        var concepts = new StringBuilder();
-        var reserved = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "index.md", "log.md" };
         var metadata = new ArrayBufferWriter<byte>();
         using var writer = new Utf8JsonWriter(metadata, new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping });
         writer.WriteStartArray();
@@ -36,31 +44,8 @@ internal static class KnowledgeIndex
         {
             var page = article.Source;
             var facts = article.Facts;
-            var mirror = Path.ChangeExtension(routes[page].RelativeOutputPath, ".md");
+            var mirror = MirrorPath(config, routes[page].RelativeOutputPath);
             var bytes = facts.MarkdownUtf8;
-            if (config.Okf && page.Path == "index.md")
-                home = bytes;
-            else if (config.Okf)
-            {
-                var header = Encoding.UTF8.GetBytes("---\ntype: Reference\ntitle: \"" + JsonEncodedText.Encode(page.Title) + "\"\n---\n");
-                var logical = Path.ChangeExtension(page.Path, ".md");
-                var name = Path.GetFileNameWithoutExtension(logical);
-                var stem = name.ToLowerInvariant() switch
-                {
-                    "index" => "overview",
-                    "log" => "log-article",
-                    _ => name
-                };
-                var prefix = logical[..(logical.Length - name.Length - 3)];
-                var path = prefix + stem + ".md";
-                for (var i = 2; !reserved.Add(path); i++)
-                    path = $"{prefix}{stem}-{i}.md";
-                files.Add("knowledge/" + path, [.. header, .. bytes]);
-                var target = string.Join('/', path.Split('/').Select(Uri.EscapeDataString));
-                concepts.Append("- [").Append(AgentReadyLlmsFormatting.Heading(page.Title)).Append("](").Append(target).Append(")\n");
-            }
-            if (!config.AgentReady)
-                continue;
             var url = MirrorUrl(config, mirror);
             files.Add(mirror, bytes);
             index.Append(AgentReadyLlmsFormatting.Entry(new(url, url, page.Title, page.Description)));
@@ -110,25 +95,101 @@ internal static class KnowledgeIndex
         }
         writer.WriteEndArray();
         writer.Flush();
-        if (config.Okf)
+        files.Add("llms.txt", Encoding.UTF8.GetBytes(index.ToString()));
+        var combined = new byte[articles.Sum(article => article.Facts.MarkdownUtf8.Length + 1)];
+        var offset = 0;
+        foreach (var article in articles)
         {
-            home ??= Encoding.UTF8.GetBytes("# " + config.Site.Title + "\n");
-            files.Add("knowledge/index.md", [.. "---\nokf_version: \"0.3\"\n---\n"u8, .. home, .. "\n"u8, .. Encoding.UTF8.GetBytes(concepts.ToString())]);
+            var bytes = article.Facts.MarkdownUtf8;
+            bytes.CopyTo(combined, offset);
+            offset += bytes.Length;
+            combined[offset++] = (byte)'\n';
         }
-        if (config.AgentReady)
+        files.Add("llms-full.txt", combined);
+        files.Add("llms-index.json", metadata.WrittenSpan.ToArray());
+    }
+
+    private static void WriteBundle(DocsSite site, RouteGraph routes, Article[] articles, Dictionary<string, byte[]> files)
+    {
+        var reserved = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "index.md", "log.md" };
+        foreach (var file in files.Keys)
+            if (file.StartsWith("knowledge/", StringComparison.OrdinalIgnoreCase) && file.EndsWith(".html", StringComparison.OrdinalIgnoreCase))
+                reserved.Add(Path.ChangeExtension(file["knowledge/".Length..], ".md"));
+        var pages = new Dictionary<string, (Article Article, string Path, Uri Url)>(StringComparer.Ordinal);
+        foreach (var article in articles)
         {
-            files.Add("llms.txt", Encoding.UTF8.GetBytes(index.ToString()));
-            var combined = new byte[articles.Sum(article => article.Facts.MarkdownUtf8.Length + 1)];
-            var offset = 0;
-            foreach (var article in articles)
+            var page = article.Source;
+            if (page.ApiSymbols is not null)
+                continue;
+            var path = Path.ChangeExtension(page.Path, ".md");
+            if (path != "index.md")
             {
-                var bytes = article.Facts.MarkdownUtf8;
-                bytes.CopyTo(combined, offset);
-                offset += bytes.Length;
-                combined[offset++] = (byte)'\n';
+                var name = Path.GetFileNameWithoutExtension(path);
+                var prefix = path[..^(name.Length + 3)];
+                var stem = name.ToLowerInvariant() switch
+                {
+                    "index" => "overview",
+                    "log" => "log-article",
+                    _ => name
+                };
+                path = prefix + stem + ".md";
+                for (var i = 2; !reserved.Add(path); i++)
+                    path = $"{prefix}{stem}-{i}.md";
             }
-            files.Add("llms-full.txt", combined);
-            files.Add("llms-index.json", metadata.WrittenSpan.ToArray());
+            pages.Add(new Uri(site.BaseUri, routes[page].PublicPath).AbsoluteUri, (article, path, new Uri(MirrorUrl(site, path))));
         }
+
+        var home = "---\nokf_version: \"0.3\"\n---\n# " + site.Site.Title + "\n";
+        var concepts = new StringBuilder();
+        foreach (var (article, path, source) in pages.Values)
+        {
+            var page = article.Source;
+            var body = Encoding.UTF8.GetString(article.Facts.MarkdownUtf8);
+            var output = new StringBuilder();
+            var root = path == "index.md";
+            output.Append(root ? "---\nokf_version: \"0.3\"\n" : "---\ntype: Reference\n");
+            output.Append("title: \"").Append(JsonEncodedText.Encode(page.Title)).Append("\"\n");
+            if (page.Description.Length != 0)
+                output.Append("description: \"").Append(JsonEncodedText.Encode(page.Description)).Append("\"\n");
+            if (page.Symbols.Length != 0)
+            {
+                output.Append("sharpdeps:\n  symbols:\n");
+                foreach (var symbol in page.Symbols)
+                    output.Append("    - \"").Append(JsonEncodedText.Encode(symbol)).Append("\"\n");
+            }
+            output.Append("---\n");
+            var offset = 0;
+            foreach (var link in article.Facts.Destinations ?? [])
+            {
+                var href = body.Substring(link.Start, link.Length);
+                if (!Uri.TryCreate(href, UriKind.Absolute, out var url) ||
+                    !pages.TryGetValue(url.GetLeftPart(UriPartial.Path), out var target))
+                    continue;
+                var fragment = url.Fragment;
+                if (fragment.Length > 1)
+                {
+                    var id = Uri.UnescapeDataString(fragment[1..]);
+                    if (target.Article.Facts.MarkdownAnchors?.GetValueOrDefault(id) is not { } slug)
+                        continue;
+                    fragment = "#" + Uri.EscapeDataString(slug);
+                }
+                var relative = source.MakeRelativeUri(target.Url).OriginalString;
+                if (relative.Length == 0 && fragment.Length == 0)
+                    relative = source.Segments[^1];
+                output.Append(body, offset, link.Start - offset);
+                output.Append(relative).Append(url.Query).Append(fragment);
+                offset = link.Start + link.Length;
+            }
+            output.Append(body, offset, body.Length - offset);
+            if (root)
+            {
+                home = output.ToString();
+                continue;
+            }
+            files.Add("knowledge/" + path, Encoding.UTF8.GetBytes(output.ToString()));
+            var targetPath = string.Join('/', path.Split('/').Select(Uri.EscapeDataString));
+            concepts.Append("- [").Append(AgentReadyLlmsFormatting.Heading(page.Title)).Append("](").Append(targetPath).Append(")\n");
+        }
+        files.Add("knowledge/index.md", Encoding.UTF8.GetBytes(home + "\n" + concepts));
     }
 }

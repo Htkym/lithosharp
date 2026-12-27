@@ -2,8 +2,8 @@
 param(
     [Parameter(Mandatory)] [string] $BaselinePackageDirectory,
     [Parameter(Mandatory)] [string] $CandidatePackageDirectory,
-    [Alias('LithoSharpVersion')] [ValidateNotNullOrEmpty()] [string] $BaselineVersion = '6.0.0',
-    [ValidateNotNullOrEmpty()] [string] $CandidateVersion = '6.1.0'
+    [Alias('LithoSharpVersion')] [ValidateNotNullOrEmpty()] [string] $BaselineVersion = '6.1.0',
+    [ValidateNotNullOrEmpty()] [string] $CandidateVersion = '6.2.0'
 )
 
 $ErrorActionPreference = 'Stop'

@@ -1,6 +1,6 @@
 ---
 title: 追加のワークフロー
-supported_version: "6.1"
+supported_version: "6.2"
 ---
 
 公開したい内容に応じて、必要な機能を選びます。
