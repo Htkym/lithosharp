@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using LithoSharp.Build;
 using LithoSharp.Content;
+using LithoSharp.Content.Compilation;
 using LithoSharp.Diagnostics;
 using LithoSharp.Routing;
 using Syntamark;
@@ -54,6 +55,7 @@ internal sealed class OkfDocument
     public string? ConceptId => IsConcept ? Path[..^3] : null;
     public string? RawText { get; }
     public MarkdownFootnoteDocument? Syntax { get; }
+    public bool HasCompleteStructure => Syntax is not null && MarkdownAnalysisAdapter.IncompleteDiagnostic(Syntax.Analysis, null) is null;
     public YamlDocument? Yaml => Syntax?.Analysis.FrontMatter?.YamlSyntax;
     public OkfMetadata? Metadata { get; }
     public IReadOnlyList<OkfCitation> Citations { get; }

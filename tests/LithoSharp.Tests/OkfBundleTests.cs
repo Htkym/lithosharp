@@ -12,6 +12,43 @@ public sealed class OkfBundleTests
     private static readonly DateTimeOffset AsOf = new(2026, 11, 13, 0, 0, 0, TimeSpan.Zero);
 
     [Test]
+    public async Task OnlyUniqueSourceReferencesSatisfyMissingFootnotesAndHeadingsRemainAvailable()
+    {
+        using var workspace = new TemporaryWorkspace();
+        await Write(workspace.Root, "index.md", "---\nokf_version: '0.3'\n---\n[Details](note.md#details)\n");
+        await Write(workspace.Root, "note.md", """
+            ---
+            type: Reference
+            sources:
+              - {id: book, resource: "https://example.org/books/1"}
+            ---
+            # Note
+            ## Details
+            First.[^book] Again.[^book]
+            """);
+        var bundle = await OkfBundle.ReadAsync(workspace.Root, new() { StrictLint = true });
+        await Assert.That(bundle.Diagnostics).IsEmpty();
+        await Assert.That(bundle.IsComplete).IsTrue();
+        await Assert.That(bundle.IsSuccess).IsTrue();
+        await Assert.That(bundle.Links.Single().PublicUrl).IsEqualTo("/note.html#details");
+
+        await Write(workspace.Root, "other.md", """
+            ---
+            type: Reference
+            sources:
+              - {id: a, resource: paper}
+              - {id: b, resource: one}
+              - {id: b, resource: two}
+            ---
+            Identified.[^a] Ambiguous.[^b] Missing.[^missing]
+            """);
+        var invalid = await OkfBundle.ReadAsync(workspace.Root, new() { StrictLint = true });
+        await Assert.That(invalid.IsSuccess).IsFalse();
+        await Assert.That(invalid.Diagnostics.Count(d => d.Id == "OKF113")).IsEqualTo(1);
+        await Assert.That(invalid.Diagnostics.Count(d => d.Id == "OKF003")).IsEqualTo(2);
+    }
+
+    [Test]
     public async Task InputRootMustBeADirectoryAndEmptyRequiresVersion()
     {
         using var workspace = new TemporaryWorkspace();
