@@ -4,15 +4,24 @@ using LithoSharp.Quality;
 
 namespace LithoSharp;
 
+/// <summary>Controls which documents and files from an Open Knowledge Format bundle appear on a site.</summary>
 public class OpenKnowledgePublishOptions
 {
+    /// <summary>Gets or sets the site-relative route prefix. The default is <c>knowledge</c>.</summary>
     public string RoutePrefix { get; set; } = "knowledge";
+    /// <summary>Limits publication to exact filenames or directory prefixes ending in <c>/</c>. An empty list permits all paths before exclusions.</summary>
     public string[] IncludePaths { get; set; } = [];
+    /// <summary>Excludes files and directory prefixes even when included. The defaults are <c>raw/</c> and <c>archive/</c>.</summary>
     public string[] ExcludePaths { get; set; } = ["raw/", "archive/"];
+    /// <summary>Excludes concepts by type. The default list contains <c>raw-source</c>.</summary>
     public string[] ExcludeTypes { get; set; } = ["raw-source"];
+    /// <summary>Gets or sets whether to publish drafts. Defaults to false.</summary>
     public bool IncludeDrafts { get; set; }
+    /// <summary>Gets or sets whether to publish deprecated concepts. Defaults to true.</summary>
     public bool IncludeDeprecated { get; set; } = true;
+    /// <summary>Gets or sets whether to publish <c>log.md</c> histories. Defaults to false.</summary>
     public bool IncludeLogs { get; set; }
+    /// <summary>Gets or sets whether to copy auxiliary files as public assets. Defaults to false.</summary>
     public bool IncludeAuxiliary { get; set; }
 
     internal void Validate()
@@ -50,8 +59,10 @@ public class OpenKnowledgePublishOptions
             });
 }
 
+/// <summary>Adds a bundle to the site build under a unique route prefix.</summary>
 public sealed class OpenKnowledgeBundleMount : OpenKnowledgePublishOptions
 {
+    /// <summary>Specifies a required bundle directory relative to the site project, such as <c>../knowledge</c>.</summary>
     public string Path { get; set; } = "";
 
     internal string DirectoryFor(string root)

@@ -387,7 +387,9 @@ public sealed class OkfBundleTests
         await Assert.That(legacy.Assets.ContainsKey("knowledge/scan.txt")).IsTrue();
         var selected = await DocsSite.FromOpenKnowledgeAsync(input, new(), new OpenKnowledgePublishOptions
         {
-            IncludePaths = ["wiki/", "log.md", "scan.txt", "raw/"], IncludeLogs = true, IncludeAuxiliary = true
+            IncludePaths = ["wiki/", "log.md", "scan.txt", "raw/"],
+            IncludeLogs = true,
+            IncludeAuxiliary = true
         });
         await Assert.That(selected.Pages.Count).IsEqualTo(2);
         await Assert.That(selected.Pages.Any(p => p.Path == "knowledge/log.md")).IsTrue();

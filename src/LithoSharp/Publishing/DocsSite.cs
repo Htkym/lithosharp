@@ -24,6 +24,7 @@ public sealed class DocsSite
     public SocialCards? Cards { get; set; }
     public bool Blog { get; set; }
     public bool Okf { get; set; }
+    /// <summary>Gets or sets the OKF bundles to publish alongside the site's Markdown files. Defaults to an empty array.</summary>
     public OpenKnowledgeBundleMount[] Bundles { get; set; } = [];
     [JsonIgnore] public IReadOnlyList<GuideSource> Pages { get; init; } = [];
     [JsonIgnore] public IReadOnlyDictionary<string, byte[]> Assets { get; init; } = new Dictionary<string, byte[]>();
@@ -39,11 +40,10 @@ public sealed class DocsSite
         return bundle.CreateSite(site, includeDrafts);
     }
 
-#pragma warning disable RS0026
+    /// <summary>Creates a site from a captured OKF bundle using the supplied route prefix and publication filters.</summary>
     [System.Runtime.CompilerServices.OverloadResolutionPriority(-1)]
     public static async Task<DocsSite> FromOpenKnowledgeAsync(string inputDirectory, SiteSettings site,
         OpenKnowledgePublishOptions options, CancellationToken cancellationToken = default)
-#pragma warning restore RS0026
     {
         ArgumentNullException.ThrowIfNull(options);
         options.Validate();
@@ -151,7 +151,9 @@ public sealed class GuideSource(string Path, string Markdown)
     internal HtmlNode? Appendix { get; init; }
     public string? Route { get; init; }
     public string? Title { get; init; }
+    /// <summary>Supplies the guide description in place of the Markdown header's description.</summary>
     public string? Description { get; init; }
+    /// <summary>Adds .NET or OpenAPI identifiers to the guide's <c>sharpdeps.symbols</c> references.</summary>
     public IReadOnlyList<string> Symbols { get; init; } = [];
     public string? Language { get; init; }
     public IReadOnlyDictionary<string, string> AnchorAliases { get; init; } = new Dictionary<string, string>();
