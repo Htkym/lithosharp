@@ -2,7 +2,7 @@
 
 [日本語](README.ja.md)
 
-LithoSharp 6.1 publishes documentation from Markdown and a small JSON file. Start with the [quick start](quickstart.md) or use the [adoption guide](adoption-guide.md) to assess an existing site.
+LithoSharp 6.2 publishes documentation from Markdown and a small JSON file. Start with the [quick start](quickstart.md) or use the [adoption guide](adoption-guide.md) to assess an existing site.
 
 ## Find an answer by input or output
 
@@ -14,11 +14,13 @@ LithoSharp 6.1 publishes documentation from Markdown and a small JSON file. Star
 | OpenAPI 3 JSON | [Configure operations, schemas and sidebar groups](cli.md) and [find affected articles with `api-diff`](code-example-verification.md) |
 | Translated articles | [Check revisions and structure](cli.md) and [proofread the Git diff](proofreading.md) |
 | C# examples | [Compile fences and run trusted examples with `test-examples`](code-example-verification.md) |
+| A 6.1 site | [Check bundle and API settings](migration-6.2.md) |
 | A 6.0 site | [Update the CLI and check published files](migration-6.1.md) |
 | A v5 site with inbound links | [Map old packages, commands and URLs](migration-6.0.md) |
 | A diagnostic such as `LMD005` or `LSM013` | [Find the failing stage and repair the source](diagnostics.md) |
 | A built `dist/` directory | [Check links and compare a deployment baseline](generated-output-checks.md) |
 | `llms-index.json` | [Find the Markdown URL for an article or symbol](agent-ready-metadata.md) |
+| Design notes and C# code | [Check notes with SharpDeps and publish them beside the .NET API](knowledge-network.md) |
 | A local OKF bundle | [Inspect and validate the bundle](open-knowledge-format.md) |
 
 ## Build your first site

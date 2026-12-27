@@ -2,13 +2,13 @@
 
 [日本語](syntamark-contracts.ja.md)
 
-LithoSharp 6.1 uses [Syntamark 4.0.1](https://www.nuget.org/packages/Syntamark/4.0.1) for site builds, editor diagnostics, proofreading and compiler extensions. A project upgrading from 5.0 can remove its old parser source import. Restore the v6 package and rebuild the project, including any generated manifests.
+LithoSharp 6.2 uses [Syntamark 4.0.2](https://www.nuget.org/packages/Syntamark/4.0.2) for site builds, editor diagnostics, proofreading and compiler extensions. A project upgrading from 5.0 can remove its old parser source import. Restore the v6 package and rebuild the project, including any generated manifests.
 
 ## Packages and hosts
 
 The CLI and library load the parser for their target framework. The Roslyn generator and analyzer ship the same package’s `netstandard2.0` assembly beside the compiler extensions in `analyzers/dotnet/cs`. Keep these DLLs together when testing an unpacked package. The generator calls `ScanFrontMatter` on Roslyn’s `SourceText` to locate the YAML header without parsing the body.
 
-For a source build, [the component manifest](../eng/markdown/component.json) identifies the signed package, its upstream commit and the hashes of all three assemblies. [The intake guide](../eng/markdown/README.md) explains how to check them. Projects that call Syntamark directly can follow its [v4 migration guide](https://github.com/Htkym/syntamark/blob/v4.0.1/docs/migration-v4.md).
+For a source build, [the component manifest](../eng/markdown/component.json) identifies the signed package, its upstream commit and the hashes of all three assemblies. [The intake guide](../eng/markdown/README.md) explains how to check them. Projects that call Syntamark directly can follow its [v4 migration guide](https://github.com/Htkym/syntamark/blob/v4.0.2/docs/migration-v4.md).
 
 ## Profiles and rendering
 

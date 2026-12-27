@@ -1,5 +1,5 @@
 param(
-    [string]$LithoSharpVersion = '6.1.0',
+    [string]$LithoSharpVersion = '6.2.0',
     [string[]]$PackageFeed = @(),
     [string]$Output = (Join-Path $PSScriptRoot 'dist'),
     [string]$WorkDirectory,

@@ -1,6 +1,6 @@
 ---
 title: はじめに
-supported_version: "6.1"
+supported_version: "6.2"
 ---
 
 LithoSharp は、Markdown で書いた文書から静的な HTML を生成します。タイトル、言語、公開先の URL は `lithosharp.json` で設定できます。複数のコレクションをまとめたり、ナビゲーションを変更したりする場合は、C# プロジェクトを追加します。
@@ -15,7 +15,7 @@ LithoSharp は、Markdown で書いた文書から静的な HTML を生成しま
 - [型付きコレクション](typed-content.md)では、参照を生成し、フロントマターを検査できます。
 - [.NET と OpenAPI のリファレンス](api.md)を、その API を使うガイドと一緒に公開できます。
 - [MCP と Skills over MCP](tooling.md) を使うと、AI アシスタントがサイトを検索し、該当する節を引用できます。
-- [ナレッジのバンドル](knowledge.md)や、ツールが読み取れる Markdown ファイルを出力できます。
+- [設計ノートと .NET API をつなぐ](/reference/ja/knowledge-network/)と、仕様変更の影響を受けるノートを探せます。公開条件は [OKF バンドル](knowledge.md)で確認できます。
 - [MDX ページ](extended.md)に React コンポーネントを組み込めます。
 
 ## 文書の作成から公開まで

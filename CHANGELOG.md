@@ -2,6 +2,12 @@
 
 [日本語](CHANGELOG.ja.md)
 
+## 6.2.0
+
+- Mount selected OKF notes with `bundles`. Raw inputs, archives, drafts, logs and auxiliary files stay private by default.
+- Resolve citations against `sources[].id` and render custom alert titles with Syntamark 4.0.2.
+- Connect notes to API pages with `sharpdeps.symbols`. Find related guides through MCP and `api-diff`. OKF exports preserve relative links and symbols. See the [walkthrough](docs/knowledge-network.md).
+
 ## 6.1.0
 
 - Use `lithosharp mcp` to search a built site or local project, retrieve sections and inspect API declarations. The server includes `lithosharp-query` for Skills over MCP. VS Code extension 0.8.0 registers the server in trusted workspaces.

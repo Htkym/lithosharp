@@ -1,9 +1,13 @@
 ---
-title: Upgrade to LithoSharp 6.1
-supported_version: "6.1"
+title: Upgrade to LithoSharp 6.2
+supported_version: "6.2"
 ---
 
 Upgrade the CLI and the packages a site uses together. Use a new output directory until you have compared the published URLs and anchors with the previous release.
+
+## Upgrade from 6.1
+
+Follow the [6.2 upgrade guide](/reference/en/migration-6.2/) to update your packages. Before mounting an existing OKF bundle, [review which notes to publish](knowledge.md).
 
 ## Upgrade from 6.0
 
@@ -23,7 +27,7 @@ Review the first heading of each article. A leading H1 supplies a missing title 
 
 ## Upgrade from 4.x
 
-Check the [5.0 migration notes](/reference/en/migration-5.0/) for SDK and renderer changes. Version 6.0 uses [Syntamark 4.0.1](/reference/en/syntamark-contracts/). Review generated heading IDs and footnote links after the upgrade.
+Check the [5.0 migration notes](/reference/en/migration-5.0/) for SDK and renderer changes. Version 6.2 uses [Syntamark 4.0.2](/reference/en/syntamark-contracts/). Review generated heading IDs and footnote links after the upgrade.
 
 ## Upgrade from 3.x
 

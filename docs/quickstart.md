@@ -2,14 +2,14 @@
 
 [日本語](quickstart.ja.md)
 
-This walkthrough builds a small Markdown site, checks a source link and previews a heading change. All paths are relative to a new working directory. For existing sites, follow the upgrade steps for [6.0](migration-6.1.md) or [5.x](migration-6.0.md).
+This walkthrough builds a small Markdown site, checks a source link and previews a heading change. All paths are relative to a new working directory. For existing sites, follow the upgrade steps for [6.1](migration-6.2.md), [6.0](migration-6.1.md) or [5.x](migration-6.0.md).
 
 ## Create a Markdown site
 
-Choose the native CLI or install the .NET tool with the .NET 10 or 11 SDK. The commands below use a local tool. They target 6.1.0, so check [distribution and availability](distribution.md) before installation.
+Choose the native CLI or install the .NET tool with the .NET 10 or 11 SDK. The commands below use a local tool. They target 6.2.0, so check [distribution and availability](distribution.md) before installation.
 
 ```sh
-dotnet tool install LithoSharp.Tool --version 6.1.0 --tool-path .tools
+dotnet tool install LithoSharp.Tool --version 6.2.0 --tool-path .tools
 .tools/lithosharp init MyDocs
 ```
 

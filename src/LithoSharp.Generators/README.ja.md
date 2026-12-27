@@ -2,10 +2,10 @@
 
 [English](https://github.com/Htkym/lithosharp/blob/main/src/LithoSharp.Generators/README.md) | [日本語](https://github.com/Htkym/lithosharp/blob/main/src/LithoSharp.Generators/README.ja.md)
 
-LithoSharp 6.1.0 にはソースジェネレーターが含まれています。プロジェクトに次の参照を加えると、C# のビルド時に Markdown 原稿を検査し、バインダー、カタログ、型付き参照を生成できます。
+LithoSharp 6.2.0 にはソースジェネレーターが含まれています。プロジェクトに次の参照を加えると、C# のビルド時に Markdown 原稿を検査し、バインダー、カタログ、型付き参照を生成できます。
 
 ```xml
-<PackageReference Include="LithoSharp" Version="6.1.0" />
+<PackageReference Include="LithoSharp" Version="6.2.0" />
 ```
 
 ジェネリックでないトップレベルの `static partial` クラスに `StaticContentCollectionAttribute` を指定します。Markdown を `AdditionalFiles` に含め、次の3つのメタデータをすべて指定してください。
@@ -53,7 +53,7 @@ NuGet は必要な Analyzer メタデータを `buildTransitive` でインポー
 
 ## Markdown の解析
 
-ジェネレーターは Syntamark 4.0.1 の公開 API で Markdown のヘッダーを読み、YAML を解析します。コンパイラーはパッケージの `analyzers/dotnet/cs` に同梱した `netstandard2.0` 版の `Syntamark.dll` を読み込みます。Core や YamlDotNet は読み込みません。属性、対応する YAML、パッケージのバージョンは[移行ガイド](https://github.com/Htkym/lithosharp/blob/main/docs/migration-6.0.ja.md)を参照してください。
+ジェネレーターは Syntamark 4.0.2 の公開 API で Markdown のヘッダーを読み、YAML を解析します。コンパイラーはパッケージの `analyzers/dotnet/cs` に同梱した `netstandard2.0` 版の `Syntamark.dll` を読み込みます。Core や YamlDotNet は読み込みません。属性、対応する YAML、パッケージのバージョンは[移行ガイド](https://github.com/Htkym/lithosharp/blob/main/docs/migration-6.0.ja.md)を参照してください。
 
 `ScanFrontMatter`（`frontmatter-scan/1`）はヘッダーだけを走査します。ヘッダーの上限は 1,048,576 UTF-16 コード単位で、本文は含みません。`Closed` はヘッダーの開始と終了の区切りを検出し、ヘッダーの Unicode が有効であることを示します。ジェネレーターはその後で YAML とスキーマを検証します。
 
@@ -65,4 +65,4 @@ YAML とスキーマのエラーは `LSG005` または `LSG006`、ヘッダー�
 
 ## v5 のコレクションを移行する
 
-`LithoSharp` パッケージにまとめる際は、コレクションの宣言と `AdditionalFiles` のメタデータを一緒に移します。コンパイラー拡張には Syntamark 4.0.1 の netstandard2.0 版が含まれます。従来の `Syntamark.Source` の取り込みを外し、復元後に生成されたカタログを確認してください。
+`LithoSharp` パッケージにまとめる際は、コレクションの宣言と `AdditionalFiles` のメタデータを一緒に移します。コンパイラー拡張には Syntamark 4.0.2 の netstandard2.0 版が含まれます。従来の `Syntamark.Source` の取り込みを外し、復元後に生成されたカタログを確認してください。

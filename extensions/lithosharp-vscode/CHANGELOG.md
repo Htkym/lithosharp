@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.1
+
+Use this version with LithoSharp.Tool 6.2.0. The bundled language server uses Syntamark 4.0.2 to recognize titled alerts without reporting the marker as a link.
+
 ## 0.8.0
 
 Use this version with LithoSharp.Tool 6.1.0.

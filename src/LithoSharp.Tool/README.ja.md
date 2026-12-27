@@ -11,7 +11,7 @@ Markdown、.NET、OpenAPI から検索できるドキュメントを生成する
 .NET 10 または 11 の SDK で、次のコマンドを新しい作業ディレクトリから実行します。Windows での実行ファイルは `.tools/lithosharp.exe` です。
 
 ```sh
-dotnet tool install LithoSharp.Tool --version 6.1.0 --tool-path .tools
+dotnet tool install LithoSharp.Tool --version 6.2.0 --tool-path .tools
 .tools/lithosharp init Guide
 .tools/lithosharp build Guide --dry-run
 .tools/lithosharp build Guide --emit-deploy-manifest deploy.json

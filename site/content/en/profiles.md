@@ -1,20 +1,20 @@
 ---
 title: Markdown and components
-supported_version: "6.1"
+supported_version: "6.2"
 ---
 
-The documentation renderer uses Syntamark 4.0.1 to turn Markdown into structured nodes. It reads headings, links, tables, code, footnotes and component directives. A leading H1 can provide the document title.[^title]
+The documentation renderer uses Syntamark 4.0.2 to turn Markdown into structured nodes. It reads headings, links, tables, code, footnotes and component directives. A leading H1 can provide the document title.[^title]
 
 ## Render a version badge
 
 This page contains the directive below. The badge following it shows the actual output.
 
 ```markdown
-:::component name="version-badge" version="6.1"
+:::component name="version-badge" version="6.2"
 :::
 ```
 
-:::component name="version-badge" version="6.1"
+:::component name="version-badge" version="6.2"
 :::
 
 `WebsiteComponents.Render` looks up the registered name and passes its attributes to `GeneratedBadges.Binder`. The binder checks the required `Version` property. An unknown name or invalid value stops generation. The component returns an `HtmlNode` that encodes the text value.

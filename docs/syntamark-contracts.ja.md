@@ -2,13 +2,13 @@
 
 [English](syntamark-contracts.md)
 
-LithoSharp 6.1 はサイト生成、エディターの診断、校正、コンパイラー拡張に [Syntamark 4.0.1](https://www.nuget.org/packages/Syntamark/4.0.1) を使います。5.0 から移行するプロジェクトでは、旧パーサーのソースを取り込む設定を削除します。v6 のパッケージを復元し、マニフェストの生成を含めてプロジェクトをビルドし直してください。
+LithoSharp 6.2 はサイト生成、エディターの診断、校正、コンパイラー拡張に [Syntamark 4.0.2](https://www.nuget.org/packages/Syntamark/4.0.2) を使います。5.0 から移行するプロジェクトでは、旧パーサーのソースを取り込む設定を削除します。v6 のパッケージを復元し、マニフェストの生成を含めてプロジェクトをビルドし直してください。
 
 ## パッケージと実行環境
 
 CLI とライブラリは対象フレームワークに対応するパーサーを読み込みます。Roslyn のソースジェネレーターとアナライザーには、同じパッケージの `netstandard2.0` 版 DLL を同梱します。パッケージを展開して試すときは、`analyzers/dotnet/cs` にある DLL を一緒に配置してください。ジェネレーターは Roslyn の `SourceText` に対して `ScanFrontMatter` を呼び、本文を解析せずに YAML ヘッダーの位置を調べます。
 
-ソースからビルドする場合は、[マニフェスト](../eng/markdown/component.json)で署名済みパッケージ、配布元のコミット、3 種類の DLL のハッシュを確認できます。[パッケージの検証手順](../eng/markdown/README.md)と、Syntamark を直接呼び出す場合の [v4 移行ガイド](https://github.com/Htkym/syntamark/blob/v4.0.1/docs/migration-v4.ja.md)も参照してください。
+ソースからビルドする場合は、[マニフェスト](../eng/markdown/component.json)で署名済みパッケージ、配布元のコミット、3 種類の DLL のハッシュを確認できます。[パッケージの検証手順](../eng/markdown/README.md)と、Syntamark を直接呼び出す場合の [v4 移行ガイド](https://github.com/Htkym/syntamark/blob/v4.0.2/docs/migration-v4.ja.md)も参照してください。
 
 ## プロファイルと描画
 

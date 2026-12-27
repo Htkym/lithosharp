@@ -1,6 +1,6 @@
 ---
 title: Introduction
-supported_version: "6.1"
+supported_version: "6.2"
 ---
 
 LithoSharp publishes documentation as static HTML. Write your first guide in Markdown and configure its title, language and public URL in `lithosharp.json`. You can add a C# project when the site needs several collections or custom navigation.
@@ -15,7 +15,7 @@ LithoSharp publishes documentation as static HTML. Write your first guide in Mar
 - [Typed collections](typed-content.md) with generated references and front matter checks.
 - [.NET and OpenAPI references](api.md) alongside the guides that use the API.
 - [MCP and Skills over MCP](tooling.md) for assistants that search your site and cite individual sections.
-- [Knowledge bundles](knowledge.md) and Markdown mirrors for tools.
+- [Connect design notes to .NET APIs](/reference/en/knowledge-network/) to find notes affected by a change. Choose what to publish from your [OKF bundle](knowledge.md).
 - [MDX pages](extended.md) with interactive React components.
 
 ## From content to published pages

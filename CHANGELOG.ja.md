@@ -2,6 +2,12 @@
 
 [English](CHANGELOG.md)
 
+## 6.2.0
+
+- `bundles` で OKF バンドルから選んだノートをサイトに追加できます。原資料、アーカイブ、下書き、変更履歴、補助ファイルは既定で除外します。
+- `sources[].id` を脚注の出典として解決します。Syntamark 4.0.2 によりタイトル付きのアラートも描画できます。
+- `sharpdeps.symbols` でノートと API リファレンスを結び、MCP や `api-diff` で関連ノートを調べられます。OKF 出力には記事間の相対リンクとシンボルを残します。[使い方ガイド](docs/knowledge-network.ja.md)を追加しました。
+
 ## 6.1.0
 
 - `lithosharp mcp` で、生成済みサイトやローカルプロジェクトの検索、節の取得、API の確認ができます。Skills over MCP に対応し、`lithosharp-query` を同梱しました。VS Code 拡張 0.8.0 は信頼済みワークスペースでサーバーを登録します。

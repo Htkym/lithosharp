@@ -2,7 +2,7 @@
 
 [日本語](markdown-profiles.ja.md)
 
-The Docs renderer uses Syntamark 4.0.1. It supports structured headings, links, fenced code, lists, tables, footnotes, directives and admonitions. Choosing a front matter schema is separate from selecting a body renderer.
+The Docs renderer uses Syntamark 4.0.2. It supports structured headings, links, fenced code, lists, tables, footnotes, directives and admonitions. Choosing a front matter schema is separate from selecting a body renderer.
 
 ## Headings and links
 
@@ -15,7 +15,7 @@ For example, the headings `日本語`, `日本語-1` and `日本語` produce the
 A C# project can bind a named component to literal attributes. This is the directive used by the website.
 
 ```markdown
-:::component name="version-badge" version="6.1"
+:::component name="version-badge" version="6.2"
 :::
 ```
 
