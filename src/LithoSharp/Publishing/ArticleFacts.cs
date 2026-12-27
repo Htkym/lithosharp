@@ -5,6 +5,7 @@ using LithoSharp.Quality;
 namespace LithoSharp;
 
 internal sealed record Reference(string Value, int Offset, bool Embedded = false, string? Position = null);
+internal readonly record struct MarkdownDestination(int Start, int Length);
 
 internal class PageReferences(string source)
 {
@@ -48,6 +49,8 @@ internal sealed class ArticleFacts(GuidePage page, RouteGraph routes) : PageRefe
     private readonly StringBuilder markdown = new();
     private readonly Stack<string> destinations = new();
     private readonly HashSet<string> inlineSymbols = new(StringComparer.Ordinal);
+    private readonly List<(string? Id, string Text)>? exportedHeadings = routes.ExportKnowledge && page.ApiSymbols is null ? [] : null;
+    private int headingStart;
     private string? anchor;
     private string heading = page.Title;
     private int headingLevel;
@@ -57,6 +60,8 @@ internal sealed class ArticleFacts(GuidePage page, RouteGraph routes) : PageRefe
     private StringBuilder? code;
     internal List<Heading> Toc { get; } = [];
     internal List<SearchSection> Sections { get; } = [];
+    internal List<MarkdownDestination>? Destinations { get; set; }
+    internal Dictionary<string, string>? MarkdownAnchors { get; set; }
     internal Dictionary<string, string> Related { get; init; } = new(StringComparer.Ordinal);
     internal byte[] MarkdownUtf8
     {
@@ -80,15 +85,17 @@ internal sealed class ArticleFacts(GuidePage page, RouteGraph routes) : PageRefe
             return;
         switch (node.Tag)
         {
-            case "h1" or "h2" or "h3":
-                Flush();
-                anchor = id;
-                headingLevel = node.Tag[1] - '0';
-                capturing = true;
-                markdown.Append('\n').Append('#', headingLevel).Append(' ');
-                break;
-            case "h4" or "h5" or "h6":
-                markdown.Append('\n').Append('#', node.Tag[1] - '0').Append(' ');
+            case "h1" or "h2" or "h3" or "h4" or "h5" or "h6":
+                var level = node.Tag[1] - '0';
+                if (level <= 3)
+                {
+                    Flush();
+                    anchor = id;
+                    headingLevel = level;
+                    capturing = true;
+                }
+                headingStart = section.Length;
+                markdown.Append('\n').Append('#', level).Append(' ');
                 break;
             case "pre":
                 inCode = true;
@@ -194,6 +201,8 @@ internal sealed class ArticleFacts(GuidePage page, RouteGraph routes) : PageRefe
                 CloseCode(code);
             return;
         }
+        if (exportedHeadings is not null && node.Tag is "h1" or "h2" or "h3" or "h4" or "h5" or "h6")
+            exportedHeadings.Add((node.Attribute("id"), section.ToString(headingStart, section.Length - headingStart)));
         if (capturing && node.Tag is "h1" or "h2" or "h3")
         {
             heading = section.ToString().Trim();
@@ -205,7 +214,11 @@ internal sealed class ArticleFacts(GuidePage page, RouteGraph routes) : PageRefe
         switch (node.Tag)
         {
             case "a" when node.Attribute("href") is not null:
-                markdown.Append("](").Append(destinations.Pop()).Append(')');
+                var destination = destinations.Pop();
+                markdown.Append("](");
+                if (exportedHeadings is not null)
+                    (Destinations ??= []).Add(new(markdown.Length, destination.Length));
+                markdown.Append(destination).Append(')');
                 break;
             case "strong":
                 markdown.Append("**");
@@ -241,6 +254,17 @@ internal sealed class ArticleFacts(GuidePage page, RouteGraph routes) : PageRefe
     internal void Complete()
     {
         Flush();
+        if (exportedHeadings is not null)
+        {
+            var slugs = Syntamark.MarkdownSlug.Assign([.. exportedHeadings.Select(h => h.Text)]);
+            MarkdownAnchors = new(StringComparer.Ordinal);
+            for (var i = 0; i < slugs.Count; i++)
+                if (exportedHeadings[i].Id is { } id && slugs[i].Length > 0)
+                    MarkdownAnchors[id] = slugs[i];
+            foreach (var alias in page.AliasIds)
+                if (page.AliasTarget(alias) is { } target && MarkdownAnchors.TryGetValue(target, out var slug))
+                    MarkdownAnchors.TryAdd(alias, slug);
+        }
         if (page.ApiSymbols is not null)
         {
             var names = page.ApiSymbols.ToLookup(pair => pair.Value, pair => pair.Key, StringComparer.Ordinal);

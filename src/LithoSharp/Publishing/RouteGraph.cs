@@ -90,6 +90,7 @@ internal sealed class RouteGraph
     }
 
     internal Uri Origin => config.BaseUri;
+    internal bool ExportKnowledge => config.Okf;
     internal IReadOnlyList<NavigationEntry> Entries { get; }
     internal SiteRoute this[GuidePage page] => routes[page.Path];
     internal bool SiteHasApi => symbols.Count > 0;
@@ -101,6 +102,8 @@ internal sealed class RouteGraph
         var prefix = config.RoutePrefix.Trim('/');
         if (prefix.Length != 0)
             path = prefix + "/" + path;
+        if (config.Okf && path.Equals("knowledge/index", StringComparison.OrdinalIgnoreCase))
+            return SiteRoute.ForDirectoryIndex(path, config.Site.BaseUrl);
         return path.EndsWith('/') || config.UrlStyle == "clean" && !path.EndsWith(".html", StringComparison.OrdinalIgnoreCase)
             ? SiteRoute.ForDirectoryIndex(path.TrimEnd('/'), config.Site.BaseUrl)
             : SiteRoute.ForFile(path.EndsWith(".html", StringComparison.OrdinalIgnoreCase) ? path : path + ".html", config.Site.BaseUrl);

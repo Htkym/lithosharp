@@ -24,6 +24,8 @@ internal sealed record CachedArticle(string Path, string Title, string? Route, s
     public VerifySnippet[]? Snippets { get; init; }
     public FileStamp[]? Includes { get; init; }
     public Dictionary<string, string?>? Targets { get; init; }
+    public List<MarkdownDestination>? Destinations { get; init; }
+    public Dictionary<string, string>? MarkdownAnchors { get; init; }
 
     internal static CachedArticle Capture(Article article, Dictionary<string, GuidePage>? destinations = null)
     {
@@ -40,7 +42,7 @@ internal sealed record CachedArticle(string Path, string Title, string? Route, s
             }
         return new(page.Path, page.Title, page.Route, page.Description, page.Aliases, page.Symbols, article.Body, article.Warnings,
             [.. facts.Toc], [.. facts.Sections], [.. facts.Ids], links, facts.Related, facts.MarkdownUtf8)
-        { Targets = targets };
+        { Targets = targets, Destinations = facts.Destinations, MarkdownAnchors = facts.MarkdownAnchors };
     }
 
     internal GuidePage Page() => new(Path, Title, Route, Description, "", 1, [],
@@ -48,7 +50,10 @@ internal sealed record CachedArticle(string Path, string Title, string? Route, s
 
     internal Article Restore(GuidePage page, RouteGraph routes)
     {
-        var facts = new ArticleFacts(page, routes) { MarkdownUtf8 = MarkdownUtf8, Related = Related };
+        var facts = new ArticleFacts(page, routes)
+        {
+            MarkdownUtf8 = MarkdownUtf8, Related = Related, Destinations = Destinations, MarkdownAnchors = MarkdownAnchors
+        };
         facts.Toc.AddRange(Toc);
         facts.Sections.AddRange(Sections);
         facts.Ids.UnionWith(Ids);
