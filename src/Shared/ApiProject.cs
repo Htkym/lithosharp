@@ -49,6 +49,8 @@ internal sealed class ApiProject(string path)
         throw new InvalidDataException($"--no-build requires an existing output assembly: {target}");
     }
 
+    internal static string WithoutArity(string group) => Regex.Replace(group, "`[0-9]+", "");
+
     internal static string PageFileName(string key)
     {
         var slug = Regex.Replace(key.ToLowerInvariant(), "[^a-z0-9]+", "-").Trim('-');

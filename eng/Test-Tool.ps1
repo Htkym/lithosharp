@@ -374,14 +374,14 @@ try {
     $checkProject = Join-Path $checkApi 'Example.csproj'
     [IO.File]::WriteAllText($checkProject, "<Project Sdk=`"Microsoft.NET.Sdk`"><PropertyGroup><TargetFramework>$Framework</TargetFramework></PropertyGroup></Project>")
     $checkSource = Join-Path $checkApi 'Api.cs'
-    [IO.File]::WriteAllText($checkSource, 'namespace Sample; public static class Api { public static string Show() => "ok"; }')
+    [IO.File]::WriteAllText($checkSource, 'namespace Sample; public static class Api { public static string Show() => "ok"; } public class Store<T> { public void Save() { } }')
     $null = Invoke-Dotnet -Arguments @('pack', $checkProject, '-c', 'Release', '-o', $checks)
-    [IO.File]::WriteAllText($checkSource, 'namespace Sample; public static class Api { public static int Show() => 1; }')
+    [IO.File]::WriteAllText($checkSource, 'namespace Sample; public static class Api { public static int Show() => 1; } public class Store<T> { }')
     $checkConfig = Join-Path $checks 'lithosharp.json'
     [IO.File]::WriteAllText($checkConfig, '{"api":{"projects":["api/Example.csproj"]},"bundles":[{"path":"vault"}]}')
     $vault = (New-Item -ItemType Directory -Path (Join-Path $checks 'vault')).FullName
     [IO.File]::WriteAllText((Join-Path $vault 'index.md'), "---`nokf_version: '0.3'`n---`n# Index")
-    [IO.File]::WriteAllText((Join-Path $vault 'note.md'), "---`ntype: contract`nsharpdeps:`n  symbols: [Api.Show]`n---`n# Contract")
+    [IO.File]::WriteAllText((Join-Path $vault 'note.md'), "---`ntype: contract`nsharpdeps:`n  symbols: [Api.Show, Store.Save]`n---`n# Contract")
     [IO.File]::WriteAllText((Join-Path $vault 'draft.md'), "---`ntype: contract`nstatus: draft`nsharpdeps.symbols: [Api.Show]`n---`n# Draft")
     $guide = Join-Path $checkContent 'guide.md'
     [IO.File]::WriteAllText($guide, "  ~~~csharp verify`n  using Sample;`n  Console.WriteLine(Api.Show());`n  ~~~`n")
@@ -389,10 +389,12 @@ try {
     [IO.File]::AppendAllText($guide, "~~~csharp verify file=`"../external.cs`" region=`"Use`"`n~~~`n")
     $diff = @($ToolPath, 'api-diff', $checks, '--baseline', (Join-Path $checks 'Example.1.0.0.nupkg'), '--fail-on-breaking', '--format', 'json')
     $changes = Invoke-Dotnet -Arguments $diff -ExpectedExit 1 | ConvertFrom-Json
-    Assert-True ($changes.impacts.Count -eq 3 -and $changes.impacts[1].line -eq 5 -and $changes.impacts[0].id -ceq 'M:Sample.Api.Show' -and
+    Assert-True ($changes.impacts.Count -eq 4 -and $changes.impacts[1].line -eq 5 -and $changes.impacts[0].id -ceq 'M:Sample.Api.Show' -and
         $changes.impacts[0].kind -ceq 'signature' -and $changes.impacts[0].line -eq 3 -and $changes.impacts[0].column -eq 25) 'API signature impact lost the original C# method location.'
     Assert-True ($changes.impacts[2].path -ceq 'vault/note.md' -and $changes.impacts[2].line -eq 4 -and
         $changes.impacts[2].column -eq 13 -and $changes.impacts[2].id -ceq 'M:Sample.Api.Show') 'Published OKF symbol location differs.'
+    Assert-True ($changes.impacts[3].path -ceq 'vault/note.md' -and $changes.impacts[3].id -ceq 'M:Sample.Store`1.Save' -and
+        $changes.impacts[3].kind -ceq 'removed') 'Generic member removal missed its short name in OKF metadata.'
     $spec = '{"openapi":"3.0.0","paths":{"/v1":{"get":{"responses":{"200":{"description":"ok"}}}}},"components":{"schemas":{"Item":{"type":"integer"}}}}'
     $baseline = Join-Path $checks 'old.json'
     [IO.File]::WriteAllText($baseline, $spec)

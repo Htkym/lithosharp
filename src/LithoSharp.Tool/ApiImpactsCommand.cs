@@ -35,12 +35,20 @@ internal static partial class ApiDiffCommand
             var group = before.Groups.GetValueOrDefault(id) ?? after.Groups.GetValueOrDefault(id);
             if (group is not null)
             {
-                Alias(group, id);
-                Alias(id[..2] + group, id);
-                var parts = group.Split('.');
-                Alias(parts[^1], id);
-                if (parts.Length > 1)
-                    Alias(string.Join('.', parts[^2..]), id);
+                GroupAliases(group);
+                var shortName = ApiProject.WithoutArity(group);
+                if (shortName != group)
+                    GroupAliases(shortName);
+
+                void GroupAliases(string name)
+                {
+                    Alias(name, id);
+                    Alias(id[..2] + name, id);
+                    var parts = name.Split('.');
+                    Alias(parts[^1], id);
+                    if (parts.Length > 1)
+                        Alias(string.Join('.', parts[^2..]), id);
+                }
             }
             if (!affected.Contains(id))
                 continue;
