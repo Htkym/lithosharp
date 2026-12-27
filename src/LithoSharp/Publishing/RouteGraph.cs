@@ -102,11 +102,11 @@ internal sealed class RouteGraph
         var prefix = config.RoutePrefix.Trim('/');
         if (prefix.Length != 0)
             path = prefix + "/" + path;
-        if (config.Okf && path.Equals("knowledge/index", StringComparison.OrdinalIgnoreCase))
-            return SiteRoute.ForDirectoryIndex(path, config.Site.BaseUrl);
-        return path.EndsWith('/') || config.UrlStyle == "clean" && !path.EndsWith(".html", StringComparison.OrdinalIgnoreCase)
+        var route = path.EndsWith('/') || config.UrlStyle == "clean" && !path.EndsWith(".html", StringComparison.OrdinalIgnoreCase)
             ? SiteRoute.ForDirectoryIndex(path.TrimEnd('/'), config.Site.BaseUrl)
             : SiteRoute.ForFile(path.EndsWith(".html", StringComparison.OrdinalIgnoreCase) ? path : path + ".html", config.Site.BaseUrl);
+        return config.Okf && route.RelativeOutputPath.Equals("knowledge/index.html", StringComparison.OrdinalIgnoreCase)
+            ? SiteRoute.ForDirectoryIndex("knowledge/index", config.Site.BaseUrl) : route;
     }
 
     internal static void ValidatePath(string value)

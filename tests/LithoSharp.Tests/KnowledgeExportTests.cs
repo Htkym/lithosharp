@@ -6,6 +6,28 @@ namespace LithoSharp.Tests;
 public sealed class KnowledgeExportTests
 {
     [Test]
+    public async Task MirrorsAndPublishedHtmlCannotShadowExportedConcepts()
+    {
+        using var work = new TemporaryWorkspace();
+        var site = new DocsSite
+        {
+            Okf = true,
+            Pages =
+            [
+                new("a.md", "# Original"),
+                new("knowledge/a.md", "# Mounted\n\n[Original](../a.md)"),
+                new("mirrors/knowledge/a.md", "# Other")
+            ]
+        };
+        var paths = await site.BuildAsync(work.Root);
+        await Assert.That(paths).Contains("mirrors/knowledge/a.md");
+        await Assert.That(paths).Contains("mirrors/mirrors/knowledge/a.md");
+        var bundle = await OkfBundle.ReadAsync(Path.Combine(work.Root, "dist", "knowledge"), new() { StrictLint = true });
+        await Assert.That(bundle.IsSuccess).IsTrue();
+        await Assert.That(bundle.Links.Single(l => l.IsConceptEdge).TargetPath).IsEqualTo("a-2.md");
+    }
+
+    [Test]
     [Arguments("html")]
     [Arguments("clean")]
     public async Task PortableConceptsPreserveLinksCodeAndMetadataAcrossRoutes(string style)

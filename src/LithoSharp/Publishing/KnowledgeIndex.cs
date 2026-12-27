@@ -23,7 +23,8 @@ internal static class KnowledgeIndex
     private static string MirrorPath(DocsSite site, string article)
     {
         var path = Path.ChangeExtension(article, ".md");
-        return site.Okf && path.StartsWith("knowledge/", StringComparison.OrdinalIgnoreCase) ? "mirrors/" + path : path;
+        return site.Okf && (path.StartsWith("knowledge/", StringComparison.OrdinalIgnoreCase)
+            || path.StartsWith("mirrors/", StringComparison.OrdinalIgnoreCase)) ? "mirrors/" + path : path;
     }
 
     private static string MirrorUrl(DocsSite config, string mirror) =>
@@ -31,11 +32,11 @@ internal static class KnowledgeIndex
 
     internal static void Write(DocsSite config, RouteGraph routes, Article[] articles, Dictionary<string, byte[]> files)
     {
-        var index = new StringBuilder("# ").Append(AgentReadyLlmsFormatting.Heading(config.Site.Title)).Append("\n\n");
         if (config.Okf)
             WriteBundle(config, routes, articles, files);
         if (!config.AgentReady)
             return;
+        var index = new StringBuilder("# ").Append(AgentReadyLlmsFormatting.Heading(config.Site.Title)).Append("\n\n");
         var metadata = new ArrayBufferWriter<byte>();
         using var writer = new Utf8JsonWriter(metadata, new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping });
         writer.WriteStartArray();
@@ -111,6 +112,9 @@ internal static class KnowledgeIndex
     private static void WriteBundle(DocsSite site, RouteGraph routes, Article[] articles, Dictionary<string, byte[]> files)
     {
         var reserved = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "index.md", "log.md" };
+        foreach (var file in files.Keys)
+            if (file.StartsWith("knowledge/", StringComparison.OrdinalIgnoreCase) && file.EndsWith(".html", StringComparison.OrdinalIgnoreCase))
+                reserved.Add(Path.ChangeExtension(file["knowledge/".Length..], ".md"));
         var pages = new Dictionary<string, (Article Article, string Path, Uri Url)>(StringComparer.Ordinal);
         foreach (var article in articles)
         {
