@@ -49,6 +49,10 @@
     {
       "path": "ja/units-shared-navigation.json",
       "sha256": "309e14df755592f9da30f43fce8eb10e023e0b889590f516c40f4993bd276f4a"
+    },
+    {
+      "path": "ja/units-bundle-mounts.json",
+      "sha256": "eabbcc4c745d8c7594fdee00c99efa3a34b4f16e213b0fd64314ffe86b773f89"
     }
   ],
   "example": {

@@ -64,7 +64,7 @@ sharpdeps:
   symbols: [Shop.IOrderStore, OrderStore.SaveAsync]
 ```
 
-A rename now leaves a detectable reference. `check-docs` reports missing explicit symbols as `unresolved_symbol`. Incidental code spans remain suggestions. Use a fully qualified name or a documentation ID to disambiguate overloads. A relative link such as `[Orders.cs](../../../src/Shop/Orders.cs)` from `knowledge/wiki/concepts/` can also catch a file move. Keep private source files outside the published site.
+A rename now leaves a detectable reference. `check-docs` reports missing explicit symbols as `unresolved_symbol`. Incidental code spans remain suggestions. Use a fully qualified name or a documentation ID to disambiguate overloads. In a repository document such as `design/adr/storage.md`, `[Orders.cs](../../src/Shop/Orders.cs)` lets SharpDeps detect a file move. In an OKF note, use symbols for code outside the bundle. A link that escapes the bundle fails strict OKF validation.
 
 ## Publish the selected notes
 

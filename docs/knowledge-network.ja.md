@@ -64,7 +64,7 @@ sharpdeps:
   symbols: [Shop.IOrderStore, OrderStore.SaveAsync]
 ```
 
-明示したシンボルが改名などで見つからなくなると、`check-docs` は `unresolved_symbol` を報告します。本文中のインラインコードは候補として扱います。同名の候補がある場合は完全修飾名を使い、オーバーロードを区別するときはドキュメント ID を指定します。`knowledge/wiki/concepts/` から `[Orders.cs](../../../src/Shop/Orders.cs)` と書けば、ファイルの移動も検出できます。非公開のソースファイルはサイトの公開先に置かないでください。
+明示したシンボルが改名などで見つからなくなると、`check-docs` は `unresolved_symbol` を報告します。本文中のインラインコードは候補として扱います。同名の候補がある場合は完全修飾名を使い、オーバーロードを区別するときはドキュメント ID を指定します。`design/adr/storage.md` などリポジトリ内の通常文書では、`[Orders.cs](../../src/Shop/Orders.cs)` と書けばファイルの移動も検出できます。OKF ノートからバンドル外のコードを参照するときはシンボルを使います。バンドルの外に出るリンクは OKF の厳格検査に通りません。
 
 ## 選んだノートを公開する
 
