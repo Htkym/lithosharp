@@ -17,6 +17,32 @@ public sealed class DevServerLifecycleTests
 #endif
 
     [Test]
+    public async Task ServingOutsideTheProjectPicksUpBundleEditsAndRemovesDrafts()
+    {
+        using var fixture = await Fixture.CreateAsync(null);
+        var config = Path.Combine(fixture.ProjectDirectory, "lithosharp.json");
+        await File.WriteAllTextAsync(config, """{"bundles":[{"path":"../vault"}]}""");
+        var vault = Directory.CreateDirectory(Path.Combine(fixture.ProjectDirectory, "..", "vault")).FullName;
+        await File.WriteAllTextAsync(Path.Combine(vault, "index.md"), "---\nokf_version: '0.3'\n---\n# Home\n\n[Entry](entry.md)");
+        var entry = Path.Combine(vault, "entry.md");
+        await File.WriteAllTextAsync(entry, "---\ntype: note\n---\n# First");
+        await using var serve = ServeProcess.Start(fixture, config);
+        var startup = await serve.WaitForEventAsync(value => IsEvent(value, "startup"));
+        using var http = new HttpClient { BaseAddress = new Uri(startup.GetProperty("url").GetString()!) };
+        await Assert.That(await http.GetStringAsync("knowledge/entry.html")).Contains("First");
+        var draft = Path.Combine(fixture.Barriers, "draft.md");
+        await File.WriteAllTextAsync(draft, "---\ntype: note\nstatus: draft\n---\n# Draft");
+        File.Move(draft, entry, overwrite: true);
+        await serve.WaitForEventAsync(value => IsEvent(value, "rebuild-succeeded"));
+        using var hidden = await http.GetAsync("knowledge/entry.html");
+        await Assert.That(hidden.StatusCode).IsEqualTo(System.Net.HttpStatusCode.NotFound);
+        await Assert.That(await http.GetStringAsync("knowledge/index.html")).Contains("data-okf-target=\"entry.md\"");
+        await serve.ShutdownAsync("bundle-complete");
+        await serve.WaitForExitAsync();
+        await Assert.That(serve.ExitCode).IsEqualTo(0);
+    }
+
+    [Test]
     public async Task OwnerBarrierPinsACompletedMachineGenerationWithoutEditingTheSite()
     {
         using var fixture = await Fixture.CreateAsync(null);
@@ -574,7 +600,7 @@ public sealed class DevServerLifecycleTests
             output = ReadOutputAsync();
         }
 
-        public static ServeProcess Start(Fixture fixture)
+        public static ServeProcess Start(Fixture fixture, string? project = null)
         {
             var tool = FindExactTool();
             var start = new ProcessStartInfo("dotnet")
@@ -586,7 +612,7 @@ public sealed class DevServerLifecycleTests
                 RedirectStandardError = true,
                 WorkingDirectory = fixture.ProjectDirectory
             };
-            foreach (var arg in new[] { tool, "serve", fixture.Project, "--configuration", "Release", "--format", "json",
+            foreach (var arg in new[] { tool, "serve", project ?? fixture.Project, "--configuration", "Release", "--format", "json",
                 "--control-stdin", "--host", "127.0.0.1", "--port", "0", "--output", fixture.Output })
                 start.ArgumentList.Add(arg);
             if (fixture.StartupOutputHook is not null)

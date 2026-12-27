@@ -88,11 +88,31 @@ internal static partial class DevServer
         });
         await using var session = new CompilerSession();
         await using var mdx = new Mdx.MdxRenderer();
-        var compiler = new SiteBuild(preview: true, mdx: mdx) { Compiler = session };
         var hub = new ReloadHub();
         var generation = 1;
         var ignored = new[] { Path.GetFullPath(request.StateDir ?? ".lithosharp", root), Path.GetFullPath(request.Output ?? "dist", root) };
         var publicRoot = Path.Combine(root, "public");
+        var progress = new WatchBuildProgress();
+        var owner = Guid.NewGuid();
+        await using var queue = new WatchEventQueue(root, (path, change, _) =>
+        {
+            if (stop.IsCancellationRequested)
+                return;
+            var reasons = project is null || !IsWithin(root, path) ? 0 : change == WatcherChangeTypes.All ? WatchRestartReason.WatcherError :
+                IsWithin(Volatile.Read(ref publicRoot), path) ? 0 : Path.GetExtension(path).ToLowerInvariant() switch
+                {
+                    ".cs" => WatchRestartReason.CSharp,
+                    ".csproj" or ".props" or ".targets" => WatchRestartReason.Project,
+                    _ => 0
+                };
+            var added = project is not null && IsWithin(root, path) && change is WatcherChangeTypes.Created or WatcherChangeTypes.Renamed
+                && path.EndsWith(".md", StringComparison.OrdinalIgnoreCase);
+            progress.Invalidate((int)reasons, added ? path.Normalize() : null);
+            changes.Writer.TryWrite(true);
+        }, stop.Cancel);
+        using var watcher = CreateWatcher(root, () => ignored, queue);
+        using var bundles = new BundleWatchers(root, queue);
+        var compiler = new SiteBuild(preview: true, mdx: mdx) { Compiler = session, WatchBundles = bundles.Update };
         async Task<BuildOutput> BuildAsync(WatchBuildBatch batch)
         {
             var input = request;
@@ -105,25 +125,6 @@ internal static partial class DevServer
             using var redirect = project is not null && machine ? new FactoryOutput() : null;
             return await compiler.RunAsync(input, stop.Token);
         }
-        var progress = new WatchBuildProgress();
-        var owner = Guid.NewGuid();
-        await using var queue = new WatchEventQueue(root, (path, change, _) =>
-        {
-            if (stop.IsCancellationRequested)
-                return;
-            var reasons = project is null ? 0 : change == WatcherChangeTypes.All ? WatchRestartReason.WatcherError :
-                IsWithin(Volatile.Read(ref publicRoot), path) ? 0 : Path.GetExtension(path).ToLowerInvariant() switch
-                {
-                    ".cs" => WatchRestartReason.CSharp,
-                    ".csproj" or ".props" or ".targets" => WatchRestartReason.Project,
-                    _ => 0
-                };
-            var added = project is not null && change is WatcherChangeTypes.Created or WatcherChangeTypes.Renamed
-                && path.EndsWith(".md", StringComparison.OrdinalIgnoreCase);
-            progress.Invalidate((int)reasons, added ? path.Normalize() : null);
-            changes.Writer.TryWrite(true);
-        }, stop.Cancel);
-        using var watcher = CreateWatcher(root, () => ignored, queue);
         var current = new PreviewState(await BuildAsync(default), generation);
         var initial = progress.Witness(new(0, 0), project?.Id ?? owner, null);
         progress.Complete(new(0, 0), generation, initial, true);
@@ -259,6 +260,28 @@ internal static partial class DevServer
             line["generation"] = generation;
             line["outputDirectory"] = current.Site.Directory;
             return line;
+        }
+    }
+
+    private sealed class BundleWatchers(string root, WatchEventQueue queue) : IDisposable
+    {
+        private readonly Dictionary<string, FileSystemWatcher> watchers =
+            new(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+
+        internal void Update(string[] directories)
+        {
+            foreach (var old in watchers.Keys.Except(directories, watchers.Comparer).ToArray())
+                if (watchers.Remove(old, out var watcher))
+                    watcher.Dispose();
+            foreach (var directory in directories)
+                if (!IsWithin(root, directory) && !watchers.ContainsKey(directory) && Directory.Exists(directory))
+                    watchers.Add(directory, CreateWatcher(directory, static () => [], queue));
+        }
+
+        public void Dispose()
+        {
+            foreach (var watcher in watchers.Values)
+                watcher.Dispose();
         }
     }
 }

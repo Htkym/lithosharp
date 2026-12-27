@@ -317,6 +317,146 @@ public sealed class OkfBundleTests
     }
 
     [Test]
+    public async Task MountedNotesResolveAttributionWithoutPublishingExcludedInputs()
+    {
+        using var workspace = new TemporaryWorkspace();
+        var input = Path.Combine(workspace.Root, "knowledge");
+        var project = Path.Combine(workspace.Root, "docs", "lithosharp.json");
+        await Write(workspace.Root, "docs/lithosharp.json", """
+            {"site":{"baseUrl":"https://example.test/sub/"},"bundles":[{"path":"../knowledge"}]}
+            """);
+        await Write(input, "index.md", "---\nokf_version: '0.3'\n---\n# Vault\n\n[Edit](wiki/Edit%20order.md#details)\n");
+        await Write(input, "wiki/Edit order.md", """
+            ---
+            type: Reference
+            description: Edit guide
+            sharpdeps:
+              symbols: [Shop.Order, Order.Save]
+            sources:
+              - {id: doc, resource: /index.md, title: Vault}
+              - {id: web, resource: 'https://example.org/one?q=2&b=3', title: 'Book [A]'}
+              - {id: local, resource: /raw/page.md, title: 'Internal [record](https://untrusted.example/)'}
+              - {id: scope, resource: all items}
+              - {id: inline, resource: ignored}
+            ---
+            # Edit order
+            ## Details
+            An edit.[^doc] Again.[^doc] Web.[^web] Local.[^local] Events.[^scope] Inline.[^inline]
+
+            [Private](/raw/page.md) [Log](/log.md) ![Asset](/scan.txt)
+
+            [^inline]: Existing prose.
+            """);
+        await Write(input, "raw/page.md", "---\ntype: Reference\ntitle: PrivateContent\n---\n# PrivateContent\n\n[Edit](/wiki/Edit%20order.md)");
+        await Write(input, "log.md", "# PrivateLog\n");
+        await Write(input, "scan.txt", "PrivateScan");
+        var output = await new SiteBuild().RunAsync(new(project), default);
+        var html = await File.ReadAllTextAsync(Path.Combine(output.Directory, "knowledge/wiki/Edit order.html"));
+        await Assert.That(html).Contains("href=\"/sub/knowledge/index.html\"");
+        await Assert.That(html).Contains("href=\"https://example.org/one?q=2&amp;b=3\"");
+        await Assert.That(html).Contains("Book [A]");
+        await Assert.That(html).Contains("Internal [record](https://untrusted.example/)");
+        await Assert.That(html.Contains("href=\"https://untrusted.example/")).IsFalse();
+        await Assert.That(html).Contains("Existing prose.");
+        await Assert.That(html).Contains("all items");
+        await Assert.That(html.Split("class=\"footnote\"").Length - 1).IsEqualTo(5);
+        foreach (var target in new[] { "/raw/page.md", "/log.md", "/scan.txt" })
+            await Assert.That(html).Contains($"<span class=\"okf-unresolved\" data-okf-target=\"{target}\">");
+        await Assert.That(output.Files.Any(path => path is "knowledge/raw/page.html" or "knowledge/log.html" or "knowledge/scan.txt")).IsFalse();
+        foreach (var file in output.Files)
+        {
+            var text = await File.ReadAllTextAsync(Path.Combine(output.Directory, file));
+            await Assert.That(text.Contains("PrivateContent") || text.Contains("PrivateLog") || text.Contains("PrivateScan")).IsFalse();
+        }
+        var index = await File.ReadAllTextAsync(Path.Combine(output.Directory, "llms-index.json"));
+        await Assert.That(index).Contains("\"symbols\":[\"Order.Save\",\"Shop.Order\"]");
+        await Assert.That(await File.ReadAllTextAsync(Path.Combine(output.Directory, "llms.txt"))).Contains("Edit guide");
+
+        var legacy = await DocsSite.FromOpenKnowledgeAsync(input, new(), null);
+        await Assert.That(legacy.Pages.Any(p => p.Path == "log.md")).IsTrue();
+        await Assert.That(legacy.Assets.ContainsKey("knowledge/scan.txt")).IsTrue();
+        var selected = await DocsSite.FromOpenKnowledgeAsync(input, new(), new OpenKnowledgePublishOptions
+        {
+            IncludePaths = ["wiki/", "log.md", "scan.txt", "raw/"], IncludeLogs = true, IncludeAuxiliary = true
+        });
+        await Assert.That(selected.Pages.Count).IsEqualTo(2);
+        await Assert.That(selected.Pages.Any(p => p.Path == "knowledge/log.md")).IsTrue();
+        await Assert.That(selected.Assets.ContainsKey("knowledge/scan.txt")).IsTrue();
+    }
+
+    [Test]
+    public async Task InvalidSymbolMetadataIsAnOptionalQualityFinding()
+    {
+        using var workspace = new TemporaryWorkspace();
+        await Write(workspace.Root, "index.md", "---\nokf_version: '0.3'\n---\n# Home");
+        await Write(workspace.Root, "bad.md", "---\ntype: topic\nsharpdeps: {symbols: [Shop.Order, 7]}\n---\n# Bad");
+        await Write(workspace.Root, "flat.md", "---\ntype: topic\nsharpdeps.symbols: false\n---\n# Flat");
+        var bundle = await OkfBundle.ReadAsync(workspace.Root);
+        await Assert.That(bundle.IsConformant).IsTrue();
+        await Assert.That(bundle.Diagnostics.Count(d => d.Id == "OKF123" && d.Category == "Quality")).IsEqualTo(2);
+        await Assert.That(bundle.CreateSite(new()).Pages.SelectMany(p => p.Symbols)).IsEmpty();
+    }
+
+    [Test]
+    public async Task PublicationFiltersAndMetadataInvalidateDiskAndPreviewSnapshots()
+    {
+        using var workspace = new TemporaryWorkspace();
+        var input = Path.Combine(workspace.Root, "notes");
+        var request = new BuildRequest(Path.Combine(workspace.Root, "lithosharp.json"));
+        await Write(workspace.Root, "lithosharp.json", """
+            {"bundles":[{"path":"notes","routePrefix":"manual"}]}
+            """);
+        await Write(workspace.Root, "content/index.md", "# Start\n\n[Manual](manual/index.md)");
+        await Write(input, "index.md", "---\nokf_version: '0.3'\n---\n# Manual\n\n[Old](old.md) [Raw](raw.md) [Archived](Archive/old.md)");
+        await Write(input, "old.md", "---\ntype: topic\nstatus: deprecated\nsuperseded_by: new.md\n---\n# Old");
+        await Write(input, "new.md", "---\ntype: topic\nstatus: draft\ntitle: PrivateDraft\n---\n# New");
+        await Write(input, "raw.md", "---\ntype: raw-source\n---\n# PrivateMaterial");
+        await Write(input, "Archive/old.md", "---\ntype: topic\n---\n# PrivateArchive");
+        var preview = new SiteBuild(preview: true);
+        var initial = await preview.RunAsync(request, default);
+        var disk = await new SiteBuild().RunAsync(request, default);
+        await Assert.That(disk.Files).Contains("index.html");
+        await Assert.That(disk.Files).Contains("manual/old.html");
+        await Assert.That(disk.Files.Any(path => path is "manual/raw.html" or "manual/new.html" or "manual/Archive/old.html")).IsFalse();
+        await Assert.That(Encoding.UTF8.GetString(initial.Preview!["manual/old.html"]).Contains("Superseded by")).IsFalse();
+        await Assert.That((await new SiteBuild().RunAsync(request, default)).Cached).IsTrue();
+        await Write(input, "new.md", "---\ntype: topic\nstatus: stable\ntitle: Updated\nsharpdeps.symbols: [Shop.A]\n---\n# New");
+        var changed = await preview.RunAsync(request, default);
+        await Assert.That(Encoding.UTF8.GetString(changed.Preview!["manual/old.html"])).Contains("Superseded by Updated");
+        await Assert.That((await new SiteBuild().RunAsync(request, default)).Files).Contains("manual/new.html");
+        await Write(input, "new.md", "---\ntype: topic\nstatus: stable\ntitle: Updated\nsharpdeps.symbols: [Shop.B]\n---\n# New");
+        await Assert.That(Encoding.UTF8.GetString((await preview.RunAsync(request, default)).Preview!["llms-index.json"])).Contains("Shop.B");
+        var update = await new SiteBuild().RunAsync(request, default);
+        await Assert.That(await File.ReadAllTextAsync(Path.Combine(update.Directory, "llms-index.json"))).Contains("Shop.B");
+        await Write(workspace.Root, "lithosharp.json", """
+            {"bundles":[{"path":"notes","routePrefix":"manual","includeDeprecated":false,"excludeTypes":[]}]}
+            """);
+        var filtered = await new SiteBuild().RunAsync(request, default);
+        await Assert.That(filtered.Files).Contains("manual/raw.html");
+        await Assert.That(File.Exists(Path.Combine(update.Directory, "manual/old.html"))).IsFalse();
+        await Assert.That(await File.ReadAllTextAsync(Path.Combine(update.Directory, "manual/index.html"))).Contains("data-okf-target=\"old.md\"");
+    }
+
+    [Test]
+    public async Task MultipleMountsRequireDistinctSafeRoutesAndSeparateInputRoots()
+    {
+        using var workspace = new TemporaryWorkspace();
+        foreach (var folder in new[] { "one", "two" })
+            await Write(workspace.Root, folder + "/index.md", $"---\nokf_version: '0.3'\n---\n# {folder}");
+        var site = new DocsSite { Bundles = [new() { Path = "one" }, new() { Path = "two" }] };
+        await Assert.That(() => site.BuildAsync(workspace.Root)).Throws<InvalidDataException>();
+        site.Bundles[1].RoutePrefix = "../other";
+        await Assert.That(() => site.BuildAsync(workspace.Root)).Throws<InvalidDataException>();
+        site.Bundles[1].RoutePrefix = "second";
+        site.PublicDir = "two";
+        await Assert.That(() => site.BuildAsync(workspace.Root)).Throws<InvalidDataException>();
+        site.PublicDir = "public";
+        var files = await site.BuildAsync(workspace.Root);
+        await Assert.That(files).Contains("knowledge/index.html");
+        await Assert.That(files).Contains("second/index.html");
+    }
+
+    [Test]
     public async Task ActualDocsBuildProjectsLinksAndFootnotesAndUsesAnExplicitPublicationPolicy()
     {
         using var workspace = new TemporaryWorkspace();

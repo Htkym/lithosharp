@@ -24,6 +24,7 @@ public sealed class DocsSite
     public SocialCards? Cards { get; set; }
     public bool Blog { get; set; }
     public bool Okf { get; set; }
+    public OpenKnowledgeBundleMount[] Bundles { get; set; } = [];
     [JsonIgnore] public IReadOnlyList<GuideSource> Pages { get; init; } = [];
     [JsonIgnore] public IReadOnlyDictionary<string, byte[]> Assets { get; init; } = new Dictionary<string, byte[]>();
     [JsonIgnore] public Func<string, IReadOnlyDictionary<string, object?>, HtmlNode>? Component { get; init; }
@@ -36,6 +37,20 @@ public sealed class DocsSite
         var bundle = await OpenKnowledge.OkfBundle.ReadAsync(inputDirectory,
             new() { AsOf = asOf, BaseUrl = site.BaseUrl }, cancellationToken);
         return bundle.CreateSite(site, includeDrafts);
+    }
+
+#pragma warning disable RS0026
+    [System.Runtime.CompilerServices.OverloadResolutionPriority(-1)]
+    public static async Task<DocsSite> FromOpenKnowledgeAsync(string inputDirectory, SiteSettings site,
+        OpenKnowledgePublishOptions options, CancellationToken cancellationToken = default)
+#pragma warning restore RS0026
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        options.Validate();
+        var bundle = await OpenKnowledge.OkfBundle.ReadAsync(inputDirectory,
+            new() { BaseUrl = site.BaseUrl }, cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
+        return bundle.Project(new DocsSite { Site = site }, options);
     }
 
     public async Task<IReadOnlyList<string>> BuildAsync(string projectDirectory, CancellationToken cancellationToken = default)
@@ -54,9 +69,19 @@ public sealed class DocsSite
             || !Uri.TryCreate(Site.BaseUrl, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https")
             || uri.Query != "" || uri.Fragment != "" || uri.UserInfo != "")
             throw new InvalidDataException("Provide site.title, site.language, site.timeZone and an absolute HTTP(S) site.baseUrl.");
-        if (Template is null || Theme?.CssFiles is null || Api?.Projects is null || Api.OpenApi is null || Locales is null || Sidebar is null || Footer is null || RoutePrefix is null
+        if (Template is null || Theme?.CssFiles is null || Api?.Projects is null || Api.OpenApi is null || Locales is null || Sidebar is null || Footer is null || RoutePrefix is null || Bundles is null
             || string.IsNullOrWhiteSpace(ContentDir) || string.IsNullOrWhiteSpace(PublicDir) || string.IsNullOrWhiteSpace(OutputDir))
             throw new InvalidDataException("Invalid or null site configuration.");
+        var prefixes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var mount in Bundles)
+        {
+            if (mount is null || string.IsNullOrWhiteSpace(mount.Path) || Path.IsPathRooted(mount.Path)
+                || mount.Path.Contains(':') || mount.Path.StartsWith('\\'))
+                throw new InvalidDataException("Provide a relative bundles.path for each OKF bundle.");
+            mount.Validate();
+            if (!prefixes.Add(mount.RoutePrefix))
+                throw new InvalidDataException("Each OKF bundle requires a unique routePrefix.");
+        }
         if (Theme.CssFiles.Any(string.IsNullOrWhiteSpace) || Theme.CssFiles.Distinct(StringComparer.Ordinal).Count() != Theme.CssFiles.Length)
             throw new InvalidDataException("theme.cssFiles must contain unique stylesheet paths.");
         if (Api.Projects.Any(p => string.IsNullOrWhiteSpace(p) || Path.GetExtension(p).ToLowerInvariant() is not (".csproj" or ".slnx"))
@@ -125,6 +150,8 @@ public sealed class GuideSource(string Path, string Markdown)
     internal HtmlNode? Appendix { get; init; }
     public string? Route { get; init; }
     public string? Title { get; init; }
+    public string? Description { get; init; }
+    public IReadOnlyList<string> Symbols { get; init; } = [];
     public string? Language { get; init; }
     public IReadOnlyDictionary<string, string> AnchorAliases { get; init; } = new Dictionary<string, string>();
 }

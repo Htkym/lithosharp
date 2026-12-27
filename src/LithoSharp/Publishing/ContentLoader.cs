@@ -55,10 +55,12 @@ internal static class ContentLoader
         return split;
     }
 
-    internal static GuidePage? Load(string path, string text, CancellationToken token, string? explicitTitle = null, bool includeDrafts = false)
+    internal static GuidePage? Load(string path, string text, CancellationToken token, string? explicitTitle = null, bool includeDrafts = false,
+        GuideSource? definition = null)
     {
         RouteGraph.ValidatePath(path);
-        var split = ReadHeader(path, text, token);
+        var split = definition?.LinkTargets is null ? ReadHeader(path, text, token)
+            : new FrontMatterSplit(FrontMatterSplitStatus.MissingFrontMatter, "", text, 0, 1);
         var body = split.Body;
         var header = text.AsSpan(0, split.BodyStartOffset);
         var firstLine = 1 + header.Count('\n') + header.Count('\r') - header.Count("\r\n");
@@ -83,7 +85,7 @@ internal static class ContentLoader
             headings.Add(node, CreateHeading(fact.Text.Text ?? string.Empty, fact.RawLevel, ids, MarkdownAnalysisAdapter.HeadingId(fact, syntax.Facts)));
         var aliases = HeadingAliases(headings.Values);
         var first = blocks.FirstOrDefault() as MarkdownHeadingNode;
-        var pageTitle = explicitTitle ?? Scalar(meta, "title", path)
+        var pageTitle = definition?.Title ?? explicitTitle ?? Scalar(meta, "title", path)
             ?? (first?.Level == 1 ? headings[first].Text : System.IO.Path.GetFileNameWithoutExtension(path));
         if (string.IsNullOrWhiteSpace(pageTitle))
             throw new InvalidDataException($"{path}: Empty title.");
@@ -93,9 +95,12 @@ internal static class ContentLoader
             null => Strings(meta, "sharpdeps.symbols", path),
             _ => throw new InvalidDataException($"{path}: sharpdeps must be a mapping.")
         };
-        return new(path, pageTitle, Scalar(meta, "route", path), Scalar(meta, "description", path)
+        if (definition?.Symbols.Count > 0)
+            symbols = [.. symbols.Concat(definition.Symbols).Distinct(StringComparer.Ordinal)];
+        return new(path, pageTitle, definition?.Route ?? Scalar(meta, "route", path), definition?.Description ?? Scalar(meta, "description", path)
             ?? Scalar(meta, "summary", path) ?? "", body, firstLine, blocks, headings, Strings(meta, "aliases", path), symbols)
         {
+            Source = definition,
             OldIds = aliases,
             FirstColumnOffset = firstColumnOffset,
             Document = syntax.Facts,

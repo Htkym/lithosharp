@@ -55,6 +55,13 @@ internal sealed partial class OkfMetadata
         Type = String(GetField("type"));
         Title = OptionalString("title");
         Description = OptionalString("description");
+        var sharpdeps = GetField("sharpdeps");
+        var symbols = Field(sharpdeps, "symbols") ?? GetField("sharpdeps.symbols");
+        if (sharpdeps is { Kind: not MarkdownYamlKind.Mapping }
+            || symbols is not null && (symbols.Kind != MarkdownYamlKind.Sequence || symbols.Children.Any(item => string.IsNullOrWhiteSpace(String(item)))))
+            warn("OKF123", "sharpdeps.symbols should be a sequence of nonempty strings.", symbols ?? sharpdeps);
+        else if (symbols is not null)
+            SharpDepsSymbols = symbols.Children.Select(item => String(item)!).Distinct(StringComparer.Ordinal).ToArray();
         Resource = OptionalString("resource");
         Status = KnownField("status") is null ? "stable" : OptionalString("status");
         if (Status is not ("stable" or "draft" or "deprecated"))
@@ -230,6 +237,7 @@ internal sealed partial class OkfMetadata
     public string? Type { get; }
     public string? Title { get; }
     public string? Description { get; }
+    internal IReadOnlyList<string> SharpDepsSymbols { get; } = [];
     public string? Resource { get; }
     public IReadOnlyList<string> Tags { get; }
     public string? Status { get; }

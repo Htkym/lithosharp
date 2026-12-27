@@ -96,53 +96,115 @@ internal sealed partial class OkfBundle
                     BuildInput.FromValue("content.inputKind", ContentInputKind.Auxiliary.ToString())])).ToArray());
     }
 
-    internal DocsSite CreateSite(SiteSettings settings, bool includeDrafts = true)
+    internal DocsSite CreateSite(SiteSettings settings, bool includeDrafts = true) =>
+        Project(new DocsSite { Site = settings }, null, includeDrafts);
+
+    internal IEnumerable<OkfDocument> PublishedDocuments(OpenKnowledgePublishOptions? options, bool includeDrafts = true)
     {
-        const string prefix = "knowledge";
-        var collection = CreateContentCollection(new(prefix), doc => new PageMetadata(
-            doc.Metadata?.Title ?? doc.ConceptId ?? doc.Path, draft: !includeDrafts && doc.Metadata?.Status == "draft"));
-        var pages = collection.ToPages(entry => entry.Body, AsOf).ToDictionary(page => page.Path);
+        EnsureSupportedPublication();
+        if (Catalog is null || options is not null && (!IsComplete || !IsSuccess))
+            throw new InvalidDataException("OKF publication requires a complete and conforming bundle with collision-free routes.");
+        return Documents.Where(document => document.IsAvailable &&
+            (options?.Includes(document) ?? (includeDrafts || document.Metadata?.Status != "draft")));
+    }
+
+    internal DocsSite Project(DocsSite site, OpenKnowledgePublishOptions? options, bool includeDrafts = true)
+    {
+        var prefix = options?.RoutePrefix ?? "knowledge";
+        var pages = PublishedDocuments(options, includeDrafts).ToDictionary(document => document.Path, StringComparer.Ordinal);
         if (pages.Count == 0)
             throw new InvalidOperationException("No publishable OKF documents.");
-        var assets = CreateAuxiliaryAssets(prefix).ToDictionary(file => file.RelativeOutputPath, file => file.Bytes);
+        var assets = Files.Where(file => file.Kind == ContentInputKind.Auxiliary
+            && (options is null || options.IncludeAuxiliary && options.Includes(file.Path)))
+            .ToDictionary(file => file.Path, StringComparer.Ordinal);
         var references = Links.Where(link => link.IsConceptEdge).Select(link => (link.SourcePath, link.TargetPath))
             .Concat(PathReferences.Where(link => link.IsConceptEdge).Select(link => (link.SourcePath, link.TargetPath)))
             .Where(pair => pages.ContainsKey(pair.SourcePath))
             .ToLookup(pair => pair.TargetPath, pair => pair.SourcePath, StringComparer.Ordinal);
         var links = Links.ToLookup(link => link.SourcePath, StringComparer.Ordinal);
-        var origin = new Uri(settings.BaseUrl.TrimEnd('/') + "/");
-        string Url(string path) => new Uri(origin, PublicRoute(path, prefix).PublicPath.TrimStart('/')).AbsolutePath;
-        GuideSource Source(ContentEntry<OkfDocument, string> entry)
+        var replacements = PathReferences.Where(link => link.Field == "superseded_by" && link.TargetPath is { } path && pages.ContainsKey(path))
+            .ToDictionary(link => link.SourcePath, link => link.TargetPath!, StringComparer.Ordinal);
+        Version03Targets? sources = null;
+        string SourcePath(string path) => options is null ? path : prefix + "/" + path;
+        string? Route(string path) => options is null ? PublicRoute(path, prefix).PublicPath : null;
+        string Url(string path) => RouteGraph.RouteFor(site, SourcePath(path), Route(path)).PublicPath;
+        string Title(string path) => pages[path].Metadata?.Title ?? pages[path].ConceptId ?? path;
+        string? PublicTarget(string? path, string original)
         {
-            var page = pages[entry.SourcePath];
+            if (path is null)
+                return null;
+            var url = pages.ContainsKey(path) ? Url(path)
+                : assets.ContainsKey(path) ? PublicRoute(path, prefix).WithBaseUrl(site.Site.BaseUrl).PublicPath : null;
+            var suffix = original.AsSpan().IndexOfAny('?', '#');
+            return url is null || suffix < 0 ? url : url + original[suffix..];
+        }
+        GuideSource Source(OkfDocument page)
+        {
             var related = references[page.Path].Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
             var targets = new Dictionary<string, string?>(StringComparer.Ordinal);
             foreach (var link in links[page.Path])
             {
                 if (link.OriginalTarget is not { } value || value.StartsWith('#') || link.Kind == OkfLinkKind.External)
                     continue;
-                var suffix = value.AsSpan().IndexOfAny('?', '#');
-                targets[value] = link.TargetPath is { } target && (pages.ContainsKey(target) || link.Kind == OkfLinkKind.Auxiliary)
-                    ? Url(target) + (suffix < 0 ? "" : value[suffix..]) : null;
+                targets[value] = link.IsResolved ? PublicTarget(link.TargetPath, value) : null;
             }
-            return new GuideSource(page.Path, page.Markdown)
+            string? SourceUrl(string resource)
             {
-                Route = page.Route,
-                Title = entry.FrontMatter.Metadata?.Title,
+                if (resource.Any(char.IsWhiteSpace) || resource.Any(char.IsControl))
+                    return null;
+                if (Uri.TryCreate(resource, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https")
+                    return uri.AbsoluteUri;
+                var target = (sources ??= new Version03Targets(this)).Resolve(page.Path, resource, markdownLink: false);
+                return target.PublicUrl is null ? null : PublicTarget(target.Path, resource);
+            }
+            return new GuideSource(SourcePath(page.Path), WithFootnotes(page, SourceUrl))
+            {
+                Route = Route(page.Path),
+                Title = page.Metadata?.Title,
+                Description = page.Metadata?.Description,
+                Symbols = page.Metadata?.SharpDepsSymbols ?? [],
                 LinkTargets = targets,
                 Appendix = HtmlNode.Element("aside", [
-                    new HtmlNode("p", entry.FrontMatter.Metadata?.TrustTier.ToString()),
+                    new HtmlNode("p", page.Metadata?.TrustTier.ToString()),
+                    .. replacements.TryGetValue(page.Path, out var replacement)
+                        ? new[] { new HtmlNode("a", "Superseded by " + Title(replacement)).With(("href", Url(replacement))) } : [],
                     .. related.Length == 0 ? Array.Empty<HtmlNode>() : [new HtmlNode("strong", "Referenced by")],
-                    .. related.Select(path => new HtmlNode("a", pages[path].Title).With(("href", Url(path))))
+                    .. related.Select(path => new HtmlNode("a", Title(path)).With(("href", Url(path))))
                 ])
             };
         }
         return new DocsSite
         {
-            Site = settings,
-            Pages = collection.Entries.Where(entry => pages.ContainsKey(entry.SourcePath)).Select(Source).ToArray(),
-            Assets = assets
+            Site = site.Site,
+            Pages = pages.Values.Select(Source).ToArray(),
+            Assets = assets.Values.ToDictionary(file => PublicRoute(file.Path, prefix).RelativeOutputPath, file => file.GetOriginalBytes())
         };
+    }
+
+    private static string WithFootnotes(OkfDocument page, Func<string, string?> sourceUrl)
+    {
+        var body = page.Body!;
+        StringBuilder? result = null;
+        foreach (var citation in page.Citations.Where(c => !c.Reference.IsResolved && c.Source?.Resource is not null)
+                     .DistinctBy(c => c.Reference.NormalizedLabel, StringComparer.Ordinal))
+        {
+            var source = citation.Source!;
+            var resource = source.Resource!;
+            var url = sourceUrl(resource);
+            result ??= new StringBuilder(body);
+            result.Append("\n\n[^").Append(citation.Reference.Label).Append("]: ");
+            if (url is not null)
+                result.Append('[');
+            foreach (var c in string.IsNullOrWhiteSpace(source.Title) ? resource : source.Title)
+            {
+                if (char.IsAscii(c) && !char.IsAsciiLetterOrDigit(c) && !char.IsWhiteSpace(c) && !char.IsControl(c))
+                    result.Append('\\');
+                result.Append(char.IsControl(c) ? ' ' : c);
+            }
+            if (url is not null)
+                result.Append("](<").Append(WebUtility.HtmlEncode(url)).Append(">)");
+        }
+        return result?.Append('\n').ToString() ?? body;
     }
 
     private SiteRoute PublicRoute(string path, string outputPrefix)

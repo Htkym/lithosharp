@@ -1,1 +1,30 @@
 #nullable enable
+LithoSharp.DocsSite.Bundles.get -> LithoSharp.OpenKnowledgeBundleMount![]!
+LithoSharp.DocsSite.Bundles.set -> void
+LithoSharp.GuideSource.Description.get -> string?
+LithoSharp.GuideSource.Description.init -> void
+LithoSharp.GuideSource.Symbols.get -> System.Collections.Generic.IReadOnlyList<string!>!
+LithoSharp.GuideSource.Symbols.init -> void
+LithoSharp.OpenKnowledgeBundleMount
+LithoSharp.OpenKnowledgeBundleMount.OpenKnowledgeBundleMount() -> void
+LithoSharp.OpenKnowledgeBundleMount.Path.get -> string!
+LithoSharp.OpenKnowledgeBundleMount.Path.set -> void
+LithoSharp.OpenKnowledgePublishOptions
+LithoSharp.OpenKnowledgePublishOptions.ExcludePaths.get -> string![]!
+LithoSharp.OpenKnowledgePublishOptions.ExcludePaths.set -> void
+LithoSharp.OpenKnowledgePublishOptions.ExcludeTypes.get -> string![]!
+LithoSharp.OpenKnowledgePublishOptions.ExcludeTypes.set -> void
+LithoSharp.OpenKnowledgePublishOptions.IncludeAuxiliary.get -> bool
+LithoSharp.OpenKnowledgePublishOptions.IncludeAuxiliary.set -> void
+LithoSharp.OpenKnowledgePublishOptions.IncludeDeprecated.get -> bool
+LithoSharp.OpenKnowledgePublishOptions.IncludeDeprecated.set -> void
+LithoSharp.OpenKnowledgePublishOptions.IncludeDrafts.get -> bool
+LithoSharp.OpenKnowledgePublishOptions.IncludeDrafts.set -> void
+LithoSharp.OpenKnowledgePublishOptions.IncludeLogs.get -> bool
+LithoSharp.OpenKnowledgePublishOptions.IncludeLogs.set -> void
+LithoSharp.OpenKnowledgePublishOptions.IncludePaths.get -> string![]!
+LithoSharp.OpenKnowledgePublishOptions.IncludePaths.set -> void
+LithoSharp.OpenKnowledgePublishOptions.OpenKnowledgePublishOptions() -> void
+LithoSharp.OpenKnowledgePublishOptions.RoutePrefix.get -> string!
+LithoSharp.OpenKnowledgePublishOptions.RoutePrefix.set -> void
+static LithoSharp.DocsSite.FromOpenKnowledgeAsync(string! inputDirectory, LithoSharp.Configuration.SiteSettings! site, LithoSharp.OpenKnowledgePublishOptions! options, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<LithoSharp.DocsSite!>!

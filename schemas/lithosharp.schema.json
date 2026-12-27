@@ -54,6 +54,24 @@
     "rewriteRelativeMarkdownLinks": { "type": "boolean", "default": true },
     "agentReady": { "type": "boolean", "default": true },
     "okf": { "type": "boolean", "default": false },
+    "bundles": {
+      "type": "array", "default": [],
+      "description": "Mount OKF inputs under unique route prefixes. Publication is independent of okf export.",
+      "items": {
+        "type": "object", "additionalProperties": false, "required": ["path"],
+        "properties": {
+          "path": { "$ref": "#/$defs/text", "description": "Bundle directory relative to the site project, such as ../knowledge." },
+          "routePrefix": { "$ref": "#/$defs/text", "default": "knowledge" },
+          "includePaths": { "type": "array", "items": { "$ref": "#/$defs/text" }, "default": [], "description": "Exact filenames or directory prefixes ending in /. An empty list allows all paths." },
+          "excludePaths": { "type": "array", "items": { "$ref": "#/$defs/text" }, "default": ["raw/", "archive/"], "description": "Excluded files and directory prefixes take precedence over includePaths." },
+          "excludeTypes": { "type": "array", "items": { "$ref": "#/$defs/text" }, "default": ["raw-source"] },
+          "includeDrafts": { "type": "boolean", "default": false },
+          "includeDeprecated": { "type": "boolean", "default": true },
+          "includeLogs": { "type": "boolean", "default": false },
+          "includeAuxiliary": { "type": "boolean", "default": false }
+        }
+      }
+    },
     "blog": { "type": "boolean", "default": false },
     "sidebar": {
       "type": "array",
