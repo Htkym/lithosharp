@@ -159,6 +159,7 @@ internal sealed partial class OkfBundle
             }
             return new GuideSource(SourcePath(page.Path), WithFootnotes(page, SourceUrl))
             {
+                OkfBodyStartLine = options is null ? null : page.Syntax!.Analysis.GetLinePosition(page.Syntax.Analysis.BodySpan!.Value.Start).Line,
                 Route = Route(page.Path),
                 Title = page.Metadata?.Title,
                 Description = page.Metadata?.Description,

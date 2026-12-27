@@ -147,6 +147,7 @@ public sealed class GuideSource(string Path, string Markdown)
     public string Path { get; } = Path;
     public string Markdown { get; } = Markdown;
     internal IReadOnlyDictionary<string, string?>? LinkTargets { get; init; }
+    internal int? OkfBodyStartLine { get; init; }
     internal HtmlNode? Appendix { get; init; }
     public string? Route { get; init; }
     public string? Title { get; init; }

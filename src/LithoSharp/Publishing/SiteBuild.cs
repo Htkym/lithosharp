@@ -256,6 +256,7 @@ internal sealed class SiteBuild
             if (preview && parsed.TryGetValue(key, out var hit) && hashes[key] == hit.Hash
                 && hit.Page?.Source?.Title == definition?.Title && hit.Page?.Source?.Route == definition?.Route
                 && hit.Page?.Source?.Description == definition?.Description
+                && hit.Page?.Source?.OkfBodyStartLine == definition?.OkfBodyStartLine
                 && (definition is null || hit.Page?.Source?.Symbols.SequenceEqual(definition.Symbols) == true))
             {
                 pages[i] = hit.Page is not null && definition is not null ? hit.Page with { Source = definition } : hit.Page;

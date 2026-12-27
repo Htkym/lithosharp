@@ -63,7 +63,7 @@ internal static class ContentLoader
             : new FrontMatterSplit(FrontMatterSplitStatus.MissingFrontMatter, "", text, 0, 1);
         var body = split.Body;
         var header = text.AsSpan(0, split.BodyStartOffset);
-        var firstLine = 1 + header.Count('\n') + header.Count('\r') - header.Count("\r\n");
+        var firstLine = definition?.OkfBodyStartLine ?? 1 + header.Count('\n') + header.Count('\r') - header.Count("\r\n");
         var firstColumnOffset = firstLine == 1 ? split.BodyStartOffset : 0;
         var meta = Metadata(split.Yaml, path, token);
         if (meta.TryGetValue("draft", out var rawDraft))
@@ -82,7 +82,10 @@ internal static class ContentLoader
         var headings = new Dictionary<MarkdownHeadingNode, Heading>(ReferenceEqualityComparer.Instance);
         var ids = new HashSet<string>(StringComparer.Ordinal);
         foreach (var (node, fact) in LithoMarkdownCompiler.HeadingFacts(blocks, syntax.Facts))
-            headings.Add(node, CreateHeading(fact.Text.Text ?? string.Empty, fact.RawLevel, ids, MarkdownAnalysisAdapter.HeadingId(fact, syntax.Facts)));
+        {
+            var level = definition?.OkfBodyStartLine is not null && fact.RawLevel == 1 && !ReferenceEquals(node, blocks[0]) ? 2 : fact.RawLevel;
+            headings.Add(node, CreateHeading(fact.Text.Text ?? string.Empty, level, ids, MarkdownAnalysisAdapter.HeadingId(fact, syntax.Facts)));
+        }
         var aliases = HeadingAliases(headings.Values);
         var first = blocks.FirstOrDefault() as MarkdownHeadingNode;
         var pageTitle = definition?.Title ?? explicitTitle ?? Scalar(meta, "title", path)

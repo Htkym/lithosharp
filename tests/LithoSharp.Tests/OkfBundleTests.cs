@@ -23,7 +23,11 @@ public sealed class OkfBundleTests
               - {id: book, resource: "https://example.org/books/1"}
             ---
             # Note
-            ## Details
+            # Details
+
+            > [!WARNING] Deprecated
+            > Use the new version.
+
             First.[^book] Again.[^book]
             """);
         var bundle = await OkfBundle.ReadAsync(workspace.Root, new() { StrictLint = true });
@@ -31,6 +35,12 @@ public sealed class OkfBundleTests
         await Assert.That(bundle.IsComplete).IsTrue();
         await Assert.That(bundle.IsSuccess).IsTrue();
         await Assert.That(bundle.Links.Single().PublicUrl).IsEqualTo("/note.html#details");
+        var mounted = bundle.Project(new(), new());
+        var preview = await new SiteBuild(preview: true).RunAsync(new(Path.Combine(workspace.Root, "site.json"), Definition: mounted), default);
+        await Assert.That(preview.Warnings).IsEmpty();
+        var html = Encoding.UTF8.GetString(preview.Preview!["knowledge/note.html"]);
+        await Assert.That(html).Contains("<h2 id=\"details\">Details</h2>");
+        await Assert.That(html).Contains("mdx-warning\"><strong>Deprecated</strong>");
 
         await Write(workspace.Root, "other.md", """
             ---

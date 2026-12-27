@@ -18,8 +18,8 @@ internal sealed class RenderPipeline(DocsSite site, RouteGraph routes, IReadOnly
 
     internal Article Render(GuidePage page)
     {
-        var warnings = page.Headings.Keys.Where(h => h.Level == 1 && !ReferenceEquals(h, page.Blocks.FirstOrDefault()))
-            .Select(h => $"{page.Position(h.Span.Start)}: LMD101 Use a level-two heading inside the article.")
+        var warnings = page.Headings.Where(h => h.Value.Level == 1 && !ReferenceEquals(h.Key, page.Blocks.FirstOrDefault()))
+            .Select(h => $"{page.Position(h.Key.Span.Start)}: LMD101 Use a level-two heading inside the article.")
             .Concat((page.Document?.Diagnostics ?? []).Where(d => d.Id is "LMD030" or "LMD031")
                 .Select(d => $"{page.Position(d.RawSpan!.Value.Start)}: {d.Id} {d.Message}")).ToArray();
         var strip = page.MainId is not null && (site.StripLeadingH1 && site.Template.DeduplicateLeadingH1 || page.Headings[(MarkdownHeadingNode)page.Blocks[0]].Text == page.Title);
