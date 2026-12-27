@@ -52,7 +52,10 @@ internal sealed record CachedArticle(string Path, string Title, string? Route, s
     {
         var facts = new ArticleFacts(page, routes)
         {
-            MarkdownUtf8 = MarkdownUtf8, Related = Related, Destinations = Destinations, MarkdownAnchors = MarkdownAnchors
+            MarkdownUtf8 = MarkdownUtf8,
+            Related = Related,
+            Destinations = Destinations,
+            MarkdownAnchors = MarkdownAnchors
         };
         facts.Toc.AddRange(Toc);
         facts.Sections.AddRange(Sections);
