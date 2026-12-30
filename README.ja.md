@@ -9,7 +9,7 @@ LithoSharp は Markdown、.NET プロジェクト、OpenAPI 3 から検索でき
 
 **MCP と Skills over MCP に標準対応しています。** 生成した `dist/` を指定すると、AI アシスタントが手元のドキュメントを検索し、該当する節を出典リンク付きで引用したり、API のシグネチャを調べたりできます。CLI には検索手順をまとめた `lithosharp-query` スキルが付属します。サイトを公開する前でも検索できます。
 
-このガイドの対象は **LithoSharp 6.2.0** と **Syntamark 4.0.2** です。[インストール手順](docs/distribution.ja.md)と、[6.1 からの更新手順](docs/migration-6.2.ja.md)、[6.0 からの更新手順](docs/migration-6.1.ja.md)、[5.x からの移行手順](docs/migration-6.0.ja.md)を用意しています。
+このガイドの対象は **LithoSharp 6.2.0** と **Syntamark 4.1.0** です。[インストール手順](docs/distribution.ja.md)と、[6.1 からの更新手順](docs/migration-6.2.ja.md)、[6.0 からの更新手順](docs/migration-6.1.ja.md)、[5.x からの移行手順](docs/migration-6.0.ja.md)を用意しています。
 
 | 目的 | 参照先 |
 | --- | --- |
