@@ -29,7 +29,7 @@ $componentSource = [Security.SecurityElement]::Escape($componentFeed)
   </packageSources>
   <packageSourceMapping>
     <clear />
-    <packageSource key="candidate"><package pattern="LithoSharp" /></packageSource>
+    <packageSource key="candidate"><package pattern="LithoSharp" /><package pattern="LithoSharp.Tool" /></packageSource>
     <packageSource key="markdown-fixed"><package pattern="Syntamark" /></packageSource>
     <packageSource key="nuget.org"><package pattern="AngleSharp" /></packageSource>
   </packageSourceMapping>
@@ -94,7 +94,26 @@ try {
     if (!(Test-Path -LiteralPath (Join-Path $site 'dist/welcome.html') -PathType Leaf)) {
         throw 'The generated guide page is missing.'
     }
-    Write-Host "Built and generated the packed $version documentation site using only SDK $SdkVersion."
+    $tool = Join-Path $work 'tool'
+    Invoke-CheckedDotnet tool install LithoSharp.Tool --version $version --tool-path $tool --configfile $config
+    $entryPoints = @(Get-ChildItem -LiteralPath $tool -Force -Recurse -File -Filter 'LithoSharp.Tool.dll' |
+        Where-Object { ($_.DirectoryName -replace '\\', '/') -clike '*/tools/net10.0/any' })
+    if ($entryPoints.Count -ne 1) { throw 'Expected a single installed net10.0 tool.' }
+    $toolRoot = $entryPoints[0].DirectoryName
+    $response = @{ baseDir = $site; projects = @() } | ConvertTo-Json -Compress |
+        & dotnet (Join-Path $toolRoot 'compiler/LithoSharp.Compiler.dll')
+    if ($LASTEXITCODE -ne 0 -or ($response | ConvertFrom-Json).errors.Count -ne 0) {
+        throw 'The installed compiler did not process the SDK 10 request.'
+    }
+
+    $image = Join-Path $work 'card.png'
+    $font = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../tests/LithoSharp.Cards.Tests/CardFixture.ttf')).Path
+    @{ font = $font; format = 'png'; cards = @(@{ title = '日'; site = '口'; path = $image }) } |
+        ConvertTo-Json -Compress | & dotnet (Join-Path $toolRoot 'cards/LithoSharp.Cards.dll')
+    if ($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath $image -PathType Leaf) -or !(Get-Item -LiteralPath $image).Length) {
+        throw 'The installed card renderer did not produce a PNG.'
+    }
+    Write-Host "Built the packed $version documentation site and ran both tool companions using only SDK $SdkVersion."
 } finally {
     Pop-Location
     foreach ($key in $previousEnvironment.Keys) {

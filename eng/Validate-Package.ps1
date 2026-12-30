@@ -118,6 +118,17 @@ if ($PackageId -in @('LithoSharp', 'LithoSharp.Tool')) {
             $prefix = if ($isTool) { "tools/$tfm/any/" } else { '' }
             $assembly = if ($isTool) { $prefix + 'Syntamark.dll' } else { 'analyzers/dotnet/cs/Syntamark.dll' }
             Assert-EntryHash $archive $assembly $markdownComponent.assemblySha256.$tfm
+            if ($isTool) {
+                foreach ($name in @('LithoSharp.Tool', 'compiler/LithoSharp.Compiler', 'cards/LithoSharp.Cards')) {
+                    $path = "$prefix$name.runtimeconfig.json"
+                    $entry = $archive.GetEntry($path)
+                    if (!$entry) { throw "Tool package is missing $path." }
+                    $reader = [IO.StreamReader]::new($entry.Open())
+                    try { $runtime = $reader.ReadToEnd() | ConvertFrom-Json }
+                    finally { $reader.Dispose() }
+                    if ($runtime.runtimeOptions.tfm -cne $tfm) { throw "Expected $path to target $tfm." }
+                }
+            }
             foreach ($name in $notices) {
                 $source = if ($name -eq 'THIRD-PARTY-NOTICES.md') { Join-Path $repo $name } else { Join-Path $repo "licenses/$name" }
                 Assert-EntryHash $archive ($prefix + 'licenses/' + $name) (Get-FileHash -LiteralPath $source).Hash
