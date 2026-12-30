@@ -6,7 +6,7 @@ Use these boundaries when deciding what to validate in a project or deployment.
 
 ## Markdown compatibility
 
-LithoSharp pins Syntamark 4.0.2. The Docs renderer supports structured Markdown, including tables, lists, headings, directives and footnotes. Test syntax borrowed from another renderer. Raw HTML in ordinary Markdown is emitted as text. Use a registered component or trusted MDX for custom markup.
+LithoSharp pins Syntamark 4.1.0. The Docs renderer supports structured Markdown, including tables, lists, headings, directives and footnotes. Test syntax borrowed from another renderer. Raw HTML in ordinary Markdown is emitted as text. Use a registered component or trusted MDX for custom markup.
 
 ## Build cost and platform coverage
 
@@ -20,9 +20,11 @@ MDX requires an explicitly restored worker and Node.js 24.13.0. The worker proce
 
 Review all files under `public/` and any generated assets. The default site publishes Markdown mirrors and indexes. Disable `agentReady` if the deployment should omit them. The output manifest contains file digests and paths. Store that manifest and build state outside the public tree.
 
+To query published content without starting a project build, point [MCP](agent-ready.md) at `dist/`. Opening a project can run build targets, C# factories or MDX code. Use trusted projects only.
+
 ## Deployment and migration scope
 
-A static host must preserve route paths, file types, directory indexes and the base path. Test `404.html` on the host. Conversion from other systems cannot reproduce arbitrary plugins or running applications. Verify links, anchors and images before switching traffic.
+LithoSharp generates static files. It does not render pages on the server for each request. A static host must preserve route paths, file types, directory indexes and the base path. Test `404.html` on the host. Conversion from other systems cannot reproduce arbitrary plugins or running applications. Verify links, anchors and images before switching traffic.
 
 ## Editor scope
 

@@ -2,16 +2,16 @@
 
 English | [日本語](https://github.com/Htkym/lithosharp/blob/main/src/LithoSharp.Tool/README.ja.md)
 
-Build searchable Markdown, .NET and OpenAPI documentation. **The CLI includes an MCP server and the `lithosharp-query` skill for Skills over MCP.** An assistant can search a local build, read the exact section it cites and check an API signature.
+Build searchable documentation from Markdown, .NET APIs and OpenAPI 3.0 or 3.1 JSON. **The CLI includes an MCP server and the `lithosharp-query` skill for Skills over MCP.** An assistant can search a local build, read the exact section it cites and check an API signature.
 
 The native executable handles `init`, Markdown builds, `serve`, `lsp` and queries against a built site. Keep its matching companion directories for C# factories, API extraction, MDX, raster cards and the other commands.
 
 ## Start a guide
 
-With the .NET 10 or 11 SDK, run the following commands from a new directory. On Windows the local executable is `.tools/lithosharp.exe`.
+The .NET tool runs the compiler and card renderer on the same runtime as the CLI. With the .NET 10 or 11 SDK, run the following commands from a new directory. On Windows the local executable is `.tools/lithosharp.exe`.
 
 ```sh
-dotnet tool install LithoSharp.Tool --version 6.2.0 --tool-path .tools
+dotnet tool install LithoSharp.Tool --version 6.3.0 --tool-path .tools
 .tools/lithosharp init Guide
 .tools/lithosharp build Guide --dry-run
 .tools/lithosharp build Guide --emit-deploy-manifest deploy.json

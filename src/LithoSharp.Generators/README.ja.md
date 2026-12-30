@@ -1,11 +1,11 @@
-# LithoSharp.Generators
+# LithoSharp.Generators で型付きカタログを生成する
 
 [English](https://github.com/Htkym/lithosharp/blob/main/src/LithoSharp.Generators/README.md) | [日本語](https://github.com/Htkym/lithosharp/blob/main/src/LithoSharp.Generators/README.ja.md)
 
-LithoSharp 6.2.0 にはソースジェネレーターが含まれています。プロジェクトに次の参照を加えると、C# のビルド時に Markdown 原稿を検査し、バインダー、カタログ、型付き参照を生成できます。
+LithoSharp 6.3.0 にはソースジェネレーターが含まれています。プロジェクトに次の参照を加えると、C# のビルド時に Markdown 原稿を検査し、バインダー、カタログ、型付き参照を生成できます。
 
 ```xml
-<PackageReference Include="LithoSharp" Version="6.2.0" />
+<PackageReference Include="LithoSharp" Version="6.3.0" />
 ```
 
 ジェネリックでないトップレベルの `static partial` クラスに `StaticContentCollectionAttribute` を指定します。Markdown を `AdditionalFiles` に含め、次の3つのメタデータをすべて指定してください。
@@ -50,6 +50,8 @@ NuGet は必要な Analyzer メタデータを `buildTransitive` でインポー
 `[StaticContentCollection(typeof(Front), typeof(string), "guides", EmitStaticSiteManifest = true)]` を指定すると、生成された参照と同じ `Guides.Catalog` から作る、不変で完全一致のルート検索用の `Guides.Manifest` も生成します。`Guides.Manifest.GetUrl("/intro/")` は `SiteUrl` を返し、完全一致するパスがなければ `KeyNotFoundException` になります。この任意のメンバーで Closed になるのは、選択した検索対象の範囲だけです。カタログ、任意のサイト登録、HTML アンカー、アセットの公開範囲が Closed になるわけではありません。既定は無効なので、既存の宣言と生成メンバー名は以前の動作を維持します。
 
 コンパイラーのフィンガープリントには、元の C# と AdditionalText のバッファー、関連するメタデータ／プロパティ、参照アセンブリの MVID を記録します。検証済みで最新の生成マニフェストでは、確実に存在しないパスに対して Analyzer の `LSA1201` を報告できます。入力が変わると `LSA1205` の Info を報告し、不存在の判定を保留します。ジェネレーターの宣言／入力／スキーマにエラーがあれば、出力する検索対象は Open になります。動的な構成では `StaticSiteManifest.Open(catalog, resolver)` を使用してください。Analyzer がリゾルバーや getter を実行することはありません。`StaticSiteManifest.Create` 単体や、手書きの由来情報の属性は、コンパイラーによる検証の証明になりません。これらの API が示すのは公開パスの完全一致による所属であり、出力の公開や、通常の HTML リンクの解決ではありません。
+
+コレクションと関係のない C# の編集では、検証済みのカタログを再利用します。マニフェストを有効にしている場合はコンパイル内容の変更も反映します。入力のメタデータと生成型については[ソースジェネレーター](https://github.com/Htkym/lithosharp/blob/main/docs/source-generators.ja.md)を参照してください。
 
 ## Markdown の解析
 

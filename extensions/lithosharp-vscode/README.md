@@ -4,9 +4,9 @@
 
 Build and preview LithoSharp sites in VS Code. Navigate headings and references, complete Markdown metadata and fix Markdown or MDX diagnostics.
 
-**MCP and Skills over MCP** connect an assistant to a trusted project. The extension supplies the server configuration. LithoSharp.Tool 6.2.0 supplies the search tools and the `lithosharp-query` skill.
+**MCP and Skills over MCP** connect an assistant to a trusted project. The extension supplies the server configuration. LithoSharp.Tool 6.3.0 supplies the search tools and the `lithosharp-query` skill.
 
-This guide covers extension 0.8.1 and LithoSharp 6.2.0. Install a Tool version that matches the site.
+This guide covers extension 0.8.1 and LithoSharp 6.3.0. Install a Tool version that matches the site.
 
 ## Install and get started
 

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "version": "6.2",
+  "version": "6.3",
   "locales": ["en", "ja"],
   "documentationScope": "Bilingual handbook and canonical public guides, package and sample documentation, with selected-package public metadata and translated compiler XML",
   "publicApiPackages": ["LithoSharp", "LithoSharp.Mdx", "LithoSharp.Testing"],
@@ -9,7 +9,7 @@
   "verification": {"source": ["node site/validate-coverage.mjs", "node site/update-documentation-inventory.mjs"], "packageConsumer": "site/Build.ps1", "generatedOutput": "site/validate-generated-site.mjs", "browserAndHost": "Separate keyboard, search, navigation, subpath and HTTP checks; source declarations do not report these as passed."},
   "features": [
     {"id": "mcp-stdio", "publicEntries": ["lithosharp mcp", "io.modelcontextprotocol/skills", "lithosharp-query"], "pages": {"en": "tooling.md", "ja": "tooling.md"}, "examples": ["docs/agent-ready.md", "docs/agent-ready.ja.md"], "demonstration": "reference", "constraints": {"en": "A generated site supports offline queries. Snippet compilation requires an explicit option and a project.", "ja": "生成済みサイトはオフラインで検索できます。コード例のコンパイルには、明示的な指定とプロジェクトが必要です。"}},
-    {"id": "openapi-reference", "publicEntries": ["ApiProjects.OpenApi", "lithosharp api-diff"], "pages": {"en": "api.md", "ja": "api.md"}, "examples": ["docs/code-example-verification.md", "docs/code-example-verification.ja.md"], "demonstration": "reference", "constraints": {"en": "Bundle external references in the OpenAPI 3 JSON before building.", "ja": "外部参照はビルド前に OpenAPI 3 の JSON にまとめます。"}},
+    {"id": "openapi-reference", "publicEntries": ["ApiProjects.OpenApi", "lithosharp api-diff"], "pages": {"en": "api.md", "ja": "api.md"}, "examples": ["docs/code-example-verification.md", "docs/code-example-verification.ja.md"], "demonstration": "reference", "constraints": {"en": "Bundle external references in the OpenAPI 3.0 or 3.1 JSON document before building.", "ja": "外部参照はビルド前に OpenAPI 3.0 または 3.1 の JSON にまとめます。"}},
     {"id": "translation-verification", "publicEntries": ["DocsSite.Locales", "DocsSite.Sidebar", "lithosharp translation"], "pages": {"en": "documentation.md", "ja": "documentation.md"}, "examples": ["docs/cli.md", "docs/cli.ja.md"], "demonstration": "reference", "constraints": {"en": "Record revisions only after checking the translation.", "ja": "訳文を確認してから更新状況を記録します。"}},
     {"id": "incremental-stage-cache", "publicEntries": ["lithosharp build --verify-hashes", "lithosharp build --no-build"], "pages": {"en": "operations.md", "ja": "operations.md"}, "examples": ["docs/incremental-builds.md", "docs/incremental-builds.ja.md"], "demonstration": "reference", "constraints": {"en": "Use hash verification when edits can preserve file size and time.", "ja": "編集前後でサイズと更新日時が同じ場合はハッシュを照合します。"}},
     {"id": "test-examples", "publicEntries": ["lithosharp test-examples"], "pages": {"en": "operations.md", "ja": "operations.md"}, "examples": ["docs/code-example-verification.md", "docs/code-example-verification.ja.md"], "demonstration": "reference", "constraints": {"en": "Child processes can access the file system. Run only trusted examples.", "ja": "子プロセスはファイルにアクセスできるため、信頼できる例だけを実行します。"}},

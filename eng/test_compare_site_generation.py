@@ -79,12 +79,12 @@ class RunnerContractTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "exactly one"):
                 runner.validate_workloads(invalid)
 
-    def test_default_and_zero_baseline_resolve_to_release_610(self):
+    def test_default_and_zero_baseline_resolve_to_release_620(self):
         with patch.object(runner, "capture", return_value=runner.RELEASE_BASELINE) as capture:
             for supplied in ("", "0" * 40):
                 sha, reason = runner.resolve_baseline(Path("unused"), supplied)
-                self.assertEqual(sha, "57b62c3f0bfbdd673a751f7854935de3bafd89f8")
-                self.assertEqual(reason, "released-6.1.0")
+                self.assertEqual(sha, "85b2f9f23838167a9c2d37a67624bb5644129e7c")
+                self.assertEqual(reason, "released-6.2.0")
                 self.assertEqual(capture.call_args.args[0][-1], sha + "^{commit}")
 
     def test_net10_comparison_retains_single_target_baseline(self):

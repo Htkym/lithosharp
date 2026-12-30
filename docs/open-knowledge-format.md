@@ -64,7 +64,7 @@ Add `bundles` to `lithosharp.json`. This example publishes the index and selecte
 
 Specifying an array replaces its defaults. Review every change to the exclusions. Links to excluded files become non-clickable spans. Their labels and `data-okf-target` can still identify a private source. Keep sensitive names out of public text and link targets.
 
-A unique `sources[].id` resolves a footnote even when the note omits its body definition. An explicit body definition takes precedence. Published files and HTTP(S) sources can become links. Other sources render as text. An unresolved citation still produces a diagnostic.
+For `[^spec]`, give one source the ID `spec` in `sources[].id`. The ID must match the label exactly, including case. Blank or duplicate IDs cannot resolve a citation. An explicit footnote definition in the body takes precedence. Published files and HTTP(S) sources can become links. Other sources render as text. An unresolved citation still produces a diagnostic.
 
 Set `sharpdeps.symbols` in the YAML header to associate a note with configured .NET or OpenAPI pages. The site reads both a nested mapping and a dotted key. See [Connect knowledge notes to a .NET API](knowledge-network.md) for a working configuration and release checks.
 

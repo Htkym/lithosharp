@@ -35,7 +35,11 @@ function page(route, language) {
     return body;
 }
 
+const titles = new Set();
 for (const [file, body] of html) {
+    const title = body.match(/<title>([^<]+)<\/title>/)?.[1].trim().toLowerCase();
+    assert(title && !titles.has(title), `Missing or duplicate page title: ${file}`);
+    titles.add(title);
     const ids = [...body.matchAll(/\sid="([^"]+)"/g)].map(match => match[1]);
     assert.equal(ids.length, new Set(ids).size, `Duplicate HTML id: ${file}`);
     assert.equal((body.match(/<h1\b/g) ?? []).length, 1, `Single title: ${file}`);

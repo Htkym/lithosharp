@@ -145,6 +145,11 @@ public sealed class DevServerLifecycleTests
         await WaitForNewHost();
         await Assert.That(File.ReadAllLines(builds)).Count().IsEqualTo(5);
 
+        using var idle = await http.PostAsync("/_lithosharp/watch-barrier", null);
+        idle.EnsureSuccessStatusCode();
+        using var witness = JsonDocument.Parse(await idle.Content.ReadAsStringAsync());
+        await Assert.That(witness.RootElement.GetProperty("success").GetBoolean()).IsTrue();
+        await Assert.That(Host(witness.RootElement)).IsEqualTo(host);
         var lastPublished = await http.GetStringAsync("index.html");
         var oversized = Path.Combine(fixture.Barriers, "oversized.md");
         await File.WriteAllTextAsync(oversized, "---\nroute: /" + new string('a', 1024 * 1024) + "/\n---\n# Limited");

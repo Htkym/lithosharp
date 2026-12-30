@@ -5,68 +5,68 @@
   "reviews": [
     {
       "id": "api",
-      "sourceSha256": "3b3fff1ada57f76d3a9dce8535c0dc0991e7cc451af641c139288314bac3bff3",
-      "translationSha256": "60d07c76870453d17d5372c5bedae3f5d8f4697bb91fbb0c93293e28ca76275d"
+      "sourceSha256": "b1969cb5837856796ef3227df74932c71cab4165da3772923e342ed9d327b414",
+      "translationSha256": "6195c4af0412128af99c73ed6deafda4c687f69a837b3d689a3183537af28689"
     },
     {
       "id": "documentation",
-      "sourceSha256": "c389503b8c76fb61cdf73745a643a4e523722303bc2b6ed0cba01fb735655f7a",
-      "translationSha256": "fc0737a80466e3095b10e19cfb5edc79c7de339abe7a2ba8342cc31a94b781b5"
+      "sourceSha256": "0a3faf3894de996c3ecf41e1906d52edd2dd92b09bc1ad816887cf6b7ccdcb2f",
+      "translationSha256": "a114a28f64a2541f1a9c3f5248b1db09a8b5a7421d679c27ccfb065494feb76b"
     },
     {
       "id": "extended",
-      "sourceSha256": "a2cf8112b8aebe7d2c3236740af724f5e7f1581b67d61fb690de7d0d52c81cfd",
-      "translationSha256": "8cf7d3ce994a35e4f17d4c4ee9a3a757efe51cd64a8effc632110878172014fa"
+      "sourceSha256": "3487cca06f9aa72f91bb9971a58e44349a78459d41d8039d116834568e9f9a83",
+      "translationSha256": "7efb55d6ffaad92558d348f0e89a9636df44a493058dafe68530255d2c20bbd0"
     },
     {
       "id": "features",
-      "sourceSha256": "887870c1313a4d1a0b46ea2b9e203a21105b33afa8af474dd491d1c5d7245666",
-      "translationSha256": "5eecf24b9a9e6cee1dba436101578f08f67f8a8b7753ca2901b2880fb112f94a"
+      "sourceSha256": "7aa0344833a98e44ca8e79200ac6f0426cd825aa5ea9d3fe5d8ec1eae5bc73b4",
+      "translationSha256": "b571f0b2263c88cf1957eeded9399b7aa94f1b8ed55ed7b834d0d3d6d50b2658"
     },
     {
       "id": "images",
-      "sourceSha256": "85969b818f59f0df58b06015d9091c834dc05793933405014b1fc4623903e0dd",
-      "translationSha256": "eaa82eec7222a8031723b7bfa63e3debf9f6a5943e13d1fc42ae19f08728073e"
+      "sourceSha256": "bcd0d260b8a6eb64310442457ae75c2cf78bc1438e3c1d48bb78c8c8e6d28b0d",
+      "translationSha256": "519c52044cb5b8661ae2a3139ee9da8a8f7d70400f78df98d445c30874c3f218"
     },
     {
       "id": "introduction",
-      "sourceSha256": "3949e86aaa687b23fbbca7fd56e8e001ab126181404a5cacb9c2cc6685121538",
-      "translationSha256": "2553e1b154da4a77821484b1e6967145017a2a3e577e57d422a322c9d3756f04"
+      "sourceSha256": "5da64db797947a4590a83e3b33a8741255d87ff111ab9dc2025b0f8a14e52d3c",
+      "translationSha256": "11df0cb38e5a77ae4323c981f5d2194c49cb2aed4ac46f88155d58b469c0717c"
     },
     {
       "id": "knowledge",
-      "sourceSha256": "d6ea1d680de405daae88fcf2a6a78aeab0343e385e092c5a3eddaaf7b3d81db9",
-      "translationSha256": "c69c7f5f54f969c6e3ba6695d6e4842eef3450bc9d4d08f9b1224985c7d54384"
+      "sourceSha256": "5e5b50d7b872f859fe3eb084dbc48bfc3f1c2b1b461d5dfc10f3707d398ca6da",
+      "translationSha256": "0ab68fc2319e9e6fd0cf90c219788b95584a6cc85ee33f4e51320a58825c4f8d"
     },
     {
       "id": "migration",
-      "sourceSha256": "a8213ee6fbb68324392b96d536ffa690dbd99c9f7732bf25017d78d236b3cab2",
-      "translationSha256": "0f6b6178590e5cc8de50ba49c7d94cc34840b6f3c5bc67b42106520691d124d6"
+      "sourceSha256": "36d02b080857aee946bc495ba6ea9a26626e53e826497571d33dc6d2524a9fad",
+      "translationSha256": "e9aa80535ac1c840bb53bff90abefd3e53ef028df9c747cdcaa31d8da38f7a63"
     },
     {
       "id": "operations",
-      "sourceSha256": "4bfb3d3fc86b5c58cc311fc5cc5dea714314e8b77c68a33474b40af320500c2b",
-      "translationSha256": "28f9db7b6632dcdc6ef86c8802428a8184dfc633f384f14353092709c2520a0e"
+      "sourceSha256": "3f9bd529f94291cf6a601f2ea9c1cfa22b0230d7e05e7f36689b7076a96a2e12",
+      "translationSha256": "3fb3367a20cd4616f5cc5011ca0366ca9dff0b75860be7264a21232bc9adc0bd"
     },
     {
       "id": "profiles",
-      "sourceSha256": "153c6d9f7ab5e92b0fd2299dae6d5b7fccbed0661f775f0c822f667f9ff0de8f",
-      "translationSha256": "8e8123f130dd99e641516d68dff54386f85936168fcbfb3a50c539537149c39e"
+      "sourceSha256": "26e13415a9c9a220e45998d7e6286c53570422a02b69f154c96643dc702e76e1",
+      "translationSha256": "ecebdbf0b0ef3e73cfb0921ed7850da67c8ee992ac3d4ef4b24fd614774a2e0d"
     },
     {
       "id": "quickstart",
-      "sourceSha256": "b75939cf32239c95ea29155585f5670c62265178c987d198946c37ceceee91e5",
-      "translationSha256": "2003790591d67c5bae1d9a30df6ac1fff49a0a1585efdcd3e28caa4a104d90a4"
+      "sourceSha256": "934366feb771ff256fa014042b7ad263e06917cd5f9f7527a540a7875e025663",
+      "translationSha256": "fe5c541011eb3590b82422cc75a42c98d6636e7174d9db167c6297db1e19c628"
     },
     {
       "id": "tooling",
-      "sourceSha256": "013eb7ebb4e7f1c82857aafabd20ba29b51ea6cb0411070415e45ff3c78336f4",
-      "translationSha256": "a6ec5d3a73ada0f9e01ccd2bca93ca748c69834ecaba245928ca009be308141e"
+      "sourceSha256": "cadc3544c845e89d891106028761bba953ce618ef4b94439ae8e0d02606b1649",
+      "translationSha256": "e55f15b3481851ae6bf3b2cecce2103aae0739c508f64c4e63826e7b6ec5fa11"
     },
     {
       "id": "typed-content",
-      "sourceSha256": "d5c0e06cd28b59110aedc3cea295766f8a38210919077a30e76a85fc179b557d",
-      "translationSha256": "751ee695be91893b3eea8017f9dcabd1c20fb2738114f57ed944043c68c83585"
+      "sourceSha256": "79234b73e609e8d25c2f91e01eb2d8667311dda5d3331c5bc2984eff70be438a",
+      "translationSha256": "2e9531a58b3001492207cc3037796a2f9d4e759e0ddc1b41807e30ffbc290a7a"
     }
   ],
   "reviewUpdates": [
@@ -506,6 +506,166 @@
       "sourceSha256": "d5c0e06cd28b59110aedc3cea295766f8a38210919077a30e76a85fc179b557d",
       "translationSha256": "751ee695be91893b3eea8017f9dcabd1c20fb2738114f57ed944043c68c83585",
       "scope": "Checked the matching version and example changes in both languages. Earlier reviews cover unchanged sections."
+    },
+    {
+      "id": "api",
+      "reviewedAt": "2026-12-30",
+      "comparison": "agent",
+      "previousSourceSha256": "3b3fff1ada57f76d3a9dce8535c0dc0991e7cc451af641c139288314bac3bff3",
+      "previousTranslationSha256": "60d07c76870453d17d5372c5bedae3f5d8f4697bb91fbb0c93293e28ca76275d",
+      "sourceSha256": "b1969cb5837856796ef3227df74932c71cab4165da3772923e342ed9d327b414",
+      "translationSha256": "6195c4af0412128af99c73ed6deafda4c687f69a837b3d689a3183537af28689",
+      "scope": "Compared OpenAPI versions, local references, webhook and schema examples, and the MCP lookup."
+    },
+    {
+      "id": "documentation",
+      "reviewedAt": "2026-12-30",
+      "comparison": "agent",
+      "previousSourceSha256": "c389503b8c76fb61cdf73745a643a4e523722303bc2b6ed0cba01fb735655f7a",
+      "previousTranslationSha256": "fc0737a80466e3095b10e19cfb5edc79c7de339abe7a2ba8342cc31a94b781b5",
+      "sourceSha256": "0a3faf3894de996c3ecf41e1906d52edd2dd92b09bc1ad816887cf6b7ccdcb2f",
+      "translationSha256": "a114a28f64a2541f1a9c3f5248b1db09a8b5a7421d679c27ccfb065494feb76b",
+      "scope": "Checked the supported version in both languages. The article text is unchanged."
+    },
+    {
+      "id": "extended",
+      "reviewedAt": "2026-12-30",
+      "comparison": "agent",
+      "previousSourceSha256": "a2cf8112b8aebe7d2c3236740af724f5e7f1581b67d61fb690de7d0d52c81cfd",
+      "previousTranslationSha256": "8cf7d3ce994a35e4f17d4c4ee9a3a757efe51cd64a8effc632110878172014fa",
+      "sourceSha256": "3487cca06f9aa72f91bb9971a58e44349a78459d41d8039d116834568e9f9a83",
+      "translationSha256": "7efb55d6ffaad92558d348f0e89a9636df44a493058dafe68530255d2c20bbd0",
+      "scope": "Checked the supported version in both languages. The article text is unchanged."
+    },
+    {
+      "id": "features",
+      "reviewedAt": "2026-12-30",
+      "comparison": "agent",
+      "previousSourceSha256": "887870c1313a4d1a0b46ea2b9e203a21105b33afa8af474dd491d1c5d7245666",
+      "previousTranslationSha256": "5eecf24b9a9e6cee1dba436101578f08f67f8a8b7753ca2901b2880fb112f94a",
+      "sourceSha256": "7aa0344833a98e44ca8e79200ac6f0426cd825aa5ea9d3fe5d8ec1eae5bc73b4",
+      "translationSha256": "b571f0b2263c88cf1957eeded9399b7aa94f1b8ed55ed7b834d0d3d6d50b2658",
+      "scope": "Checked the API project and OpenAPI versions and the change report guidance."
+    },
+    {
+      "id": "images",
+      "reviewedAt": "2026-12-30",
+      "comparison": "agent",
+      "previousSourceSha256": "85969b818f59f0df58b06015d9091c834dc05793933405014b1fc4623903e0dd",
+      "previousTranslationSha256": "eaa82eec7222a8031723b7bfa63e3debf9f6a5943e13d1fc42ae19f08728073e",
+      "sourceSha256": "bcd0d260b8a6eb64310442457ae75c2cf78bc1438e3c1d48bb78c8c8e6d28b0d",
+      "translationSha256": "519c52044cb5b8661ae2a3139ee9da8a8f7d70400f78df98d445c30874c3f218",
+      "scope": "Checked the supported version in both languages. The article text is unchanged."
+    },
+    {
+      "id": "introduction",
+      "reviewedAt": "2026-12-30",
+      "comparison": "agent",
+      "previousSourceSha256": "3949e86aaa687b23fbbca7fd56e8e001ab126181404a5cacb9c2cc6685121538",
+      "previousTranslationSha256": "2553e1b154da4a77821484b1e6967145017a2a3e577e57d422a322c9d3756f04",
+      "sourceSha256": "5da64db797947a4590a83e3b33a8741255d87ff111ab9dc2025b0f8a14e52d3c",
+      "translationSha256": "11df0cb38e5a77ae4323c981f5d2194c49cb2aed4ac46f88155d58b469c0717c",
+      "scope": "Checked matching installation, static publishing, API diagnostics and offline MCP guidance."
+    },
+    {
+      "id": "knowledge",
+      "reviewedAt": "2026-12-30",
+      "comparison": "agent",
+      "previousSourceSha256": "d6ea1d680de405daae88fcf2a6a78aeab0343e385e092c5a3eddaaf7b3d81db9",
+      "previousTranslationSha256": "c69c7f5f54f969c6e3ba6695d6e4842eef3450bc9d4d08f9b1224985c7d54384",
+      "sourceSha256": "06d6a7dc39927509c80b45689bc50afceff6e91c0b9058af20c8769a806a9ebf",
+      "translationSha256": "1dafce2f623effaf113c6816de379d85e79a9e1ef35934220306725f1e4205ec",
+      "scope": "Checked the supported version in both languages. The article text is unchanged."
+    },
+    {
+      "id": "migration",
+      "reviewedAt": "2026-12-30",
+      "comparison": "agent",
+      "previousSourceSha256": "a8213ee6fbb68324392b96d536ffa690dbd99c9f7732bf25017d78d236b3cab2",
+      "previousTranslationSha256": "0f6b6178590e5cc8de50ba49c7d94cc34840b6f3c5bc67b42106520691d124d6",
+      "sourceSha256": "36d02b080857aee946bc495ba6ea9a26626e53e826497571d33dc6d2524a9fad",
+      "translationSha256": "e9aa80535ac1c840bb53bff90abefd3e53ef028df9c747cdcaa31d8da38f7a63",
+      "scope": "Checked the upgrade links, .NET 10 and OpenAPI checks and Syntamark version."
+    },
+    {
+      "id": "operations",
+      "reviewedAt": "2026-12-30",
+      "comparison": "agent",
+      "previousSourceSha256": "4bfb3d3fc86b5c58cc311fc5cc5dea714314e8b77c68a33474b40af320500c2b",
+      "previousTranslationSha256": "28f9db7b6632dcdc6ef86c8802428a8184dfc633f384f14353092709c2520a0e",
+      "sourceSha256": "3f9bd529f94291cf6a601f2ea9c1cfa22b0230d7e05e7f36689b7076a96a2e12",
+      "translationSha256": "3fb3367a20cd4616f5cc5011ca0366ca9dff0b75860be7264a21232bc9adc0bd",
+      "scope": "Checked the supported version in both languages. The article text is unchanged."
+    },
+    {
+      "id": "profiles",
+      "reviewedAt": "2026-12-30",
+      "comparison": "agent",
+      "previousSourceSha256": "153c6d9f7ab5e92b0fd2299dae6d5b7fccbed0661f775f0c822f667f9ff0de8f",
+      "previousTranslationSha256": "8e8123f130dd99e641516d68dff54386f85936168fcbfb3a50c539537149c39e",
+      "sourceSha256": "ed9ec0034cde8ec7208f08cf55a1ce039a7780f646ed1d94b7aa493ac8bcc9f7",
+      "translationSha256": "da047c03cad8a32e8efe6925ea448f0b77f0a60afef0022655ec88fa14cc3af1",
+      "scope": "Compared the Markdown parser and component example versions."
+    },
+    {
+      "id": "quickstart",
+      "reviewedAt": "2026-12-30",
+      "comparison": "agent",
+      "previousSourceSha256": "b75939cf32239c95ea29155585f5670c62265178c987d198946c37ceceee91e5",
+      "previousTranslationSha256": "2003790591d67c5bae1d9a30df6ac1fff49a0a1585efdcd3e28caa4a104d90a4",
+      "sourceSha256": "3eca41a0a2b76303dfbb98261b1afbf33471bb219fe4830b2edccce459ef3591",
+      "translationSha256": "29c0c48b1dc969a5d8a71d1375fd6159fe8109ac3d0bff98d996998f5a257afd",
+      "scope": "Checked the CLI version and commands in both languages."
+    },
+    {
+      "id": "tooling",
+      "reviewedAt": "2026-12-30",
+      "comparison": "agent",
+      "previousSourceSha256": "013eb7ebb4e7f1c82857aafabd20ba29b51ea6cb0411070415e45ff3c78336f4",
+      "previousTranslationSha256": "a6ec5d3a73ada0f9e01ccd2bca93ca748c69834ecaba245928ca009be308141e",
+      "sourceSha256": "cadc3544c845e89d891106028761bba953ce618ef4b94439ae8e0d02606b1649",
+      "translationSha256": "e55f15b3481851ae6bf3b2cecce2103aae0739c508f64c4e63826e7b6ec5fa11",
+      "scope": "Checked the current tool version and editor setup guidance."
+    },
+    {
+      "id": "typed-content",
+      "reviewedAt": "2026-12-30",
+      "comparison": "agent",
+      "previousSourceSha256": "d5c0e06cd28b59110aedc3cea295766f8a38210919077a30e76a85fc179b557d",
+      "previousTranslationSha256": "751ee695be91893b3eea8017f9dcabd1c20fb2738114f57ed944043c68c83585",
+      "sourceSha256": "79234b73e609e8d25c2f91e01eb2d8667311dda5d3331c5bc2984eff70be438a",
+      "translationSha256": "2e9531a58b3001492207cc3037796a2f9d4e759e0ddc1b41807e30ffbc290a7a",
+      "scope": "Checked the supported version in both languages. The article text is unchanged."
+    },
+    {
+      "id": "knowledge",
+      "reviewedAt": "2026-12-30",
+      "comparison": "agent",
+      "previousSourceSha256": "06d6a7dc39927509c80b45689bc50afceff6e91c0b9058af20c8769a806a9ebf",
+      "previousTranslationSha256": "1dafce2f623effaf113c6816de379d85e79a9e1ef35934220306725f1e4205ec",
+      "sourceSha256": "5e5b50d7b872f859fe3eb084dbc48bfc3f1c2b1b461d5dfc10f3707d398ca6da",
+      "translationSha256": "0ab68fc2319e9e6fd0cf90c219788b95584a6cc85ee33f4e51320a58825c4f8d",
+      "scope": "Compared the updated English and Japanese guide titles with the scope of the article."
+    },
+    {
+      "id": "profiles",
+      "reviewedAt": "2026-12-30",
+      "comparison": "agent",
+      "previousSourceSha256": "ed9ec0034cde8ec7208f08cf55a1ce039a7780f646ed1d94b7aa493ac8bcc9f7",
+      "previousTranslationSha256": "da047c03cad8a32e8efe6925ea448f0b77f0a60afef0022655ec88fa14cc3af1",
+      "sourceSha256": "26e13415a9c9a220e45998d7e6286c53570422a02b69f154c96643dc702e76e1",
+      "translationSha256": "ecebdbf0b0ef3e73cfb0921ed7850da67c8ee992ac3d4ef4b24fd614774a2e0d",
+      "scope": "Compared the updated English and Japanese guide titles with the scope of the article."
+    },
+    {
+      "id": "quickstart",
+      "reviewedAt": "2026-12-30",
+      "comparison": "agent",
+      "previousSourceSha256": "3eca41a0a2b76303dfbb98261b1afbf33471bb219fe4830b2edccce459ef3591",
+      "previousTranslationSha256": "29c0c48b1dc969a5d8a71d1375fd6159fe8109ac3d0bff98d996998f5a257afd",
+      "sourceSha256": "934366feb771ff256fa014042b7ad263e06917cd5f9f7527a540a7875e025663",
+      "translationSha256": "fe5c541011eb3590b82422cc75a42c98d6636e7174d9db167c6297db1e19c628",
+      "scope": "Compared the updated English and Japanese guide titles with the scope of the article."
     }
   ],
   "comparison": "v6 English and Japanese handbook checked together by the authoring agent"

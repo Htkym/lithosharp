@@ -1,4 +1,4 @@
-# LithoSharp.MdxSample
+# MDX と React を使ったサイトの例
 
 [English](https://github.com/Htkym/lithosharp/blob/main/samples/LithoSharp.MdxSample/README.md) | 日本語
 
@@ -10,7 +10,7 @@ cd samples/LithoSharp.MdxSample
 dotnet run -c Release -f net10.0
 ```
 
-[ファクトリ](SiteFactory.cs) はサンプル内の `content/` を読み、同じディレクトリの `dist/` に出力します。リポジトリ直下から `dotnet run --project samples/LithoSharp.MdxSample -c Release` を実行しても入出力先は同じです。`/guide/static/` から、ページ全体を操作できる例と、一部の部品だけを操作できる例に移動できます。LithoSharp 6.2.0 でプレビューする場合は、サンプルのディレクトリで次のコマンドを実行します。
+[ファクトリ](SiteFactory.cs) はサンプル内の `content/` を読み、同じディレクトリの `dist/` に出力します。リポジトリ直下から `dotnet run --project samples/LithoSharp.MdxSample -c Release` を実行しても入出力先は同じです。`/guide/static/` から、ページ全体を操作できる例と、一部の部品だけを操作できる例に移動できます。LithoSharp 6.3.0 でプレビューする場合は、サンプルのディレクトリで次のコマンドを実行します。
 
 ```sh
 lithosharp build LithoSharp.MdxSample.csproj

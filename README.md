@@ -5,11 +5,14 @@
 
 English | [日本語](https://github.com/Htkym/lithosharp/blob/main/README.ja.md)
 
-LithoSharp builds searchable documentation from Markdown, .NET projects and OpenAPI 3. The native CLI checks links and headings, then writes a static site. A Markdown guide needs no C# project, Node.js or application server.
+LithoSharp builds a searchable static site from Markdown, .NET APIs and OpenAPI 3.0 / 3.1 JSON, including output from `Microsoft.AspNetCore.OpenApi`.
 
-**MCP and Skills over MCP are built in.** Point an AI assistant at `dist/` to search a local copy of your docs, cite the exact section and check API signatures. The CLI includes the `lithosharp-query` skill and can answer queries before you publish the site.
+- **Find the guide that needs an edit.** Compare an API with its previous contract using `api-diff`. The report points to the source files and lines that reference changed members, including C# examples.
+- **Query the site offline.** `lithosharp mcp dist/` reads `llms-index.json` and offers the built-in `lithosharp-query` skill over MCP. An assistant can cite a section or inspect an API definition.
+- **Check code before publishing.** Roslyn compiles `csharp verify` fences against your .NET project and maps diagnostics back to the Markdown source.
+- **Publish Markdown with one native CLI.** Copy the generated files to a static host. No Node.js or application server is required.
 
-This guide targets **LithoSharp 6.2.0** with **Syntamark 4.1.0**. Check [installation options](https://github.com/Htkym/lithosharp/blob/main/docs/distribution.md) or upgrade from [6.1](https://github.com/Htkym/lithosharp/blob/main/docs/migration-6.2.md), [6.0](https://github.com/Htkym/lithosharp/blob/main/docs/migration-6.1.md) or [5.x](https://github.com/Htkym/lithosharp/blob/main/docs/migration-6.0.md).
+This guide covers **LithoSharp 6.3.0** with **Syntamark 4.1.0**. [Install](https://github.com/Htkym/lithosharp/blob/main/docs/distribution.md) · [Upgrade from 6.2](https://github.com/Htkym/lithosharp/blob/main/docs/migration-6.3.md) · [All guides](https://github.com/Htkym/lithosharp/blob/main/docs/README.md) · [AI guide](https://github.com/Htkym/lithosharp/blob/main/llms.txt)
 
 | I want to… | Start here |
 | --- | --- |
@@ -24,7 +27,7 @@ This guide targets **LithoSharp 6.2.0** with **Syntamark 4.1.0**. Check [install
 Use the native `lithosharp` executable for Markdown, or install the .NET tool with the .NET 10 or 11 SDK. The example uses a local .NET tool.
 
 ```sh
-dotnet tool install LithoSharp.Tool --version 6.2.0 --tool-path .tools
+dotnet tool install LithoSharp.Tool --version 6.3.0 --tool-path .tools
 .tools/lithosharp init Guide
 .tools/lithosharp build Guide
 .tools/lithosharp serve Guide --port 4317
@@ -81,9 +84,16 @@ Add `"api": { "projects": ["../src/Library/Library.csproj"] }` to the configurat
 
 The guide and API pages link to each other when an article declares `sharpdeps.symbols` or mentions a known type in inline code. A [typed collection](https://github.com/Htkym/lithosharp/blob/main/docs/typed-markdown-collections.md) can also supply pages and navigation through a C# factory.
 
-For an OpenAPI 3 document, set `"api": { "openapi": ["spec/store.json"] }`. Refer to operations and schemas by ID, for example `O:GET /items` or `S:Item`. Run `.tools/lithosharp api-diff Guide --baseline previous.json` to locate articles and lines affected by a change.
+For an OpenAPI 3.0 or 3.1 document, set `"api": { "openapi": ["spec/store.json"] }`. Refer to operations and schemas by ID, for example `O:GET /items`, `O:POST webhook:orderCreated` or `S:Item`. Run `.tools/lithosharp api-diff Guide --baseline previous.json` to locate articles and lines affected by a change.
 
 For an English and Japanese site, run `.tools/lithosharp translation verify Guide --strict` to find missing translations and differences in headings, examples and symbols. The [CLI guide](https://github.com/Htkym/lithosharp/blob/main/docs/cli.md) shows how to set up sidebar groups and language links.
+
+## Boundaries and non-goals
+
+- The output is static. There is no per-request server-side rendering.
+- OpenAPI `$ref` targets must be local to the JSON document. The reader never fetches external URLs.
+- `csharp verify` compiles examples. Execution requires an explicit `test-examples` command on trusted code. `mcp dist/` reads the published files. Only build trusted projects or use trusted MDX and C# factories, which can run code.
+- Docusaurus migration support is frozen at its current feature set.
 
 ## Choose the integration
 

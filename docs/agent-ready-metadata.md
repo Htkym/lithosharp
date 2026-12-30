@@ -58,4 +58,6 @@ for page in pages:
         print(page["title"], page["url"], page["bytes"])
 ```
 
+For the [OpenAPI example](cli.md#publish-an-openapi-reference), look for `O:POST webhook:orderCreated` or `S:Order` in `apiSymbols`. This map identifies the page that defines the API. A guide can mention the same ID in `symbols`. Pass the ID to [`get_api_symbol`](agent-ready.md) to retrieve the definition and related guides.
+
 For a .NET reference, look for a documentation identifier in `symbols`. This list can be empty, particularly for custom reference pages. In that case, match the API name against `title` or `headings`. Fetch the selected `url` after deployment. The heading ID identifies the matching section in the HTML page.

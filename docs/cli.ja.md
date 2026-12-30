@@ -77,7 +77,7 @@ public sealed class ManualFactory : ISiteFactory
 
 ## サイトを設定する
 
-`lithosharp.json` に OpenAPI 3 の JSON ファイル、表示順に並べたサイドバーのグループ、言語別のプレフィックスを指定します。ファイルはプロジェクトからの相対パスで指定します。空のプレフィックスは、ほかの言語に属さないページに対応します。
+`lithosharp.json` に API の入力ファイル、表示順に並べたサイドバーのグループ、言語別のプレフィックスを指定します。ファイルはプロジェクトからの相対パスで指定します。空のプレフィックスは、ほかの言語に属さないページに対応します。
 
 ```json
 {
@@ -94,7 +94,55 @@ public sealed class ManualFactory : ISiteFactory
 }
 ```
 
-`guide.md` と `ja/guide.md` が両方あるページには、言語切替と `hreflang` リンクが表示されます。`sharpdeps.symbols` またはインラインコードに、操作を表す `O:GET /items` やスキーマを表す `S:Item` を指定できます。外部参照はビルド前に JSON ファイルにまとめてください。
+`guide.md` と `ja/guide.md` が両方あるページには、言語切替と `hreflang` リンクが表示されます。
+
+## OpenAPI リファレンスを公開する
+
+OpenAPI 3.0 または 3.1 の JSON ファイルを `api.openapi` に指定します。`Microsoft.AspNetCore.OpenApi` で生成した JSON も使えます。上の設定を使う場合は、次の 3.1 の例を `spec/store.json` に保存してください。Webhook だけを定義する場合は `paths` を省略できます。
+
+```json
+{
+  "openapi": "3.1.0",
+  "info": { "title": "Store", "version": "1.0" },
+  "webhooks": {
+    "orderCreated": {
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/Order" },
+              "examples": { "created": { "$ref": "#/components/examples/NewOrder" } }
+            }
+          }
+        },
+        "responses": { "204": { "description": "Accepted" } }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Order": {
+        "type": "object",
+        "required": ["id"],
+        "properties": { "id": { "type": "integer", "examples": [12, 34] } }
+      }
+    },
+    "examples": { "NewOrder": { "value": { "id": 12 } } }
+  }
+}
+```
+
+`lithosharp build MyDocs` を実行します。Webhook のページには `created` の例と、`Order` スキーマへのリンクが表示されます。次の ID は `sharpdeps.symbols`、インラインコード、[MCP のリクエスト](agent-ready.ja.md)で使えます。
+
+| 定義する場所 | ドキュメント ID |
+| --- | --- |
+| OpenAPI 3.1 の `webhooks.orderCreated` にある `post` | `O:POST webhook:orderCreated` |
+| `components.schemas.Order` | `S:Order` |
+| `paths["/items"]` に `get` を追加した場合 | `O:GET /items` |
+
+パラメーターやメディアタイプには、単一の `example` か、名前をキーにした `examples` のどちらかを指定します。スキーマの `examples` は配列です。名前付きの例では `value` と `externalValue` のどちらか一方を使います。`externalValue` を指定した場合は、外部のデータを取得せず、アドレスを表示します。
+
+`$ref` には同じ文書内の JSON ポインターを指定してください。別ファイルや外部 URL への参照は、ビルド前に同じ JSON にまとめます。`#/components/schemas/Order` は `S:Order` へのリンクになります。再帰的なスキーマで同じ参照先が再び現れた場合は、参照を残して展開を止めます。
 
 ## ドキュメントの変更を検査する
 

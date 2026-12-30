@@ -2,7 +2,7 @@
 
 [English](distribution.md)
 
-このガイドは 6.2 の配布内容を説明します。バージョンを固定する前に [GitHub Releases](https://github.com/Htkym/lithosharp/releases) と [NuGet](https://www.nuget.org/packages/LithoSharp.Tool) で公開状況を確認してください。
+このガイドは 6.3 の配布内容を説明します。バージョンを固定する前に [GitHub Releases](https://github.com/Htkym/lithosharp/releases) と [NuGet](https://www.nuget.org/packages/LithoSharp.Tool) で公開状況を確認してください。
 
 ## NuGetパッケージ
 
@@ -14,15 +14,17 @@
 | `LithoSharp.Testing` | テストでサイトを生成したり HTML を調べたりします |
 
 ```sh
-dotnet tool install LithoSharp.Tool --version 6.2.0 --tool-path .tools
+dotnet tool install LithoSharp.Tool --version 6.3.0 --tool-path .tools
 .tools/lithosharp --version
 .tools/lithosharp init MyDocs
 .tools/lithosharp build MyDocs
 ```
 
-Windows x64 版の `LithoSharp.Tool.6.2.0.win-x64.zip` は新しいディレクトリに展開します。そのディレクトリで PowerShell から `.\lithosharp.exe --version` を実行してください。同梱ファイルは同じアーカイブのものを使います。配布されているファイルは対象リリースで確認してください。
+.NET ツールには、対象のフレームワークごとにコンパイラーとカード画像の生成プログラムが同梱されています。.NET 10 版はどちらも .NET 10 で、.NET 11 版はどちらも .NET 11 で動作します。API を抽出するプロジェクトが必要とする SDK も用意してください。
 
-Linux x64 のネイティブ版を使う場合は `LithoSharp.Tool.6.2.0.linux-x64.zip` を展開し、同梱ディレクトリを `lithosharp` の隣に置きます。展開後に実行権限がない場合は CLI に付与します。Markdown サイトは `./lithosharp init MyDocs` と `./lithosharp build MyDocs` で作成できます。C# のコンパイル、API プロジェクト、C# コード例の検査には SDK や同梱の .NET プログラムが必要です。配布物の構成は維持してください。
+Windows x64 版の `LithoSharp.Tool.6.3.0.win-x64.zip` は新しいディレクトリに展開します。そのディレクトリで PowerShell から `.\lithosharp.exe --version` を実行してください。同梱ファイルは同じアーカイブのものを使います。配布されているファイルは対象リリースで確認してください。
+
+Linux x64 のネイティブ版を使う場合は `LithoSharp.Tool.6.3.0.linux-x64.zip` を展開し、同梱ディレクトリを `lithosharp` の隣に置きます。展開後に実行権限がない場合は CLI に付与します。Markdown サイトは `./lithosharp init MyDocs` と `./lithosharp build MyDocs` で作成できます。C# のコンパイル、API プロジェクト、C# コード例の検査には SDK や同梱の .NET プログラムが必要です。配布物の構成は維持してください。
 
 ## MCP で生成済みサイトを検索する
 
@@ -44,4 +46,4 @@ LSP クライアントから `lithosharp lsp` を起動し、標準入出力で�
 
 ## 更新前に起動する CLI を確認する
 
-`.tools/lithosharp capabilities --format json` を実行します。v6.2.0 では `tool.version` と `core.version` は `6.2.0` です。スキーマは `1.0` のままです。CI と VS Code 拡張 0.8.1 の両方で同じ実行ファイルを指定します。v5 の個別パッケージは[移行表](migration-6.0.ja.md)に沿って整理します。
+`.tools/lithosharp capabilities --format json` を実行します。v6.3.0 では `tool.version` と `core.version` は `6.3.0` です。スキーマは `1.0` のままです。CI と VS Code 拡張 0.8.1 の両方で同じ実行ファイルを指定します。v5 の個別パッケージは[移行表](migration-6.0.ja.md)に沿って整理します。

@@ -58,4 +58,6 @@ for page in pages:
         print(page["title"], page["url"], page["bytes"])
 ```
 
+[OpenAPI の例](cli.ja.md#openapi-リファレンスを公開する)では、`apiSymbols` から `O:POST webhook:orderCreated` や `S:Order` を探すと、API を定義したページが分かります。その API に言及したガイドの `symbols` にも同じ ID が入ることがあります。ID を [`get_api_symbol`](agent-ready.ja.md) に渡すと、定義と関連ガイドをまとめて取得できます。
+
 .NET API を検索する場合は、`symbols` に目的のドキュメント ID が含まれる記事を選びます。独自に生成したリファレンスなどで `symbols` が空の場合は、`title` や `headings` で API 名を探します。配信後に `url` から本文を取得し、HTML 版の該当箇所を示すときは見出し ID を使います。

@@ -1,4 +1,4 @@
-# LithoSharp.DocsSample
+# 型付きコンテンツを含むドキュメントサイトの例
 
 [English](https://github.com/Htkym/lithosharp/blob/main/samples/LithoSharp.DocsSample/README.md) | 日本語
 
@@ -13,7 +13,7 @@ cd samples/LithoSharp.DocsSample
 dotnet run -c Release -f net10.0
 ```
 
-生成結果は `dist/` にあります。サンプルのディレクトリで LithoSharp 6.2.0 を使うと、同じファクトリでビルドとプレビューができます。
+生成結果は `dist/` にあります。サンプルのディレクトリで LithoSharp 6.3.0 を使うと、同じファクトリでビルドとプレビューができます。
 
 ```sh
 lithosharp build LithoSharp.DocsSample.csproj

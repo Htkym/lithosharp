@@ -2,7 +2,7 @@
 
 [日本語](README.ja.md)
 
-LithoSharp 6.2 publishes documentation from Markdown and a small JSON file. Start with the [quick start](quickstart.md) or use the [adoption guide](adoption-guide.md) to assess an existing site.
+LithoSharp 6.3 publishes documentation from Markdown and a small JSON file. Start with the [quick start](quickstart.md) or use the [adoption guide](adoption-guide.md) to assess an existing site.
 
 ## Find an answer by input or output
 
@@ -11,9 +11,10 @@ LithoSharp 6.2 publishes documentation from Markdown and a small JSON file. Star
 | `lithosharp.json` and Markdown | [Build and preview](quickstart.md), then [configure navigation and search](docs-template.md) |
 | A `.csproj` or `.slnx` | [Generate .NET API pages](code-example-verification.md) or [implement a C# site factory](cli.md) |
 | An MCP client | [Search a site, cite a section and load `lithosharp-query` with Skills over MCP](agent-ready.md) |
-| OpenAPI 3 JSON | [Configure operations, schemas and sidebar groups](cli.md) and [find affected articles with `api-diff`](code-example-verification.md) |
+| OpenAPI 3.0 or 3.1 JSON | [Publish operations, webhooks and schemas](cli.md#publish-an-openapi-reference) and [find affected articles with `api-diff`](code-example-verification.md) |
 | Translated articles | [Check revisions and structure](cli.md) and [proofread the Git diff](proofreading.md) |
 | C# examples | [Compile fences and run trusted examples with `test-examples`](code-example-verification.md) |
+| A 6.2 site | [Update the tool, check API references and refresh MCP](migration-6.3.md) |
 | A 6.1 site | [Check bundle and API settings](migration-6.2.md) |
 | A 6.0 site | [Update the CLI and check published files](migration-6.1.md) |
 | A v5 site with inbound links | [Map old packages, commands and URLs](migration-6.0.md) |

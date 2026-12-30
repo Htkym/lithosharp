@@ -31,6 +31,8 @@ Check the latest diagnostic before clearing state. A failed edit can leave the l
 
 For a JSON project, a normal build compares file names, sizes and UTC modification times. If a tool preserves both timestamp and size, run `lithosharp build MyDocs --verify-hashes` to read the files and compare their SHA-256 hashes. Use this option for a release check.
 
-The state directory contains the ownership manifest, a metadata index, page snapshots under `pages/` and stage results under `stages/`. A body edit can reuse other articles and their search data. Changes to routes, API inputs, imported MDX files or card fonts invalidate the corresponding results. Publishing can link unchanged files into the staging directory on the same volume.
+The state directory contains the ownership manifest, a metadata index, compressed groups of page snapshots under `pages/` and stage results under `stages/`. A body edit can reuse other articles and their search data. Changes to routes, API inputs, imported MDX files or card fonts invalidate the corresponding results. Publishing can link unchanged files into the staging directory on the same volume.
 
-A damaged cache entry is rebuilt on demand. Keep the ownership manifest intact. If it is missing or invalid, use a new empty output directory and check the previous files manually.
+LithoSharp verifies each group separately and rebuilds missing or damaged data on demand. During preview, unchanged OpenAPI inputs and site structure allow reuse of the generated reference pages. If a guide changes its API links, preview updates the backlinks on the affected pages.
+
+Keep the ownership manifest intact. If it is missing or invalid, use a new empty output directory and check the previous files manually.

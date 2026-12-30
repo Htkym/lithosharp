@@ -1,12 +1,12 @@
-# LithoSharp for VS Code
+# VS Code で LithoSharp を使う
 
 [English](https://github.com/Htkym/lithosharp/blob/main/extensions/lithosharp-vscode/README.md)
 
 VS Code で LithoSharp サイトをビルドし、プレビューできます。見出しや参照先への移動、Markdown のメタデータ補完、Markdown や MDX の診断と修正を支援します。
 
-**MCP と Skills over MCP** を使って、信頼したプロジェクトに AI アシスタントを接続できます。拡張機能がサーバーの設定を提供し、LithoSharp.Tool 6.2.0 が検索ツールと `lithosharp-query` スキルを提供します。
+**MCP と Skills over MCP** を使って、信頼したプロジェクトに AI アシスタントを接続できます。拡張機能がサーバーの設定を提供し、LithoSharp.Tool 6.3.0 が検索ツールと `lithosharp-query` スキルを提供します。
 
-このガイドは拡張機能 0.8.1 と Core/Tool 6.2.0 を対象とします。Tool はサイトと同じバージョンを使います。拡張機能と NuGet パッケージにはそれぞれ独自のバージョンがあります。利用できる機能は、選択した Tool の capability で確認してください。
+このガイドは拡張機能 0.8.1 と Core/Tool 6.3.0 を対象とします。Tool はサイトと同じバージョンを使います。拡張機能と NuGet パッケージにはそれぞれ独自のバージョンがあります。利用できる機能は、選択した Tool の capability で確認してください。
 
 ## preflightとcapability
 

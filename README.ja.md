@@ -5,11 +5,14 @@
 
 [English](README.md) | 日本語
 
-LithoSharp は Markdown、.NET プロジェクト、OpenAPI 3 から検索できるドキュメントサイトを生成します。ネイティブ版 CLI がリンクと見出しを検査し、静的な HTML を出力します。Markdown だけのサイトなら C# プロジェクトも Node.js もアプリケーションサーバーも不要です。
+LithoSharp は Markdown、.NET API、OpenAPI 3.0 / 3.1 の JSON を、検索できる静的サイトにまとめます。`Microsoft.AspNetCore.OpenApi` で出力した仕様もそのまま使えます。
 
-**MCP と Skills over MCP に標準対応しています。** 生成した `dist/` を指定すると、AI アシスタントが手元のドキュメントを検索し、該当する節を出典リンク付きで引用したり、API のシグネチャを調べたりできます。CLI には検索手順をまとめた `lithosharp-query` スキルが付属します。サイトを公開する前でも検索できます。
+- **修正が必要な原稿を特定できます。** `api-diff` で以前の契約と比較すると、影響を受けるガイドや C# コード例のファイル名と行番号が分かります。
+- **手元のサイトをオフラインで検索できます。** `lithosharp mcp dist/` は `llms-index.json` を読み、`lithosharp-query` を Skills over MCP で提供します。AI アシスタントが出典の節や API の定義を確認できます。
+- **掲載するコード例を検査できます。** `csharp verify` を付けたフェンスを Roslyn が対象の .NET プロジェクトに対してコンパイルし、診断を原稿の位置に戻します。
+- **Markdown の公開にはネイティブ CLI だけで足ります。** Node.js もアプリケーションサーバーも不要です。生成したファイルを静的ホストへ配置できます。
 
-このガイドの対象は **LithoSharp 6.2.0** と **Syntamark 4.1.0** です。[インストール手順](docs/distribution.ja.md)と、[6.1 からの更新手順](docs/migration-6.2.ja.md)、[6.0 からの更新手順](docs/migration-6.1.ja.md)、[5.x からの移行手順](docs/migration-6.0.ja.md)を用意しています。
+**LithoSharp 6.3.0** と **Syntamark 4.1.0** が対象です。[インストール](docs/distribution.ja.md) · [6.2 からの更新](docs/migration-6.3.ja.md) · [ドキュメント一覧](docs/README.ja.md) · [AI 向けガイド](llms.txt)
 
 | 目的 | 参照先 |
 | --- | --- |
@@ -24,7 +27,7 @@ LithoSharp は Markdown、.NET プロジェクト、OpenAPI 3 から検索でき
 Markdown のサイトにはネイティブ版の `lithosharp` を使えます。ここでは .NET 10 または 11 の SDK で、作業ディレクトリに .NET ツールをインストールします。
 
 ```sh
-dotnet tool install LithoSharp.Tool --version 6.2.0 --tool-path .tools
+dotnet tool install LithoSharp.Tool --version 6.3.0 --tool-path .tools
 .tools/lithosharp init Guide
 .tools/lithosharp build Guide
 .tools/lithosharp serve Guide --port 4317
@@ -83,9 +86,16 @@ Skills over MCP に対応したクライアントはサーバーから `lithosha
 
 原稿の `sharpdeps.symbols` で型を指定するか、本文のインラインコードで既知の型に触れると、ガイドと API ページの双方にリンクが付きます。[型付きコレクション](docs/typed-markdown-collections.ja.md)を使えば、ページやナビゲーションを C# から組み立てられます。
 
-OpenAPI 3 の JSON があれば、`"api": { "openapi": ["spec/store.json"] }` を指定します。`O:GET /items` や `S:Item` でガイドから操作やスキーマを参照できます。`.tools/lithosharp api-diff Guide --baseline previous.json` で変更の影響を受ける記事と行番号を確認できます。
+OpenAPI 3.0 / 3.1 の JSON があれば、`"api": { "openapi": ["spec/store.json"] }` を指定します。ガイドから `O:GET /items` で操作を、`O:POST webhook:orderCreated` で Webhook を、`S:Item` でスキーマを参照できます。`.tools/lithosharp api-diff Guide --baseline previous.json` で変更の影響を受ける記事と行番号を確認できます。
 
-英日サイトでは`.tools/lithosharp translation verify Guide --strict` で訳文の欠落や見出し、コード例、シンボルのずれを検査します。[CLI の設定例](docs/cli.ja.md)ではサイドバーのグループと対応する言語を指定しています。
+英日サイトでは `.tools/lithosharp translation verify Guide --strict` で訳文の欠落や見出し、コード例、シンボルのずれを検査します。[CLI の設定例](docs/cli.ja.md)ではサイドバーのグループと対応する言語を指定しています。
+
+## 対応範囲と制約
+
+- 公開するのは静的ファイルです。リクエストごとのサーバーサイドレンダリングには対応していません。
+- OpenAPI の `$ref` は同じ JSON 内で解決します。外部 URL の取得は行いません。
+- `csharp verify` は例をコンパイルします。実行するには信頼できる例に対して `test-examples` を明示的に使います。`mcp dist/` は生成済みのファイルを読みます。プロジェクトのビルド、MDX や C# ファクトリの利用は信頼できる入力に限ってください。
+- Docusaurus の移行機能は現在の対応範囲を維持します。新しい構文の追加は予定していません。
 
 ## 用途に合わせて選ぶ
 
