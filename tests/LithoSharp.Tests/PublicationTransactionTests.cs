@@ -152,6 +152,70 @@ public sealed class PublicationTransactionTests
     }
 
     [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task ALinkIntroducedDuringValidationCannotReplaceOrEscapeThePublishedTree(bool staging)
+    {
+        using var work = new TemporaryWorkspace();
+        using var outside = new TemporaryWorkspace();
+        var request = Setup(work);
+        await new SiteBuild().RunAsync(request, default);
+        var sentinel = Path.Combine(outside.Root, "private.txt");
+        File.WriteAllText(sentinel, "Private");
+        var link = Path.Combine(work.Root, "link");
+        await GeneratedSiteInspectorTests.CreateDirectoryLink(link, outside.Root);
+        using var publisher = new AtomicPublisher(work.Root, request.Output!, request.StateDir!, null);
+        var index = BuildCacheStore.Read(publisher.MetadataPath, SiteJson.Default.StageCacheIndex)!;
+        publisher.Inspect(index, true);
+        var files = index.Outputs.ToDictionary(f => f.Path, f => publisher.Reuse(f.Path)!);
+        void Inject()
+        {
+            var directory = staging ? Directory.GetDirectories(request.StateDir!, "staging-*").Single() : request.Output!;
+            Directory.Move(link, Path.Combine(directory, ".unexpected"));
+        }
+        try
+        {
+            await Assert.That(() => publisher.Publish("new", files, [], Inject, false, default))
+                .Throws<IOException>().WithMessageContaining("link");
+            await Assert.That(File.ReadAllText(sentinel)).IsEqualTo("Private");
+            await Assert.That(File.ReadAllText(Path.Combine(request.Output!, "a.html"))).Contains("Original");
+            await Assert.That(Directory.GetDirectories(request.StateDir!, "staging-*")).IsEmpty();
+        }
+        finally
+        {
+            if (!staging)
+                Directory.Delete(Path.Combine(request.Output!, ".unexpected"));
+        }
+    }
+
+    [Test]
+    public async Task RedirectedPagePacksCannotReadOrWriteThroughADirectoryLink()
+    {
+        using var work = new TemporaryWorkspace();
+        using var outside = new TemporaryWorkspace();
+        var request = Setup(work);
+        await new SiteBuild().RunAsync(request, default);
+        var root = Directory.GetDirectories(Path.Combine(request.StateDir!, "pages")).Single();
+        var target = Path.Combine(outside.Root, "private");
+        Directory.Move(root, target);
+        var pack = Directory.GetFiles(target, "*.pack").Single();
+        var original = File.ReadAllBytes(pack);
+        await GeneratedSiteInspectorTests.CreateDirectoryLink(root, target);
+        try
+        {
+            File.AppendAllText(Source(work), "\n\nModified");
+            var error = await Assert.That(() => new SiteBuild().RunAsync(request, default)).Throws<Exception>();
+            await Assert.That(error!.GetBaseException().Message).Contains("reparse point");
+            await Assert.That(File.ReadAllBytes(pack).SequenceEqual(original)).IsTrue();
+            await Assert.That(File.ReadAllText(Path.Combine(request.Output!, "a.html"))).DoesNotContain("Modified");
+        }
+        finally
+        {
+            Directory.Delete(root);
+        }
+    }
+
+    [Test]
     public async Task ActiveMdxRequiresARenderer()
     {
         using var work = new TemporaryWorkspace();
