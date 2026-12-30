@@ -144,7 +144,9 @@ public sealed partial class GeneratorTests
             profileId: MarkdownProfile.Documentation, features: MarkdownFeatures.FrontMatter));
 
     private static bool ValidateGeneratorFrontMatter(string raw, MarkdownFrontMatterScanResult scan, INamedTypeSymbol front, List<Diagnostic> diagnostics)
-        => (bool)typeof(StaticContentGenerator).Assembly.GetType("LithoSharp.Generators.StaticYamlValidation")!
-            .GetMethod("Validate", BindingFlags.Static | BindingFlags.NonPublic)!
-            .Invoke(null, ["input.md", SourceText.From(raw), scan, front, new Action<Diagnostic>(diagnostics.Add), CancellationToken.None])!;
+    {
+        var type = typeof(StaticContentGenerator).Assembly.GetType("LithoSharp.Generators.StaticYamlValidation")!;
+        return (bool)type.GetMethod("Validate", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .Invoke(Activator.CreateInstance(type, front), ["input.md", SourceText.From(raw), scan, new Action<Diagnostic>(diagnostics.Add), CancellationToken.None])!;
+    }
 }

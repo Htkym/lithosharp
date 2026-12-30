@@ -10,6 +10,21 @@ internal static class CSharpSource
     private static readonly SymbolDisplayFormat NamespaceFormat =
         SymbolDisplayFormat.FullyQualifiedFormat.WithGlobalNamespaceStyle(SymbolDisplayGlobalNamespaceStyle.Omitted);
 
+    private static readonly string GeneratedCode =
+        $"[global::System.CodeDom.Compiler.GeneratedCodeAttribute(\"LithoSharp.Generators\", \"{typeof(CSharpSource).Assembly.GetName().Version}\")]\n";
+    private const string EditorBrowsable =
+        "[global::System.ComponentModel.EditorBrowsableAttribute(global::System.ComponentModel.EditorBrowsableState.Never)]\n";
+
+    internal static string GeneratedTypeAttributes(INamedTypeSymbol? owner = null)
+    {
+        if (owner is null)
+            return GeneratedCode + EditorBrowsable;
+        var existing = owner.GetAttributes().Where(attribute => attribute.ApplicationSyntaxReference is not { } reference
+            || !StaticManifestFingerprint.OwnGenerated(reference.SyntaxTree)).Select(attribute => attribute.AttributeClass?.ToDisplayString()).ToArray();
+        return (existing.Contains("System.CodeDom.Compiler.GeneratedCodeAttribute") ? "" : GeneratedCode)
+            + (existing.Contains("System.ComponentModel.EditorBrowsableAttribute") ? "" : EditorBrowsable);
+    }
+
     internal static string Identifier(string name) =>
         name is "args" or "closed" or "dynamic" or "nint" or "notnull" or "nuint" or "safe" or "union" or "value"
             || SyntaxFacts.GetKeywordKind(name) != SyntaxKind.None

@@ -20,6 +20,7 @@
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../eng/html/IsExternalInit.cs" Link="Shared/IsExternalInit.cs" />
     <Compile Include="../Shared/StaticManifestFingerprint.cs" Link="Shared/StaticManifestFingerprint.cs" />
     <Compile Include="../Shared/ContentInputPolicy.cs" Link="Shared/ContentInputPolicy.cs" />
     <Compile Include="../Shared/ContentMemberNaming.cs" Link="Shared/ContentMemberNaming.cs" />

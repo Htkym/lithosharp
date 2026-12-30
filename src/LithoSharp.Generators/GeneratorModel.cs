@@ -10,11 +10,7 @@ using LithoSharp.Internal;
 
 namespace LithoSharp.Generators;
 
-internal sealed class RequiredWhenModel(string field, string equalsValue)
-{
-    public string Field { get; } = field;
-    public string EqualsValue { get; } = equalsValue;
-}
+internal sealed record RequiredWhenModel(string Field, string EqualsValue);
 
 internal sealed class MemberModel
 {

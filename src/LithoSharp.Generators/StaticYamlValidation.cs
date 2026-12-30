@@ -10,7 +10,7 @@ using Syntamark;
 
 namespace LithoSharp.Generators;
 
-internal static class StaticYamlValidation
+internal sealed class StaticYamlValidation : IEquatable<StaticYamlValidation>
 {
     private static readonly YamlParseOptions TypedYamlOptions = new(maxNestingDepth: 64);
     private static readonly System.Reflection.MethodInfo? DateOnlyParser = DateTimeParser("System.DateOnly");
@@ -18,7 +18,60 @@ internal static class StaticYamlValidation
     private static readonly DiagnosticDescriptor StrictYaml = new("LSG005", "Invalid static content YAML", "{0}", "LithoSharp", DiagnosticSeverity.Error, true);
     private static readonly DiagnosticDescriptor Conversion = new("LSG006", "Invalid static content value", "{0}", "LithoSharp", DiagnosticSeverity.Error, true);
 
-    internal static bool Validate(string path, SourceText markdown, MarkdownFrontMatterScanResult document, INamedTypeSymbol frontMatter, Action<Diagnostic> report,
+    private sealed class Values<T>(IEnumerable<T> values) : IEquatable<Values<T>>
+    {
+        public T[] Items { get; } = values.ToArray();
+        public bool Equals(Values<T>? other) => other is not null && Items.SequenceEqual(other.Items);
+        public override bool Equals(object? obj) => Equals(obj as Values<T>);
+        public override int GetHashCode() => Items.Length;
+    }
+
+    private sealed record ValueTypeModel(string Name, SpecialType SpecialType, bool AllowsNull, bool IsScalar,
+        ValueTypeModel? Element = null, ValueTypeModel? DictionaryValue = null, Values<string>? EnumNames = null);
+    private sealed record Field(string YamlName, ValueTypeModel Type, bool Required, Values<RequiredWhenModel> RequiredWhen);
+    private readonly Dictionary<string, Dictionary<string, Field>> types = new(StringComparer.Ordinal);
+    private readonly ValueTypeModel root;
+
+    public StaticYamlValidation(INamedTypeSymbol front) => root = Describe(front);
+
+    public bool Equals(StaticYamlValidation? other) => other is not null && root == other.root && types.Count == other.types.Count
+        && types.All(pair => other.types.TryGetValue(pair.Key, out var fields) && pair.Value.SequenceEqual(fields));
+    public override bool Equals(object? obj) => Equals(obj as StaticYamlValidation);
+    public override int GetHashCode() => root.GetHashCode();
+
+    private ValueTypeModel Describe(ITypeSymbol type)
+    {
+        var allowsNull = GeneratorModel.AllowsNull(type);
+        if (type is INamedTypeSymbol nullable && nullable.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T)
+            type = nullable.TypeArguments[0];
+        var name = type.ToDisplayString().TrimEnd('?');
+        if (type is IArrayTypeSymbol array)
+            return new(name, type.SpecialType, allowsNull, false, Element: Describe(array.ElementType));
+        if (type.SpecialType == SpecialType.System_Object)
+            return new(name, type.SpecialType, allowsNull, true);
+        var named = (INamedTypeSymbol)type;
+        if (GeneratorModel.IsList(named))
+            return new(name, type.SpecialType, allowsNull, false, Element: Describe(named.TypeArguments[0]));
+        if (GeneratorModel.IsDictionary(named))
+            return new(name, type.SpecialType, allowsNull, false, DictionaryValue: Describe(named.TypeArguments[1]));
+        if (named.TypeKind == TypeKind.Enum)
+            return new(name, named.EnumUnderlyingType!.SpecialType, allowsNull, true,
+                EnumNames: new(named.GetMembers().OfType<IFieldSymbol>().Where(field => field.HasConstantValue).Select(field => field.Name)));
+        if (GeneratorModel.IsScalar(type))
+            return new(name, type.SpecialType, allowsNull, true);
+        name = GeneratorModel.Display(named.WithNullableAnnotation(NullableAnnotation.NotAnnotated));
+        if (!types.ContainsKey(name))
+        {
+            var fields = new Dictionary<string, Field>(StringComparer.Ordinal);
+            types.Add(name, fields);
+            foreach (var member in GeneratorModel.GetMembers(named))
+                fields.Add(member.YamlName, new(member.YamlName, Describe(member.Type),
+                    member.Required || !member.AllowsNull && !member.HasDefault, new(member.RequiredWhen)));
+        }
+        return new(name, type.SpecialType, allowsNull, false);
+    }
+
+    internal bool Validate(string path, SourceText markdown, MarkdownFrontMatterScanResult document, Action<Diagnostic> report,
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -59,7 +112,7 @@ internal static class StaticYamlValidation
             }
             if (!parsed.Root.IsComplete)
                 return false;
-            ValidateNode(path, markdown, offset, parsed.Root, frontMatter, report, string.Empty);
+            ValidateNode(path, markdown, offset, parsed.Root, root, report, string.Empty);
         }
         catch (NotSupportedException error)
         {
@@ -72,7 +125,7 @@ internal static class StaticYamlValidation
         return true;
     }
 
-    private static void ValidateNode(string path, SourceText source, int offset, YamlNode node, ITypeSymbol type, Action<Diagnostic> report, string field)
+    private void ValidateNode(string path, SourceText source, int offset, YamlNode node, ValueTypeModel type, Action<Diagnostic> report, string field)
     {
         if (field.Count(static character => character == '.') > 64)
         {
@@ -81,8 +134,7 @@ internal static class StaticYamlValidation
         }
         if (node.Kind == MarkdownYamlKind.Mapping)
         {
-            var members = GeneratorModel.GetMembers((INamedTypeSymbol)type);
-            var byName = members.ToDictionary(member => member.YamlName, StringComparer.Ordinal);
+            var byName = types[type.Name];
             var seen = new HashSet<string>(StringComparer.Ordinal);
             foreach (var pair in node.Entries)
             {
@@ -100,13 +152,13 @@ internal static class StaticYamlValidation
                     report(Diagnostic.Create(StrictYaml, NodeLocation(path, source, offset, key), $"Unknown YAML field '{name}'."));
                     continue;
                 }
-                ValidateValue(path, source, offset, pair.Value, member.Type, member.AllowsNull, report, field.Length == 0 ? name : field + "." + name);
+                ValidateValue(path, source, offset, pair.Value, member.Type, report, field.Length == 0 ? name : field + "." + name);
             }
-            foreach (var member in members)
+            foreach (var member in byName.Values)
             {
-                if (!seen.Contains(member.YamlName) && (member.Required || !member.AllowsNull && !member.HasDefault))
+                if (!seen.Contains(member.YamlName) && member.Required)
                     report(Diagnostic.Create(Conversion, NodeLocation(path, source, offset, node), $"Required YAML field '{member.YamlName}' is missing."));
-                foreach (var rule in member.RequiredWhen)
+                foreach (var rule in member.RequiredWhen.Items)
                 {
                     var conditions = node.Entries.Where(entry => entry.Key.Kind == MarkdownYamlKind.Scalar
                         && string.Equals(entry.Key.Value?.Normalize(NormalizationForm.FormC), rule.Field, StringComparison.Ordinal)).ToArray();
@@ -126,19 +178,17 @@ internal static class StaticYamlValidation
         report(Diagnostic.Create(Conversion, NodeLocation(path, source, offset, node), $"Expected a mapping for '{field}'."));
     }
 
-    private static void ValidateValue(string path, SourceText source, int offset, YamlNode node, ITypeSymbol type, bool allowsNull, Action<Diagnostic> report, string field)
+    private void ValidateValue(string path, SourceText source, int offset, YamlNode node, ValueTypeModel type, Action<Diagnostic> report, string field)
     {
-        if (type is INamedTypeSymbol nullable && nullable.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T)
-            type = nullable.TypeArguments[0];
         if (IsNull(node))
         {
-            if (!allowsNull)
+            if (!type.AllowsNull)
                 report(Diagnostic.Create(Conversion, NodeLocation(path, source, offset, node), $"Field '{field}' does not allow null."));
             return;
         }
-        if (type is IArrayTypeSymbol array)
+        if (type.Element is { } element)
         {
-            ValidateSequence(path, source, offset, node, array.ElementType, report, field);
+            ValidateSequence(path, source, offset, node, element, report, field);
             return;
         }
         if (type.SpecialType == SpecialType.System_Object)
@@ -146,40 +196,31 @@ internal static class StaticYamlValidation
             ValidateUntypedNode(path, source, offset, node, report);
             return;
         }
-        if (type is INamedTypeSymbol named)
+        if (type.DictionaryValue is { } value)
         {
-            if (GeneratorModel.IsList(named))
+            if (node.Kind != MarkdownYamlKind.Mapping)
             {
-                ValidateSequence(path, source, offset, node, named.TypeArguments[0], report, field);
+                Invalid(path, source, offset, node, report, field, "Expected a mapping.");
                 return;
             }
-            if (GeneratorModel.IsDictionary(named))
+            var keys = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var pair in node.Entries)
             {
-                if (node.Kind != MarkdownYamlKind.Mapping)
-                {
-                    Invalid(path, source, offset, node, report, field, "Expected a mapping.");
-                    return;
-                }
-                var keys = new HashSet<string>(StringComparer.Ordinal);
-                foreach (var pair in node.Entries)
-                {
-                    var key = pair.Key;
-                    if (key.Kind != MarkdownYamlKind.Scalar || IsNull(key) || !keys.Add((key.Value ?? string.Empty).Normalize(NormalizationForm.FormC)))
-                        report(Diagnostic.Create(StrictYaml, NodeLocation(path, source, offset, pair.Key), "Dictionary keys must be unique non-null strings."));
-                    ValidateValue(path, source, offset, pair.Value, named.TypeArguments[1], GeneratorModel.AllowsNull(named.TypeArguments[1]), report, field);
-                }
-                return;
+                var key = pair.Key;
+                if (key.Kind != MarkdownYamlKind.Scalar || IsNull(key) || !keys.Add((key.Value ?? string.Empty).Normalize(NormalizationForm.FormC)))
+                    report(Diagnostic.Create(StrictYaml, NodeLocation(path, source, offset, pair.Key), "Dictionary keys must be unique non-null strings."));
+                ValidateValue(path, source, offset, pair.Value, value, report, field);
             }
+            return;
         }
-        if (type.TypeKind == TypeKind.Enum)
+        if (type.EnumNames is { } names)
         {
-            var names = type.GetMembers().OfType<IFieldSymbol>().Where(static field => field.HasConstantValue).Select(static field => field.Name).ToArray();
-            if (node.Kind != MarkdownYamlKind.Scalar || !(ScalarValid(node.Value, ((INamedTypeSymbol)type).EnumUnderlyingType!)
-                || node.Value is not null && node.Value.Split(',').All(part => names.Contains(part.Trim(), StringComparer.Ordinal))))
+            if (node.Kind != MarkdownYamlKind.Scalar || !(ScalarValid(node.Value, type)
+                || node.Value is not null && node.Value.Split(',').All(part => names.Items.Contains(part.Trim(), StringComparer.Ordinal))))
                 Invalid(path, source, offset, node, report, field, "Invalid enum value.");
             return;
         }
-        if (!GeneratorModel.IsScalar(type))
+        if (!type.IsScalar)
         {
             ValidateNode(path, source, offset, node, type, report, field);
             return;
@@ -188,7 +229,7 @@ internal static class StaticYamlValidation
             Invalid(path, source, offset, node, report, field, "Value cannot be converted to the declared type.");
     }
 
-    private static void ValidateSequence(string path, SourceText source, int offset, YamlNode node, ITypeSymbol element, Action<Diagnostic> report, string field)
+    private void ValidateSequence(string path, SourceText source, int offset, YamlNode node, ValueTypeModel element, Action<Diagnostic> report, string field)
     {
         if (node.Kind != MarkdownYamlKind.Sequence)
         {
@@ -196,7 +237,7 @@ internal static class StaticYamlValidation
             return;
         }
         foreach (var item in node.Children)
-            ValidateValue(path, source, offset, item, element, GeneratorModel.AllowsNull(element), report, field);
+            ValidateValue(path, source, offset, item, element, report, field);
     }
 
     private static void ValidateUntypedNode(string path, SourceText source, int offset, YamlNode node, Action<Diagnostic> report)
@@ -217,7 +258,7 @@ internal static class StaticYamlValidation
                 ValidateUntypedNode(path, source, offset, item, report);
     }
 
-    private static bool ScalarValid(string? value, ITypeSymbol type)
+    private static bool ScalarValid(string? value, ValueTypeModel type)
     {
         if (value is null)
             return false;
@@ -251,7 +292,7 @@ internal static class StaticYamlValidation
             return decimal.TryParse(value, NumberStyles.Number, CultureInfo.InvariantCulture, out _);
         if (type.SpecialType == SpecialType.System_DateTime)
             return DateTime.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out _);
-        var name = type.ToDisplayString().TrimEnd('?');
+        var name = type.Name;
         if (name is "System.DateOnly" or "System.TimeOnly")
         {
             var method = name == "System.DateOnly" ? DateOnlyParser : TimeOnlyParser;
