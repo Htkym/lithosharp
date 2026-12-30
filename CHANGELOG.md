@@ -2,6 +2,12 @@
 
 [日本語](CHANGELOG.ja.md)
 
+## 6.3.0
+
+- Use the bundled compiler and card generator with a .NET 10-only installation. The source generator reuses validated Markdown across unrelated C# edits.
+- Publish OpenAPI 3.1 webhooks, named examples and links between schemas. MCP `get_api_symbol` includes request bodies, responses and schema properties.
+- Reuse parsed guides in `api-diff`. Syntamark 4.1.0 resolves OKF citations and maps fenced code to source spans. Page caches now use compressed packs. See the [6.2 upgrade guide](docs/migration-6.3.md).
+
 ## 6.2.0
 
 - Mount selected OKF notes with `bundles`. Raw inputs, archives, drafts, logs and auxiliary files stay private by default.

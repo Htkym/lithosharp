@@ -1,11 +1,11 @@
-# LithoSharp.CodeFixes
+# LithoSharp.CodeFixes でコードを修正する
 
 [English](https://github.com/Htkym/lithosharp/blob/main/src/LithoSharp.CodeFixes/README.md) | [日本語](https://github.com/Htkym/lithosharp/blob/main/src/LithoSharp.CodeFixes/README.ja.md)
 
 `LithoSharp` は Analyzer、Generator、IDE 用の CodeFix を同梱しています。CodeFix は Roslyn 5.0 の Workspaces API を使用します。コンパイラーでは Analyzer と Generator だけが動作し、Core ランタイムのコードを実行しません。
 
 ```xml
-<PackageReference Include="LithoSharp" Version="6.2.0" />
+<PackageReference Include="LithoSharp" Version="6.3.0" />
 ```
 
 LSA1401 は検証済みで最新の入力に一致する Closed マニフェストを使う呼び出しで、直接記述されたリテラル引数だけを、一意の生成 PageRef の `Route.PublicPath` に置き換えます。元の `Manifest.GetUrl` のレシーバー、オーバーロード、実行時のガードは維持します。生成された Pages の初期化子はすべて検証済みの不変カタログへの正規形で副作用のない参照でなければなりません。Open、古い、曖昧、手書き、副作用のある参照や、証明できない参照には修正を提示しません。

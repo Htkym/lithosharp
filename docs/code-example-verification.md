@@ -68,7 +68,18 @@ An expected output comment also opts the example into `test-examples`. A fence w
 
 ## Prepare a migration guide
 
-Run `lithosharp api-diff MyDocs --baseline previous.nupkg --format markdown`. Use a DLL or OpenAPI 3 JSON file in place of the package, or pass `--current` to select another snapshot. The report lists changed API members and their references in `sharpdeps.symbols`, inline code and verified C# fences. For an included source region, it points to the fence that includes it. With `--fail-on-breaking`, a reference to a removed member, a changed signature or a visibility change makes the command exit with code 1.
+Compare a DLL or NuGet package with the configured `api.projects`. For an OpenAPI 3.0 or 3.1 JSON baseline, the command reads `api.openapi` instead. Use `--current` to select a different input of the same kind.
+
+```sh
+lithosharp api-diff MyDocs --baseline previous.nupkg --format markdown
+lithosharp api-diff MyDocs --baseline previous.json --format json --fail-on-breaking
+```
+
+In JSON output, `changes` lists API changes. Each `impacts` entry gives the `id`, change `kind` and the original `path`, `line` and `column` in a guide or published [OKF note](open-knowledge-format.md). Check `sharpdeps.symbols`, inline code and links to the published API. Use [operation and schema IDs](cli.md#publish-an-openapi-reference) for OpenAPI pages.
+
+For .NET comparisons, LithoSharp also checks verified C# fences. The location accounts for the YAML header and fence indentation. A snippet included from another file points to the fence that includes it.
+
+With `--fail-on-breaking`, a referenced change of kind `removed`, `signature` or `visibility` returns exit code 1. An unreferenced breaking change still appears in `changes` and does not trigger that exit code.
 
 ## Highlight lines without browser scripts
 

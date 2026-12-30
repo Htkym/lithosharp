@@ -4,30 +4,30 @@
     "net11.0": {
       "LithoSharp": {
         "type": "Direct",
-        "requested": "[6.2.0, )",
-        "resolved": "6.2.0",
-        "contentHash": "rKjsYQnfsjPlDY7Vvn6njjxxIPUPLBJ6azC13O9QijZpbBU8pYPIhtYOU6jZSm7i5JdoRMtCgnWpvAFTHdM3Yg==",
+        "requested": "[6.3.0, )",
+        "resolved": "6.3.0",
+        "contentHash": "pJbzItND/K/iOacmZ6c3Z3bAVXbsVkR/7m5ckE+cmCMfAeVeCakQUop3L3T+KaPkKkZonMlonbOyUlvfUNLyAg==",
         "dependencies": {
           "AngleSharp": "[1.11.2]",
-          "Syntamark": "[4.0.2]"
+          "Syntamark": "[4.1.0]"
         }
       },
       "LithoSharp.Mdx": {
         "type": "Direct",
-        "requested": "[6.2.0, )",
-        "resolved": "6.2.0",
-        "contentHash": "l7nnC2DBvns7z4lXi1C23sBa9UfL5UEbxm+cm5yUQ2fKS4dIju1QS5u7cm93GvPM4+AZ0KsuEpwpsxOpBvJ4LQ==",
+        "requested": "[6.3.0, )",
+        "resolved": "6.3.0",
+        "contentHash": "JqrKUED4rlnvpP9AEkxkxDDSeMj3xawyUxfB6FMk9Lnr91yDT8lAW5Hj+FgALse8AcaM03NA9HUpBUHeQWovVg==",
         "dependencies": {
-          "LithoSharp": "6.2.0"
+          "LithoSharp": "6.3.0"
         }
       },
       "LithoSharp.Testing": {
         "type": "Direct",
-        "requested": "[6.2.0, )",
-        "resolved": "6.2.0",
-        "contentHash": "lOaWjtXfuIJRwwbCxF9EqT8j9aU7Zl5MYEotvqJY+ikrCrNTCOgbckiVv98q4FL/oUBQ2iQRQEaenCsuZlOorA==",
+        "requested": "[6.3.0, )",
+        "resolved": "6.3.0",
+        "contentHash": "2UGFpXG4KFKjflRc9jerBBubBtc0CLPsgJzwhL+Rlu3lLFVlL+Cb8tRSgGZJv7UJYRuWJztn72G7eTK6JCArHw==",
         "dependencies": {
-          "LithoSharp": "6.2.0"
+          "LithoSharp": "6.3.0"
         }
       },
       "Microsoft.CodeAnalysis.CSharp": {
@@ -60,8 +60,8 @@
       },
       "Syntamark": {
         "type": "Transitive",
-        "resolved": "4.0.2",
-        "contentHash": "2bSJ+XLrHL9kg8KYhMC5z5kHK+M0PfcVH3sLIEgRpc3WRfvrkX014fl628lfHPDGl+f9Y5x2d3CqT7fMrkbNMw=="
+        "resolved": "4.1.0",
+        "contentHash": "nPGntrdozXel1TMqYc5hSJJj3/hf9nlC/djwfz9cFssuR5BZ5uDPem7aup8Qv4gqcm4qzTN/MxRCDvRyLX4+ig=="
       }
     }
   }

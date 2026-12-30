@@ -51,14 +51,17 @@
     "lsa1004": "解析の範囲",
     "lsa1005": "解析の範囲",
     "lsa1203": "解析の範囲",
-    "lsa1403": "解析の範囲"
+    "lsa1403": "解析の範囲",
+    "lithosharpanalyzers": "lithosharpanalyzers-の診断"
   },
   "packages/ja/src-lithosharp-images/": {
-    "lithosharp.images": "social-cards-in-lithosharp"
+    "lithosharp.images": "lithosharp-でソーシャルカードを作る",
+    "social-cards-in-lithosharp": "lithosharp-でソーシャルカードを作る"
   },
   "packages/ja/src-lithosharp-tool/": {
     "preflight": "既存サイトを扱う",
-    "既存出力の検査": "既存サイトを扱う"
+    "既存出力の検査": "既存サイトを扱う",
+    "lithosharptool": "lithosharptool-のコマンド"
   },
   "packages/ja/templates-lithosharp-projecttemplates/": {
     "lithosharp": "プロジェクトテンプレートの移行",
@@ -140,7 +143,8 @@
     "mdxと対話componentの追加": "mdx-で操作できる部品を追加する",
     "cmarkdown": "markdown-で別のページの見出しへリンクする",
     "markdown-docs": "markdown-サイトを作る",
-    "mdxcomponent": "mdx-で操作できる部品を追加する"
+    "mdxcomponent": "mdx-で操作できる部品を追加する",
+    "quick-start": "はじめての-markdown-サイト"
   },
   "reference/ja/syntamark-contracts/": {
     "section": "プロファイルと描画",
@@ -175,28 +179,49 @@
     "what-it-shows": "lithosharpsample"
   },
   "samples/ja/samples-lithosharp-docssample/": {
-    "lithosharp-docs": "lithosharpdocssample",
-    "lithosharp-docs-サンプル": "lithosharpdocssample",
-    "lithosharp.docssample": "lithosharpdocssample",
+    "lithosharp-docs": "型付きコンテンツを含むドキュメントサイトの例",
+    "lithosharp-docs-サンプル": "型付きコンテンツを含むドキュメントサイトの例",
+    "lithosharp.docssample": "型付きコンテンツを含むドキュメントサイトの例",
     "section-1": "cの型定義から生成物の検査まで",
     "section-2": "cの型定義から生成物の検査まで",
     "このサンプルで示すもの": "cの型定義から生成物の検査まで",
-    "ファクトリのテスト": "cの型定義から生成物の検査まで"
+    "ファクトリのテスト": "cの型定義から生成物の検査まで",
+    "lithosharpdocssample": "型付きコンテンツを含むドキュメントサイトの例"
   },
   "samples/ja/samples-lithosharp-mdxsample/": {
-    "lithosharp.mdxsample": "lithosharpmdxsample",
-    "mdx-react": "lithosharpmdxsample",
-    "mdx-と-react-のサンプル": "lithosharpmdxsample"
+    "lithosharp.mdxsample": "mdx-と-react-を使ったサイトの例",
+    "mdx-react": "mdx-と-react-を使ったサイトの例",
+    "mdx-と-react-のサンプル": "mdx-と-react-を使ったサイトの例",
+    "lithosharpmdxsample": "mdx-と-react-を使ったサイトの例"
   },
   "samples/ja/samples-lithosharp-sample/": {
-    "lithosharp-blog": "lithosharpsample",
-    "lithosharp-blog-サンプル": "lithosharpsample",
-    "lithosharp.sample": "lithosharpsample",
-    "section": "lithosharpsample",
-    "section-1": "lithosharpsample",
-    "section-2": "lithosharpsample",
-    "サンプルで示すこと": "lithosharpsample",
-    "ファクトリのテスト": "lithosharpsample",
-    "実行": "lithosharpsample"
+    "lithosharp-blog": "ブログサイトの例",
+    "lithosharp-blog-サンプル": "ブログサイトの例",
+    "lithosharp.sample": "ブログサイトの例",
+    "section": "ブログサイトの例",
+    "section-1": "ブログサイトの例",
+    "section-2": "ブログサイトの例",
+    "サンプルで示すこと": "ブログサイトの例",
+    "ファクトリのテスト": "ブログサイトの例",
+    "実行": "ブログサイトの例",
+    "lithosharpsample": "ブログサイトの例"
+  },
+  "reference/ja/open-knowledge-format/": {
+    "open-knowledge-format": "open-knowledge-format-の仕様と制約"
+  },
+  "packages/ja/extensions-lithosharp-vscode/": {
+    "lithosharp-for-vs-code": "vs-code-で-lithosharp-を使う"
+  },
+  "packages/ja/src-lithosharp-codefixes/": {
+    "lithosharpcodefixes": "lithosharpcodefixes-でコードを修正する"
+  },
+  "packages/ja/src-lithosharp-generators/": {
+    "lithosharpgenerators": "lithosharpgenerators-で型付きカタログを生成する"
+  },
+  "packages/ja/src-lithosharp-mdx/": {
+    "lithosharpmdx": "lithosharpmdx-で-mdx-を描画する"
+  },
+  "packages/ja/src-lithosharp-testing/": {
+    "lithosharptesting": "lithosharptesting-で生成結果を検査する"
   }
 }

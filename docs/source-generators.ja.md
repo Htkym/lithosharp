@@ -16,7 +16,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="LithoSharp" Version="6.2.0" />
+    <PackageReference Include="LithoSharp" Version="6.3.0" />
     <AdditionalFiles Include="guides/**/*.md">
       <LithoSharpCollection>guides</LithoSharpCollection>
       <LithoSharpId>$([System.String]::Copy('%(RecursiveDir)%(Filename)%(Extension)').Replace('\', '/'))</LithoSharpId>
@@ -33,6 +33,8 @@
 ## 生成 API
 
 生成された `Catalog` で宣言済みの公開先を確認し、`Binder` で入力項目を変換します。`Entries` には個々の入力を C# から参照するためのメンバーが生成されます。名前を変更した後は再ビルドし、Markdown リンクと C# の呼び出し元を確認してください。
+
+コレクションと関係のない C# の編集では、検証済みの Markdown カタログを再利用します。フィールドの型、入力ファイル、メタデータの変更時には再検証することがあります。`EmitStaticSiteManifest = true` を指定した場合はコンパイル内容のフィンガープリントも更新します。生成型には `GeneratedCode` と `EditorBrowsable(Never)` が付きます。生成されたメンバーは引き続き直接参照できます。
 
 ## 入力集合の検証と入力プロファイル
 

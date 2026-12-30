@@ -1,6 +1,6 @@
 ---
 title: Operations and verification
-supported_version: "6.2"
+supported_version: "6.3"
 ---
 
 Use the same public URL for local generation and deployment. For a project hosted in `/manual/`, include that path in `site.baseUrl`.

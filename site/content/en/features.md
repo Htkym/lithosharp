@@ -1,6 +1,6 @@
 ---
 title: Features
-supported_version: "6.2"
+supported_version: "6.3"
 ---
 
 Start with [a Markdown site](quickstart.md). Choose the tools below as your site grows.
@@ -23,7 +23,7 @@ The [version badge](profiles.md) is a registered component. It binds an attribut
 
 ## Publish API reference alongside your guides
 
-Set `api.projects` for .NET projects or `api.openapi` for OpenAPI 3 JSON. Use `api-diff` to find articles affected by a signature change. [Browse the package catalogs](api.md) for declarations and parameter names.
+Set `api.projects` for .NET projects or `api.openapi` for OpenAPI 3.0 / 3.1 JSON. Use `api-diff` to find articles affected by a signature change. [Browse the package catalogs](api.md) for declarations and parameter names.
 
 ## Verify the published files
 

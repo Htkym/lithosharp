@@ -4,7 +4,7 @@
 
 `OrderStore.SaveAsync` の仕様が変わったとき、どの設計ノートを直せばよいでしょうか。SharpDeps で参照元を探し、LithoSharp でノートと API リファレンスを一緒に公開します。読者はノートからメソッドの定義へ進み、定義から関連するノートに戻れます。
 
-ここでは [knowledge-compiler 1.4.6](https://github.com/GoogleCloudPlatform/knowledge-compiler/tree/v1.4.6)、[SharpDeps 2.2.0](https://github.com/Htkym/sharpdeps)、LithoSharp.Tool 6.2.0 を使います。後者の 2 つは Syntamark 4.0.2 で同じファイルをそれぞれ読み込みます。手元にある [OKF 0.3 バンドル](open-knowledge-format.ja.md)も使えます。
+ここでは [knowledge-compiler 1.4.6](https://github.com/GoogleCloudPlatform/knowledge-compiler/tree/v1.4.6)、[SharpDeps 2.2.0](https://github.com/Htkym/sharpdeps)、LithoSharp.Tool 6.3.0 を使います。SharpDeps と LithoSharp は同じファイルを個別に読み込みます。LithoSharp は Syntamark 4.1.0 で OKF の脚注を出典と照合します。手元にある [OKF 0.3 バンドル](open-knowledge-format.ja.md)も使えます。
 
 ## 作業ディレクトリを用意する
 
@@ -12,7 +12,7 @@
 
 ```sh
 dotnet tool install --global SharpDeps --version 2.2.0
-dotnet tool install --global LithoSharp.Tool --version 6.2.0
+dotnet tool install --global LithoSharp.Tool --version 6.3.0
 ```
 
 空のディレクトリで試す場合はソリューションを作り、[サンプルのノート一式](https://github.com/GoogleCloudPlatform/knowledge-compiler/tree/v1.4.6/examples/starter-vault)をコピーします。既存のノートを使う場合はコピーを省きます。
@@ -105,7 +105,7 @@ lithosharp build docs
 lithosharp verify-dist -o docs/dist --base-url https://example.org/docs/
 ```
 
-`issues: 0`、`Completed`、`Conformant` を確認します。SharpDeps は `sources[].id` だけで定義された脚注の解析診断を残します。C# と文書構造の厳格な同期に成功しても、グラフ全体の表示は `Partial` になることがあります。LithoSharp は OKF の出典情報と照合して脚注を解決します。
+`issues: 0`、`Completed`、`Conformant` を確認します。SharpDeps 2.2.0 では、`sources[].id` だけで定義された脚注に対する診断が残ります。C# と文書構造の厳格な同期に成功しても、グラフ全体の表示は `Partial` になることがあります。LithoSharp は OKF の出典情報と照合して脚注を解決します。
 
 静的サーバーで `docs/dist/knowledge/` のノートを開きます。**関連 API リファレンス**からメソッドに進み、**関連ガイド**から元のノートに戻れることを確認します。英語の表示は **Related APIs** と **Conceptual Guides** です。`docs/dist/llms-index.json` でノートの `symbols` も確認してください。
 

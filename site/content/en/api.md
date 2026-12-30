@@ -1,6 +1,6 @@
 ---
 title: API documentation
-supported_version: "6.2"
+supported_version: "6.3"
 ---
 
 Use `api.projects` to add .NET projects to a site. The compiler reads their public symbols and compiler XML, groups method overloads on a single page and gives each signature its own anchor.
@@ -32,6 +32,8 @@ Follow a guide link to an overloaded method, then select an individual signature
 
 ## OpenAPI and change reports
 
-Set `api.openapi` in `lithosharp.json` to the list of OpenAPI 3 JSON files. Use IDs such as `O:GET /items` for operations and `S:Item` for schemas in a guide.
+Set `api.openapi` in `lithosharp.json` to local OpenAPI 3.0 / 3.1 JSON files, including output from `Microsoft.AspNetCore.OpenApi`. Bundle external references first. Local `$ref` links lead to schema pages.
+
+Use `O:GET /items` for an operation, `S:Item` for a schema or `O:POST webhook:orderCreated` for a 3.1 webhook. Pass the same ID to `get_api_symbol` in `lithosharp mcp dist/` to inspect the request body, responses or schema properties.
 
 Run `lithosharp api-diff --baseline previous.json --format markdown` to find changes and the guides they affect. For a .NET library, supply an earlier DLL or NuGet package.

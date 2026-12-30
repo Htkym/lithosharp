@@ -53,15 +53,33 @@ Use `llms.txt` for a list of titles and links. To answer a question about one he
 
 Once you have [built a site](quickstart.md), set your MCP client's transport to `stdio`. Set the command to the path of your CLI and supply `mcp` and the absolute path of `MyDocs/dist` as two arguments. The equivalent command from the working directory is `.tools/lithosharp mcp MyDocs/dist`. The process waits for requests on standard input. No preview server is required.
 
-Keep `llms-index.json`, `search-index.json`, Markdown mirrors and any `search/` chunks together. The native CLI reads them locally without an SDK. Rebuild and restart the server to pick up a new snapshot. Check your client's data policy before sharing private documents with a model.
+Keep `llms-index.json`, `search-index.json`, the Markdown mirrors and any `search/` chunks together. The native CLI reads these files locally without an SDK. Check which data your client sends to the model before sharing private documents.
+
+Treat a built directory as a snapshot. The server loads the indexes on the first query and keeps each Markdown mirror in memory after reading it. Replacing files during a session can mix revisions. Rebuild the site, then restart `lithosharp mcp` to use the new output. In project mode, the server refreshes its catalog when the preview build changes.
 
 | Tool | Example arguments | What to use |
 | --- | --- | --- |
 | `search_docs` | `{"query":"Install","limit":3}` | Ranked sections with the original source path, excerpt and URL. Retain the URL including its fragment for the citation. |
 | `get_section` | `{"pathOrUrl":"setup.md","anchor":"install"}` | The matching section from the quick start. You can also pass a search result URL as `pathOrUrl`. Omit the fragment and anchor for the introduction and heading IDs. |
-| `get_api_symbol` | `{"symbol":"O:GET /items"}` | A declaration, its parameters and related guides, if your site documents this operation. A .NET ID such as `M:Store.Cart.Clear` also works. |
+| `get_api_symbol` | `{"symbol":"O:POST webhook:orderCreated"}` | The operation from the [OpenAPI example](cli.md#publish-an-openapi-reference), its request, responses and related guides. |
 
 Search returns up to eight hits by default. Set `limit` between 1 and 20. For search and section requests, `maxTokens` can lower the server's `--max-tokens` budget (default 4,000). The server estimates tokens from UTF-8 byte counts. If a passage ends early, request a smaller section or increase the budget.
+
+### Look up an API declaration
+
+Pass a .NET documentation ID such as `M:Store.Cart.Clear`, an operation ID such as `O:GET /items`, or a schema ID such as `S:Order`. If a name matches multiple declarations, the error lists candidate documentation IDs. Retry with one full ID, including the parameter types for an overload.
+
+A successful `get_api_symbol` result contains `symbol`, `url`, `signature`, `description`, `parameters` and `guides`. Each parameter has a `name` and `description`. Each guide has a `title`, `url` and `sourcePath`.
+
+| Optional field | When it appears |
+| --- | --- |
+| `requestBody` | The operation or webhook has a request body section. |
+| `responses` | The operation or webhook has a responses section. |
+| `properties` | The schema page lists required or optional properties. |
+
+These fields contain Markdown strings. Read the returned text for media types, examples and schema references. Omitted sections have no field. Use `url` to cite the published declaration.
+
+### Check a snippet in a trusted project
 
 For a trusted project, `lithosharp mcp MyDocs --allow-compile` also offers `verify_csharp_snippet` when the compiler is installed. For example, `{"code":"int n = 42;"}` asks for compiler diagnostics without running the snippet. A built directory never offers this tool. Opening a project can run build targets, factories or MDX code even when snippet verification is disabled.
 

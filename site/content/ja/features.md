@@ -1,6 +1,6 @@
 ---
 title: 機能ガイド
-supported_version: "6.2"
+supported_version: "6.3"
 ---
 
 まず [Markdown のサイト](quickstart.md)を作成し、必要に応じて機能を追加してください。
@@ -23,7 +23,7 @@ supported_version: "6.2"
 
 ## ガイドとともに API リファレンスを公開する
 
-`api.projects` に .NET プロジェクトを、`api.openapi` に OpenAPI 3 の JSON を指定できます。`api-diff` を使うと、シグネチャの変更がどの記事に影響するか分かります。[パッケージの一覧](api.md)から宣言とパラメーター名を調べられます。
+`api.projects` に .NET プロジェクトを、`api.openapi` に OpenAPI 3.0 / 3.1 の JSON を指定できます。`api-diff` を使うと、シグネチャの変更がどの記事に影響するか分かります。[パッケージの一覧](api.md)から宣言とパラメーター名を調べられます。
 
 ## ソースだけでなく出力も検証する
 

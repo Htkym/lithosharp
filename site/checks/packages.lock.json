@@ -4,12 +4,12 @@
     "net11.0": {
       "LithoSharp": {
         "type": "Direct",
-        "requested": "[6.2.0, )",
-        "resolved": "6.2.0",
-        "contentHash": "rKjsYQnfsjPlDY7Vvn6njjxxIPUPLBJ6azC13O9QijZpbBU8pYPIhtYOU6jZSm7i5JdoRMtCgnWpvAFTHdM3Yg==",
+        "requested": "[6.3.0, )",
+        "resolved": "6.3.0",
+        "contentHash": "pJbzItND/K/iOacmZ6c3Z3bAVXbsVkR/7m5ckE+cmCMfAeVeCakQUop3L3T+KaPkKkZonMlonbOyUlvfUNLyAg==",
         "dependencies": {
           "AngleSharp": "[1.11.2]",
-          "Syntamark": "[4.0.2]"
+          "Syntamark": "[4.1.0]"
         }
       },
       "TUnit": {
@@ -102,8 +102,8 @@
       },
       "Syntamark": {
         "type": "Transitive",
-        "resolved": "4.0.2",
-        "contentHash": "2bSJ+XLrHL9kg8KYhMC5z5kHK+M0PfcVH3sLIEgRpc3WRfvrkX014fl628lfHPDGl+f9Y5x2d3CqT7fMrkbNMw=="
+        "resolved": "4.1.0",
+        "contentHash": "nPGntrdozXel1TMqYc5hSJJj3/hf9nlC/djwfz9cFssuR5BZ5uDPem7aup8Qv4gqcm4qzTN/MxRCDvRyLX4+ig=="
       },
       "TUnit.Assertions": {
         "type": "Transitive",

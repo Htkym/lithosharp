@@ -2,10 +2,10 @@
 
 [English](https://github.com/Htkym/lithosharp/blob/main/src/LithoSharp.Generators/README.md) | [日本語](https://github.com/Htkym/lithosharp/blob/main/src/LithoSharp.Generators/README.ja.md)
 
-LithoSharp 6.2.0 includes a source generator that checks Markdown inputs and generates binders, catalogs and typed references during a C# build. Add this reference to your project.
+LithoSharp 6.3.0 includes a source generator that checks Markdown inputs and generates binders, catalogs and typed references during a C# build. Add this reference to your project.
 
 ```xml
-<PackageReference Include="LithoSharp" Version="6.2.0" />
+<PackageReference Include="LithoSharp" Version="6.3.0" />
 ```
 
 Declare a top-level, nongeneric `static partial` class with
@@ -103,6 +103,8 @@ including when no AdditionalFiles are present.
 also emits `Guides.Manifest`, an immutable exact route lookup created from the same `Guides.Catalog` used by generated references. `Guides.Manifest.GetUrl("/intro/")` returns a `SiteUrl`; a missing exact path throws `KeyNotFoundException`. This optional member closes only that selected lookup universe. Catalogs, arbitrary site registrations, HTML anchors and assets do not gain a Closed publication claim. The default is off, so existing declarations and generated member names keep their prior behavior.
 
 The compiler fingerprint records original C# and AdditionalText buffers, relevant metadata/properties and reference assembly MVIDs. A fresh, verified generated manifest permits Analyzer `LSA1201` for definitely missing paths; changed inputs cause `LSA1205` Info and defer absence. Any generator declaration/input/schema error makes the emitted lookup Open. Dynamic membership should use `StaticSiteManifest.Open(catalog, resolver)`; the Analyzer never executes a resolver or getter. `StaticSiteManifest.Create` alone or a handwritten provenance attribute does not establish compiler evidence. These APIs describe exact public-path membership, not output publication or ordinary HTML link resolution.
+
+The generator reuses the validated catalog when you edit unrelated C# code. An enabled manifest still tracks the current compilation. See [source generators](https://github.com/Htkym/lithosharp/blob/main/docs/source-generators.md) for input metadata and generated types.
 
 ## Markdown parsing
 

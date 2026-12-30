@@ -1,0 +1,30 @@
+# LithoSharp
+
+> Build static documentation from Markdown, .NET APIs, OpenAPI 3.0 and 3.1 JSON, and selected OKF notes. This map follows the main branch. Check the installed CLI version before relying on an option.
+
+## Start here
+
+- [Documentation map](https://raw.githubusercontent.com/Htkym/lithosharp/main/docs/README.md)
+- [Japanese documentation](https://raw.githubusercontent.com/Htkym/lithosharp/main/docs/README.ja.md)
+- [Quick start](https://raw.githubusercontent.com/Htkym/lithosharp/main/docs/quickstart.md)
+- [Installation and runtime requirements](https://raw.githubusercontent.com/Htkym/lithosharp/main/docs/distribution.md)
+- [Upgrade from 6.2](https://raw.githubusercontent.com/Htkym/lithosharp/main/docs/migration-6.3.md)
+- [Configuration schema](https://raw.githubusercontent.com/Htkym/lithosharp/main/schemas/lithosharp.schema.json)
+
+## Build and review
+
+- [CLI commands, .NET API references and OpenAPI examples](https://raw.githubusercontent.com/Htkym/lithosharp/main/docs/cli.md)
+- [Compile C# examples and locate diagnostics](https://raw.githubusercontent.com/Htkym/lithosharp/main/docs/code-example-verification.md)
+- [Review links and deployment output](https://raw.githubusercontent.com/Htkym/lithosharp/main/docs/generated-output-checks.md)
+- [Incremental builds and cache ownership](https://raw.githubusercontent.com/Htkym/lithosharp/main/docs/incremental-builds.md)
+- [Connect OKF notes, SharpDeps and API pages](https://raw.githubusercontent.com/Htkym/lithosharp/main/docs/knowledge-network.md)
+- [Supported features and limits](https://raw.githubusercontent.com/Htkym/lithosharp/main/docs/known-limitations.md)
+
+Use `lithosharp build MyDocs --dry-run` to validate without publishing. Compare contracts with `lithosharp api-diff MyDocs --baseline previous.json`. Use local JSON references. Build only trusted projects, MDX and C# factories. A `csharp verify` fence compiles the example without running it.
+
+## Query a built site
+
+- [MCP and the lithosharp-query skill](https://raw.githubusercontent.com/Htkym/lithosharp/main/docs/agent-ready.md)
+- [Markdown mirrors and llms-index.json fields](https://raw.githubusercontent.com/Htkym/lithosharp/main/docs/agent-ready-metadata.md)
+
+Run `lithosharp mcp MyDocs/dist` over stdio. Use `search_docs` to find a section, then `get_section` to check the source before citing its URL and anchor. Use `get_api_symbol` with a full .NET documentation ID, `O:GET /items`, `O:POST webhook:orderCreated` or `S:Item`. Restart the server after replacing the output directory.

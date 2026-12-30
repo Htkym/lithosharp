@@ -68,7 +68,18 @@ Console.WriteLine(6 * 7); // => 42
 
 ## 移行ガイドを作成する
 
-`lithosharp api-diff MyDocs --baseline previous.nupkg --format markdown` を実行します。パッケージの代わりに DLL や OpenAPI 3 の JSON を指定できます。比較先を指定するには `--current` を使います。変更された API と、`sharpdeps.symbols`、インラインコード、検証対象の C# フェンスでの参照位置が一覧になります。外部ファイルのリージョンを引用している場合は、そのファイルを読み込むフェンスの位置が表示されます。`--fail-on-breaking` を付けると、削除、シグネチャの変更、公開範囲の変更の影響を受ける参照が残る場合に終了コード 1 を返します。
+DLL や NuGet パッケージを基準にすると、`api.projects` で指定したプロジェクトと比較します。OpenAPI 3.0 または 3.1 の JSON を基準にすると、比較先は `api.openapi` になります。比較先を変えるには `--current` で同じ種類の入力を指定します。
+
+```sh
+lithosharp api-diff MyDocs --baseline previous.nupkg --format markdown
+lithosharp api-diff MyDocs --baseline previous.json --format json --fail-on-breaking
+```
+
+JSON 出力の `changes` に API の変更が並びます。`impacts` の各項目には、`id`、変更の種類を表す `kind`、ガイドや公開対象の [OKF ノート](open-knowledge-format.ja.md)内の位置を示す `path`、`line`、`column` が入ります。`sharpdeps.symbols`、インラインコード、公開 API へのリンクを確認してください。OpenAPI のページには[操作やスキーマの ID](cli.ja.md#openapi-リファレンスを公開する)を使います。
+
+.NET の比較では、検証対象の C# フェンスも調べます。表示位置には YAML ヘッダーの行数やフェンス内の字下げが反映されます。別ファイルからコードを読み込む場合は、読み込み元を指定したフェンスの位置が表示されます。
+
+`--fail-on-breaking` を付けると、`removed`、`signature`、`visibility` のいずれかの変更を受ける参照が原稿に残っている場合に終了コード 1 を返します。参照のない破壊的変更も `changes` に表示されますが、この条件では失敗しません。
 
 ## ブラウザーでスクリプトを使わずに行を強調する
 

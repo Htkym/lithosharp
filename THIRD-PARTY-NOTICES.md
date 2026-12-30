@@ -5,7 +5,7 @@ Each remains under its own license.
 
 ## Syntamark
 
-LithoSharp uses [Syntamark 4.0.2](https://github.com/Htkym/syntamark/tree/v4.0.2)
+LithoSharp uses [Syntamark 4.1.0](https://github.com/Htkym/syntamark/tree/v4.1.0)
 under the MIT license. The compiler extensions ship the netstandard2.0 DLL.
 The CLI and language server use the runtime build. The original license is in
 `licenses/Syntamark.LICENSE.txt`.

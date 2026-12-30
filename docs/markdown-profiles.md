@@ -2,7 +2,7 @@
 
 [日本語](markdown-profiles.ja.md)
 
-The Docs renderer uses Syntamark 4.0.2. It supports structured headings, links, fenced code, lists, tables, footnotes, directives and admonitions. Choosing a front matter schema is separate from selecting a body renderer.
+The Docs renderer uses Syntamark 4.1.0. It supports structured headings, links, fenced code, lists, tables, footnotes, directives and admonitions. Choosing a front matter schema is separate from selecting a body renderer.
 
 ## Headings and links
 

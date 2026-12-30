@@ -2,7 +2,7 @@
 
 [English](README.md)
 
-LithoSharp 6.2 では、Markdown と JSON の設定ファイルからドキュメントを公開できます。最初の手順は[クイックスタート](quickstart.ja.md)、既存サイトへの導入判断は[導入ガイド](adoption-guide.ja.md)をご覧ください。
+LithoSharp 6.3 では、Markdown と JSON の設定ファイルからドキュメントを公開できます。最初の手順は[クイックスタート](quickstart.ja.md)、既存サイトへの導入判断は[導入ガイド](adoption-guide.ja.md)をご覧ください。
 
 ## ファイルや診断から v6 の手順を探す
 
@@ -11,9 +11,10 @@ LithoSharp 6.2 では、Markdown と JSON の設定ファイルからドキュ�
 | `lithosharp.json` と Markdown | [ビルドとプレビュー](quickstart.ja.md)を試し、[ナビゲーションと検索](docs-template.ja.md)を設定する |
 | `.csproj` または `.slnx` | [.NET API のページを生成](code-example-verification.ja.md)する。サイトの構成を C# で決める場合は[ファクトリを実装](cli.ja.md)する |
 | MCP クライアント | [サイトの検索、出典の引用、Skills over MCP での `lithosharp-query` の読み込み](agent-ready.ja.md)を試す |
-| OpenAPI 3 の JSON | [操作、スキーマ、サイドバーを設定](cli.ja.md)し、[`api-diff` で影響を受ける記事を特定](code-example-verification.ja.md)する |
+| OpenAPI 3.0 または 3.1 の JSON | [操作、Webhook、スキーマを公開](cli.ja.md#openapi-リファレンスを公開する)し、[`api-diff` で影響を受ける記事を特定](code-example-verification.ja.md)する |
 | 翻訳した記事 | [原文と訳文の更新状況や構造を検査](cli.ja.md)し、[Git の差分を校正](proofreading.ja.md)する |
 | C# のコード例 | [コンパイルを検査し、信頼できる例を `test-examples` で実行](code-example-verification.ja.md)する |
+| 6.2 のサイト | [ツールを更新し、API の参照と MCP の応答を確認する](migration-6.3.ja.md) |
 | 6.1 のサイト | [バンドルと API の設定を確認する](migration-6.2.ja.md) |
 | 6.0 のサイト | [CLI を更新して公開ファイルを確認](migration-6.1.ja.md)する |
 | 外部からリンクされている v5 サイト | [パッケージ、コマンド、URL を移行](migration-6.0.ja.md)する |

@@ -9,6 +9,22 @@ using Microsoft.CodeAnalysis;
 internal static class PublicApiDocumentation
 {
     private const string ExampleAssembly = "LithoSharp.Website";
+
+    private static string JapaneseKind(ISymbol symbol) => symbol switch
+    {
+        INamedTypeSymbol { TypeKind: TypeKind.Interface } => "インターフェイス",
+        INamedTypeSymbol { TypeKind: TypeKind.Struct } => "構造体",
+        INamedTypeSymbol { TypeKind: TypeKind.Enum } => "列挙型",
+        INamedTypeSymbol { TypeKind: TypeKind.Delegate } => "デリゲート",
+        INamedTypeSymbol => "クラス",
+        IMethodSymbol { MethodKind: MethodKind.Constructor } => "コンストラクター",
+        IMethodSymbol => "メソッド",
+        IPropertySymbol => "プロパティ",
+        IEventSymbol => "イベント",
+        IFieldSymbol => "フィールド",
+        _ => "メンバー"
+    };
+
     private sealed record Declaration(string Assembly, string Id, ISymbol Symbol, XElement? Xml)
     {
         internal string Family => Symbol is IMethodSymbol ? Id.Split('(')[0] : Id;
@@ -70,7 +86,8 @@ internal static class PublicApiDocumentation
                 var catalog = Catalog(assembly);
                 if (catalog != rootRoute)
                     parents.Add(catalog, rootRoute);
-                var label = catalog == rootRoute ? ja ? "API 一覧" : "API index" : assembly;
+                var label = catalog == rootRoute ? ja ? "API 一覧" : "API index"
+                    : ja ? assembly + " の API" : assembly + " API";
                 var index = new StringBuilder();
                 if (catalog == rootRoute)
                 {
@@ -121,7 +138,7 @@ internal static class PublicApiDocumentation
                     markdown.AppendLine(ja ? "## メンバー" : "## Members");
                     ListMembers(markdown, children[item.Id]);
                 }
-                Page(route, item.Label, markdown);
+                Page(route, ja ? $"{item.Label} {JapaneseKind(item.Symbol)}" : item.Label, markdown);
             }
 
             void ListMembers(StringBuilder markdown, IEnumerable<Declaration[]> members)

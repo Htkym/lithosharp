@@ -103,7 +103,7 @@
         "openapi": {
           "type": "array", "uniqueItems": true,
           "items": { "type": "string", "pattern": "\\.[jJ][sS][oO][nN]$" },
-          "description": "Paths to local OpenAPI 3 JSON files."
+          "description": "Paths to local OpenAPI 3.0 / 3.1 JSON files, including Microsoft.AspNetCore.OpenApi output. Webhooks require 3.1. References must resolve within the same file."
         },
         "projects": {
           "type": "array", "uniqueItems": true,

@@ -8,6 +8,17 @@ const site = path.dirname(fileURLToPath(import.meta.url));
 const repository = path.dirname(site);
 const sourceVersion = JSON.parse(readFileSync(path.join(repository, 'eng/version-matrix.json'), 'utf8')).lithosharpTarget.split('.').slice(0, 2).join('.');
 const compare = (left, right) => left < right ? -1 : left > right ? 1 : 0;
+const map = readFileSync(path.join(repository, 'llms.txt'), 'utf8');
+const prefix = 'https://raw.githubusercontent.com/Htkym/lithosharp/main/';
+const links = Array.from(map.matchAll(/\[[^\]]+\]\(([^)]+)\)/g), match => match[1]);
+for (const required of ['docs/README.md', 'docs/cli.md', 'docs/agent-ready.md', 'schemas/lithosharp.schema.json'])
+    assert(links.includes(prefix + required), 'Missing llms.txt guide ' + required);
+for (const link of links) {
+    const url = new URL(link);
+    const relative = url.href.slice(prefix.length);
+    assert(url.href.startsWith(prefix) && /^(?:docs|schemas)\/[\w./-]+\.(?:md|json)$/.test(relative)
+        && existsSync(path.join(repository, relative)), 'Broken llms.txt link ' + link);
+}
 const files = [];
 function walk(directory, depth = 0) {
     if (depth > 4 || !existsSync(path.join(repository, directory))) return;

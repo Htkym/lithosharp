@@ -16,7 +16,7 @@ Save this file as `Guide.csproj`. Add the [factory and a sample article](typed-m
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="LithoSharp" Version="6.2.0" />
+    <PackageReference Include="LithoSharp" Version="6.3.0" />
     <AdditionalFiles Include="guides/**/*.md">
       <LithoSharpCollection>guides</LithoSharpCollection>
       <LithoSharpId>$([System.String]::Copy('%(RecursiveDir)%(Filename)%(Extension)').Replace('\', '/'))</LithoSharpId>
@@ -33,6 +33,8 @@ Mark a partial class with `StaticContentCollection`. The collection ID must matc
 ## Generated API
 
 Use the generated `Catalog` to find declared routes and the `Binder` to convert input fields. The generated `Entries` members provide C# references to individual inputs. Rebuild after a rename, then review downstream C# callers as well as Markdown links.
+
+Unrelated C# edits reuse the validated Markdown catalog. A change to a field type, an input file or its metadata can trigger validation. With `EmitStaticSiteManifest = true`, the generator still updates the compilation fingerprint. Generated types carry `GeneratedCode` and `EditorBrowsable(Never)`. You can continue to reference their members directly.
 
 ## Checked discovery and input profiles
 

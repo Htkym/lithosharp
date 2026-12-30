@@ -4,7 +4,7 @@
 
 When `OrderStore.SaveAsync` changes, which design notes need an update? Use SharpDeps to find them. Publish the notes beside the API with LithoSharp so readers can follow the links in either direction.
 
-This walkthrough uses [knowledge-compiler 1.4.6](https://github.com/GoogleCloudPlatform/knowledge-compiler/tree/v1.4.6), [SharpDeps 2.2.0](https://github.com/Htkym/sharpdeps) and LithoSharp.Tool 6.2.0. The two .NET tools use Syntamark 4.0.2. They read the same files independently. You can also use an existing [OKF 0.3 bundle](open-knowledge-format.md).
+This walkthrough uses [knowledge-compiler 1.4.6](https://github.com/GoogleCloudPlatform/knowledge-compiler/tree/v1.4.6), [SharpDeps 2.2.0](https://github.com/Htkym/sharpdeps) and LithoSharp.Tool 6.3.0. SharpDeps and LithoSharp read the same files independently. LithoSharp uses Syntamark 4.1.0 to resolve OKF citations. You can also use an existing [OKF 0.3 bundle](open-knowledge-format.md).
 
 ## Prepare a workspace
 
@@ -12,7 +12,7 @@ Start in a trusted repository with a .NET 11 SDK, Python 3.10 or later and PyYAM
 
 ```sh
 dotnet tool install --global SharpDeps --version 2.2.0
-dotnet tool install --global LithoSharp.Tool --version 6.2.0
+dotnet tool install --global LithoSharp.Tool --version 6.3.0
 ```
 
 For a trial in an empty directory, create a solution and copy the [starter vault](https://github.com/GoogleCloudPlatform/knowledge-compiler/tree/v1.4.6/examples/starter-vault). Skip the copy if you already have notes.
@@ -105,7 +105,7 @@ lithosharp build docs
 lithosharp verify-dist -o docs/dist --base-url https://example.org/docs/
 ```
 
-Expect `issues: 0`, `Completed` and `Conformant`. SharpDeps retains parser diagnostics for citations defined only in `sources[].id`. Its graph can report `Partial` even after strict synchronization checks C# and section structure. LithoSharp resolves the citations against OKF metadata.
+Expect `issues: 0`, `Completed` and `Conformant`. SharpDeps 2.2.0 retains parser diagnostics for citations defined only in `sources[].id`. Its graph can report `Partial` even after strict synchronization checks C# and section structure. LithoSharp resolves the citations against OKF metadata.
 
 Open the note under `docs/dist/knowledge/` through your static server. Follow **Related APIs** to the method, then **Conceptual Guides** back to the note. The Japanese labels are **関連 API リファレンス** and **関連ガイド**. Check the note's `symbols` in `docs/dist/llms-index.json`.
 

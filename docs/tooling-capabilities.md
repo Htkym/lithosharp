@@ -2,7 +2,7 @@
 
 [日本語](tooling-capabilities.ja.md)
 
-The LithoSharp 6.2.0 CLI reports its own version, the bundled library and the operations available to an integration. The report schema is `1.0`. A client can read it without executing project code.
+The LithoSharp 6.3.0 CLI reports its own version, the bundled library and the operations available to an integration. The report schema is `1.0`. A client can read it without executing project code.
 
 ## Invocation and exit code
 
@@ -41,7 +41,7 @@ The CLI reports ten stable capabilities. Match each feature by name and check it
 | `serve-shutdown` | (none) | Structured serve shutdown via stdin. Shutdown requests that are duplicate, in-progress, or during startup are idempotent | Limit shutdown to Ctrl+C only, and display that limitation in the UI |
 | `source-route-lookup` | `project-resolution` | Source-to-route lookup preserving project / collection / variant identification. Returns multiple candidates when multiple exist | Do not guess file extensions; report the route as unavailable |
 | `mcp-stdio` | `mcp` | Local documentation and API queries | Skip server registration |
-| `openapi-reference` | `api.openapi` | Publish OpenAPI 3 operations and schemas | Disable OpenAPI configuration |
+| `openapi-reference` | `api.openapi` | Publish OpenAPI 3.0 and 3.1 operations, 3.1 webhooks and schemas | Disable OpenAPI configuration |
 | `translation-verification` | `translation` | Review revisions and structure | Check translations manually |
 | `api-diff` | `api-diff` | Find affected guides for API changes | Report that impact analysis is unavailable |
 | `test-examples` | `test-examples` | Run selected examples and tests | Disable example execution |

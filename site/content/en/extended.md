@@ -1,6 +1,6 @@
 ---
 title: Extended workflows
-supported_version: "6.2"
+supported_version: "6.3"
 ---
 
 Choose an extension according to the content you need to publish.

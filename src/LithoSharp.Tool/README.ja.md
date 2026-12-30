@@ -1,17 +1,17 @@
-# LithoSharp.Tool
+# LithoSharp.Tool のコマンド
 
 [English](https://github.com/Htkym/lithosharp/blob/main/src/LithoSharp.Tool/README.md) | 日本語
 
-Markdown、.NET、OpenAPI から検索できるドキュメントを生成する CLI です。**MCP サーバーと Skills over MCP 用の `lithosharp-query` スキルを同梱しています。** AI アシスタントは手元のサイトを検索し、引用する節の本文や API のシグネチャを確認できます。
+Markdown、.NET API、OpenAPI 3.0 または 3.1 の JSON から検索できるドキュメントを生成する CLI です。**MCP サーバーと Skills over MCP 用の `lithosharp-query` スキルを同梱しています。** AI アシスタントは手元のサイトを検索し、引用する節の本文や API のシグネチャを確認できます。
 
 ネイティブ版は `init`、Markdown のビルド、`serve`、`lsp`、生成済みサイトの検索を単一の実行ファイルで処理します。C# ファクトリ、API 抽出、MDX、画像のラスター化やほかのコマンドで使うため、同梱の補助ディレクトリも一緒に保管してください。
 
 ## ガイドを作る
 
-.NET 10 または 11 の SDK で、次のコマンドを新しい作業ディレクトリから実行します。Windows での実行ファイルは `.tools/lithosharp.exe` です。
+同梱のコンパイラーとカード画像の生成プログラムは、.NET ツール版の CLI と同じランタイムで動作します。.NET 10 または 11 の SDK で、次のコマンドを新しい作業ディレクトリから実行します。Windows での実行ファイルは `.tools/lithosharp.exe` です。
 
 ```sh
-dotnet tool install LithoSharp.Tool --version 6.2.0 --tool-path .tools
+dotnet tool install LithoSharp.Tool --version 6.3.0 --tool-path .tools
 .tools/lithosharp init Guide
 .tools/lithosharp build Guide --dry-run
 .tools/lithosharp build Guide --emit-deploy-manifest deploy.json

@@ -1,11 +1,11 @@
-# LithoSharp.Mdx
+# LithoSharp.Mdx で MDX を描画する
 
 [English](https://github.com/Htkym/lithosharp/blob/main/src/LithoSharp.Mdx/README.md) | 日本語
 
 `DocsSite` で、信頼できる MDX と React を描画するには `MdxRenderer` を使います。通常の Markdown は引き続き Syntamark 4.1.0 で処理します。
 
 ```sh
-dotnet add package LithoSharp.Mdx --version 6.2.0
+dotnet add package LithoSharp.Mdx --version 6.3.0
 lithosharp restore-mdx path/to/worker
 ```
 

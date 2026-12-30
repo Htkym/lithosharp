@@ -161,7 +161,7 @@ internal static class ToolingCapabilities
             "Search local documentation and inspect API symbols over MCP stdio. Compilation requires explicit opt-in.", ["mcp"]),
         new ToolingCapability(
             "openapi-reference", ToolingContractMaturity.Stable, ToolingContracts.CurrentSchemaVersion,
-            "Generate reference pages from bundled OpenAPI 3 JSON files.", ["api.openapi"]),
+            "Publish operations and schemas from local OpenAPI 3.0 / 3.1 JSON, including Microsoft.AspNetCore.OpenApi output and 3.1 webhooks.", ["api.openapi"]),
         new ToolingCapability(
             "translation-verification", ToolingContractMaturity.Stable, ToolingContracts.CurrentSchemaVersion,
             "Check source and translation revisions, headings, code fences and symbol sets.", ["translation"]),
