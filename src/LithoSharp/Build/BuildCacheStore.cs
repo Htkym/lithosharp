@@ -167,13 +167,21 @@ internal static class BuildCacheStore
             var length = input.Length;
             if (length > Array.MaxLength)
                 return null;
-            var bytes = GC.AllocateUninitializedArray<byte>((int)length);
-            input.ReadExactly(bytes);
-            if (AtomicPublisher.Hash(bytes) != hash)
-                return null;
-            using var packed = new MemoryStream(bytes);
-            using var stream = new BrotliStream(packed, CompressionMode.Decompress);
-            return JsonSerializer.Deserialize(stream, Json.CachedArticleArray);
+            var bytes = ArrayPool<byte>.Shared.Rent((int)length);
+            try
+            {
+                var data = bytes.AsSpan(0, (int)length);
+                input.ReadExactly(data);
+                if (AtomicPublisher.Hash(data) != hash)
+                    return null;
+                using var packed = new MemoryStream(bytes, 0, data.Length, writable: false);
+                using var stream = new BrotliStream(packed, CompressionMode.Decompress);
+                return JsonSerializer.Deserialize(stream, Json.CachedArticleArray);
+            }
+            finally
+            {
+                ArrayPool<byte>.Shared.Return(bytes);
+            }
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or InvalidDataException)
         {
@@ -181,19 +189,26 @@ internal static class BuildCacheStore
         }
     }
 
-    internal static string? WritePages(string root, int shard, CachedArticle[] pages)
+    internal static string? WritePages(string root, int shard, CachedArticle[] pages, ArrayBufferWriter<byte> buffer)
     {
+        buffer.ResetWrittenCount();
+        using (var writer = new Utf8JsonWriter(buffer, new JsonWriterOptions { Encoder = Json.Options.Encoder }))
+            JsonSerializer.Serialize(writer, pages, Json.CachedArticleArray);
+        var packed = ArrayPool<byte>.Shared.Rent(BrotliEncoder.GetMaxCompressedLength(buffer.WrittenCount));
         try
         {
-            using var packed = new MemoryStream();
-            using (var stream = new BrotliStream(packed, CompressionLevel.Fastest, leaveOpen: true))
-                JsonSerializer.Serialize(stream, pages, Json.CachedArticleArray);
-            Replace(PackPath(root, shard), packed.WriteTo);
-            return AtomicPublisher.Hash(packed.GetBuffer().AsSpan(0, (int)packed.Length));
+            if (!BrotliEncoder.TryCompress(buffer.WrittenSpan, packed, out var length, quality: 2, window: 22))
+                return null;
+            Replace(PackPath(root, shard), file => file.Write(packed, 0, length));
+            return AtomicPublisher.Hash(packed.AsSpan(0, length));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             return null;
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(packed);
         }
     }
 

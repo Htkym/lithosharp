@@ -1,4 +1,5 @@
 using LithoSharp.Documentation;
+using System.Buffers;
 using System.Diagnostics;
 using System.Reflection;
 using System.Text;
@@ -460,10 +461,10 @@ internal sealed class SiteBuild
             var destinations = pages.OfType<GuidePage>().ToDictionary(page => routes[page].PublicPath, StringComparer.Ordinal);
             var changed = articles.Where(a => a.Source.ApiSymbols is null && !cachedArticles.ContainsKey(a.Source.Path))
                 .ToDictionary(a => a.Source.Path, StringComparer.Ordinal);
-            Parallel.ForEach(shards, parallel, shard =>
+            Parallel.ForEach(shards, parallel, static () => new ArrayBufferWriter<byte>(), (shard, _, buffer) =>
             {
                 if (pagePacks[shard.Key] is not null && shard.All(i => restored[i] is not null))
-                    return;
+                    return buffer;
                 var entries = new List<CachedArticle>(shard.Count());
                 foreach (var i in shard)
                 {
@@ -479,8 +480,9 @@ internal sealed class SiteBuild
                         entries.Add(page);
                     }
                 }
-                pagePacks[shard.Key] = entries.Count == 0 ? null : BuildCacheStore.WritePages(writeRoot, shard.Key, [.. entries]);
-            });
+                pagePacks[shard.Key] = entries.Count == 0 ? null : BuildCacheStore.WritePages(writeRoot, shard.Key, [.. entries], buffer);
+                return buffer;
+            }, static _ => { });
         }
 
         void RenderPages() => Parallel.For(0, articles.Length, parallel, i =>

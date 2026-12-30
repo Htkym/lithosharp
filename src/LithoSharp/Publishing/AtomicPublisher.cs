@@ -147,7 +147,11 @@ internal sealed class AtomicPublisher : IDisposable
     };
 
     internal static IEnumerable<FileInfo> Files(string root) =>
-        Enumerate(root, static (ref FileSystemEntry item) => (FileInfo)item.ToFileSystemInfo());
+        Enumerate(root, static (ref FileSystemEntry item) =>
+        {
+            Validate(ref item);
+            return (FileInfo)item.ToFileSystemInfo();
+        });
 
     private static FileSystemEnumerable<T> Enumerate<T>(string root, FileSystemEnumerable<T>.FindTransform transform) =>
         new(root, transform, new EnumerationOptions
@@ -157,30 +161,35 @@ internal sealed class AtomicPublisher : IDisposable
             AttributesToSkip = 0
         })
         {
-            ShouldRecursePredicate = Validate,
-            ShouldIncludePredicate = static (ref FileSystemEntry item) => !item.IsDirectory && Validate(ref item)
+            ShouldRecursePredicate = static (ref FileSystemEntry item) =>
+            {
+                Validate(ref item);
+                return true;
+            },
+            ShouldIncludePredicate = static (ref FileSystemEntry item) => !item.IsDirectory
         };
 
-    private static bool Validate(ref FileSystemEntry item)
+    private static (long Size, long Ticks)? Validate(ref FileSystemEntry item, bool captureStamp = false)
     {
-        if ((item.Attributes & FileAttributes.ReparsePoint) != 0)
+        if ((!OperatingSystem.IsLinux() || !captureStamp) && (item.Attributes & FileAttributes.ReparsePoint) != 0)
             throw new IOException($"Refusing to follow link '{item.ToFullPath()}'.");
         if (!OperatingSystem.IsWindows())
         {
             if (item.FileName.Contains('\\'))
                 throw new IOException($"Invalid backslash in '{item.ToFullPath()}'.");
-            GeneratedSiteInspector.EnsureEntryType(item.ToFullPath(), item.IsDirectory);
+            return GeneratedSiteInspector.EnsureEntryType(item.ToFullPath(), item.IsDirectory, captureStamp);
         }
-        return true;
+        return null;
     }
 
     private readonly record struct OutputFile(string Name, long Size, long Ticks);
 
     private static OutputFile OutputEntry(ref FileSystemEntry item)
     {
+        var stamp = Validate(ref item, captureStamp: OperatingSystem.IsLinux());
         var folder = item.Directory[item.RootDirectory.Length..].TrimStart(Path.DirectorySeparatorChar);
         var name = folder.IsEmpty ? item.FileName.ToString() : string.Concat(folder, "/", item.FileName).Replace('\\', '/');
-        return new(name, item.Length, item.LastWriteTimeUtc.UtcTicks);
+        return new(name, stamp?.Size ?? item.Length, stamp?.Ticks ?? item.LastWriteTimeUtc.UtcTicks);
     }
 
     private int OwnedIndex(string directory, string name) =>

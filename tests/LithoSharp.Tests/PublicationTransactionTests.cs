@@ -222,7 +222,7 @@ public sealed class PublicationTransactionTests
         await GeneratedSiteInspectorTests.CreateDirectoryLink(state, outside.Root);
         try
         {
-            await Assert.That(() => BuildCacheStore.WritePages(root, 0, [])).Throws<InvalidOperationException>();
+            await Assert.That(() => BuildCacheStore.WritePages(root, 0, [], new())).Throws<InvalidOperationException>();
             await Assert.That(File.ReadAllText(sentinel)).IsEqualTo("Private");
         }
         finally
@@ -264,6 +264,22 @@ public sealed class PublicationTransactionTests
         using var work = new TemporaryWorkspace();
         var site = new DocsSite { Pages = [new("a.mdx", "# Demo\n\n<Counter />")] };
         await Assert.That(() => site.BuildAsync(work.Root)).Throws<InvalidDataException>().WithMessageContaining("Configure the MDX renderer");
+    }
+
+    [Test, RunOn(OS.Linux)]
+    public async Task AFileLinkCannotSupplyTheCachedOutputStamp()
+    {
+        using var work = new TemporaryWorkspace();
+        var request = Setup(work);
+        await new SiteBuild().RunAsync(request, default);
+        using var publisher = new AtomicPublisher(work.Root, request.Output!, request.StateDir!, null);
+        var index = BuildCacheStore.Read(publisher.MetadataPath, SiteJson.Default.StageCacheIndex)!;
+        var target = Path.Combine(request.Output!, "a.html");
+        var saved = Path.Combine(work.Root, "saved.html");
+        File.Move(target, saved);
+        File.CreateSymbolicLink(target, saved);
+        await Assert.That(() => publisher.Inspect(index, verifyHashes: false))
+            .Throws<IOException>().WithMessageContaining("link");
     }
 
     [Test]
