@@ -26,7 +26,7 @@
     <Compile Include="../LithoSharp.Generators/MarkdownSourceHostAdapter.cs" Link="Hosting/MarkdownSourceHostAdapter.cs" />
     <None Include="../../licenses/Syntamark.LICENSE.txt;../../licenses/Unicode.LICENSE.txt;../../licenses/WHATWG.LICENSE.txt;../../THIRD-PARTY-NOTICES.md" Pack="true" PackagePath="licenses/" />
     <Compile Include="../LithoSharp.Generators/CSharpSource.cs" Link="Shared/CSharpSource.cs" />
-    <None Include="buildTransitive/LithoSharp.Analyzers.props" Pack="true" PackagePath="buildTransitive" />
+    <None Include="../LithoSharp.Generators/buildTransitive/LithoSharp.Generators.props" Pack="true" PackagePath="buildTransitive/LithoSharp.Analyzers.props" />
     <Compile Include="../Shared/StaticApiGuards.cs" Link="Shared/StaticApiGuards.cs" />
     <Compile Include="../Shared/SiteQualityUrlRules.cs" Link="Shared/SiteQualityUrlRules.cs" />
     <Compile Include="../LithoSharp/Quality/SrcsetUrlScanner.cs" Link="Shared/SrcsetUrlScanner.cs" />
