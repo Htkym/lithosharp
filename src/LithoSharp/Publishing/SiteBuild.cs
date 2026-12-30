@@ -409,12 +409,13 @@ internal sealed class SiteBuild
         var pipeline = new RenderPipeline(site, routes, excerpts);
         var reuse = reuseOpenApi && !compiled && lastStructure == structure;
         var articles = new Article[active.Count];
-        Parallel.For(0, active.Count, parallel, i =>
+        Parallel.For(0, active.Count, parallel, static () => new StringBuilder(), (i, _, writer) =>
         {
             var page = active[i];
             articles[i] = reuse && rendered.TryGetValue(page.Path, out var old) && ReferenceEquals(old.Source, page)
-                ? old : cachedArticles.TryGetValue(page.Path, out var cached) ? cached.Restore(page, routes) : pipeline.Render(page);
-        });
+                ? old : cachedArticles.TryGetValue(page.Path, out var cached) ? cached.Restore(page, routes) : pipeline.Render(page, writer);
+            return writer;
+        }, static _ => { });
         var files = RenderPipeline.BaseAssets();
         if (pipeline.Sidebar is { Path: { } navigation, Data: { } navigationBytes })
             files.Add(navigation, navigationBytes);
@@ -485,7 +486,7 @@ internal sealed class SiteBuild
             }, static _ => { });
         }
 
-        void RenderPages() => Parallel.For(0, articles.Length, parallel, i =>
+        void RenderPages() => Parallel.For(0, articles.Length, parallel, static () => new ArrayBufferWriter<byte>(), (i, _, buffer) =>
         {
             var article = articles[i];
             var route = routes[article.Source];
@@ -493,8 +494,9 @@ internal sealed class SiteBuild
                 && changedGuides?.Contains(route.PublicPath) != true
                 ? snapshot.Preview![route.RelativeOutputPath]
                 : (sameConfig && prior?.Structure == layoutStamp && cachedArticles.ContainsKey(article.Source.Path)
-                    ? publisher!.Reuse(route.RelativeOutputPath) : null) ?? pipeline.Document(article, guides[route.PublicPath].Distinct());
-        });
+                    ? publisher!.Reuse(route.RelativeOutputPath) : null) ?? pipeline.Document(article, guides[route.PublicPath].Distinct(), buffer);
+            return buffer;
+        }, static _ => { });
         for (var i = 0; i < articles.Length; i++)
         {
             var page = articles[i].Source;
