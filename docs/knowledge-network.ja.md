@@ -4,14 +4,14 @@
 
 `OrderStore.SaveAsync` の仕様が変わったとき、どの設計ノートを直せばよいでしょうか。SharpDeps で参照元を探し、LithoSharp でノートと API リファレンスを一緒に公開します。読者はノートからメソッドの定義へ進み、定義から関連するノートに戻れます。
 
-ここでは [knowledge-compiler 1.4.6](https://github.com/GoogleCloudPlatform/knowledge-compiler/tree/v1.4.6)、[SharpDeps 2.2.0](https://github.com/Htkym/sharpdeps)、LithoSharp.Tool 6.3.0 を使います。SharpDeps と LithoSharp は同じファイルを個別に読み込みます。LithoSharp は Syntamark 4.1.0 で OKF の脚注を出典と照合します。手元にある [OKF 0.3 バンドル](open-knowledge-format.ja.md)も使えます。
+ここでは [knowledge-compiler 1.4.6](https://github.com/GoogleCloudPlatform/knowledge-compiler/tree/v1.4.6)、[SharpDeps 2.3.0](https://github.com/Htkym/sharpdeps)、LithoSharp.Tool 6.3.0 を使います。SharpDeps と LithoSharp は同じファイルを個別に読み込みます。どちらも Syntamark 4.1.0 を使い、OKF の脚注を出典 ID と照合します。手元にある [OKF 0.3 バンドル](open-knowledge-format.ja.md)も使えます。
 
 ## 作業ディレクトリを用意する
 
 信頼できるリポジトリで .NET 11 SDK、Python 3.10 以降、PyYAML 6 を用意します。knowledge-compiler はリポジトリの外に置き、取得先の絶対パスを環境変数 `KC` に設定します。以降のコマンドはリポジトリのルートで実行してください。
 
 ```sh
-dotnet tool install --global SharpDeps --version 2.2.0
+dotnet tool install --global SharpDeps --version 2.3.0
 dotnet tool install --global LithoSharp.Tool --version 6.3.0
 ```
 
@@ -105,7 +105,7 @@ lithosharp build docs
 lithosharp verify-dist -o docs/dist --base-url https://example.org/docs/
 ```
 
-`issues: 0`、`Completed`、`Conformant` を確認します。SharpDeps 2.2.0 では、`sources[].id` だけで定義された脚注に対する診断が残ります。C# と文書構造の厳格な同期に成功しても、グラフ全体の表示は `Partial` になることがあります。LithoSharp は OKF の出典情報と照合して脚注を解決します。
+`issues: 0`、`Completed`、`Conformant` を確認します。`[^design-brief]` のような脚注は、`sources[].id` の同じ ID を参照できます。対応する定義がなければ `LMD031` が出ます。SharpDeps が `Partial` を返したら、`sharpdeps sync --trusted --require-complete --json` の `indexDiagnostic.causes` で理由を確認してください。たとえば `markdown.link-target-resolution-pending` は、文書リンクの解決が保留になっていることを示します。
 
 静的サーバーで `docs/dist/knowledge/` のノートを開きます。**関連 API リファレンス**からメソッドに進み、**関連ガイド**から元のノートに戻れることを確認します。英語の表示は **Related APIs** と **Conceptual Guides** です。`docs/dist/llms-index.json` でノートの `symbols` も確認してください。
 
