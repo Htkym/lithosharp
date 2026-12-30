@@ -481,9 +481,12 @@ internal sealed class McpCatalog
             ["parameters"] = parameters,
             ["guides"] = guides
         };
-        if (requestBody is not null) result["requestBody"] = requestBody;
-        if (responses is not null) result["responses"] = responses;
-        if (properties is not null) result["properties"] = properties;
+        if (requestBody is not null)
+            result["requestBody"] = requestBody;
+        if (responses is not null)
+            result["responses"] = responses;
+        if (properties is not null)
+            result["properties"] = properties;
         return result;
 
         static InvalidDataException Ambiguous(IEnumerable<string> ids) =>
@@ -492,7 +495,8 @@ internal sealed class McpCatalog
         static string? Extract(ref string text, string marker)
         {
             var index = text.IndexOf(marker, StringComparison.Ordinal);
-            if (index < 0) return null;
+            if (index < 0)
+                return null;
             var section = text[(index + 1)..];
             text = text[..index].TrimEnd();
             return section;

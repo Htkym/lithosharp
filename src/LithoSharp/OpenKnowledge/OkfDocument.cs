@@ -61,14 +61,16 @@ internal sealed class OkfDocument
     public IReadOnlyList<OkfCitation> Citations { get; }
     private IReadOnlyList<OkfCitation> CreateCitations()
     {
-        if (Syntax is not { References.Count: > 0 }) return [];
+        if (Syntax is not { References.Count: > 0 })
+            return [];
         var sources = Metadata?.SourcesById;
         var definitions = Syntax.Definitions.Where(static definition => !definition.IsDuplicate)
             .GroupBy(static definition => definition.NormalizedLabel, StringComparer.Ordinal)
             .ToDictionary(static group => group.Key, static group => group.Skip(1).Any() ? null : group.First().Label, StringComparer.Ordinal);
         return Array.AsReadOnly(Syntax.References.Select(reference =>
         {
-            if (sources is null) return new OkfCitation(reference, null);
+            if (sources is null)
+                return new OkfCitation(reference, null);
             if (!sources.TryGetValue(reference.Label, out var source)
                 && definitions.TryGetValue(reference.NormalizedLabel, out var label) && label is not null)
                 sources.TryGetValue(label, out source);
