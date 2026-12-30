@@ -14,7 +14,7 @@ PowerShell 7 でリポジトリのルートに移動し、次のコマンドを�
 pwsh -NoProfile -NonInteractive -File ./eng/verification/Test-Formal.ps1
 ```
 
-スクリプトは [Spock 0.20.0](https://github.com/leostera/spock/releases/tag/v0.20.0) を使います。オフライン環境では、環境変数 `SPOCK` に実行ファイルのパスを指定します。指定がなければ、`~/.agents/tools/spock/` とリポジトリ内のキャッシュ `.tmp/formal-tools/` を順に調べます。どちらにもなければ、実行環境に合う配布ファイルをダウンロードします。配布ファイルと実行ファイルの SHA-256 をそれぞれ指定値と照合します。Linux と macOS では展開に `tar` が必要です。
+スクリプトは [Spock 0.21.0](https://github.com/leostera/spock/releases/tag/v0.21.0) を使います。オフライン環境では、環境変数 `SPOCK` に実行ファイルのパスを指定します。指定がなければ、`~/.agents/tools/spock/` とリポジトリ内のキャッシュ `.tmp/formal-tools/` を順に調べます。どちらにもなければ、実行環境に合う配布ファイルをダウンロードします。配布ファイルと実行ファイルの SHA-256 をそれぞれ指定値と照合します。Linux と macOS では展開に `tar` が必要です。
 
 ## 結果を読む
 

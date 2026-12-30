@@ -14,7 +14,7 @@ From the repository root, run this command in PowerShell 7.
 pwsh -NoProfile -NonInteractive -File ./eng/verification/Test-Formal.ps1
 ```
 
-The script uses [Spock 0.20.0](https://github.com/leostera/spock/releases/tag/v0.20.0). For offline use, set `SPOCK` to the executable path. Otherwise the script checks `~/.agents/tools/spock/` and the repository's `.tmp/formal-tools/` cache. If neither contains Spock, it downloads the release for your platform. It verifies the archive and executable against pinned SHA-256 hashes. Linux and macOS need `tar` for extraction.
+The script uses [Spock 0.21.0](https://github.com/leostera/spock/releases/tag/v0.21.0). For offline use, set `SPOCK` to the executable path. Otherwise the script checks `~/.agents/tools/spock/` and the repository's `.tmp/formal-tools/` cache. If neither contains Spock, it downloads the release for your platform. It verifies the archive and executable against pinned SHA-256 hashes. Linux and macOS need `tar` for extraction.
 
 ## Read the result
 

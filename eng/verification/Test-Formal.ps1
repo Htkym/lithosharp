@@ -2,7 +2,7 @@
 param()
 
 $ErrorActionPreference = 'Stop'
-$version = '0.20.0'
+$version = '0.21.0'
 $arch = [Runtime.InteropServices.RuntimeInformation]::OSArchitecture
 $target = if ($IsWindows) { 'x86_64-pc-windows-msvc.zip' }
     elseif ($IsLinux -and $arch -eq 'Arm64') { 'aarch64-unknown-linux-musl.tar.gz' }
@@ -12,24 +12,24 @@ $target = if ($IsWindows) { 'x86_64-pc-windows-msvc.zip' }
     else { throw "No Spock release for this platform ($arch)." }
 $archiveHash, $binaryHash = switch ($target) {
     'x86_64-pc-windows-msvc.zip' {
-        '50fbcdb867ef691fa8dfe3b62bb2f96d3e36e2517d047434e4133f1ea3f8b186'
-        '05aa9fc370ecd8cdb44b934fcd65827898db07a8ceb9eeae2e5fc62bf161a7c3'
+        'e918b1e93cc130094ca02c7791f516dabd2d070cbb32885941e2bd474639c901'
+        'b815681d3657a20a821b57c3f7e942f92411cb49c88e79d705825ac91e19b3ed'
     }
     'x86_64-unknown-linux-musl.tar.gz' {
-        '1a340d6e62b2861c67018a0dba00c7e1afe1aaca6a65d5e81927e3b14e1d0151'
-        '06bc2d77381c932ceeeefe9f130960c49c5c12b1a0349fe01dc715875dccddb1'
+        '735e19ce51277a69734e5b82c624c7e7667764cb0902d307bb719e52c4b69516'
+        '9a9f407fe1debe87283792157a75b4f1303cb07229cdb9b3522f9c7da3d7565e'
     }
     'aarch64-unknown-linux-musl.tar.gz' {
-        '910fc671e42103ea1623d83df58a1ee0df08b1677aef2236a6e3f6d60daf9fc0'
-        'bb16a20a78b6c342d2abe032375d053167fe61b2ab09c4b7626fa419cce9f74b'
+        '9f6770ac8f2036f5dc2661367d3854e2817a52d3cd92fa06dc5b78f63682258b'
+        'ec0144b529917f64875a4a0ec9e1a4a56fe490cf6160307b74339dfcd02c7f10'
     }
     'x86_64-apple-darwin.tar.gz' {
-        '3a9839ef5301e7b1cee0e3086492eef687cde2a7380cf34c754323db06cae3bd'
-        'fbb73a7bd1b2e3e854d25218a5867fff6b5a3c8994ffefceaff25408a537f068'
+        '4d3fe5e9eec839285c0c57e610c1bb0efb0e5dd973f69eb8d973327c8040d6fa'
+        '152235122d14e49027315edd6bc7251853d006e68902f7ab79b0e2893731459a'
     }
     'aarch64-apple-darwin.tar.gz' {
-        '3de22befdc92687bcd90a7bc61b884babae7e89f07fba2b0e5b7a50f7125d84b'
-        '43fe9684d4debe3a20da5b56c9b4f67e1a4e10347ef259d7a94820e211a78796'
+        '7e681abe6ace4219b645717b4a99a971605283668b990ee5cb0e4eec1791a8cf'
+        'bbe3ca87daa778252c56ded17ce9ad728102930c6a59a229964962c1034b5985'
     }
 }
 

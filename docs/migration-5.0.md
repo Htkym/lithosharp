@@ -122,7 +122,7 @@ out, trailing diagnostics can be truncated.
 The watch queue records overflow and admits barriers under the same lock.
 A watch barrier covers loss recorded before it was admitted. Graceful queue
 stop drains admitted changes and reports pending loss before completion. The
-bounded TLA+ model checks this ordering with TLC 1.7.4. Run
+bounded Spock model checks this ordering. Run
 `eng/verification/Test-Formal.ps1` by following the [formal verification guide](formal-verification.md).
 
 LithoSharp uses `System.Threading.Lock`, `GeneratedRegex` and selected C# 14
