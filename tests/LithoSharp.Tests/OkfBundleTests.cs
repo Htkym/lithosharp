@@ -35,6 +35,9 @@ public sealed class OkfBundleTests
         await Assert.That(bundle.IsComplete).IsTrue();
         await Assert.That(bundle.IsSuccess).IsTrue();
         await Assert.That(bundle.Links.Single().PublicUrl).IsEqualTo("/note.html#details");
+        var note = bundle.Documents.Single(doc => doc.Path == "note.md");
+        await Assert.That(note.Syntax!.Analysis.Diagnostics.Any(d => d.Id == "LMD031")).IsFalse();
+        await Assert.That(note.Citations.Count(c => c.Source?.Id == "book")).IsEqualTo(2);
         var mounted = bundle.Project(new(), new());
         var preview = await new SiteBuild(preview: true).RunAsync(new(Path.Combine(workspace.Root, "site.json"), Definition: mounted), default);
         await Assert.That(preview.Warnings).IsEmpty();
