@@ -181,9 +181,8 @@ public sealed class PublicationTransactionTests
             await Assert.That(File.ReadAllBytes(Path.Combine(changed.Directory, name))
                 .SequenceEqual(File.ReadAllBytes(Path.Combine(clean.Directory, name)))).IsTrue();
 
-        var page = Directory.GetFiles(Path.Combine(request.StateDir!, "pages"),
-            AtomicPublisher.Hash(File.ReadAllBytes(second)) + ".json", SearchOption.AllDirectories).Single();
-        File.WriteAllText(page, "{");
+        foreach (var pack in Directory.GetFiles(Path.Combine(request.StateDir!, "pages"), "*.pack", SearchOption.AllDirectories))
+            File.WriteAllText(pack, "{");
         File.AppendAllText(Source(work), "\n\nAgain.");
         await Assert.That((await new SiteBuild().RunAsync(request, default)).ParsedPages).IsEqualTo(2);
         File.WriteAllText(Directory.GetFiles(request.StateDir!, "*.meta.json").Single(), "null");
@@ -192,6 +191,38 @@ public sealed class PublicationTransactionTests
         File.WriteAllText(Source(work), "# Moved");
         await Assert.That(() => new SiteBuild().RunAsync(request, default)).Throws<InvalidDataException>()
             .WithMessageContaining("b.md(3,9): LMD005");
+    }
+
+    [Test]
+    public async Task EditingOneSourceReplacesOnlyItsPackAndKeepsNeighboursCoherent()
+    {
+        using var work = new TemporaryWorkspace();
+        var request = Setup(work);
+        var body = string.Concat(Enumerable.Repeat("See [original](a.md#original). 日本語 & < > / \"text\".\n\n", 8));
+        var directory = Path.GetDirectoryName(Source(work))!;
+        for (var i = 0; i < 150; i++)
+            File.WriteAllText(Path.Combine(directory, $"p{i}.md"), $"# Page {i}\n\n{body}");
+        var initial = await new SiteBuild().RunAsync(request, default);
+        var packs = Directory.GetFiles(Path.Combine(request.StateDir!, "pages"), "*.pack", SearchOption.AllDirectories);
+        await Assert.That(packs.Length).IsGreaterThan(1);
+        await Assert.That(packs.Length).IsLessThan(initial.ParsedPages);
+        var saved = DateTime.UtcNow.AddDays(-1);
+        foreach (var path in packs)
+            File.SetLastWriteTimeUtc(path, saved);
+        var first = Path.Combine(directory, "p0.md");
+        File.AppendAllText(first, "Changed");
+        var updated = await new SiteBuild().RunAsync(request, default);
+        await Assert.That(updated.ParsedPages).IsEqualTo(1);
+        var replaced = packs.Single(path => File.GetLastWriteTimeUtc(path) > saved.AddHours(1));
+        File.WriteAllBytes(replaced, [1, 2, 3]);
+        File.AppendAllText(Source(work), "\n\nEdit");
+        var repaired = await new SiteBuild().RunAsync(request, default);
+        await Assert.That(repaired.ParsedPages).IsGreaterThan(1);
+        await Assert.That(repaired.ParsedPages).IsLessThan(initial.ParsedPages);
+        File.AppendAllText(Source(work), "\n\nMore");
+        var next = await new SiteBuild().RunAsync(request, default);
+        await Assert.That(next.ParsedPages).IsEqualTo(1);
+        await Assert.That(File.ReadAllText(Path.Combine(next.Directory, "llms-full.txt"))).Contains("Changed");
     }
 
     [Test]
