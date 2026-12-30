@@ -25,6 +25,8 @@ internal sealed class SiteBuild
     private FileStamp[] previewDependencies = [];
     private FileStamp[] previewIncludes = [];
     private string? previewApi;
+    private string? previewOpenApiStamp;
+    private GuidePage[] previewOpenApiPages = [];
     private readonly Dictionary<string, (string Hash, GuidePage? Page)> parsed = new(StringComparer.Ordinal);
     private Dictionary<string, Article> rendered = new(StringComparer.Ordinal);
     private string? configurationHash;
@@ -315,7 +317,12 @@ internal sealed class SiteBuild
         }
         if (!cacheable)
             stamp = "";
-        foreach (var path in site.Api.OpenApi)
+        var reuseOpenApi = preview && cacheable && snapshot is not null && configurationHash == configHash
+            && previewOpenApiStamp == openApiStamp;
+        var firstOpenApi = active.Count;
+        if (reuseOpenApi)
+            active.AddRange(previewOpenApiPages);
+        foreach (var path in reuseOpenApi ? [] : site.Api.OpenApi)
         {
             try
             {
@@ -379,7 +386,7 @@ internal sealed class SiteBuild
             }
         }
         var pipeline = new RenderPipeline(site, routes, excerpts);
-        var reuse = preview && !compiled && site.Api.OpenApi.Length == 0 && cacheable && configurationHash == configHash && lastStructure == structure;
+        var reuse = reuseOpenApi && !compiled && lastStructure == structure;
         var articles = new Article[active.Count];
         Parallel.For(0, active.Count, parallel, i =>
         {
@@ -405,6 +412,12 @@ internal sealed class SiteBuild
             }
         var guides = articles.SelectMany(a => a.Facts.Related.Values.Select(url => (Url: url.Split('#')[0], Page: a.Source)))
             .ToLookup(pair => pair.Url, pair => new NavigationEntry(routes[pair.Page].PublicPath, pair.Page.Title, ""));
+        var changedGuides = reuse && previewOpenApiPages.Length != 0
+            ? articles.Where(a => !ReferenceEquals(a, rendered[a.Source.Path])
+                    && !a.Facts.Related.Values.SequenceEqual(rendered[a.Source.Path].Facts.Related.Values))
+                .SelectMany(a => a.Facts.Related.Values.Concat(rendered[a.Source.Path].Facts.Related.Values))
+                .Select(url => url.Split('#')[0]).ToHashSet(StringComparer.Ordinal)
+            : null;
         var cards = new Dictionary<string, string>();
         var urls = new List<string>();
         var html = new byte[articles.Length][];
@@ -435,6 +448,7 @@ internal sealed class SiteBuild
             var article = articles[i];
             var route = routes[article.Source];
             html[i] = reuse && snapshot is not null && ReferenceEquals(rendered.GetValueOrDefault(article.Source.Path), article)
+                && changedGuides?.Contains(route.PublicPath) != true
                 ? snapshot.Preview![route.RelativeOutputPath]
                 : (sameConfig && prior?.Structure == layoutStamp && cachedArticles.ContainsKey(article.Source.Path)
                     ? publisher!.Reuse(route.RelativeOutputPath) : null) ?? pipeline.Document(article, guides[route.PublicPath].Distinct());
@@ -524,6 +538,9 @@ internal sealed class SiteBuild
             previewDependencies = hasMdx ? dependencies : [];
             previewIncludes = includedFiles;
             previewApi = apiStamp;
+            previewOpenApiStamp = openApiStamp;
+            if (!reuseOpenApi)
+                previewOpenApiPages = cacheable ? [.. active.Skip(firstOpenApi)] : [];
         }
         return result;
 
