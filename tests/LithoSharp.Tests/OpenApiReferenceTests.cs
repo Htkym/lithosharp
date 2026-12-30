@@ -60,6 +60,45 @@ public sealed class OpenApiReferenceTests
     }
 
     [Test]
+    public async Task WebhooksUseNamedExamplesAndLocalPathItemsWithoutRequiringPaths()
+    {
+        const string source = """
+            {
+              "openapi":"3.1.1",
+              "webhooks":{"orderCreated":{"$ref":"#/components/pathItems/Order"}},
+              "components":{
+                "pathItems":{"Order":{"post":{
+                  "parameters":[{"name":"token","in":"header","schema":{"type":"string","example":"overridden token"},"examples":{"demo":{"value":"demo token"}}}],
+                  "requestBody":{"content":{"application/json":{
+                    "schema":{"$ref":"#/components/schemas/Order~1~0%20body"},
+                    "examples":{"created":{"$ref":"#/components/examples/NewOrder"}}
+                  }}},
+                  "responses":{"204":{"description":"Accepted"}}
+                }}},
+                "schemas":{"Order/~ body":{"type":"object","properties":{"id":{"type":"integer","examples":[12,34]}}}},
+                "examples":{"NewOrder":{"summary":"A <sample>","value":{"id":12,"$ref":"literal data"}}}
+              }
+            }
+            """;
+        var members = OpenApiReferenceReader.Read(Encoding.UTF8.GetBytes(source), includeSchemas: true);
+        var operation = members.Single(member => member.Id == "O:POST webhook:orderCreated");
+        await Assert.That(operation.BodyHtml).Contains("demo token");
+        await Assert.That(operation.BodyHtml).DoesNotContain("overridden token");
+        await Assert.That(operation.BodyHtml).Contains("A &lt;sample&gt;");
+        await Assert.That(operation.BodyHtml).Contains("literal data");
+        await Assert.That(operation.BodyHtml).Contains("examples: <code>[12,34]</code>");
+        await Assert.That(operation.BodyHtml).Contains("href=\"" + OpenApiPage.SourcePath("S:Order/~ body") + "\"");
+        var changes = ApiReferenceSite.Compare(Read(source), Read(source.Replace("A <sample>", "Updated")));
+        await Assert.That(changes.Select(change => change.Kind).ToArray()).IsEquivalentTo(new[] { "documentation" });
+        await Assert.That(() => Read(source.Replace("#/components/examples/NewOrder", "https://example.invalid/new")))
+            .Throws<ArgumentException>().WithMessageContaining("External OpenAPI reference");
+        await Assert.That(() => Read(source.Replace("[12,34]", "34")))
+            .Throws<ArgumentException>().WithMessageContaining("examples must be an array");
+        await Assert.That(() => Read(source.Replace("\"examples\":{\"demo\"", "\"example\":42,\"examples\":{\"demo\"")))
+            .Throws<ArgumentException>().WithMessageContaining("mutually exclusive");
+    }
+
+    [Test]
     public async Task RecursiveSchemaReferencesRemainVisibleAndTerminate()
     {
         var member = Read("""

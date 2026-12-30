@@ -320,7 +320,7 @@ internal sealed class SiteBuild
             try
             {
                 foreach (var member in OpenApiReferenceReader.Read(Bytes("api/" + path), includeSchemas: true))
-                    active.Add(OpenApiPage.Create(member));
+                    active.Add(OpenApiPage.Create(member, site));
             }
             catch (Exception error) when (error is ArgumentException or JsonException or InvalidOperationException or System.Xml.XmlException)
             {

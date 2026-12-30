@@ -6,8 +6,11 @@ namespace LithoSharp.Documentation;
 
 internal sealed partial class OpenApiReferenceReader
 {
-    private JsonElement Reference(string reference)
+    private JsonElement Reference(string reference) => Reference(reference, out _);
+
+    private JsonElement Reference(string reference, out string? schema)
     {
+        schema = null;
         if (!reference.StartsWith('#'))
             throw new ArgumentException("External OpenAPI reference '" + reference + "' must be bundled explicitly before generation; external APIs are not fetched.");
         if (reference == "#")
@@ -34,6 +37,8 @@ internal sealed partial class OpenApiReferenceReader
             }
             tokens.Add(token.ToString());
         }
+        if (includeSchemas && tokens is ["components", "schemas", var name])
+            schema = "S:" + name;
         var current = root;
         foreach (var token in tokens)
         {
@@ -167,7 +172,10 @@ internal sealed partial class OpenApiReferenceReader
         return value.GetBoolean();
     }
 
-    private string Schema(JsonElement schema, HashSet<string> active)
+    private string SchemaFor(JsonElement owner, JsonElement schema) =>
+        Schema(schema, new(StringComparer.Ordinal), !owner.TryGetProperty("example", out _) && !owner.TryGetProperty("examples", out _));
+
+    private string Schema(JsonElement schema, HashSet<string> active, bool includeExample = true)
     {
         if (schema.ValueKind is JsonValueKind.True or JsonValueKind.False)
             return "<p>" + (schema.GetBoolean() ? "Any value is allowed." : "No value is allowed.") + "</p>";
@@ -182,12 +190,19 @@ internal sealed partial class OpenApiReferenceReader
         {
             var id = reference.GetString()!;
             Dereference(schema, "schema", structuralSchema: true);
-            html.Append("<p>Reference: <code>").Append(Html.Encode(id)).Append("</code></p>");
+            var target = Reference(id, out var name);
+            html.Append("<p>Reference: ");
+            if (name is not null)
+                html.Append("<a href=\"").Append(Html.Encode(OpenApiPage.SourcePath(name))).Append("\">");
+            html.Append("<code>").Append(Html.Encode(id)).Append("</code>");
+            if (name is not null)
+                html.Append("</a>");
+            html.Append("</p>");
             if (!active.Add(id))
                 html.Append("<p>Recursive schema reference.</p>");
             else
             {
-                html.Append(Schema(Reference(id), active));
+                html.Append(Schema(target, active, includeExample));
                 active.Remove(id);
             }
         }
@@ -216,11 +231,11 @@ internal sealed partial class OpenApiReferenceReader
         var description = Text(schema, "description");
         if (description.Length > 0)
             html.Append("<p>").Append(Html.Encode(description)).Append("</p>");
-        foreach (var name in new[] { "enum", "const", "default", "example" })
-            if (schema.TryGetProperty(name, out var value))
+        foreach (var name in new[] { "enum", "const", "default", "example", "examples" })
+            if ((includeExample || name != "example") && schema.TryGetProperty(name, out var value))
             {
-                if (name == "enum" && value.ValueKind != JsonValueKind.Array)
-                    throw new ArgumentException("OpenAPI schema enum must be an array.");
+                if (name is "enum" or "examples" && value.ValueKind != JsonValueKind.Array)
+                    throw new ArgumentException($"OpenAPI schema {name} must be an array.");
                 html.Append("<p>").Append(Html.Encode(name)).Append(": <code>").Append(Html.Encode(value.GetRawText())).Append("</code></p>");
             }
         if (schema.TryGetProperty("items", out var items))
@@ -259,9 +274,40 @@ internal sealed partial class OpenApiReferenceReader
         if (schema.TryGetProperty("additionalProperties", out var additional))
             html.Append("<div><strong>Additional properties</strong>").Append(Schema(additional, active)).Append("</div>");
         foreach (var field in schema.EnumerateObject().Where(field => field.Name is not ("$ref" or "type" or "format" or "nullable" or "deprecated" or "description"
-            or "enum" or "const" or "default" or "example" or "items" or "required" or "properties" or "allOf" or "anyOf" or "oneOf" or "additionalProperties")))
+            or "enum" or "const" or "default" or "example" or "examples" or "items" or "required" or "properties" or "allOf" or "anyOf" or "oneOf" or "additionalProperties")))
             html.Append("<dl><dt>").Append(Html.Encode(field.Name)).Append("</dt><dd><code>").Append(Html.Encode(field.Value.GetRawText())).Append("</code></dd></dl>");
         return html.Length == 0 ? "<p>Schema constraints are not specified.</p>" : html.ToString();
+    }
+
+    private void AppendExamples(StringBuilder html, JsonElement owner)
+    {
+        if (owner.TryGetProperty("example", out var example))
+        {
+            if (owner.TryGetProperty("examples", out _))
+                throw new ArgumentException("OpenAPI example and examples are mutually exclusive.");
+            html.Append("<p>Example: <code>").Append(Html.Encode(example.GetRawText())).Append("</code></p>");
+            return;
+        }
+        if (!owner.TryGetProperty("examples", out var examples))
+            return;
+        if (examples.ValueKind != JsonValueKind.Object)
+            throw new ArgumentException("OpenAPI parameter and media examples must be objects.");
+        foreach (var entry in examples.EnumerateObject())
+        {
+            var item = Object(entry.Value, "example");
+            html.Append("<p>Example: <code>").Append(Html.Encode(entry.Name)).Append("</code></p>");
+            foreach (var field in new[] { "summary", "description" })
+                if (Text(item, field) is { Length: > 0 } text)
+                    html.Append("<p>").Append(Html.Encode(text)).Append("</p>");
+            if (item.TryGetProperty("value", out var value))
+            {
+                if (item.TryGetProperty("externalValue", out _))
+                    throw new ArgumentException("OpenAPI example value and externalValue are mutually exclusive.");
+                html.Append("<p><code>").Append(Html.Encode(value.GetRawText())).Append("</code></p>");
+            }
+            else if (item.TryGetProperty("externalValue", out _))
+                html.Append("<p>External example: <code>").Append(Html.Encode(Text(item, "externalValue"))).Append("</code></p>");
+        }
     }
 
     private string Content(JsonElement owner, bool required = false)
@@ -275,9 +321,8 @@ internal sealed partial class OpenApiReferenceReader
         {
             var value = Object(media.Value, "media type");
             html.Append("<div><h3>").Append(Html.Encode(media.Name)).Append("</h3>");
-            html.Append(value.TryGetProperty("schema", out var schema) ? Schema(schema, new(StringComparer.Ordinal)) : "<p>Schema is not specified.</p>");
-            if (value.TryGetProperty("example", out var example))
-                html.Append("<p>Example: <code>").Append(Html.Encode(example.GetRawText())).Append("</code></p>");
+            html.Append(value.TryGetProperty("schema", out var schema) ? SchemaFor(value, schema) : "<p>Schema is not specified.</p>");
+            AppendExamples(html, value);
             html.Append("</div>");
         }
         return html.Length == 0 ? "<p>Media types are not specified.</p>" : html.ToString();

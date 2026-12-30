@@ -5,10 +5,12 @@ namespace LithoSharp;
 
 internal static class OpenApiPage
 {
-    internal static GuidePage Create(ApiMember member)
+    internal static string SourcePath(string id) =>
+        ApiReferenceSite.RouteFor("api", id).RelativeOutputPath[..^"/index.html".Length] + ".md";
+
+    internal static GuidePage Create(ApiMember member, DocsSite? site = null)
     {
-        var route = ApiReferenceSite.RouteFor("api", member.Id).RelativeOutputPath;
-        var path = route[..^"/index.html".Length] + ".md";
+        var path = SourcePath(member.Id);
         var heading = 0;
         var body = XElement.Parse("<div>" + member.BodyHtml + "</div>", LoadOptions.PreserveWhitespace);
         return new GuidePage(path, member.Title, null, member.Summary, "", 1, [],
@@ -25,6 +27,8 @@ internal static class OpenApiPage
             var element = (XElement)node;
             var tag = element.Name.LocalName;
             var result = HtmlNode.Element(tag, element.Nodes().Select(ConvertNode).ToArray());
+            if (tag == "a" && site is not null && element.Attribute("href") is { } href)
+                return result.With(("href", RouteGraph.RouteFor(site, href.Value, null).PublicPath));
             return tag is "h2" or "h3" ? result.With(("id", "section-" + ++heading)) : result;
         }
     }
