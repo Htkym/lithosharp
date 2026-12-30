@@ -59,19 +59,17 @@ internal static partial class ApiDiffCommand
             urls.Add(id);
         }
         var result = new HashSet<Impact>();
-        await foreach (var (path, text, route, headerLength, symbols) in Documents())
+        await foreach (var (path, text, route, headerLength, symbols, syntax, sourceOffset) in Documents())
         {
             var project = ProjectInspectionSnapshot.Create("api-diff", 1, "docs", "markdown", "document", "current", locale,
                 [new(path, route, "api-diff", "docs", "current", locale, DocumentPublicationState.Published)])
                 .WithMarkdownProfile(MarkdownOptions.DocumentationProfile)
                 .WithSemantics(hash, new(catalog, [], true), new Dictionary<string, DocumentSemanticRuleSet>());
-            var document = new DocumentReferenceDocument(Path.Combine(site.Root, path), text, 1, path);
+            var document = new DocumentReferenceDocument(Path.Combine(site.Root, path), syntax, 1, path);
             var snapshot = new DocumentReferenceSnapshot(project, [document], catalogComplete: true, cancellationToken: token);
-            var syntax = MarkdownParser.ParseWithSyntax(text, "api-diff", path, options:
-                new MarkdownParseOptions(MarkdownFrontMatterRecovery.TreatAsBody, profileId: MarkdownProfile.Documentation), cancellationToken: token);
-            var coordinates = syntax.Facts.Coordinates;
+            var coordinates = sourceOffset == 0 ? syntax.Facts.Coordinates : new TextCoordinateIndex(text);
             foreach (var impact in snapshot.FindApiImpacts(selected, [], token).Impacts)
-                Add(impact.Api.Id, impact.Location.Start);
+                Add(impact.Api.Id, sourceOffset + impact.Location.Start);
             var header = text.AsSpan(0, headerLength);
             var key = Math.Max(0, header.IndexOf("sharpdeps", StringComparison.Ordinal));
             foreach (var symbol in symbols)
@@ -80,7 +78,7 @@ internal static partial class ApiDiffCommand
                 Match(symbol, offset < 0 ? key : key + offset);
             }
             foreach (var inline in syntax.Root!.DescendantsAndSelf(token).OfType<MarkdownCodeSpanNode>())
-                Match(inline.Code, inline.Span.Start);
+                Match(inline.Code, sourceOffset + inline.Span.Start);
             var origin = new Uri(site.Site.BaseUri, route);
             foreach (var link in syntax.Facts.Links)
                 if (!link.Image && link.Kind != MarkdownLinkKind.ReferenceDefinition && link.Target is { } target
@@ -88,7 +86,7 @@ internal static partial class ApiDiffCommand
                     && published.TryGetValue(uri.AbsolutePath, out var ids))
                     foreach (var id in ids)
                         if (uri.Fragment.Length == 0 || uri.Fragment == "#signature-" + ApiProject.SymbolHash(id))
-                            Add(id, link.RawSpan.Start);
+                            Add(id, sourceOffset + link.RawSpan.Start);
             foreach (var fence in syntax.Facts.Fences)
             {
                 if (before.Compilation is null || !fence.Closed || !CompilerBridge.VerifyHeader().IsMatch(fence.Info ?? ""))
@@ -108,11 +106,11 @@ internal static partial class ApiDiffCommand
                         if (symbol?.OriginalDefinition.GetDocumentationCommentId() is not { } id || !affected.Contains(id))
                             continue;
                         if (snippet.File is not null)
-                            Add(id, fence.RawSpan.Start);
+                            Add(id, sourceOffset + fence.RawSpan.Start);
                         else
                         {
-                            var locations = fence.Content.Map(new(offset + node.SpanStart, node.Span.Length)).RawFragments;
-                            Add(id, locations.Count == 0 ? fence.RawSpan.Start : locations[0].Start);
+                            var locations = fence.MapContentSpan(new(offset + node.SpanStart, node.Span.Length)).RawFragments;
+                            Add(id, sourceOffset + (locations.Count == 0 ? fence.RawSpan.Start : locations[0].Start));
                         }
                     }
                 }
@@ -139,7 +137,8 @@ internal static partial class ApiDiffCommand
         return result.OrderBy(i => i.Path, StringComparer.Ordinal).ThenBy(i => i.Line).ThenBy(i => i.Column)
             .ThenBy(i => i.Id, StringComparer.Ordinal).ThenBy(i => i.Kind, StringComparer.Ordinal).ToArray();
 
-        async IAsyncEnumerable<(string Path, string Text, string Route, int HeaderLength, IReadOnlyList<string> Symbols)> Documents()
+        async IAsyncEnumerable<(string Path, string Text, string Route, int HeaderLength, IReadOnlyList<string> Symbols,
+            MarkdownSyntaxDocument Syntax, int SourceOffset)> Documents()
         {
             var content = Path.GetFullPath(site.Site.ContentDir, site.Root);
             foreach (var (path, text) in site.Documents(token))
@@ -147,7 +146,7 @@ internal static partial class ApiDiffCommand
                 var relative = Path.GetRelativePath(content, Path.Combine(site.Root, path)).Replace('\\', '/');
                 if (ContentLoader.Load(relative, text, token) is { } page)
                     yield return (path, text, RouteGraph.RouteFor(site.Site, relative, page.Route).PublicPath,
-                        text.Length - page.Body.Length, page.Symbols);
+                        text.Length - page.Body.Length, page.Symbols, page.Syntax!, text.Length - page.Body.Length);
             }
             foreach (var mount in site.Site.Bundles)
             {
@@ -158,8 +157,9 @@ internal static partial class ApiDiffCommand
                 {
                     var path = Path.GetRelativePath(site.Root, Path.Combine(directory, note.Path)).Replace('\\', '/');
                     var route = RouteGraph.RouteFor(site.Site, mount.RoutePrefix + "/" + note.Path, null);
-                    yield return (path, note.RawText!, route.PublicPath, note.Syntax!.Analysis.BodySpan!.Value.Start,
-                        note.Metadata?.SharpDepsSymbols ?? []);
+                    var analysis = note.Syntax!.Analysis;
+                    yield return (path, note.RawText!, route.PublicPath, analysis.BodySpan!.Value.Start,
+                        note.Metadata?.SharpDepsSymbols ?? [], new MarkdownSyntaxDocument(analysis.Document, analysis.Root), 0);
                 }
             }
         }

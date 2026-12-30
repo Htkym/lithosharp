@@ -11,6 +11,7 @@ namespace LithoSharp.OpenKnowledge;
 
 internal sealed partial class OkfBundle
 {
+    private static readonly MarkdownParseOptions CitationOptions = new(profileId: MarkdownProfile.Documentation);
     private static readonly UTF8Encoding StrictUtf8 = new(false, true);
     private readonly IReadOnlyDictionary<string, OkfFile> filesByPath;
     private OkfBundle(string inputRoot, OkfReadOptions options, DateTimeOffset asOf, OkfFile[] files,
@@ -283,9 +284,11 @@ internal sealed partial class OkfBundle
                 "Markdown must be UTF-8. " + exception.Message, file.Path);
             return new OkfDocument(file, null, null, null);
         }
-        var syntax = MarkdownParser.AnalyzeFootnotes(raw, "okf", file.Path, file.Sha256, cancellationToken: token);
-        var analysis = syntax.Analysis;
-        var frontMatter = analysis.FrontMatter;
+        var hasCitations = validateProfile && raw.Length <= CitationOptions.MaxInputUtf16
+            && raw.AsSpan().TrimStart('\uFEFF').StartsWith("---") && raw.Contains("[^", StringComparison.Ordinal);
+        var header = MarkdownParser.Analyze(raw, hasCitations ? MarkdownAnalysisParts.FrontMatter : MarkdownAnalysisParts.All,
+            "okf", file.Path, file.Sha256, CitationOptions, token);
+        var frontMatter = header.FrontMatter;
         var yaml = frontMatter?.YamlSyntax;
         if (yaml is not null)
             foreach (var diagnostic in yaml.Diagnostics)
@@ -295,18 +298,25 @@ internal sealed partial class OkfBundle
                     YamlDiagnosticKind.ResourceLimit => OkfDiagnosticCategory.ResourceLimit,
                     YamlDiagnosticKind.Canceled => OkfDiagnosticCategory.Canceled,
                     _ => OkfDiagnosticCategory.Structure,
-                }, diagnostic.Reason + ": " + diagnostic.Message, file.Path, analysis,
+                }, diagnostic.Reason + ": " + diagnostic.Message, file.Path, header,
                     diagnostic.RawSpan);
         var metadata = validateProfile ? OkfDocumentValidation.FrontMatter(file.Kind, file.Path,
             frontMatter?.State, yaml, 0,
             frontMatter?.OpeningSpan, frontMatter?.YamlSpan, asOf,
-            (id, severity, category, message, span) => Add(diagnostics, id, severity, category, message, file.Path, analysis, span), isVersion03) : null;
+            (id, severity, category, message, span) => Add(diagnostics, id, severity, category, message, file.Path, header, span), isVersion03) : null;
+        var options = CitationOptions;
+        if (hasCitations && metadata?.SourcesById is { Count: > 0 } sources)
+            options = new(profileId: MarkdownProfile.Documentation)
+            {
+                ExternalFootnoteLabels = sources.Where(pair => pair.Value is not null && !string.IsNullOrWhiteSpace(pair.Key))
+                    .Select(pair => pair.Key).ToArray()
+            };
+        var syntax = hasCitations ? MarkdownParser.AnalyzeFootnotes(raw, "okf", file.Path, file.Sha256, options, token)
+            : MarkdownFootnoteDocument.FromAnalysis(header, token);
+        var analysis = syntax.Analysis;
         var document = new OkfDocument(file, raw, syntax, metadata, isVersion03);
-        var attributed = document.Citations.Where(c => c.Source is not null).Select(c => c.Reference.LabelSpan).ToHashSet();
         foreach (var diagnostic in analysis.Diagnostics.Where(diagnostic => diagnostic.Id != "LMD005" || yaml is null || yaml.Diagnostics.Count == 0))
         {
-            if (diagnostic.Id == "LMD031" && diagnostic.RawSpan is { } span && attributed.Contains(span))
-                continue;
             var category = diagnostic.Origin == "resource" || diagnostic.Id is "LMD002" or "LMD003" ? OkfDiagnosticCategory.ResourceLimit
                 : diagnostic.Origin == "frontmatter" ? OkfDiagnosticCategory.Structure : OkfDiagnosticCategory.Quality;
             Add(diagnostics, "OKF003", category == OkfDiagnosticCategory.Quality ? SiteDiagnosticSeverity.Warning : SiteDiagnosticSeverity.Error,

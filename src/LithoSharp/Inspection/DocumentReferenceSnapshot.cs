@@ -80,20 +80,25 @@ internal sealed partial class DocumentReferenceSnapshot
                 scopes.Add("The bounded editor reference input budget was exceeded: " + document.SourcePath);
                 continue;
             }
-            var header = MarkdownParser.ScanFrontMatter(document.Text, FrontMatterSplitter.HeaderOptions, cancellationToken);
-            if (header.Status != MarkdownParseStatus.Complete
-                || header.State is MarkdownFrontMatterScanState.Unterminated or MarkdownFrontMatterScanState.Unknown)
+            var syntax = document.Syntax;
+            var bodyStart = syntax?.Facts.BodySpan?.Start ?? 0;
+            if (syntax is null)
             {
-                scopes.Add("Unavailable frontmatter boundaries cannot establish editable body ranges: " + document.SourcePath);
-                continue;
+                var header = MarkdownParser.ScanFrontMatter(document.Text, FrontMatterSplitter.HeaderOptions, cancellationToken);
+                if (header.Status != MarkdownParseStatus.Complete
+                    || header.State is MarkdownFrontMatterScanState.Unterminated or MarkdownFrontMatterScanState.Unknown)
+                {
+                    scopes.Add("Unavailable frontmatter boundaries cannot establish editable body ranges: " + document.SourcePath);
+                    continue;
+                }
+                if (header.State == MarkdownFrontMatterScanState.Closed && header.BodySpan is null)
+                {
+                    scopes.Add("The header has no confirmed body range: " + document.SourcePath);
+                    continue;
+                }
+                bodyStart = header.BodySpan?.Start ?? 0;
+                syntax = ParseDocument(document, bodyStart, cancellationToken);
             }
-            if (header.State == MarkdownFrontMatterScanState.Closed && header.BodySpan is null)
-            {
-                scopes.Add("The header has no confirmed body range: " + document.SourcePath);
-                continue;
-            }
-            var bodyStart = header.BodySpan?.Start ?? 0;
-            var syntax = ParseDocument(document, bodyStart, cancellationToken);
             var count = syntax.Root?.DescendantsAndSelf(cancellationToken).Take(262145 - nodes).Count() ?? 0;
             if (nodes + count > 262144)
             {

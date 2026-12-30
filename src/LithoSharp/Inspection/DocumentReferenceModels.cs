@@ -11,6 +11,11 @@ internal enum DocumentReferenceState { Resolved, Ambiguous, Unresolved, Unavaila
 
 internal sealed class DocumentReferenceDocument
 {
+    internal DocumentReferenceDocument(string sourcePath, MarkdownSyntaxDocument syntax, long version, string projectPath)
+        : this(sourcePath, syntax.Facts.RawText, version, projectPath) => Syntax = syntax;
+
+    internal MarkdownSyntaxDocument? Syntax { get; }
+
     public DocumentReferenceDocument(string sourcePath, string text, long version, string? projectPath = null, bool isDynamic = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sourcePath);

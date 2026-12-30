@@ -152,11 +152,134 @@ public sealed class PublicationTransactionTests
     }
 
     [Test]
+    [Arguments(false, true)]
+    [Arguments(true, true)]
+    [Arguments(true, false)]
+    public async Task ALinkIntroducedDuringValidationCannotReplaceOrEscapeThePublishedTree(bool staging, bool reuse)
+    {
+        using var work = new TemporaryWorkspace();
+        using var outside = new TemporaryWorkspace();
+        var request = Setup(work);
+        await new SiteBuild().RunAsync(request, default);
+        var sentinel = Path.Combine(outside.Root, "private.txt");
+        File.WriteAllText(sentinel, "Private");
+        var link = Path.Combine(work.Root, "link");
+        await GeneratedSiteInspectorTests.CreateDirectoryLink(link, outside.Root);
+        using var publisher = new AtomicPublisher(work.Root, request.Output!, request.StateDir!, null);
+        var index = BuildCacheStore.Read(publisher.MetadataPath, SiteJson.Default.StageCacheIndex)!;
+        publisher.Inspect(index, true);
+        var files = reuse ? index.Outputs.ToDictionary(f => f.Path, f => publisher.Reuse(f.Path)!)
+            : new Dictionary<string, byte[]> { ["a.html"] = "Changed"u8.ToArray() };
+        void Inject()
+        {
+            var directory = staging ? Directory.GetDirectories(request.StateDir!, "staging-*").Single() : request.Output!;
+            Directory.Move(link, Path.Combine(directory, ".unexpected"));
+        }
+        try
+        {
+            await Assert.That(() => publisher.Publish("new", files, [], Inject, false, default))
+                .Throws<IOException>().WithMessageContaining("link");
+            await Assert.That(File.ReadAllText(sentinel)).IsEqualTo("Private");
+            await Assert.That(File.ReadAllText(Path.Combine(request.Output!, "a.html"))).Contains("Original");
+            await Assert.That(Directory.GetDirectories(request.StateDir!, "staging-*")).IsEmpty();
+        }
+        finally
+        {
+            if (!staging)
+                Directory.Delete(Path.Combine(request.Output!, ".unexpected"));
+        }
+    }
+
+    [Test]
+    public async Task AnIncompleteFirstPublicationCannotBecomeTheCurrentSite()
+    {
+        using var work = new TemporaryWorkspace();
+        var request = Setup(work);
+        using var publisher = new AtomicPublisher(work.Root, request.Output!, request.StateDir!, null);
+        var files = new Dictionary<string, byte[]> { ["a.html"] = "Page"u8.ToArray() };
+        void RemovePage()
+        {
+            var staging = Directory.GetDirectories(request.StateDir!, "staging-*").Single();
+            File.Delete(Path.Combine(staging, "a.html"));
+        }
+        await Assert.That(() => publisher.Publish("first", files, [], RemovePage, false, default))
+            .Throws<IOException>().WithMessageContaining("staged files");
+        await Assert.That(Directory.Exists(request.Output!)).IsFalse();
+    }
+
+    [Test]
+    public async Task ReplacingTheStateDirectoryAfterPreparationCannotRedirectPageWrites()
+    {
+        using var work = new TemporaryWorkspace();
+        using var outside = new TemporaryWorkspace();
+        var state = Path.Combine(work.Root, "state");
+        var root = Path.Combine(state, "pages", "key");
+        await Assert.That(BuildCacheStore.PreparePages(root)).IsTrue();
+        var target = Directory.CreateDirectory(Path.Combine(outside.Root, "pages", "key")).FullName;
+        var sentinel = Path.Combine(target, "00.pack");
+        File.WriteAllText(sentinel, "Private");
+        Directory.Move(state, Path.Combine(work.Root, "saved"));
+        await GeneratedSiteInspectorTests.CreateDirectoryLink(state, outside.Root);
+        try
+        {
+            await Assert.That(() => BuildCacheStore.WritePages(root, 0, [], new())).Throws<InvalidOperationException>();
+            await Assert.That(File.ReadAllText(sentinel)).IsEqualTo("Private");
+        }
+        finally
+        {
+            Directory.Delete(state);
+        }
+    }
+
+    [Test]
+    public async Task RedirectedPagePacksCannotReadOrWriteThroughADirectoryLink()
+    {
+        using var work = new TemporaryWorkspace();
+        using var outside = new TemporaryWorkspace();
+        var request = Setup(work);
+        await new SiteBuild().RunAsync(request, default);
+        var root = Directory.GetDirectories(Path.Combine(request.StateDir!, "pages")).Single();
+        var target = Path.Combine(outside.Root, "private");
+        Directory.Move(root, target);
+        var pack = Directory.GetFiles(target, "*.pack").Single();
+        var original = File.ReadAllBytes(pack);
+        await GeneratedSiteInspectorTests.CreateDirectoryLink(root, target);
+        try
+        {
+            File.AppendAllText(Source(work), "\n\nModified");
+            var error = await Assert.That(() => new SiteBuild().RunAsync(request, default)).Throws<Exception>();
+            await Assert.That(error!.GetBaseException().Message).Contains("reparse point");
+            await Assert.That(File.ReadAllBytes(pack).SequenceEqual(original)).IsTrue();
+            await Assert.That(File.ReadAllText(Path.Combine(request.Output!, "a.html"))).DoesNotContain("Modified");
+        }
+        finally
+        {
+            Directory.Delete(root);
+        }
+    }
+
+    [Test]
     public async Task ActiveMdxRequiresARenderer()
     {
         using var work = new TemporaryWorkspace();
         var site = new DocsSite { Pages = [new("a.mdx", "# Demo\n\n<Counter />")] };
         await Assert.That(() => site.BuildAsync(work.Root)).Throws<InvalidDataException>().WithMessageContaining("Configure the MDX renderer");
+    }
+
+    [Test, RunOn(OS.Linux)]
+    public async Task AFileLinkCannotSupplyTheCachedOutputStamp()
+    {
+        using var work = new TemporaryWorkspace();
+        var request = Setup(work);
+        await new SiteBuild().RunAsync(request, default);
+        using var publisher = new AtomicPublisher(work.Root, request.Output!, request.StateDir!, null);
+        var index = BuildCacheStore.Read(publisher.MetadataPath, SiteJson.Default.StageCacheIndex)!;
+        var target = Path.Combine(request.Output!, "a.html");
+        var saved = Path.Combine(work.Root, "saved.html");
+        File.Move(target, saved);
+        File.CreateSymbolicLink(target, saved);
+        await Assert.That(() => publisher.Inspect(index, verifyHashes: false))
+            .Throws<IOException>().WithMessageContaining("link");
     }
 
     [Test]
@@ -181,9 +304,8 @@ public sealed class PublicationTransactionTests
             await Assert.That(File.ReadAllBytes(Path.Combine(changed.Directory, name))
                 .SequenceEqual(File.ReadAllBytes(Path.Combine(clean.Directory, name)))).IsTrue();
 
-        var page = Directory.GetFiles(Path.Combine(request.StateDir!, "pages"),
-            AtomicPublisher.Hash(File.ReadAllBytes(second)) + ".json", SearchOption.AllDirectories).Single();
-        File.WriteAllText(page, "{");
+        foreach (var pack in Directory.GetFiles(Path.Combine(request.StateDir!, "pages"), "*.pack", SearchOption.AllDirectories))
+            File.WriteAllText(pack, "{");
         File.AppendAllText(Source(work), "\n\nAgain.");
         await Assert.That((await new SiteBuild().RunAsync(request, default)).ParsedPages).IsEqualTo(2);
         File.WriteAllText(Directory.GetFiles(request.StateDir!, "*.meta.json").Single(), "null");
@@ -192,6 +314,38 @@ public sealed class PublicationTransactionTests
         File.WriteAllText(Source(work), "# Moved");
         await Assert.That(() => new SiteBuild().RunAsync(request, default)).Throws<InvalidDataException>()
             .WithMessageContaining("b.md(3,9): LMD005");
+    }
+
+    [Test]
+    public async Task EditingOneSourceReplacesOnlyItsPackAndKeepsNeighboursCoherent()
+    {
+        using var work = new TemporaryWorkspace();
+        var request = Setup(work);
+        var body = string.Concat(Enumerable.Repeat("See [original](a.md#original). 日本語 & < > / \"text\".\n\n", 8));
+        var directory = Path.GetDirectoryName(Source(work))!;
+        for (var i = 0; i < 150; i++)
+            File.WriteAllText(Path.Combine(directory, $"p{i}.md"), $"# Page {i}\n\n{body}");
+        var initial = await new SiteBuild().RunAsync(request, default);
+        var packs = Directory.GetFiles(Path.Combine(request.StateDir!, "pages"), "*.pack", SearchOption.AllDirectories);
+        await Assert.That(packs.Length).IsGreaterThan(1);
+        await Assert.That(packs.Length).IsLessThan(initial.ParsedPages);
+        var saved = DateTime.UtcNow.AddDays(-1);
+        foreach (var path in packs)
+            File.SetLastWriteTimeUtc(path, saved);
+        var first = Path.Combine(directory, "p0.md");
+        File.AppendAllText(first, "Changed");
+        var updated = await new SiteBuild().RunAsync(request, default);
+        await Assert.That(updated.ParsedPages).IsEqualTo(1);
+        var replaced = packs.Single(path => File.GetLastWriteTimeUtc(path) > saved.AddHours(1));
+        File.WriteAllBytes(replaced, [1, 2, 3]);
+        File.AppendAllText(Source(work), "\n\nEdit");
+        var repaired = await new SiteBuild().RunAsync(request, default);
+        await Assert.That(repaired.ParsedPages).IsGreaterThan(1);
+        await Assert.That(repaired.ParsedPages).IsLessThan(initial.ParsedPages);
+        File.AppendAllText(Source(work), "\n\nMore");
+        var next = await new SiteBuild().RunAsync(request, default);
+        await Assert.That(next.ParsedPages).IsEqualTo(1);
+        await Assert.That(File.ReadAllText(Path.Combine(next.Directory, "llms-full.txt"))).Contains("Changed");
     }
 
     [Test]

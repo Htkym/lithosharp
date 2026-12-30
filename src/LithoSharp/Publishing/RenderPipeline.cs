@@ -16,7 +16,7 @@ internal sealed class RenderPipeline(DocsSite site, RouteGraph routes, IReadOnly
     private readonly bool japanese = site.Site.Language.StartsWith("ja", StringComparison.OrdinalIgnoreCase);
     internal Sidebar Sidebar { get; } = new(site, routes.Entries);
 
-    internal Article Render(GuidePage page)
+    internal Article Render(GuidePage page, StringBuilder writer)
     {
         var warnings = page.Headings.Where(h => h.Value.Level == 1 && !ReferenceEquals(h.Key, page.Blocks.FirstOrDefault()))
             .Select(h => $"{page.Position(h.Key.Span.Start)}: LMD101 Use a level-two heading inside the article.")
@@ -24,7 +24,7 @@ internal sealed class RenderPipeline(DocsSite site, RouteGraph routes, IReadOnly
                 .Select(d => $"{page.Position(d.RawSpan!.Value.Start)}: {d.Id} {d.Message}")).ToArray();
         var strip = page.MainId is not null && (site.StripLeadingH1 && site.Template.DeduplicateLeadingH1 || page.Headings[(MarkdownHeadingNode)page.Blocks[0]].Text == page.Title);
         var top = strip ? page.MainId! : "page-title";
-        var writer = new StringBuilder();
+        writer.Clear();
         var facts = new ArticleFacts(page, routes);
         new HtmlNode("h1", page.Title).With(("id", top)).Write(writer, facts);
         foreach (var alias in page.Aliases.Concat(page.AliasesFor(top)).Select(a => a.TrimStart('#')).Where(a => a != top).Distinct(StringComparer.Ordinal))
@@ -39,7 +39,7 @@ internal sealed class RenderPipeline(DocsSite site, RouteGraph routes, IReadOnly
         return new(page, writer.ToString(), facts, warnings);
     }
 
-    internal byte[] Document(Article article, IEnumerable<NavigationEntry> guides)
+    internal byte[] Document(Article article, IEnumerable<NavigationEntry> guides, ArrayBufferWriter<byte> output)
     {
         var page = article.Source;
         var facts = article.Facts;
@@ -55,11 +55,11 @@ internal sealed class RenderPipeline(DocsSite site, RouteGraph routes, IReadOnly
         var toc = facts.Toc.Count == 0 ? "" : Element("nav", facts.Toc.Select(h =>
             new HtmlNode("a", h.Text).With(("href", "#" + h.Id), ("class", "level-" + h.Level))).ToArray())
             .With(("class", "docs-toc"), ("aria-label", localized ? "目次" : "On this page")).ToHtml();
-        var body = content?.Append(pager).ToString() ?? article.Body + pager;
-        return Layout(path, page.Title, page.Description, body, toc, language, routes[page].RelativeOutputPath);
+        var afterBody = content?.Append(pager).ToString() ?? pager;
+        return Layout(output, path, page.Title, page.Description, article.Body, afterBody, toc, language, routes[page].RelativeOutputPath);
 
         void Related(string label, IEnumerable<(string Url, string Text)> items) =>
-            (content ??= new StringBuilder(article.Body)).Append(Element("aside", [new("strong", label), .. items.Select(i => new HtmlNode("a", i.Text)
+            (content ??= new StringBuilder()).Append(Element("aside", [new("strong", label), .. items.Select(i => new HtmlNode("a", i.Text)
                 .With(("href", i.Url), ("class", "badge")))]).With(("class", "related")).ToHtml());
     }
 
@@ -86,7 +86,7 @@ internal sealed class RenderPipeline(DocsSite site, RouteGraph routes, IReadOnly
                 body.Append(Element("section", routes.Entries.Select(e => new HtmlNode("a", e.Title)
                     .With(("href", e.Url))).ToArray()).With(("class", "topics")).ToHtml());
         }
-        return Layout(name == "index.html" ? root : root + name, title, site.Site.Description, body.ToString(), "");
+        return Layout(new(), name == "index.html" ? root : root + name, title, site.Site.Description, body.ToString(), afterBody: "", toc: "");
     }
 
     private string Search(bool header, bool japanese)
@@ -100,7 +100,8 @@ internal sealed class RenderPipeline(DocsSite site, RouteGraph routes, IReadOnly
                 ("action", root + "search.html"), ("data-index", root + "search-index.json")).ToHtml();
     }
 
-    private byte[] Layout(string url, string title, string description, string body, string toc, string? language = null, string? article = null)
+    private byte[] Layout(ArrayBufferWriter<byte> output, string url, string title, string description,
+        string body, string afterBody, string toc, string? language = null, string? article = null)
     {
         language ??= site.Site.Language;
         var home = root;
@@ -124,8 +125,7 @@ internal sealed class RenderPipeline(DocsSite site, RouteGraph routes, IReadOnly
         var japanese = language.StartsWith("ja", StringComparison.OrdinalIgnoreCase);
         var search = url == root + "search.html" ? "" : site.Template.EnableHeaderSearch ? Search(true, japanese)
             : new HtmlNode("a", japanese ? "検索" : "Search").With(("href", root + "search.html")).ToHtml();
-        var output = new ArrayBufferWriter<byte>(Encoding.UTF8.GetByteCount(body) + Encoding.UTF8.GetByteCount(nav)
-            + Encoding.UTF8.GetByteCount(toc) + 2048);
+        output.ResetWrittenCount();
         void Write(string value) => Encoding.UTF8.GetBytes(value, output);
         void WriteLine(string value)
         {
@@ -161,6 +161,7 @@ internal sealed class RenderPipeline(DocsSite site, RouteGraph routes, IReadOnly
         Write(nav);
         Write("""<article class="docs-content" id="docs-main">""");
         Write(body);
+        Write(afterBody);
         Write("</article>");
         Write(toc);
         WriteLine("</main>");

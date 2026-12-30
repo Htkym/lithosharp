@@ -116,6 +116,42 @@ public sealed class PreviewBuildTests
     }
 
     [Test]
+    public async Task OpenApiPreviewReusesUntouchedPagesAndRefreshesGuideLinksAndRoutes()
+    {
+        using var work = new TemporaryWorkspace();
+        var request = Create(work, out var guide);
+        const string config = """{"api":{"openapi":["api.json"]}}""";
+        File.WriteAllText(request.Project, config);
+        var api = Path.Combine(work.Root, "api.json");
+        const string spec = """
+            {"openapi":"3.1.0","paths":{"/items":{"get":{"summary":"List items","description":"Original",
+            "responses":{"200":{"description":"OK"}}}}}}
+            """;
+        File.WriteAllText(api, spec);
+        var build = new SiteBuild(preview: true);
+        var initial = await build.RunAsync(request, default);
+        var operation = initial.Files.Single(f => f.StartsWith("api/", StringComparison.Ordinal) && f.EndsWith(".html", StringComparison.Ordinal));
+        File.AppendAllText(guide, "\n\nAn unrelated edit.");
+        var edit = await build.RunAsync(request, default);
+        await Assert.That(edit.Preview![operation]).IsSameReferenceAs(initial.Preview![operation]);
+        await Assert.That(edit.Preview["b.html"]).IsSameReferenceAs(initial.Preview["b.html"]);
+        File.WriteAllText(guide, "---\nsharpdeps:\n  symbols: [\"O:GET /items\"]\n---\n# Start");
+        var linked = await build.RunAsync(request, default);
+        await Assert.That(Encoding.UTF8.GetString(linked.Preview![operation])).Contains("Conceptual Guides");
+        File.WriteAllText(guide, "# Start");
+        var unlinked = await build.RunAsync(request, default);
+        await Assert.That(Encoding.UTF8.GetString(unlinked.Preview![operation])).DoesNotContain("Conceptual Guides");
+        File.WriteAllText(api, spec.Replace("Original", "Changed", StringComparison.Ordinal));
+        var changed = await build.RunAsync(request, default);
+        await Assert.That(Encoding.UTF8.GetString(changed.Preview![operation])).Contains("Changed");
+        await Assert.That(Encoding.UTF8.GetString(initial.Preview[operation])).Contains("Original");
+        File.WriteAllText(request.Project, """{"routePrefix":"v2","api":{"openapi":["api.json"]}}""");
+        var moved = await build.RunAsync(request, default);
+        await Assert.That(moved.Preview!.ContainsKey(operation)).IsFalse();
+        await Assert.That(Encoding.UTF8.GetString(moved.Preview["v2/" + operation])).Contains("Changed");
+    }
+
+    [Test]
     public async Task CssPublicAndConfigEditsReuseAllMarkdownAndKeepLastSnapshotImmutable()
     {
         using var work = new TemporaryWorkspace();

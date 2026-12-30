@@ -1,3 +1,5 @@
+using System.IO.Enumeration;
+using System.Runtime.ExceptionServices;
 using System.Security.Cryptography;
 using System.Runtime.InteropServices;
 using System.Text.Json;
@@ -21,7 +23,8 @@ internal sealed class AtomicPublisher : IDisposable
     private readonly string previousDeploy;
     private readonly FileStream lease;
     private readonly BuildState? previous;
-    private Dictionary<string, FileStamp>? reusable;
+    private readonly Dictionary<string, int>? inventory;
+    private FileStamp?[]? reusable;
     private bool verifyLinkedFiles;
     internal string MetadataPath => Path.ChangeExtension(manifest, ".meta.json");
     internal FileStamp[] Outputs { get; private set; } = [];
@@ -53,6 +56,12 @@ internal sealed class AtomicPublisher : IDisposable
         {
             GeneratedSiteInspector.EnsureSafeAncestors(manifest);
             previous = Recover(File.Exists(manifest) ? ReadState(manifest) : null);
+            if (previous is not null)
+            {
+                inventory = new(previous.Files.Length, StringComparer.Ordinal);
+                for (var i = 0; i < previous.Files.Length; i++)
+                    inventory.Add(previous.Files[i].Path, i);
+            }
             if (this.deploy is not null && File.Exists(this.deploy)
                 && (previous is null || !File.ReadAllBytes(this.deploy).AsSpan().SequenceEqual(Deployment(previous.Files))))
                 throw new IOException($"Refusing to replace unrelated deploy manifest '{this.deploy}'.");
@@ -137,24 +146,77 @@ internal sealed class AtomicPublisher : IDisposable
         _ => "application/octet-stream"
     };
 
-    internal static IEnumerable<FileInfo> Files(string root)
-    {
-        var pending = new Stack<DirectoryInfo>();
-        pending.Push(new DirectoryInfo(root));
-        while (pending.TryPop(out var dir))
+    internal static IEnumerable<FileInfo> Files(string root) =>
+        Enumerate(root, static (ref FileSystemEntry item) =>
         {
-            foreach (var item in dir.EnumerateFileSystemInfos())
+            Validate(ref item);
+            return (FileInfo)item.ToFileSystemInfo();
+        });
+
+    private static FileSystemEnumerable<T> Enumerate<T>(string root, FileSystemEnumerable<T>.FindTransform transform) =>
+        new(root, transform, new EnumerationOptions
+        {
+            RecurseSubdirectories = true,
+            IgnoreInaccessible = false,
+            AttributesToSkip = 0
+        })
+        {
+            ShouldRecursePredicate = static (ref FileSystemEntry item) =>
             {
-                if ((item.Attributes & FileAttributes.ReparsePoint) != 0)
-                    throw new IOException($"Refusing to follow link '{item.FullName}'.");
-                if (!OperatingSystem.IsWindows() && item.Name.Contains('\\'))
-                    throw new IOException($"Invalid backslash in '{item.FullName}'.");
-                GeneratedSiteInspector.EnsureEntryType(item.FullName, item is DirectoryInfo);
-                if (item is DirectoryInfo child)
-                    pending.Push(child);
-                else
-                    yield return (FileInfo)item;
+                Validate(ref item);
+                return true;
+            },
+            ShouldIncludePredicate = static (ref FileSystemEntry item) => !item.IsDirectory
+        };
+
+    private static (long Size, long Ticks)? Validate(ref FileSystemEntry item, bool captureStamp = false)
+    {
+        if ((!OperatingSystem.IsLinux() || !captureStamp) && (item.Attributes & FileAttributes.ReparsePoint) != 0)
+            throw new IOException($"Refusing to follow link '{item.ToFullPath()}'.");
+        if (!OperatingSystem.IsWindows())
+        {
+            if (item.FileName.Contains('\\'))
+                throw new IOException($"Invalid backslash in '{item.ToFullPath()}'.");
+            return GeneratedSiteInspector.EnsureEntryType(item.ToFullPath(), item.IsDirectory, captureStamp);
+        }
+        return null;
+    }
+
+    private readonly record struct OutputFile(string Name, long Size, long Ticks);
+
+    private static OutputFile OutputEntry(ref FileSystemEntry item)
+    {
+        var stamp = Validate(ref item, captureStamp: OperatingSystem.IsLinux());
+        var folder = item.Directory[item.RootDirectory.Length..].TrimStart(Path.DirectorySeparatorChar);
+        var name = folder.IsEmpty ? item.FileName.ToString() : string.Concat(folder, "/", item.FileName).Replace('\\', '/');
+        return new(name, stamp?.Size ?? item.Length, stamp?.Ticks ?? item.LastWriteTimeUtc.UtcTicks);
+    }
+
+    private int OwnedIndex(string directory, string name) =>
+        inventory is not null && inventory.TryGetValue(name, out var index) ? index
+            : throw new IOException($"Refusing to replace unmanaged output '{Path.Combine(directory, name)}'. Choose an empty output directory.");
+
+    private static void VisitFiles(string directory, bool parallel, Action<OutputFile> visit, CancellationToken token = default)
+        => Visit(Enumerate(directory, OutputEntry), parallel, visit, token);
+
+    private static void Visit<T>(IEnumerable<T> files, bool parallel, Action<T> visit, CancellationToken token)
+    {
+        if (!parallel)
+        {
+            foreach (var file in files)
+            {
+                token.ThrowIfCancellationRequested();
+                visit(file);
             }
+            return;
+        }
+        try
+        {
+            Parallel.ForEach(files, new ParallelOptions { CancellationToken = token }, visit);
+        }
+        catch (AggregateException errors) when (errors.InnerExceptions.All(error => error is IOException or UnauthorizedAccessException))
+        {
+            ExceptionDispatchInfo.Throw(errors.InnerExceptions[0]);
         }
     }
 
@@ -162,30 +224,35 @@ internal sealed class AtomicPublisher : IDisposable
     {
         if (previous is null || index.Fingerprint != previous.Fingerprint || !Directory.Exists(output))
             return;
-        var expected = previous.Files.ToDictionary(f => f.Path, StringComparer.Ordinal);
-        var old = index.Outputs.ToDictionary(f => f.Path, StringComparer.Ordinal);
-        var verified = new Dictionary<string, FileStamp>(StringComparer.Ordinal);
-        foreach (var file in Files(output))
+        var old = new FileStamp?[previous.Files.Length];
+        foreach (var stamp in index.Outputs)
+            if (inventory!.TryGetValue(stamp.Path, out var i))
+                old[i] = stamp;
+        var verified = new FileStamp?[old.Length];
+        VisitFiles(output, verifyHashes, file =>
         {
-            var name = Path.GetRelativePath(output, file.FullName).Replace('\\', '/');
-            if (!expected.TryGetValue(name, out var entry))
-                throw new IOException($"Refusing to replace unmanaged output '{file.FullName}'. Choose an empty output directory.");
-            if (entry.Size == file.Length && old.TryGetValue(name, out var stamp) && stamp.Sha256 == entry.Sha256
-                && (!verifyHashes && stamp.Matches(file) || BuildInputFingerprint.FromFile(file.FullName) == entry.Sha256))
-                verified.Add(name, stamp with { LastWriteUtcTicks = file.LastWriteTimeUtc.Ticks });
-        }
+            var i = OwnedIndex(output, file.Name);
+            var entry = previous.Files[i];
+            if (entry.Size == file.Size && old[i] is { } stamp && stamp.Size == file.Size && stamp.Sha256 == entry.Sha256
+                && (!verifyHashes && stamp.LastWriteUtcTicks == file.Ticks
+                    || BuildInputFingerprint.FromFile(Path.Combine(output, file.Name)) == entry.Sha256))
+                verified[i] = stamp.LastWriteUtcTicks == file.Ticks ? stamp : stamp with { LastWriteUtcTicks = file.Ticks };
+        });
         reusable = verified;
         verifyLinkedFiles = verifyHashes;
     }
 
     private readonly byte[] linkOnly = new byte[0];
 
+    private FileStamp? Reusable(string name) =>
+        reusable is not null && inventory!.TryGetValue(name, out var index) ? reusable[index] : null;
+
     internal byte[]? Reuse(string name, string? hash = null) =>
-        reusable?.GetValueOrDefault(name) is { } entry && (hash is null || entry.Sha256 == hash) ? linkOnly : null;
+        Reusable(name) is { } entry && (hash is null || entry.Sha256 == hash) ? linkOnly : null;
 
     internal BuildState? Check(string fingerprint)
     {
-        if (previous is null || previous.Fingerprint != fingerprint || reusable?.Count != previous.Files.Length)
+        if (previous is null || previous.Fingerprint != fingerprint || reusable is null || Array.IndexOf(reusable, null) >= 0)
             return null;
         if (deploy is not null && !File.Exists(deploy))
         {
@@ -206,12 +273,11 @@ internal sealed class AtomicPublisher : IDisposable
     {
         var expected = saved.Files.ToDictionary(f => f.Path, StringComparer.Ordinal);
         var candidates = new List<(string Path, string Hash)>(expected.Count);
-        foreach (var file in Files(output))
+        foreach (var file in Enumerate(output, OutputEntry))
         {
-            var name = Path.GetRelativePath(output, file.FullName).Replace('\\', '/');
-            if (!expected.TryGetValue(name, out var entry) || file.Length != entry.Size)
+            if (!expected.TryGetValue(file.Name, out var entry) || file.Size != entry.Size)
                 return false;
-            candidates.Add((file.FullName, entry.Sha256));
+            candidates.Add((Path.Combine(output, file.Name), entry.Sha256));
         }
         if (candidates.Count != expected.Count)
             return false;
@@ -222,27 +288,25 @@ internal sealed class AtomicPublisher : IDisposable
         }).IsCompleted;
     }
 
-    private void CheckOwnership(string directory, Dictionary<string, byte[]> replacing, HashSet<string> linked)
+    private void CheckOwnership(string directory, Dictionary<string, byte[]> replacing, bool[] linked, CancellationToken token)
     {
-        var expected = previous?.Files.ToDictionary(entry => entry.Path, StringComparer.Ordinal);
-        foreach (var file in Files(directory))
+        VisitFiles(directory, verifyLinkedFiles || replacing.Count < inventory?.Count, file =>
         {
-            var name = Path.GetRelativePath(directory, file.FullName).Replace('\\', '/');
-            if (expected is null || !expected.TryGetValue(name, out var saved))
-                throw new IOException($"Refusing to replace unmanaged output '{file.FullName}'. Choose an empty output directory.");
-            if (linked.Contains(name))
-                VerifyLink(name, file);
-            if (!replacing.ContainsKey(name) && (file.Length != saved.Size || BuildInputFingerprint.FromFile(file.FullName) != saved.Sha256))
-                throw new IOException($"Refusing to delete modified file '{name}'.");
-        }
+            var i = OwnedIndex(directory, file.Name);
+            var saved = previous!.Files[i];
+            if (linked[i])
+                VerifyLink(directory, file, reusable![i]!);
+            else if (!replacing.ContainsKey(file.Name) && (file.Size != saved.Size
+                || BuildInputFingerprint.FromFile(Path.Combine(directory, file.Name)) != saved.Sha256))
+                throw new IOException($"Refusing to delete modified file '{file.Name}'.");
+        }, token);
     }
 
-    private void VerifyLink(string name, FileInfo file)
+    private void VerifyLink(string directory, OutputFile file, FileStamp stamp)
     {
-        var stamp = reusable![name];
-        if (!file.Exists || (file.Attributes & FileAttributes.ReparsePoint) != 0 || !stamp.Matches(file)
-            || verifyLinkedFiles && BuildInputFingerprint.FromFile(file.FullName) != stamp.Sha256)
-            throw new IOException($"Linked output changed during publication: '{name}'.");
+        if (file.Size != stamp.Size || file.Ticks != stamp.LastWriteUtcTicks
+            || verifyLinkedFiles && BuildInputFingerprint.FromFile(Path.Combine(directory, file.Name)) != stamp.Sha256)
+            throw new IOException($"Linked output changed during publication: '{file.Name}'.");
     }
 
     internal void Publish(string fingerprint, Dictionary<string, byte[]> artifacts, string[] warnings,
@@ -265,14 +329,14 @@ internal sealed class AtomicPublisher : IDisposable
                     Directory.CreateDirectory(Path.Combine(staging, parent));
             }
             var entries = new DeployFile[paths.Length];
-            var links = new bool[paths.Length];
+            var linked = new bool[inventory?.Count ?? 0];
             var outputs = new FileStamp[paths.Length];
             Parallel.For(0, paths.Length, new ParallelOptions { CancellationToken = token }, i =>
             {
                 var name = paths[i];
                 var bytes = artifacts[name];
                 var target = Path.Combine(staging, name);
-                var previousFile = reusable?.GetValueOrDefault(name);
+                var previousFile = Reusable(name);
                 var retained = ReferenceEquals(bytes, linkOnly);
                 var hash = retained ? previousFile!.Sha256 : Hash(bytes);
                 if (previousFile is not null && previousFile.Sha256 == hash)
@@ -282,7 +346,7 @@ internal sealed class AtomicPublisher : IDisposable
                     {
                         entries[i] = new(name, previousFile.Size, Mime(name), hash);
                         outputs[i] = previousFile;
-                        links[i] = true;
+                        linked[inventory![name]] = true;
                         return;
                     }
                     if (retained)
@@ -297,7 +361,6 @@ internal sealed class AtomicPublisher : IDisposable
                 entries[i] = new(name, bytes.Length, Mime(name), hash);
                 outputs[i] = new(name, bytes.Length, File.GetLastWriteTimeUtc(target).Ticks, hash);
             });
-            var linked = paths.Where((_, i) => links[i]).ToHashSet(StringComparer.Ordinal);
             Outputs = outputs;
             validate();
             token.ThrowIfCancellationRequested();
@@ -308,7 +371,7 @@ internal sealed class AtomicPublisher : IDisposable
             Directory.CreateDirectory(Path.GetDirectoryName(output)!);
             GeneratedSiteInspector.EnsureSafeAncestors(output);
             if (Directory.Exists(output))
-                CheckOwnership(output, artifacts, linked);
+                CheckOwnership(output, artifacts, linked, token);
             if (deploy is not null)
             {
                 PrepareDeploy(entries);
@@ -329,15 +392,38 @@ internal sealed class AtomicPublisher : IDisposable
                 throw;
             }
             if (Directory.Exists(backup))
-                Directory.Delete(backup, true);
+            {
+                if (OperatingSystem.IsWindows())
+                    DeleteTree(new DirectoryInfo(backup), parallel: true);
+                else
+                    Directory.Delete(backup, true);
+            }
         }
         finally
         {
             if (Directory.Exists(staging))
-                Directory.Delete(staging, true);
+                DeleteTree(new DirectoryInfo(staging));
             if (prepared)
                 File.Delete(pendingDeploy);
             File.Delete(temp);
+        }
+    }
+
+    private static void DeleteTree(DirectoryInfo directory, bool parallel = false)
+    {
+        if ((directory.Attributes & FileAttributes.ReparsePoint) == 0)
+        {
+            GeneratedSiteInspector.EnsureSafeAncestors(directory.FullName);
+            Visit(directory.EnumerateFileSystemInfos(), parallel, Delete, CancellationToken.None);
+        }
+        directory.Delete();
+
+        static void Delete(FileSystemInfo item)
+        {
+            if (item is DirectoryInfo child)
+                DeleteTree(child);
+            else
+                item.Delete();
         }
     }
 
@@ -371,20 +457,39 @@ internal sealed class AtomicPublisher : IDisposable
         }
     }
 
-    private void Commit(Dictionary<string, byte[]> artifacts, string staging, HashSet<string> linked, CancellationToken token)
+    private void Commit(Dictionary<string, byte[]> artifacts, string staging, bool[] linked, CancellationToken token)
     {
         if (Directory.Exists(output))
         {
             MoveDirectory(output, backup, token);
-            CheckOwnership(backup, artifacts, linked);
+            GeneratedSiteInspector.EnsureSafeAncestors(backup);
+            CheckOwnership(backup, artifacts, linked, token);
         }
-        foreach (var name in linked)
+        GeneratedSiteInspector.EnsureSafeAncestors(staging);
+        var remaining = artifacts.Count;
+        VisitFiles(staging, linked.Contains(true), file =>
         {
-            token.ThrowIfCancellationRequested();
-            var staged = new FileInfo(Path.Combine(staging, name));
-            GeneratedSiteInspector.EnsureEntryType(staged.FullName, false);
-            VerifyLink(name, staged);
-        }
+            if (!artifacts.ContainsKey(file.Name))
+                throw new IOException($"Unexpected staged output '{file.Name}'.");
+            Interlocked.Decrement(ref remaining);
+            if (inventory is not null && inventory.TryGetValue(file.Name, out var i) && linked[i])
+            {
+                if (OperatingSystem.IsWindows())
+                {
+                    var staged = new FileInfo(Path.Combine(staging, file.Name));
+                    if (!staged.Exists || (staged.Attributes & FileAttributes.ReparsePoint) != 0)
+                        throw new IOException($"Linked output changed during publication: '{file.Name}'.");
+                    file = new(file.Name, staged.Length, staged.LastWriteTimeUtc.Ticks);
+                }
+                VerifyLink(staging, file, reusable![i]!);
+                linked[i] = false;
+            }
+        }, token);
+        var missing = Array.IndexOf(linked, true);
+        if (missing >= 0)
+            throw new IOException($"Linked output changed during publication: '{previous!.Files[missing].Path}'.");
+        if (remaining != 0)
+            throw new IOException("The set of staged files changed during publication.");
         MoveDirectory(staging, output, token);
         var emitted = false;
         var replaced = false;

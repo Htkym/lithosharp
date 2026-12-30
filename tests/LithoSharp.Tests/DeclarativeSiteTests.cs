@@ -45,7 +45,8 @@ public sealed class DeclarativeSiteTests
         File.WriteAllText(api, """
             {"openapi":"3.1.0","paths":{"/items":{"get":{"summary":"List items","description":"Get <items>",
             "parameters":[{"name":"limit","in":"query","schema":{"type":"integer"}}],
-            "responses":{"200":{"description":"OK"}}}}},"components":{"schemas":{"Item":{"type":"object","properties":{"name":{"type":"string"}}}}}}
+            "responses":{"200":{"description":"OK","content":{"application/json":{"schema":{"$ref":"#/components/schemas/Item"}}}}}}}},
+            "components":{"schemas":{"Item":{"type":"object","properties":{"name":{"type":"string"}}}}}}
             """);
         File.WriteAllText(Path.Combine(content.FullName, "guide.md"),
             "---\nsharpdeps:\n  symbols: [\"O:GET /items\"]\n---\n# Getting started\n\nSee " + (char)96 + "S:Item" + (char)96 + ".");
@@ -80,7 +81,11 @@ public sealed class DeclarativeSiteTests
             await Assert.That(terms.TryGetProperty(term, out _)).IsTrue();
         var mirror = Path.Combine(result.Directory, operation.GetProperty("mirror").GetString()!);
         await Assert.That(File.ReadAllText(mirror)).Contains("limit");
+        var schema = definitions.Single(row => row.GetProperty("apiSymbols").TryGetProperty("S:Item", out _));
+        var target = schema.GetProperty("publicUrl").GetString()!;
+        await Assert.That(File.ReadAllText(mirror)).Contains("](" + target + ")");
         var published = Path.ChangeExtension(mirror, ".html");
+        await Assert.That(File.ReadAllText(published)).Contains("href=\"" + new Uri(target).AbsolutePath + "\"><code>#/components/schemas/Item");
         await Assert.That(File.ReadAllText(published)).Contains("Conceptual Guides");
         File.WriteAllText(api, File.ReadAllText(api).Replace("List items", "List inventory", StringComparison.Ordinal));
         await Assert.That((await new SiteBuild().RunAsync(request, default)).Cached).IsFalse();

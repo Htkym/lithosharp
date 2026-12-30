@@ -1,4 +1,5 @@
 using LithoSharp.Documentation;
+using System.Buffers;
 using System.Diagnostics;
 using System.Reflection;
 using System.Text;
@@ -25,6 +26,8 @@ internal sealed class SiteBuild
     private FileStamp[] previewDependencies = [];
     private FileStamp[] previewIncludes = [];
     private string? previewApi;
+    private string? previewOpenApiStamp;
+    private GuidePage[] previewOpenApiPages = [];
     private readonly Dictionary<string, (string Hash, GuidePage? Page)> parsed = new(StringComparer.Ordinal);
     private Dictionary<string, Article> rendered = new(StringComparer.Ordinal);
     private string? configurationHash;
@@ -230,14 +233,12 @@ internal sealed class SiteBuild
             CompilerVersion, content, output, site.BaseUri.AbsoluteUri, site.UrlStyle, site.RoutePrefix,
             site.RewriteRelativeMarkdownLinks.ToString(), (site.StripLeadingH1 && site.Template.DeduplicateLeadingH1).ToString(),
             openApiStamp, apiStamp, bundleStamp, site.Okf.ToString(), string.Join('\0', site.Api.Projects))));
-        var pageRoot = PageRoot();
-        var duplicates = persist ? sources.CountBy(key => hashes[key]).Where(pair => pair.Value > 1)
-            .Select(pair => pair.Key).ToHashSet(StringComparer.Ordinal) : null;
-        string SnapshotPath(string key)
-        {
-            var hash = hashes[key];
-            return Path.Combine(pageRoot, (duplicates!.Contains(hash) ? BuildCacheStore.Key(key + hash) : hash) + ".json");
-        }
+        const int packCount = 128;
+        var shards = persist && cacheable ? Enumerable.Range(0, sources.Length)
+            .Where(i => !sources[i].EndsWith(".mdx", StringComparison.OrdinalIgnoreCase))
+            .GroupBy(i => SearchSession.Bucket(sources[i], packCount)).ToArray() : [];
+        var pagePacks = shards.Length == 0 ? [] : new string?[packCount];
+        var pageRoot = shards.Length == 0 ? null : PageRoot();
         _ = TimeZoneInfo.FindSystemTimeZoneById(site.Site.TimeZone);
         var pages = new GuidePage?[sources.Length];
         var reused = 0;
@@ -249,7 +250,31 @@ internal sealed class SiteBuild
         else
             LoadPages();
 
-        void LoadPages() => Parallel.For(0, sources.Length, parallel, i =>
+        void LoadPages()
+        {
+            if (pageRoot is not null && prior is { Fingerprint.Length: > 0, PagePacks.Length: packCount }
+                && prior.OpenApiStamp == openApiStamp && apiCurrent)
+                Parallel.ForEach(shards, parallel, shard =>
+                {
+                    if (prior.PagePacks[shard.Key] is not { } hash
+                        || BuildCacheStore.ReadPages(pageRoot, shard.Key, hash) is not { } entries)
+                        return;
+                    var cursor = 0;
+                    foreach (var i in shard)
+                    {
+                        var path = sources[i].AsSpan(2);
+                        while (cursor < entries.Length && path.CompareTo(entries[cursor].Path, StringComparison.Ordinal) > 0)
+                            cursor++;
+                        if (cursor < entries.Length && path.SequenceEqual(entries[cursor].Path))
+                            restored[i] = entries[cursor++];
+                    }
+                    if (entries.Length == shard.Count())
+                        pagePacks[shard.Key] = hash;
+                });
+            Parallel.For(0, sources.Length, parallel, LoadPage);
+        }
+
+        void LoadPage(int i)
         {
             var key = sources[i];
             var definition = definitions.GetValueOrDefault(key[2..]);
@@ -263,20 +288,18 @@ internal sealed class SiteBuild
                 Interlocked.Increment(ref reused);
                 return;
             }
-            if (prior is { Fingerprint.Length: > 0 } && prior.OpenApiStamp == openApiStamp && cacheable && apiCurrent
-                && !key.EndsWith(".mdx", StringComparison.OrdinalIgnoreCase)
+            if (restored[i] is { } cached
                 && (definition is not null || savedInputs?.GetValueOrDefault(key)?.Sha256 == hashes[key])
-                && BuildCacheStore.Read(SnapshotPath(key), BuildCacheStore.Json.CachedArticle) is { } cached && cached.Path == key[2..]
                 && (cached.Includes is null || IncludesCurrent(cached.Includes)))
             {
-                restored[i] = cached;
                 pages[i] = cached.Page();
                 Interlocked.Increment(ref reused);
                 return;
             }
+            restored[i] = null;
             var text = Strict.GetString(Bytes(key));
             pages[i] = ContentLoader.Load(key[2..], text, token, definition: definition);
-        });
+        }
         if (preview)
         {
             parsed.Clear();
@@ -315,12 +338,17 @@ internal sealed class SiteBuild
         }
         if (!cacheable)
             stamp = "";
-        foreach (var path in site.Api.OpenApi)
+        var reuseOpenApi = preview && cacheable && snapshot is not null && configurationHash == configHash
+            && previewOpenApiStamp == openApiStamp;
+        var firstOpenApi = active.Count;
+        if (reuseOpenApi)
+            active.AddRange(previewOpenApiPages);
+        foreach (var path in reuseOpenApi ? [] : site.Api.OpenApi)
         {
             try
             {
                 foreach (var member in OpenApiReferenceReader.Read(Bytes("api/" + path), includeSchemas: true))
-                    active.Add(OpenApiPage.Create(member));
+                    active.Add(OpenApiPage.Create(member, site));
             }
             catch (Exception error) when (error is ArgumentException or JsonException or InvalidOperationException or System.Xml.XmlException)
             {
@@ -379,14 +407,15 @@ internal sealed class SiteBuild
             }
         }
         var pipeline = new RenderPipeline(site, routes, excerpts);
-        var reuse = preview && !compiled && site.Api.OpenApi.Length == 0 && cacheable && configurationHash == configHash && lastStructure == structure;
+        var reuse = reuseOpenApi && !compiled && lastStructure == structure;
         var articles = new Article[active.Count];
-        Parallel.For(0, active.Count, parallel, i =>
+        Parallel.For(0, active.Count, parallel, static () => new StringBuilder(), (i, _, writer) =>
         {
             var page = active[i];
             articles[i] = reuse && rendered.TryGetValue(page.Path, out var old) && ReferenceEquals(old.Source, page)
-                ? old : cachedArticles.TryGetValue(page.Path, out var cached) ? cached.Restore(page, routes) : pipeline.Render(page);
-        });
+                ? old : cachedArticles.TryGetValue(page.Path, out var cached) ? cached.Restore(page, routes) : pipeline.Render(page, writer);
+            return writer;
+        }, static _ => { });
         var files = RenderPipeline.BaseAssets();
         if (pipeline.Sidebar is { Path: { } navigation, Data: { } navigationBytes })
             files.Add(navigation, navigationBytes);
@@ -405,6 +434,12 @@ internal sealed class SiteBuild
             }
         var guides = articles.SelectMany(a => a.Facts.Related.Values.Select(url => (Url: url.Split('#')[0], Page: a.Source)))
             .ToLookup(pair => pair.Url, pair => new NavigationEntry(routes[pair.Page].PublicPath, pair.Page.Title, ""));
+        var changedGuides = reuse && previewOpenApiPages.Length != 0
+            ? articles.Where(a => !ReferenceEquals(a, rendered[a.Source.Path])
+                    && !a.Facts.Related.Values.SequenceEqual(rendered[a.Source.Path].Facts.Related.Values))
+                .SelectMany(a => a.Facts.Related.Values.Concat(rendered[a.Source.Path].Facts.Related.Values))
+                .Select(url => url.Split('#')[0]).ToHashSet(StringComparer.Ordinal)
+            : null;
         var cards = new Dictionary<string, string>();
         var urls = new List<string>();
         var html = new byte[articles.Length][];
@@ -414,31 +449,54 @@ internal sealed class SiteBuild
 
         void SavePages()
         {
-            if (!persist || !cacheable)
+            if (pageRoot is null || !cacheable)
                 return;
-            pageRoot = PageRoot();
-            var destinations = pages.OfType<GuidePage>().ToDictionary(page => routes[page].PublicPath, StringComparer.Ordinal);
-            Parallel.ForEach(articles, parallel, article =>
+            var writeRoot = compiled ? PageRoot() : pageRoot;
+            if (writeRoot != pageRoot)
+                Array.Clear(pagePacks);
+            if (!BuildCacheStore.PreparePages(writeRoot))
             {
-                var path = article.Source.Path;
-                if (article.Source.ApiSymbols is not null || cachedArticles.ContainsKey(path) || path.EndsWith(".mdx", StringComparison.OrdinalIgnoreCase))
-                    return;
-                var page = CachedArticle.Capture(article, destinations);
-                if (checkedPages.Contains(path))
-                    page = page with { Snippets = [.. checkedPages[path]], Includes = [.. includes![path]] };
-                BuildCacheStore.Write(SnapshotPath("c/" + path), page, BuildCacheStore.Json.CachedArticle);
-            });
+                Array.Clear(pagePacks);
+                return;
+            }
+            var destinations = pages.OfType<GuidePage>().ToDictionary(page => routes[page].PublicPath, StringComparer.Ordinal);
+            var changed = articles.Where(a => a.Source.ApiSymbols is null && !cachedArticles.ContainsKey(a.Source.Path))
+                .ToDictionary(a => a.Source.Path, StringComparer.Ordinal);
+            Parallel.ForEach(shards, parallel, static () => new ArrayBufferWriter<byte>(), (shard, _, buffer) =>
+            {
+                if (pagePacks[shard.Key] is not null && shard.All(i => restored[i] is not null))
+                    return buffer;
+                var entries = new List<CachedArticle>(shard.Count());
+                foreach (var i in shard)
+                {
+                    if (pages[i] is not { } source)
+                        continue;
+                    if (restored[i] is { } cached)
+                        entries.Add(cached);
+                    else
+                    {
+                        var page = CachedArticle.Capture(changed[source.Path], destinations);
+                        if (checkedPages.Contains(source.Path))
+                            page = page with { Snippets = [.. checkedPages[source.Path]], Includes = [.. includes![source.Path]] };
+                        entries.Add(page);
+                    }
+                }
+                pagePacks[shard.Key] = entries.Count == 0 ? null : BuildCacheStore.WritePages(writeRoot, shard.Key, [.. entries], buffer);
+                return buffer;
+            }, static _ => { });
         }
 
-        void RenderPages() => Parallel.For(0, articles.Length, parallel, i =>
+        void RenderPages() => Parallel.For(0, articles.Length, parallel, static () => new ArrayBufferWriter<byte>(), (i, _, buffer) =>
         {
             var article = articles[i];
             var route = routes[article.Source];
             html[i] = reuse && snapshot is not null && ReferenceEquals(rendered.GetValueOrDefault(article.Source.Path), article)
+                && changedGuides?.Contains(route.PublicPath) != true
                 ? snapshot.Preview![route.RelativeOutputPath]
                 : (sameConfig && prior?.Structure == layoutStamp && cachedArticles.ContainsKey(article.Source.Path)
-                    ? publisher!.Reuse(route.RelativeOutputPath) : null) ?? pipeline.Document(article, guides[route.PublicPath].Distinct());
-        });
+                    ? publisher!.Reuse(route.RelativeOutputPath) : null) ?? pipeline.Document(article, guides[route.PublicPath].Distinct(), buffer);
+            return buffer;
+        }, static _ => { });
         for (var i = 0; i < articles.Length; i++)
         {
             var page = articles[i].Source;
@@ -511,6 +569,7 @@ internal sealed class SiteBuild
                     Dependencies = hasMdx ? dependencies : [],
                     Includes = includedFiles,
                     OpenApiStamp = openApiStamp,
+                    PagePacks = pagePacks,
                     Fingerprint = stamp
                 }, SiteJson.Default.StageCacheIndex);
         }
@@ -524,6 +583,9 @@ internal sealed class SiteBuild
             previewDependencies = hasMdx ? dependencies : [];
             previewIncludes = includedFiles;
             previewApi = apiStamp;
+            previewOpenApiStamp = openApiStamp;
+            if (!reuseOpenApi)
+                previewOpenApiPages = cacheable ? [.. active.Skip(firstOpenApi)] : [];
         }
         return result;
 

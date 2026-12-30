@@ -4,7 +4,7 @@ using System.Text.Json;
 
 namespace LithoSharp.Documentation;
 
-internal sealed partial class OpenApiReferenceReader(JsonElement root)
+internal sealed partial class OpenApiReferenceReader(JsonElement root, bool includeSchemas)
 {
     internal static ApiMember[] Read(byte[] bytes, bool includeSchemas = false)
     {
@@ -13,27 +13,58 @@ internal sealed partial class OpenApiReferenceReader(JsonElement root)
         if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("openapi", out var version)
             || version.ValueKind != JsonValueKind.String || !version.GetString()!.StartsWith("3.", StringComparison.Ordinal))
             throw new ArgumentException("OpenAPI 3 JSON is required.");
-        return new OpenApiReferenceReader(root).ReadPaths(includeSchemas);
+        return new OpenApiReferenceReader(root, includeSchemas).ReadMembers();
     }
 
-    private ApiMember[] ReadPaths(bool includeSchemas)
+    private ApiMember[] ReadMembers()
     {
         Validate(root, "Root");
         var result = new List<ApiMember>();
-        if (!root.TryGetProperty("paths", out var paths) && includeSchemas && root.TryGetProperty("components", out var declarations)
-            && declarations.ValueKind == JsonValueKind.Object && declarations.TryGetProperty("schemas", out _))
-            paths = JsonSerializer.SerializeToElement(new Dictionary<string, JsonElement>(), SiteJson.Default.ElementMap);
-        if (paths.ValueKind != JsonValueKind.Object)
+        var hasPaths = root.TryGetProperty("paths", out var paths);
+        var hasHooks = root.TryGetProperty("webhooks", out var hooks) &&
+            root.GetProperty("openapi").GetString()!.StartsWith("3.1.", StringComparison.Ordinal);
+        if (hasPaths)
+            ReadOperations(paths, result, webhook: false);
+        if (hasHooks)
+            ReadOperations(hooks, result, webhook: true);
+        if (includeSchemas && root.TryGetProperty("components", out var components)
+            && components.TryGetProperty("schemas", out var schemas))
+        {
+            if (schemas.ValueKind != JsonValueKind.Object)
+                throw new ArgumentException("OpenAPI components.schemas must be an object.");
+            foreach (var schema in schemas.EnumerateObject())
+            {
+                var id = "S:" + schema.Name;
+                var html = "<p><code>" + Html.Encode(id) + "</code></p>" + Schema(schema.Value, new(StringComparer.Ordinal));
+                var obj = schema.Value.ValueKind == JsonValueKind.Object;
+                var fingerprints = Fingerprints(schema.Value, "Schema");
+                result.Add(new(id, schema.Name, obj ? Text(schema.Value, "description") : "", html, obj && Flag(schema.Value, "deprecated"))
+                {
+                    ContractContent = fingerprints.Contract,
+                    DocumentationContent = fingerprints.Documentation,
+                    ObsoleteContent = fingerprints.Obsolete,
+                    ParsedBodyHtml = html
+                });
+            }
+        }
+        else if (!hasPaths && !hasHooks)
             throw new ArgumentException("OpenAPI paths must be an object.");
+        return result.ToArray();
+    }
+
+    private void ReadOperations(JsonElement paths, List<ApiMember> result, bool webhook)
+    {
+        if (paths.ValueKind != JsonValueKind.Object)
+            throw new ArgumentException(webhook ? "OpenAPI webhooks must be an object." : "OpenAPI paths must be an object.");
         foreach (var path in paths.EnumerateObject())
         {
-            if (path.Name.StartsWith("x-", StringComparison.Ordinal))
+            if (!webhook && path.Name.StartsWith("x-", StringComparison.Ordinal))
                 continue;
             var pathItem = Object(path.Value, "path " + path.Name);
             foreach (var operation in pathItem.EnumerateObject().Where(property => property.Name is "get" or "put" or "post" or "delete" or "options" or "head" or "patch" or "trace"))
             {
                 var value = Object(operation.Value, "operation");
-                var id = "O:" + operation.Name.ToUpperInvariant() + " " + path.Name;
+                var id = "O:" + operation.Name.ToUpperInvariant() + (webhook ? " webhook:" : " ") + path.Name;
                 var title = Text(value, "summary", id[2..]);
                 var description = Text(value, "description");
                 var html = new StringBuilder("<p><code>" + Html.Encode(id[2..]) + "</code></p><p>" + Html.Encode(description) + "</p>");
@@ -72,7 +103,8 @@ internal sealed partial class OpenApiReferenceReader(JsonElement root)
                         html.Append("<dt><code>").Append(Html.Encode(key.Name)).Append("</code> (").Append(Html.Encode(key.Location))
                             .Append(Flag(parameter, "required") ? ", required" : ", optional").Append(Flag(parameter, "deprecated") ? ", deprecated" : "").Append(")</dt><dd><p>")
                             .Append(Html.Encode(Text(parameter, "description"))).Append("</p>");
-                        html.Append(parameter.TryGetProperty("schema", out var schema) ? Schema(schema, new(StringComparer.Ordinal)) : Content(parameter));
+                        html.Append(parameter.TryGetProperty("schema", out var schema) ? SchemaFor(parameter, schema) : Content(parameter));
+                        AppendExamples(html, parameter);
                         html.Append("</dd>");
                     }
                     html.Append("</dl></section>");
@@ -113,31 +145,11 @@ internal sealed partial class OpenApiReferenceReader(JsonElement root)
                             effective[name] = rootValue;
                     }
                 var fingerprints = Fingerprints(JsonSerializer.SerializeToElement(effective, SiteJson.Default.ElementMap));
-                result.Add(new(id, title, description, html.ToString(), Flag(value, "deprecated"))
-                { ContractContent = fingerprints.Contract, DocumentationContent = fingerprints.Documentation, ObsoleteContent = fingerprints.Obsolete, ParsedBodyHtml = html.ToString() });
+                var bodyHtml = html.ToString();
+                result.Add(new(id, title, description, bodyHtml, Flag(value, "deprecated"))
+                { ContractContent = fingerprints.Contract, DocumentationContent = fingerprints.Documentation, ObsoleteContent = fingerprints.Obsolete, ParsedBodyHtml = bodyHtml });
             }
         }
-        if (includeSchemas && root.TryGetProperty("components", out var components)
-            && components.TryGetProperty("schemas", out var schemas))
-        {
-            if (schemas.ValueKind != JsonValueKind.Object)
-                throw new ArgumentException("OpenAPI components.schemas must be an object.");
-            foreach (var schema in schemas.EnumerateObject())
-            {
-                var id = "S:" + schema.Name;
-                var html = "<p><code>" + Html.Encode(id) + "</code></p>" + Schema(schema.Value, new(StringComparer.Ordinal));
-                var obj = schema.Value.ValueKind == JsonValueKind.Object;
-                var fingerprints = Fingerprints(schema.Value, "Schema");
-                result.Add(new(id, schema.Name, obj ? Text(schema.Value, "description") : "", html, obj && Flag(schema.Value, "deprecated"))
-                {
-                    ContractContent = fingerprints.Contract,
-                    DocumentationContent = fingerprints.Documentation,
-                    ObsoleteContent = fingerprints.Obsolete,
-                    ParsedBodyHtml = html
-                });
-            }
-        }
-        return result.ToArray();
     }
 
     private (string Contract, string Documentation, string Obsolete) Fingerprints(JsonElement operation, string rootKind = "Operation")

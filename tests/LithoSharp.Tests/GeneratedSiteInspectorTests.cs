@@ -276,7 +276,7 @@ public sealed class GeneratedSiteInspectorTests
     private static string Redirect(string target) =>
         $"<!doctype html><html><head><title>Redirect</title><link rel='canonical' href='{BaseUrl}{target}'><meta http-equiv='refresh' content='0;url={BaseUrl}{target}'></head><body><a href='{BaseUrl}{target}'>Continue</a></body></html>";
 
-    private static async Task CreateDirectoryLink(string path, string target)
+    internal static async Task CreateDirectoryLink(string path, string target)
     {
         if (!OperatingSystem.IsWindows())
         {

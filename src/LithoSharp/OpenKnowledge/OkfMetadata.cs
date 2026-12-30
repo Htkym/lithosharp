@@ -80,7 +80,7 @@ internal sealed partial class OkfMetadata
         var sourceItems = new List<OkfSource>();
         if (!isVersion03 && sources is not null && sources.Kind != MarkdownYamlKind.Sequence)
             warn("OKF112", "sources should be a sequence of mappings.", sources);
-        var sourceIds = new HashSet<string>(StringComparer.Ordinal);
+        var sourceIds = new Dictionary<string, OkfSource?>(StringComparer.Ordinal);
         foreach (var node in Items(sources, isVersion03))
         {
             if (isVersion03 && IsAbsent(node))
@@ -93,12 +93,16 @@ internal sealed partial class OkfMetadata
                     continue;
             }
             sourceItems.Add(source);
-            if (source.Id is not null && !sourceIds.Add(source.Id))
+            if (source.Id is not null && !sourceIds.TryAdd(source.Id, source))
+            {
+                sourceIds[source.Id] = null;
                 warn("OKF113", $"Source id '{source.Id}' is repeated; claim attribution is ambiguous.", source.Raw);
+            }
             CheckTimestamp(Field(source.Raw, "last_modified"), "sources.last_modified");
             CheckWindow(Field(source.Raw, "usage_window"));
         }
         Sources = Array.AsReadOnly(sourceItems.ToArray());
+        SourcesById = sourceIds;
         CheckWindow(UsageWindow);
 
         var generated = KnownField("generated");
@@ -243,6 +247,7 @@ internal sealed partial class OkfMetadata
     public string? Status { get; }
     public string? SupersededBy { get; }
     public IReadOnlyList<OkfSource> Sources { get; }
+    internal IReadOnlyDictionary<string, OkfSource?> SourcesById { get; }
     public YamlNode? UsageWindow => GetField("usage_window");
     public YamlNode? Generated => GetField("generated");
     public string? GeneratedBy => String(Field(Generated, "by"));

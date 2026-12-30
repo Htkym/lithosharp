@@ -187,22 +187,30 @@ internal static class GeneratedSiteInspector
         return files.Order(StringComparer.Ordinal).ToArray();
     }
 
-    internal static void EnsureEntryType(string path, bool directory)
+    internal static (long Size, long Ticks)? EnsureEntryType(string path, bool directory, bool captureStamp = false)
     {
         if (OperatingSystem.IsWindows())
-            return;
+            return null;
+        (long Size, long Ticks)? stamp = null;
         ushort mode;
         try
         {
             if (OperatingSystem.IsLinux())
             {
                 const int atCurrentDirectory = -100, noFollow = 0x100;
-                const uint typeMask = 1;
-                if (LinuxStatx(atCurrentDirectory, path, noFollow, typeMask, out var status) != 0)
+                const uint typeMask = 1, sizeAndTime = 0x200 | 0x40;
+                var mask = captureStamp ? typeMask | sizeAndTime : typeMask;
+                if (LinuxStatx(atCurrentDirectory, path, noFollow, mask, out var status) != 0)
                     throw new Win32Exception(Marshal.GetLastPInvokeError());
                 if ((status.Mask & typeMask) == 0)
                     throw new IOException($"The file type of output path '{path}' could not be verified.");
                 mode = status.Mode;
+                if (captureStamp && (status.Mask & sizeAndTime) == sizeAndTime)
+                {
+                    var ticks = checked(DateTime.UnixEpoch.Ticks + status.ModifiedSeconds * TimeSpan.TicksPerSecond
+                        + status.ModifiedNanoseconds / 100);
+                    stamp = (checked((long)status.Size), ticks);
+                }
             }
             else if (OperatingSystem.IsMacOS()
                 && RuntimeInformation.ProcessArchitecture is Architecture.X64 or Architecture.Arm64)
@@ -222,16 +230,22 @@ internal static class GeneratedSiteInspector
             throw new PlatformNotSupportedException("Native output file type verification is unavailable.", exception);
         }
         const int fileTypeMask = 0xf000, directoryType = 0x4000, regularFileType = 0x8000;
+        if (captureStamp && (mode & fileTypeMask) == 0xa000)
+            throw new IOException($"Refusing to follow link '{path}'.");
         if ((mode & fileTypeMask) != (directory ? directoryType : regularFileType))
             throw new InvalidOperationException($"Output path '{path}' is not a regular file or directory.");
+        return stamp;
     }
 
-    // Project only the type fields while reserving the complete native result buffers.
+    // https://github.com/torvalds/linux/blob/master/include/uapi/linux/stat.h
     [StructLayout(LayoutKind.Explicit, Size = 256)]
     private struct LinuxFileType
     {
         [FieldOffset(0)] public uint Mask;
         [FieldOffset(28)] public ushort Mode;
+        [FieldOffset(40)] public ulong Size;
+        [FieldOffset(112)] public long ModifiedSeconds;
+        [FieldOffset(120)] public uint ModifiedNanoseconds;
     }
 
     [StructLayout(LayoutKind.Explicit, Size = 144)]

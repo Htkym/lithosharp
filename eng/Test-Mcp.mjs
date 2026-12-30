@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import {spawnSync} from 'node:child_process';
-import {existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
+import {once} from 'node:events';
+import {createInterface} from 'node:readline';
+import {spawn, spawnSync} from 'node:child_process';
+import {existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {dirname, join, resolve} from 'node:path';
 
@@ -128,6 +130,49 @@ function session(target, allow, version, calls) {
   });
 }
 
+async function inspectSession(target, inspect) {
+  const child = spawn(tool, ['mcp', target], {cwd:root, windowsHide:true, timeout:120_000,
+    env:target === dist ? {...process.env, PATH:''} : process.env});
+  const closed = once(child, 'close');
+  const replies = createInterface({input:child.stdout})[Symbol.asyncIterator]();
+  let id = 0;
+  async function query(request) {
+    child.stdin.write(JSON.stringify({jsonrpc:'2.0', id:++id, ...request}) + '\n');
+    const reply = JSON.parse((await replies.next()).value);
+    assert.equal(reply.id, id);
+    return reply.result;
+  }
+  try {
+    await inspect(query);
+  } finally {
+    child.stdin.end();
+    const [status] = await closed;
+    assert.equal(status, 0);
+  }
+}
+
+async function cachedSnapshot(query) {
+  const ambiguous = await query(symbol('Widget.Create'));
+  assert.equal(ambiguous.isError, true);
+  for (const type of ['String','Int32'])
+    assert.ok(ambiguous.content[0].text.includes('M:Demo.Widget.Create(System.' + type + ')'));
+  const requests = [search('レイアウト作成'), section('intro.md', 'layout'), symbol('M:Demo.Widget.Create(System.String)'),
+    symbol('O:POST webhook:orderCreated'), symbol('S:Item')];
+  const before = [];
+  for (const request of requests) {
+    const response = await query(request);
+    assert.ok(!response.isError, response.content[0].text);
+    before.push(response);
+  }
+  const moved = join(root, 'moved');
+  renameSync(dist, moved);
+  try {
+    for (const [i, request] of requests.entries()) assert.deepEqual(await query(request), before[i]);
+  } finally {
+    renameSync(moved, dist);
+  }
+}
+
 try {
   mkdirSync(join(root, 'content'));
   mkdirSync(join(root, 'api'));
@@ -138,7 +183,7 @@ try {
   skills(root, true);
   assert.ok(!existsSync(dist));
   put('lithosharp.json', {site: {title:'Manual', baseUrl:'https://example.test/manual/'}, urlStyle:'clean',
-    api: {projects:['api/Demo.csproj'], openapi:['api/items.json']}, bundles:[{path:'vault'}]});
+    api: {projects:['api/Demo.csproj'], openapi:['api/items.json','api/hooks.json']}, bundles:[{path:'vault'}]});
   put('vault/index.md', '---\nokf_version: "0.3"\n---\n# Knowledge\n\n[Contract](contract.md#details)');
   put('vault/contract.md', '---\ntype: contract\nsharpdeps: {symbols: ["Widget.Create", "O:GET /v1/items"]}\n' +
     'sources: [{id: source, resource: "https://example.org/read"}]\n---\n# Contract\n\n## Details\n\n' +
@@ -153,6 +198,12 @@ try {
   put('api/items.json', {openapi:'3.0.3', info:{title:'Items', version:'1'}, paths:{'/v1/items':{
     get:{summary:'List items', description:'Lists available items.', parameters:[{name:'limit',in:'query',schema:{type:'integer'}}],
       responses:{200:{description:'OK'}}}}}, components:{schemas:{Item:{type:'object',properties:{name:{type:'string'}}}}}});
+  put('api/hooks.json', {openapi:'3.1.0', webhooks:{orderCreated:{post:{
+    summary:'Order created', description:'Sent after checkout.',
+    requestBody:{required:true, content:{'application/json':{
+      schema:{$ref:'#/components/schemas/Order'}, examples:{complete:{value:{id:13}}}}}},
+    responses:{202:{description:'Accepted'}, 422:{description:'Invalid order'}}
+  }}}, components:{schemas:{Order:{type:'object', required:['id'], properties:{id:{type:'integer',examples:[13,42]}}}}}});
   put('content/intro.md', '---\nsharpdeps:\n  symbols:\n    - "T:Demo.Widget"\n    - "O:GET /v1/items"\n---\n# Intro\n\nStart here.\n\n## レイアウトを作る {#layout}\n\n新規作成します。\n\n### Save\n\nNested text.\n\n## Next\n\nOther steps.');
   for (let i = 0; i < 101; i++) put('content/guide' + i + '.md', '# Guide ' + i + '\n\n## Overview\n\nOrdinary text.');
   run(['build', root]);
@@ -187,6 +238,26 @@ try {
   }
   assert.equal(operation.parameters[0].name, 'limit');
   assert.equal(schema.symbol, 'S:Item');
+  assert.match(schema.properties, /name.*optional[\s\S]*string/);
+  assert.match(operation.responses, /200[\s\S]*OK/);
+  const [hook, order] = session(dist, false, '2025-06-18', [symbol('O:POST webhook:orderCreated'), symbol('S:Order')]);
+  assert.equal(hook.description, 'Sent after checkout.');
+  assert.match(hook.requestBody, /## Request body[\s\S]*Required[\s\S]*application\/json[\s\S]*complete[\s\S]*13/);
+  assert.ok(hook.requestBody.includes(order.url));
+  assert.match(hook.responses, /## Responses[\s\S]*202[\s\S]*Accepted[\s\S]*422[\s\S]*Invalid order/);
+  assert.match(order.properties, /id.*required[\s\S]*integer[\s\S]*13,42/);
+  await inspectSession(dist, cachedSnapshot);
+  const preview = join(root, 'preview');
+  mkdirSync(join(preview, 'content'), {recursive:true});
+  put('preview/lithosharp.json', {site:{title:'Preview', baseUrl:'https://example.test/preview/'}});
+  await inspectSession(preview, async query => {
+    for (const text of ['Original', 'Updated preview']) {
+      put('preview/content/page.md', '# Page\n\n' + text);
+      const response = await query(section('page.md'));
+      assert.ok(!response.isError, response.content[0].text);
+      assert.ok(JSON.parse(response.content[0].text).markdown.includes(text));
+    }
+  });
   assert.equal(disabled, -32601);
   assert.equal(invalid, -32602);
   assert.ok(budget.reduce((n, item) => n + item.estimatedTokens, 0) <= 10);
