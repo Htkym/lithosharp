@@ -188,8 +188,10 @@ internal sealed class AtomicPublisher : IDisposable
             : throw new IOException($"Refusing to replace unmanaged output '{Path.Combine(directory, name)}'. Choose an empty output directory.");
 
     private static void VisitFiles(string directory, bool parallel, Action<OutputFile> visit, CancellationToken token = default)
+        => Visit(Enumerate(directory, OutputEntry), parallel, visit, token);
+
+    private static void Visit<T>(IEnumerable<T> files, bool parallel, Action<T> visit, CancellationToken token)
     {
-        var files = Enumerate(directory, OutputEntry);
         if (!parallel)
         {
             foreach (var file in files)
@@ -203,7 +205,7 @@ internal sealed class AtomicPublisher : IDisposable
         {
             Parallel.ForEach(files, new ParallelOptions { CancellationToken = token }, visit);
         }
-        catch (AggregateException errors) when (errors.InnerExceptions.All(error => error is IOException))
+        catch (AggregateException errors) when (errors.InnerExceptions.All(error => error is IOException or UnauthorizedAccessException))
         {
             ExceptionDispatchInfo.Throw(errors.InnerExceptions[0]);
         }
@@ -381,30 +383,39 @@ internal sealed class AtomicPublisher : IDisposable
                 throw;
             }
             if (Directory.Exists(backup))
-                Directory.Delete(backup, true);
+            {
+                if (OperatingSystem.IsWindows())
+                    DeleteTree(new DirectoryInfo(backup), parallel: true);
+                else
+                    Directory.Delete(backup, true);
+            }
         }
         finally
         {
             if (Directory.Exists(staging))
-                DeleteStaging(new DirectoryInfo(staging));
+                DeleteTree(new DirectoryInfo(staging));
             if (prepared)
                 File.Delete(pendingDeploy);
             File.Delete(temp);
         }
     }
 
-    private static void DeleteStaging(DirectoryInfo directory)
+    private static void DeleteTree(DirectoryInfo directory, bool parallel = false)
     {
         if ((directory.Attributes & FileAttributes.ReparsePoint) == 0)
         {
             GeneratedSiteInspector.EnsureSafeAncestors(directory.FullName);
-            foreach (var item in directory.EnumerateFileSystemInfos())
-                if (item is DirectoryInfo child)
-                    DeleteStaging(child);
-                else
-                    item.Delete();
+            Visit(directory.EnumerateFileSystemInfos(), parallel, Delete, CancellationToken.None);
         }
         directory.Delete();
+
+        static void Delete(FileSystemInfo item)
+        {
+            if (item is DirectoryInfo child)
+                DeleteTree(child);
+            else
+                item.Delete();
+        }
     }
 
     private static bool LinkFile(string source, string destination) => OperatingSystem.IsWindows()
