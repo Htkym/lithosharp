@@ -16,7 +16,8 @@ internal sealed record GuidePage(string Path, string Title, string? Route, strin
     internal IReadOnlyDictionary<int, Directive>? Directives { get; init; }
     internal IReadOnlyDictionary<string, string> OldIds { get; init; } = new Dictionary<string, string>();
     internal int FirstColumnOffset { get; init; }
-    internal MarkdownDocument? Document { get; init; }
+    internal MarkdownSyntaxDocument? Syntax { get; init; }
+    internal MarkdownDocument? Document => Syntax?.Facts;
     internal GuideSource? Source { get; init; }
     internal HtmlNode? Component { get; init; }
     internal string? MainId => Blocks.FirstOrDefault() is MarkdownHeadingNode { Level: 1 } h ? Headings[h].Id : null;
@@ -106,7 +107,7 @@ internal static class ContentLoader
             Source = definition,
             OldIds = aliases,
             FirstColumnOffset = firstColumnOffset,
-            Document = syntax.Facts,
+            Syntax = syntax,
             Directives = syntax.Facts.Directives.Count == 0 ? null : Components(syntax.Root, path)
         };
     }

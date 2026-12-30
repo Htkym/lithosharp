@@ -104,7 +104,7 @@ internal static partial class TestExamplesCommand
                                     var span = error.Location.SourceSpan;
                                     var mapped = location;
                                     if (error.Location.SourceTree == tree && span.End <= code.Length
-                                        && fence.Content.Map(new(span.Start, span.Length)).RawFragments is [var first, ..])
+                                        && fence.MapContentSpan(new(span.Start, span.Length)).RawFragments is [var first, ..])
                                     {
                                         var position = analysis.Document.Coordinates.GetLinePosition(first.Start);
                                         mapped = new(path, position.Line, position.Column);
