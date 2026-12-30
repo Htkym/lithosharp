@@ -199,19 +199,9 @@ internal static class BuildCacheStore
 
     private static string PackPath(string root, int shard)
     {
-        var file = new FileInfo(Path.Combine(root, $"{shard:x2}.pack"));
-        var directory = file.Directory!;
-        RejectLink(directory.Parent!);
-        RejectLink(directory);
-        RejectLink(file);
-        return file.FullName;
-
-        static void RejectLink(FileSystemInfo item)
-        {
-            var attributes = item.Attributes;
-            if (attributes != (FileAttributes)(-1) && (attributes & FileAttributes.ReparsePoint) != 0)
-                throw new InvalidOperationException($"Output path '{item.FullName}' contains a link or reparse point.");
-        }
+        var path = Path.Combine(root, $"{shard:x2}.pack");
+        GeneratedSiteInspector.EnsureSafeAncestors(path);
+        return path;
     }
 
     internal static void Write<T>(string path, T value, JsonTypeInfo<T> type) where T : class

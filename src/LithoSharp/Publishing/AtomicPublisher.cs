@@ -445,30 +445,31 @@ internal sealed class AtomicPublisher : IDisposable
             GeneratedSiteInspector.EnsureSafeAncestors(backup);
             CheckOwnership(backup, artifacts, linked, token);
         }
-        if (linked.Contains(true))
+        GeneratedSiteInspector.EnsureSafeAncestors(staging);
+        var remaining = artifacts.Count;
+        VisitFiles(staging, linked.Contains(true), file =>
         {
-            GeneratedSiteInspector.EnsureSafeAncestors(staging);
-            VisitFiles(staging, true, file =>
+            if (!artifacts.ContainsKey(file.Name))
+                throw new IOException($"Unexpected staged output '{file.Name}'.");
+            Interlocked.Decrement(ref remaining);
+            if (inventory is not null && inventory.TryGetValue(file.Name, out var i) && linked[i])
             {
-                if (!artifacts.ContainsKey(file.Name))
-                    throw new IOException($"Unexpected staged output '{file.Name}'.");
-                if (inventory!.TryGetValue(file.Name, out var i) && linked[i])
+                if (OperatingSystem.IsWindows())
                 {
-                    if (OperatingSystem.IsWindows())
-                    {
-                        var staged = new FileInfo(Path.Combine(staging, file.Name));
-                        if (!staged.Exists || (staged.Attributes & FileAttributes.ReparsePoint) != 0)
-                            throw new IOException($"Linked output changed during publication: '{file.Name}'.");
-                        file = new(file.Name, staged.Length, staged.LastWriteTimeUtc.Ticks);
-                    }
-                    VerifyLink(staging, file, reusable![i]!);
-                    linked[i] = false;
+                    var staged = new FileInfo(Path.Combine(staging, file.Name));
+                    if (!staged.Exists || (staged.Attributes & FileAttributes.ReparsePoint) != 0)
+                        throw new IOException($"Linked output changed during publication: '{file.Name}'.");
+                    file = new(file.Name, staged.Length, staged.LastWriteTimeUtc.Ticks);
                 }
-            }, token);
-            var missing = Array.IndexOf(linked, true);
-            if (missing >= 0)
-                throw new IOException($"Linked output changed during publication: '{previous!.Files[missing].Path}'.");
-        }
+                VerifyLink(staging, file, reusable![i]!);
+                linked[i] = false;
+            }
+        }, token);
+        var missing = Array.IndexOf(linked, true);
+        if (missing >= 0)
+            throw new IOException($"Linked output changed during publication: '{previous!.Files[missing].Path}'.");
+        if (remaining != 0)
+            throw new IOException("The set of staged files changed during publication.");
         MoveDirectory(staging, output, token);
         var emitted = false;
         var replaced = false;

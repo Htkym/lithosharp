@@ -152,9 +152,10 @@ public sealed class PublicationTransactionTests
     }
 
     [Test]
-    [Arguments(false)]
-    [Arguments(true)]
-    public async Task ALinkIntroducedDuringValidationCannotReplaceOrEscapeThePublishedTree(bool staging)
+    [Arguments(false, true)]
+    [Arguments(true, true)]
+    [Arguments(true, false)]
+    public async Task ALinkIntroducedDuringValidationCannotReplaceOrEscapeThePublishedTree(bool staging, bool reuse)
     {
         using var work = new TemporaryWorkspace();
         using var outside = new TemporaryWorkspace();
@@ -167,7 +168,8 @@ public sealed class PublicationTransactionTests
         using var publisher = new AtomicPublisher(work.Root, request.Output!, request.StateDir!, null);
         var index = BuildCacheStore.Read(publisher.MetadataPath, SiteJson.Default.StageCacheIndex)!;
         publisher.Inspect(index, true);
-        var files = index.Outputs.ToDictionary(f => f.Path, f => publisher.Reuse(f.Path)!);
+        var files = reuse ? index.Outputs.ToDictionary(f => f.Path, f => publisher.Reuse(f.Path)!)
+            : new Dictionary<string, byte[]> { ["a.html"] = "Changed"u8.ToArray() };
         void Inject()
         {
             var directory = staging ? Directory.GetDirectories(request.StateDir!, "staging-*").Single() : request.Output!;
@@ -185,6 +187,47 @@ public sealed class PublicationTransactionTests
         {
             if (!staging)
                 Directory.Delete(Path.Combine(request.Output!, ".unexpected"));
+        }
+    }
+
+    [Test]
+    public async Task AnIncompleteFirstPublicationCannotBecomeTheCurrentSite()
+    {
+        using var work = new TemporaryWorkspace();
+        var request = Setup(work);
+        using var publisher = new AtomicPublisher(work.Root, request.Output!, request.StateDir!, null);
+        var files = new Dictionary<string, byte[]> { ["a.html"] = "Page"u8.ToArray() };
+        void RemovePage()
+        {
+            var staging = Directory.GetDirectories(request.StateDir!, "staging-*").Single();
+            File.Delete(Path.Combine(staging, "a.html"));
+        }
+        await Assert.That(() => publisher.Publish("first", files, [], RemovePage, false, default))
+            .Throws<IOException>().WithMessageContaining("staged files");
+        await Assert.That(Directory.Exists(request.Output!)).IsFalse();
+    }
+
+    [Test]
+    public async Task ReplacingTheStateDirectoryAfterPreparationCannotRedirectPageWrites()
+    {
+        using var work = new TemporaryWorkspace();
+        using var outside = new TemporaryWorkspace();
+        var state = Path.Combine(work.Root, "state");
+        var root = Path.Combine(state, "pages", "key");
+        await Assert.That(BuildCacheStore.PreparePages(root)).IsTrue();
+        var target = Directory.CreateDirectory(Path.Combine(outside.Root, "pages", "key")).FullName;
+        var sentinel = Path.Combine(target, "00.pack");
+        File.WriteAllText(sentinel, "Private");
+        Directory.Move(state, Path.Combine(work.Root, "saved"));
+        await GeneratedSiteInspectorTests.CreateDirectoryLink(state, outside.Root);
+        try
+        {
+            await Assert.That(() => BuildCacheStore.WritePages(root, 0, [])).Throws<InvalidOperationException>();
+            await Assert.That(File.ReadAllText(sentinel)).IsEqualTo("Private");
+        }
+        finally
+        {
+            Directory.Delete(state);
         }
     }
 
