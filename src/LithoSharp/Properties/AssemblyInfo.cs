@@ -9,3 +9,4 @@ using System.Runtime.CompilerServices;
 [assembly: InternalsVisibleTo("LithoSharp.Performance")]
 [assembly: InternalsVisibleTo("LithoSharp.LanguageServer")]
 [assembly: InternalsVisibleTo("LithoSharp.LanguageServer.Tests")]
+[assembly: InternalsVisibleTo("LithoSharp.Analyzers.Tests")]
