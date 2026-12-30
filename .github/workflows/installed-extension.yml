@@ -71,9 +71,11 @@ jobs:
         run: |
           ./eng/Test-PackageDistribution.ps1 -Output artifacts/candidate-distribution -CandidatePackageVersion $env:LITHOSHARP_RC_VERSION
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Pack the SDK 10 consumer dependency
-        run: dotnet pack src/LithoSharp/LithoSharp.csproj --configuration Release --no-build --no-restore --output artifacts/sdk10-feed
-      - name: Transfer the SDK 10 consumer dependency
+      - name: Pack the SDK 10 consumer dependencies
+        run: |
+          dotnet pack src/LithoSharp/LithoSharp.csproj --configuration Release --no-build --no-restore --output artifacts/sdk10-feed
+          dotnet pack src/LithoSharp.Tool/LithoSharp.Tool.csproj --configuration Release --no-build --no-restore --output artifacts/sdk10-feed
+      - name: Transfer the SDK 10 consumer dependencies
         uses: actions/upload-artifact@v7.0.2
         with:
           name: sdk10-candidate-${{ github.sha }}
@@ -144,7 +146,7 @@ jobs:
           name: sdk10-candidate-${{ github.sha }}
           path: artifacts/sdk10-feed
           digest-mismatch: error
-      - name: Generate and build net10.0 documentation site
+      - name: Generate the net10.0 site and run both tool companions
         shell: pwsh
         run: ./eng/Test-Sdk10Consumer.ps1 -PackageDirectory artifacts/sdk10-feed -SdkVersion $env:SDK_VERSION -Output (Join-Path $env:RUNNER_TEMP 'sdk10-consumer')
 

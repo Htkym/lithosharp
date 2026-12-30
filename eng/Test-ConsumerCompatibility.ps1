@@ -26,11 +26,12 @@ $temporary = Join-Path $repo ('.tmp/consumer-compat-' + [Guid]::NewGuid().ToStri
 $null = New-Item -ItemType Directory -Force -Path $temporary
 $failures = [Collections.Generic.List[string]]::new()
 
-function Write-NuGetConfig([string] $Directory, [string] $LocalFeed) {
+function Write-NuGetConfig([string] $Directory, [string] $LocalFeed, [switch] $PublishedBaseline) {
+    $fixedRuntime = if (!$PublishedBaseline) { '<packageSource key="markdown-fixed"><package pattern="Syntamark"/></packageSource>' }
     [IO.File]::WriteAllText((Join-Path $Directory 'NuGet.Config'), @"
 <configuration>
   <packageSources><clear/><add key="local" value="$([Security.SecurityElement]::Escape($LocalFeed))"/><add key="markdown-fixed" value="$([Security.SecurityElement]::Escape((Join-Path $repo 'eng/markdown/feed')))"/><add key="nuget" value="https://api.nuget.org/v3/index.json"/></packageSources>
-  <packageSourceMapping><clear/><packageSource key="local"><package pattern="LithoSharp*"/></packageSource><packageSource key="markdown-fixed"><package pattern="Syntamark"/></packageSource><packageSource key="nuget"><package pattern="*"/></packageSource></packageSourceMapping>
+  <packageSourceMapping><clear/><packageSource key="local"><package pattern="LithoSharp*"/></packageSource>$fixedRuntime<packageSource key="nuget"><package pattern="*"/></packageSource></packageSourceMapping>
 </configuration>
 "@)
 }
@@ -66,7 +67,7 @@ try {
     }
     $env:NUGET_PACKAGES = Join-Path $temporary 'baseline-cache'
     $env:DOTNET_CLI_HOME = Join-Path $temporary 'cli-home'
-    Write-NuGetConfig $binaryDirectory $baseline
+    Write-NuGetConfig $binaryDirectory $baseline -PublishedBaseline
     Write-NuGetConfig $sourceDirectory $candidate
 
     $build = Invoke-DotNet @('build', '-c', 'Release', '--nologo', "-p:LithoSharpVersion=$BaselineVersion") $binaryDirectory

@@ -106,7 +106,7 @@ The compiler fingerprint records original C# and AdditionalText buffers, relevan
 
 ## Markdown parsing
 
-The generator uses Syntamark 4.0.2 to read Markdown headers and parse YAML.
+The generator uses Syntamark 4.1.0 to read Markdown headers and parse YAML.
 The compiler loads the `netstandard2.0` build of `Syntamark.dll` from
 `analyzers/dotnet/cs` in the package. It loads neither Core nor YamlDotNet.
 See the [migration guide](https://github.com/Htkym/lithosharp/blob/main/docs/migration-6.0.md)
@@ -129,4 +129,4 @@ the lookup `Open`.
 
 ## Upgrade a collection from v5
 
-Keep the collection declaration and its `AdditionalFiles` metadata together when moving to the combined `LithoSharp` package. The compiler extension includes the netstandard2.0 assembly of Syntamark 4.0.2. Remove any previous `Syntamark.Source` import and check the generated catalog after restoring.
+Keep the collection declaration and its `AdditionalFiles` metadata together when moving to the combined `LithoSharp` package. The compiler extension includes the netstandard2.0 assembly of Syntamark 4.1.0. Remove any previous `Syntamark.Source` import and check the generated catalog after restoring.

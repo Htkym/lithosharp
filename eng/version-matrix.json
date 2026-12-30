@@ -4,7 +4,7 @@
   "lithosharpTarget": "6.2.0",
   "languageServerTarget": "6.2.0",
   "vscodeExtensionTarget": "0.8.1",
-  "syntamarkTarget": "4.0.2",
+  "syntamarkTarget": "4.1.0",
   "coreApiCompatibilityBaseline": "6.1.0",
   "previousMajorConsumerBaseline": "5.0.0",
   "currentStableConsumerBaseline": "6.1.0",

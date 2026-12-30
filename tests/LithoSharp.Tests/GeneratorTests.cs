@@ -467,6 +467,85 @@ public sealed partial class GeneratorTests
     }
 
     [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task CatalogSurvivesUnrelatedEditsAndRevalidatesChangedFields(bool manifest)
+    {
+        var source = manifest ? SelectiveFrontMatterModel
+            : SelectiveFrontMatterModel.Replace(", EmitStaticSiteManifest = true", "", StringComparison.Ordinal);
+        var compilation = CreateCompilation(source);
+        var tree = compilation.SyntaxTrees.Single();
+        var file = new Text(new("C:/site/content/intro.md", "---\ntitle: intro\ncount: 300\n---\nBody"));
+        GeneratorDriver driver = CSharpGeneratorDriver.Create([new StaticContentGenerator().AsSourceGenerator()], [file],
+            (CSharpParseOptions)tree.Options, new OptionsProvider(), new GeneratorDriverOptions(IncrementalGeneratorOutputKind.None, true));
+        driver = driver.RunGenerators(compilation);
+        var first = driver.GetRunResult().Results.Single();
+        await Assert.That(Errors(first.Diagnostics)).IsEqualTo(string.Empty);
+        var edited = tree.WithChangedText(SourceText.From(source + "\npublic class Unrelated { }"));
+        driver = driver.WithUpdatedAnalyzerConfigOptions(new OptionsProvider()).RunGenerators(compilation.ReplaceSyntaxTree(tree, edited));
+        var second = driver.GetRunResult().Results.Single();
+        await Assert.That(second.TrackedSteps["StaticContentCatalog"].Single().Outputs.Single().Reason)
+            .IsEqualTo(IncrementalStepRunReason.Cached);
+        await Assert.That(first.GeneratedSources.Single().SourceText.ContentEquals(second.GeneratedSources.Single().SourceText)).IsEqualTo(!manifest);
+
+        var changed = tree.WithChangedText(SourceText.From(source.Replace("int Count", "byte Count", StringComparison.Ordinal)));
+        driver = driver.RunGenerators(compilation.ReplaceSyntaxTree(tree, changed));
+        await Assert.That(driver.GetRunResult().Diagnostics.Single().Id).IsEqualTo("LSG006");
+    }
+
+    [Test]
+    public async Task CatalogTracksNestedEnumChangesOutsideTheCollectionDeclaration()
+    {
+        const string source = """
+            using LithoSharp.Content;
+            using System.Collections.Generic;
+            public sealed class Front { public Dictionary<string, Item[]> Groups { get; set; } = new(); }
+            public sealed class Item { public Status Status { get; set; } public Item? Next { get; set; } }
+            [StaticContentCollection(typeof(Front), typeof(string), "guides")]
+            public static partial class Guides { }
+            """;
+        var compilation = CreateCompilation(source);
+        var parse = (CSharpParseOptions)compilation.SyntaxTrees.Single().Options;
+        var definition = CSharpSyntaxTree.ParseText("public enum Status : byte { Ready }", parse);
+        var file = new Text(new("C:/site/content/intro.md", "---\ngroups:\n  first:\n    - status: Ready\n      next:\n        status: 256\n---\n"));
+        GeneratorDriver driver = CSharpGeneratorDriver.Create([new StaticContentGenerator().AsSourceGenerator()], [file], parse, new OptionsProvider());
+        driver = driver.RunGenerators(compilation.AddSyntaxTrees(definition));
+        await Assert.That(driver.GetRunResult().Diagnostics.Single().GetMessage()).Contains("Invalid enum value");
+        var wider = definition.WithChangedText(SourceText.From("public enum Status : ushort { Ready }"));
+        driver.RunGeneratorsAndUpdateCompilation(compilation.AddSyntaxTrees(wider), out var output, out var diagnostics);
+        await Assert.That(Errors(diagnostics.Concat(output.GetDiagnostics()))).IsEqualTo(string.Empty);
+    }
+
+    [Test]
+    public async Task GeneratedTypeMetadataIsUniqueAcrossPartialDeclarations()
+    {
+        const string source = """
+            using LithoSharp;
+            using LithoSharp.Content;
+            public sealed class Front { }
+            [FixedHtmlSite("https://docs.example/")]
+            [StaticContentCollection(typeof(Front), typeof(string), "guides")]
+            public static partial class Guides {
+                [FixedHtmlPage("intro.html")] private static IHtmlContent Intro() => Html.UnsafeRaw("<p>intro</p>");
+            }
+            [FixedHtmlSite("https://fixed.example/")]
+            public static partial class Pages {
+                [FixedHtmlPage("index.html")] private static IHtmlContent Index() => Html.UnsafeRaw("<p>index</p>");
+            }
+            """;
+        var (output, diagnostics) = Generate(source);
+        await Assert.That(Errors(diagnostics.Concat(output.GetDiagnostics()))).IsEqualTo(string.Empty);
+        foreach (var name in new[] { "Guides", "Guides+Pages", "Guides+Entries", "Guides+Ids", "Guides+BinderImpl", "Pages" })
+        {
+            var attributes = output.GetTypeByMetadataName(name)!.GetAttributes();
+            var generated = attributes.Single(attribute => attribute.AttributeClass?.ToDisplayString() == "System.CodeDom.Compiler.GeneratedCodeAttribute");
+            var visible = attributes.Single(attribute => attribute.AttributeClass?.ToDisplayString() == "System.ComponentModel.EditorBrowsableAttribute");
+            await Assert.That((string)generated.ConstructorArguments[0].Value!).IsEqualTo("LithoSharp.Generators");
+            await Assert.That((int)visible.ConstructorArguments[0].Value!).IsEqualTo((int)System.ComponentModel.EditorBrowsableState.Never);
+        }
+    }
+
+    [Test]
     public async Task CatalogAndReferencesFollowIncrementalMetadataChanges()
     {
         var source = Model[..Model.IndexOf("public static class Probe", StringComparison.Ordinal)] + """

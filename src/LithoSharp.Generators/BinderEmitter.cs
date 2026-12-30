@@ -66,6 +66,7 @@ internal sealed class BinderEmitter
     {
         var text = new StringBuilder();
         var rootName = GeneratorModel.Display(root);
+        text.Append(CSharpSource.GeneratedTypeAttributes());
         text.AppendLine($"private sealed class BinderImpl : global::LithoSharp.Content.IContentFrontMatterBinder<{rootName}>, global::LithoSharp.Content.IContentFrontMatterSchemaProvider");
         text.AppendLine("{");
         text.AppendLine("string global::LithoSharp.Content.IContentFrontMatterSchemaProvider.SchemaJson => "

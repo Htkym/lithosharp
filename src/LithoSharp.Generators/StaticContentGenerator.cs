@@ -4,6 +4,7 @@ using System.Collections.Immutable;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
+using System.Threading;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -42,131 +43,146 @@ public sealed class StaticContentGenerator : IIncrementalGenerator
             output.AddSource(model.Hint.Replace("@", string.Empty),
                 SourceText.From(CSharpSource.FixedHtml(model, fingerprint ?? "Unavailable"), Encoding.UTF8));
         });
-        var declarations = context.SyntaxProvider.ForAttributeWithMetadataName(
+        var inspected = context.SyntaxProvider.ForAttributeWithMetadataName(
             "LithoSharp.Content.StaticContentCollectionAttribute", static (node, _) => node is ClassDeclarationSyntax,
-            static (attribute, _) => attribute);
-        var files = context.AdditionalTextsProvider.Combine(context.AnalyzerConfigOptionsProvider)
-            .Select(static (pair, cancellation) => ReadInput(pair.Left, pair.Right, cancellation));
-        var provenance = context.CompilationProvider.Combine(context.AdditionalTextsProvider.Collect())
-            .Combine(context.AnalyzerConfigOptionsProvider).Combine(declarations.Collect()).Select(static (input, cancellation) =>
-                input.Right.Any(declaration => declaration.Attributes.Any(attribute =>
-                    attribute.NamedArguments.Any(argument => argument.Key == "EmitStaticSiteManifest" && argument.Value.Value is true)))
-                ? StaticManifestFingerprint.Create(input.Left.Left.Left, input.Left.Left.Right, input.Left.Right, cancellation) : null);
-        context.RegisterSourceOutput(declarations.Collect().Combine(files.Collect()).Combine(provenance),
-            static (output, inputs) => Generate(output, inputs.Left.Left, inputs.Left.Right, inputs.Right));
+            static (attribute, cancellation) => Inspect(attribute, cancellation)).Collect();
+        var declarations = inspected.SelectMany(static (items, _) => Resolve(items));
+        context.RegisterSourceOutput(declarations.Where(static item => item.Error is not null),
+            static (output, item) => output.ReportDiagnostic(item.Error!));
+        var files = context.AdditionalTextsProvider
+            .Select(static (file, cancellation) => (File: file, Text: ReadContent(file, cancellation)))
+            .Combine(context.AnalyzerConfigOptionsProvider)
+            .Select(static (pair, _) => ReadInput(pair.Left.File, pair.Left.Text, pair.Right));
+        var catalog = declarations.Select(static (item, _) => item.Model).Collect().Combine(files.Collect())
+            .Select(static (input, cancellation) => ReadCatalog(input.Left, input.Right, cancellation))
+            .WithTrackingName("StaticContentCatalog");
+        var provenance = inspected.Select(static (items, _) => items.FirstOrDefault(item => item.ManifestCompilation is not null)?.ManifestCompilation)
+            .Combine(context.AdditionalTextsProvider.Collect()).Combine(context.AnalyzerConfigOptionsProvider)
+            .Select(static (input, cancellation) => input.Left.Left is { } compilation
+                ? StaticManifestFingerprint.Create(compilation, input.Left.Right, input.Right, cancellation) : null);
+        context.RegisterSourceOutput(catalog.Combine(provenance),
+            static (output, input) => Generate(output, input.Left, input.Right));
     }
 
-    private static Input ReadInput(AdditionalText text, AnalyzerConfigOptionsProvider provider, System.Threading.CancellationToken cancellation)
+    private static SourceText? ReadContent(AdditionalText file, CancellationToken cancellation) =>
+        file.Path.EndsWith(".md", StringComparison.OrdinalIgnoreCase) || file.Path.EndsWith(".mdx", StringComparison.OrdinalIgnoreCase)
+            ? file.GetText(cancellation) : null;
+
+    private static Input ReadInput(AdditionalText file, SourceText? text, AnalyzerConfigOptionsProvider provider)
     {
-        var metadata = provider.GetOptions(text);
+        var metadata = provider.GetOptions(file);
         string Get(string key) => metadata.TryGetValue("build_metadata.AdditionalFiles." + key, out var value) ? value : string.Empty;
         provider.GlobalOptions.TryGetValue("build_property.MSBuildProjectDirectory", out var projectDirectory);
-        return new Input(text.Path, text.Path.EndsWith(".md", StringComparison.OrdinalIgnoreCase)
-            || text.Path.EndsWith(".mdx", StringComparison.OrdinalIgnoreCase) ? text.GetText(cancellation) : null,
+        return new Input(file.Path, text,
             Get("LithoSharpCollection"), Get("LithoSharpId"), Get("LithoSharpRoute"),
             Get("LithoSharpSite"), Get("LithoSharpVariant"), projectDirectory ?? string.Empty);
     }
 
-    private static void Generate(SourceProductionContext output, ImmutableArray<GeneratorAttributeSyntaxContext> attributes, ImmutableArray<Input> files, string? fingerprint)
+    private static Inspection Inspect(GeneratorAttributeSyntaxContext attribute, CancellationToken cancellation)
     {
-        var complete = true;
-        void Fail(DiagnosticDescriptor rule, Location location, string message)
-        {
-            complete = false;
-            Report(output, rule, location, message);
-        }
-        var collections = new List<Collection>();
-        foreach (var attribute in attributes)
-        {
-            var location = attribute.TargetNode.GetLocation();
-            if (attribute.TargetSymbol is not INamedTypeSymbol symbol || !symbol.IsStatic || symbol.IsFileLocal || symbol.ContainingType is not null
-                || symbol.Arity != 0 || !symbol.DeclaringSyntaxReferences.Any(reference => reference.GetSyntax(output.CancellationToken) is ClassDeclarationSyntax declaration && declaration.Modifiers.Any(SyntaxKind.PartialKeyword)))
-            {
-                Fail(InvalidDeclaration, location, "The declaration must be a top-level, nongeneric static partial class.");
-                continue;
-            }
-            var arguments = attribute.Attributes[0].ConstructorArguments;
-            if (arguments.Length != 3 || arguments[0].Value is not INamedTypeSymbol front || arguments[1].Value is not ITypeSymbol page || arguments[2].Value is not string rawId)
-            {
-                Fail(InvalidDeclaration, location, "The attribute requires front matter and page types and a collection ID.");
-                continue;
-            }
-            if (!TryId(rawId, out var id) || GeneratorModel.IsScalar(front) || front.IsUnboundGenericType || front.IsRefLikeType
-                || front.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T
-                || GeneratorModel.IsList(front) || GeneratorModel.IsDictionary(front)
-                || page.SpecialType == SpecialType.System_Void || page.TypeKind is TypeKind.Pointer or TypeKind.Error
-                || page is INamedTypeSymbol { IsUnboundGenericType: true } or { IsRefLikeType: true }
-                || page.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T)
-            {
-                Fail(InvalidDeclaration, location, "The collection ID or declared types are invalid.");
-                continue;
-            }
-            var site = attribute.Attributes[0].NamedArguments.FirstOrDefault(pair => pair.Key == "Site").Value.Value as string ?? string.Empty;
-            var variant = attribute.Attributes[0].NamedArguments.FirstOrDefault(pair => pair.Key == "Variant").Value.Value as string ?? string.Empty;
-            if (attribute.Attributes[0].NamedArguments.Any(pair => (pair.Key is "Site" or "Variant") && pair.Value.Value is not string)
-                || !TryScope(site, out site) || !TryScope(variant, out variant))
-            {
-                Fail(InvalidDeclaration, location, "Site and variant identities must be empty or valid IDs.");
-                continue;
-            }
-            if (collections.Any(collection => collection.Id == id && collection.Site == site && collection.Variant == variant))
-            {
-                Fail(DuplicateId, location, "Duplicate collection ID '" + id + "'.");
-                continue;
-            }
-            try
-            {
-                var emitSchema = attribute.Attributes[0].NamedArguments.Any(pair => pair.Key == "EmitJsonSchema" && pair.Value.Value is true);
-                var emitManifest = attribute.Attributes[0].NamedArguments.Any(pair => pair.Key == "EmitStaticSiteManifest" && pair.Value.Value is true);
-                // Check the original partial declaration before emitting any source, even for an empty collection.
-                var generatedNames = new[] { "Binder", "SchemaJson", "Catalog", "Pages", "Entries", "Ids", "BinderImpl" }
-                    .Concat(emitManifest ? new[] { "Manifest" } : Array.Empty<string>())
-                    .Concat(emitSchema ? new[] { "WriteJsonSchema" } : Array.Empty<string>());
-                var collision = generatedNames.FirstOrDefault(name => symbol.Name == name || symbol.GetMembers(name).Length != 0);
-                if (collision is not null)
-                {
-                    var memberLocation = symbol.GetMembers(collision).SelectMany(member => member.Locations).FirstOrDefault(item => item.IsInSource);
-                    Fail(InvalidDeclaration, memberLocation ?? location,
-                        "Generated member '" + collision + "' conflicts with the collection type name or an existing member. Rename the declaration or member.");
-                    continue;
-                }
-                var emitter = new BinderEmitter(front);
-                if (attribute.Attributes[0].NamedArguments.Any(pair => pair.Key == "InputRoot" && pair.Value.Value is not string))
-                    throw new InvalidOperationException("The input root must be a non-null relative path or empty for legacy declarations.");
-                var inputRoot = attribute.Attributes[0].NamedArguments.FirstOrDefault(pair => pair.Key == "InputRoot").Value.Value as string ?? string.Empty;
-                if (inputRoot.Length != 0)
-                {
-                    _ = ContentInputPolicy.NormalizePath(inputRoot);
-                    inputRoot = inputRoot.Replace('\\', '/');
-                }
-                var inputProfile = (ContentInputProfile)(attribute.Attributes[0].NamedArguments.FirstOrDefault(pair => pair.Key == "InputProfile").Value.Value as int? ?? 0);
-                if (!Enum.IsDefined(typeof(ContentInputProfile), inputProfile))
-                    throw new InvalidOperationException("The input profile is invalid.");
-                if (inputProfile == ContentInputProfile.OpenKnowledgeFormat && inputRoot.Length == 0)
-                    throw new InvalidOperationException("An OKF collection requires an explicit bundle InputRoot.");
-                var body = attribute.Attributes[0].NamedArguments.FirstOrDefault(pair => pair.Key == "BodyType").Value.Value as ITypeSymbol;
-                if (body is not null && (body.SpecialType == SpecialType.System_Void || body.TypeKind is TypeKind.Pointer or TypeKind.Error || body is INamedTypeSymbol { IsUnboundGenericType: true } or { IsRefLikeType: true }))
-                    throw new InvalidOperationException("The content body must be a closed, non-ref type.");
-                collections.Add(new Collection(symbol, front, page, id, site, variant, emitSchema, emitManifest, emitter, body, inputRoot, inputProfile));
-            }
-            catch (InvalidOperationException failure)
-            {
-                Fail(InvalidDeclaration, location, failure.Message);
-            }
-            catch (ArgumentException failure)
-            {
-                Fail(InvalidDeclaration, location, failure.Message);
-            }
-        }
+        var location = attribute.TargetNode.GetLocation();
+        Inspection Invalid(string message, Location? member = null) => new(null, member ?? location, message, null);
 
+        if (attribute.TargetSymbol is not INamedTypeSymbol symbol || !symbol.IsStatic || symbol.IsFileLocal || symbol.ContainingType is not null
+            || symbol.Arity != 0 || !symbol.DeclaringSyntaxReferences.Any(reference => reference.GetSyntax(cancellation) is ClassDeclarationSyntax declaration && declaration.Modifiers.Any(SyntaxKind.PartialKeyword)))
+        {
+            return Invalid("The declaration must be a top-level, nongeneric static partial class.");
+        }
+        var arguments = attribute.Attributes[0].ConstructorArguments;
+        if (arguments.Length != 3 || arguments[0].Value is not INamedTypeSymbol front || arguments[1].Value is not ITypeSymbol page || arguments[2].Value is not string rawId)
+        {
+            return Invalid("The attribute requires front matter and page types and a collection ID.");
+        }
+        if (!TryId(rawId, out var id) || GeneratorModel.IsScalar(front) || front.IsUnboundGenericType || front.IsRefLikeType
+            || front.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T
+            || GeneratorModel.IsList(front) || GeneratorModel.IsDictionary(front)
+            || page.SpecialType == SpecialType.System_Void || page.TypeKind is TypeKind.Pointer or TypeKind.Error
+            || page is INamedTypeSymbol { IsUnboundGenericType: true } or { IsRefLikeType: true }
+            || page.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T)
+        {
+            return Invalid("The collection ID or declared types are invalid.");
+        }
+        var named = attribute.Attributes[0].NamedArguments;
+        var site = named.FirstOrDefault(pair => pair.Key == "Site").Value.Value as string ?? string.Empty;
+        var variant = named.FirstOrDefault(pair => pair.Key == "Variant").Value.Value as string ?? string.Empty;
+        if (named.Any(pair => (pair.Key is "Site" or "Variant") && pair.Value.Value is not string)
+            || !TryScope(site, out site) || !TryScope(variant, out variant))
+        {
+            return Invalid("Site and variant identities must be empty or valid IDs.");
+        }
+        try
+        {
+            var emitSchema = named.Any(pair => pair.Key == "EmitJsonSchema" && pair.Value.Value is true);
+            var emitManifest = named.Any(pair => pair.Key == "EmitStaticSiteManifest" && pair.Value.Value is true);
+            var generatedNames = new[] { "Binder", "SchemaJson", "Catalog", "Pages", "Entries", "Ids", "BinderImpl" }
+                .Concat(emitManifest ? new[] { "Manifest" } : Array.Empty<string>())
+                .Concat(emitSchema ? new[] { "WriteJsonSchema" } : Array.Empty<string>());
+            var collision = generatedNames.FirstOrDefault(name => symbol.Name == name || symbol.GetMembers(name).Length != 0);
+            if (collision is not null)
+            {
+                var memberLocation = symbol.GetMembers(collision).SelectMany(member => member.Locations).FirstOrDefault(item => item.IsInSource);
+                return Invalid("Generated member '" + collision + "' conflicts with the collection type name or an existing member. Rename the declaration or member.",
+                    memberLocation);
+            }
+            var emitter = new BinderEmitter(front);
+            if (named.Any(pair => pair.Key == "InputRoot" && pair.Value.Value is not string))
+                throw new InvalidOperationException("The input root must be a non-null relative path or empty for legacy declarations.");
+            var inputRoot = named.FirstOrDefault(pair => pair.Key == "InputRoot").Value.Value as string ?? string.Empty;
+            if (inputRoot.Length != 0)
+            {
+                _ = ContentInputPolicy.NormalizePath(inputRoot);
+                inputRoot = inputRoot.Replace('\\', '/');
+            }
+            var inputProfile = (ContentInputProfile)(named.FirstOrDefault(pair => pair.Key == "InputProfile").Value.Value as int? ?? 0);
+            if (!Enum.IsDefined(typeof(ContentInputProfile), inputProfile))
+                throw new InvalidOperationException("The input profile is invalid.");
+            if (inputProfile == ContentInputProfile.OpenKnowledgeFormat && inputRoot.Length == 0)
+                throw new InvalidOperationException("An OKF collection requires an explicit bundle InputRoot.");
+            var body = named.FirstOrDefault(pair => pair.Key == "BodyType").Value.Value as ITypeSymbol;
+            if (body is not null && (body.SpecialType == SpecialType.System_Void || body.TypeKind is TypeKind.Pointer or TypeKind.Error || body is INamedTypeSymbol { IsUnboundGenericType: true } or { IsRefLikeType: true }))
+                throw new InvalidOperationException("The content body must be a closed, non-ref type.");
+            var model = new Declaration(symbol.Name, symbol.ToDisplayString(),
+                symbol.ContainingNamespace.IsGlobalNamespace ? null : CSharpSource.Namespace(symbol.ContainingNamespace),
+                symbol.DeclaredAccessibility == Accessibility.Public, CSharpSource.GeneratedTypeAttributes(symbol),
+                GeneratorModel.Display(front), GeneratorModel.Display(page), body is null ? "string" : GeneratorModel.Display(body),
+                id, site, variant, emitSchema, emitManifest, inputRoot, inputProfile, emitter.Emit(front, symbol),
+                SchemaEmitter.Emit(front, emitter.ObjectTypes), new StaticYamlValidation(front));
+            return new(model, location, null, emitManifest ? attribute.SemanticModel.Compilation : null);
+        }
+        catch (Exception failure) when (failure is InvalidOperationException or ArgumentException)
+        {
+            return Invalid(failure.Message);
+        }
+    }
+
+    private static IEnumerable<(Declaration? Model, Diagnostic? Error)> Resolve(ImmutableArray<Inspection> items)
+    {
+        var identities = new HashSet<(string Id, string Site, string Variant)>();
+        foreach (var item in items)
+        {
+            if (item.Model is not { } model)
+                yield return (null, Diagnostic.Create(InvalidDeclaration, item.Location, item.Error));
+            else if (!identities.Add((model.Id, model.Site, model.Variant)))
+                yield return (null, Diagnostic.Create(DuplicateId, item.Location, "Duplicate collection ID '" + model.Id + "'."));
+            else
+                yield return (model, null);
+        }
+    }
+
+    private static Catalog ReadCatalog(ImmutableArray<Declaration?> declarations, ImmutableArray<Input> files, CancellationToken cancellation)
+    {
+        var diagnostics = new List<Diagnostic>();
+        void Fail(DiagnosticDescriptor rule, Location location, string message) =>
+            diagnostics.Add(Diagnostic.Create(rule, location, message));
+        var collections = declarations.OfType<Declaration>().Select(model => new Collection(model)).ToList();
         var routes = new List<(string Site, string Variant, SiteRoute Route)>();
         foreach (var input in files)
         {
-            output.CancellationToken.ThrowIfCancellationRequested();
+            cancellation.ThrowIfCancellationRequested();
             if (input.Collection.Length == 0 && input.Id.Length == 0 && input.Route.Length == 0 && input.Site.Length == 0 && input.Variant.Length == 0)
                 continue;
             var collection = TryId(input.Collection, out var collectionId) && TryScope(input.Site, out var site) && TryScope(input.Variant, out var variant)
-                ? collections.FirstOrDefault(item => item.Id == collectionId && item.Site == site && item.Variant == variant) : null;
+                ? collections.FirstOrDefault(item => item.Model.Id == collectionId && item.Model.Site == site && item.Model.Variant == variant) : null;
             if (collection is null)
             {
                 Fail(MissingInput, input.Location, "The input requires an existing collection in its site/variant scope, readable content, a valid entry ID, and a route.");
@@ -180,10 +196,10 @@ public sealed class StaticContentGenerator : IIncrementalGenerator
             {
                 var physicalSourcePath = ContentInputPolicy.ProjectRelativePath(input.Path, input.ProjectDirectory);
                 sourcePath = ContentInputPolicy.NormalizePath(physicalSourcePath);
-                inputPath = ContentInputPolicy.RelativeToDeclaredRoot(physicalSourcePath, collection.InputRoot);
-                kind = ContentInputPolicy.Classify(inputPath, collection.InputProfile);
+                inputPath = ContentInputPolicy.RelativeToDeclaredRoot(physicalSourcePath, collection.Model.InputRoot);
+                kind = ContentInputPolicy.Classify(inputPath, collection.Model.InputProfile);
                 // Legacy explicit MDX inputs do not belong to checked Markdown directory discovery.
-                if (kind is null && collection.InputRoot.Length == 0 && collection.InputProfile == ContentInputProfile.Markdown
+                if (kind is null && collection.Model.InputRoot.Length == 0 && collection.Model.InputProfile == ContentInputProfile.Markdown
                     && inputPath.EndsWith(".mdx", StringComparison.OrdinalIgnoreCase) && !ContentInputPolicy.IsPartial(inputPath))
                     kind = ContentInputKind.Markdown;
                 if (kind is null)
@@ -221,51 +237,56 @@ public sealed class StaticContentGenerator : IIncrementalGenerator
                 Fail(InvalidRoute, input.Location, failure.Message);
                 continue;
             }
-            if (routes.Any(existing => existing.Site == collection.Site && existing.Variant == collection.Variant
+            if (routes.Any(existing => existing.Site == collection.Model.Site && existing.Variant == collection.Model.Variant
                 && Conflicts(existing.Route.RelativeOutputPath, route.RelativeOutputPath)))
             {
                 Fail(InvalidRoute, input.Location, "The route conflicts with another static entry's output: " + route.RelativeOutputPath);
                 continue;
             }
-            routes.Add((collection.Site, collection.Variant, route));
-            if (collection.InputProfile == ContentInputProfile.Markdown)
+            routes.Add((collection.Model.Site, collection.Model.Variant, route));
+            if (collection.Model.InputProfile == ContentInputProfile.Markdown)
             {
                 var raw = input.Text!;
-                var markdown = MarkdownSourceHostAdapter.ParseForCompiler(raw, output.CancellationToken);
-                if (!StaticYamlValidation.Validate(input.Path, raw, markdown, collection.Front, diagnostic =>
-                {
-                    if (diagnostic.Severity == DiagnosticSeverity.Error)
-                        complete = false;
-                    output.ReportDiagnostic(diagnostic);
-                }, output.CancellationToken))
+                var markdown = MarkdownSourceHostAdapter.ParseForCompiler(raw, cancellation);
+                if (!collection.Model.Validation.Validate(input.Path, raw, markdown, diagnostics.Add, cancellation))
                     Fail(MissingInput, input.Location, "Markdown front matter could not be verified ("
                         + string.Join(", ", markdown.Diagnostics.Select(diagnostic => diagnostic.Id)) + ").");
             }
             collection.Entries.Add(new Entry(name, entryId, sourcePath, input.Route, route.PublicPath.EndsWith("/", StringComparison.Ordinal), inputPath, kind.Value));
         }
-        foreach (var collection in collections)
+        return new(collections, diagnostics, declarations.Length == collections.Count
+            && !diagnostics.Any(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error));
+    }
+
+    private static void Generate(SourceProductionContext output, Catalog catalog, string? fingerprint)
+    {
+        foreach (var diagnostic in catalog.Diagnostics)
+            output.ReportDiagnostic(diagnostic);
+        foreach (var collection in catalog.Collections)
         {
-            var source = Render(collection, fingerprint, complete);
+            output.CancellationToken.ThrowIfCancellationRequested();
+            var source = Render(collection.Model, collection.Entries, fingerprint, catalog.Complete);
             using var hash = SHA256.Create();
-            var suffix = BitConverter.ToString(hash.ComputeHash(Encoding.UTF8.GetBytes(collection.Symbol.ToDisplayString()))).Replace("-", string.Empty);
-            output.AddSource(collection.Symbol.Name + "." + suffix + ".g.cs", SourceText.From(source, Encoding.UTF8));
+            var suffix = BitConverter.ToString(hash.ComputeHash(Encoding.UTF8.GetBytes(collection.Model.QualifiedName))).Replace("-", string.Empty);
+            output.AddSource(collection.Model.Name + "." + suffix + ".g.cs", SourceText.From(source, Encoding.UTF8));
         }
     }
 
-    private static string Render(Collection collection, string? fingerprint, bool complete)
+    private static string Render(Declaration collection, List<Entry> entries, string? fingerprint, bool complete)
     {
         var text = new StringBuilder("// <auto-generated />\n#nullable enable\n");
-        if (!collection.Symbol.ContainingNamespace.IsGlobalNamespace)
-            text.AppendLine("namespace " + CSharpSource.Namespace(collection.Symbol.ContainingNamespace) + ";");
-        text.AppendLine((collection.Symbol.DeclaredAccessibility == Accessibility.Public ? "public" : "internal")
-            + " static partial class " + CSharpSource.Identifier(collection.Symbol.Name));
+        if (collection.Namespace is not null)
+            text.AppendLine("namespace " + collection.Namespace + ";");
+        text.Append(collection.Attributes);
+        text.AppendLine((collection.Public ? "public" : "internal")
+            + " static partial class " + CSharpSource.Identifier(collection.Name));
         text.AppendLine("{");
-        var front = GeneratorModel.Display(collection.Front);
-        var page = GeneratorModel.Display(collection.Page);
+        var front = collection.Front;
+        var page = collection.Page;
         text.AppendLine("/// <summary>Binds front matter using generated member assignments.</summary>");
         text.AppendLine($"public static global::LithoSharp.Content.IContentFrontMatterBinder<{front}> Binder {{ get; }} = new BinderImpl();");
         text.AppendLine("/// <summary>JSON Schema for this collection's front matter.</summary>");
-        text.AppendLine("public const string SchemaJson = " + GeneratorModel.Literal(SchemaEmitter.Emit(collection.Front, collection.Emitter.ObjectTypes)) + ";");
+        text.AppendLine("public const string SchemaJson = " + GeneratorModel.Literal(collection.Schema) + ";");
         if (collection.EmitSchema)
         {
             text.AppendLine("/// <summary>Writes the schema to an explicitly selected file.</summary>");
@@ -275,7 +296,7 @@ public sealed class StaticContentGenerator : IIncrementalGenerator
         text.AppendLine("public static global::LithoSharp.Content.StaticContentCatalog Catalog { get; } = new(");
         text.AppendLine("new global::LithoSharp.Content.ContentCollectionId(" + GeneratorModel.Literal(collection.Id) + "),");
         text.AppendLine("new global::LithoSharp.Content.StaticContentCatalogEntry[] {");
-        foreach (var entry in collection.Entries.OrderBy(item => item.Name, StringComparer.Ordinal))
+        foreach (var entry in entries.OrderBy(item => item.Name, StringComparer.Ordinal))
         {
             var route = "global::LithoSharp.Routing.SiteRoute." + (entry.Directory ? "ForDirectoryIndex" : "ForFile") + "(" + GeneratorModel.Literal(entry.Route) + ")";
             text.AppendLine("new(new global::LithoSharp.Content.ContentEntryId(" + GeneratorModel.Literal(entry.Id) + "), "
@@ -288,7 +309,7 @@ public sealed class StaticContentGenerator : IIncrementalGenerator
         {
             // Discovery preserves OKF roles; ordinary typed-schema validation cannot certify them.
             var closed = complete && fingerprint is not null && collection.InputProfile == ContentInputProfile.Markdown;
-            var paths = collection.Entries.OrderBy(entry => entry.Name, StringComparer.Ordinal).Select(entry =>
+            var paths = entries.OrderBy(entry => entry.Name, StringComparer.Ordinal).Select(entry =>
                 entry.Directory ? SiteRoute.ForDirectoryIndex(entry.Route).PublicPath : SiteRoute.ForFile(entry.Route).PublicPath);
             text.AppendLine("/// <summary>Explicit immutable route lookup; anchors/assets and site publication are not certified.</summary>");
             text.AppendLine("[global::LithoSharp.Content.StaticSiteManifestSource(" + GeneratorModel.Literal(StaticManifestFingerprint.Contract) + ", "
@@ -302,15 +323,16 @@ public sealed class StaticContentGenerator : IIncrementalGenerator
         foreach (var group in new[] { "Pages", "Entries", "Ids" })
         {
             text.AppendLine("/// <summary>References derived from declared static content paths.</summary>");
+            text.Append(CSharpSource.GeneratedTypeAttributes());
             text.AppendLine("public static class " + group + " {");
-            foreach (var entry in collection.Entries.OrderBy(item => item.Name, StringComparer.Ordinal))
+            foreach (var entry in entries.OrderBy(item => item.Name, StringComparer.Ordinal))
             {
                 var id = "new global::LithoSharp.Content.ContentEntryId(" + GeneratorModel.Literal(entry.Id) + ")";
                 var catalogEntry = "Catalog.GetEntry(" + id + ")";
                 var route = catalogEntry + ".Route";
                 var pageId = $"page:collection:{collection.Id.Length}:{collection.Id}:{entry.Id.Length}:{entry.Id}";
                 var type = group == "Pages" ? $"global::LithoSharp.Pages.PageRef<{page}>"
-                    : group == "Entries" ? $"global::LithoSharp.Content.ContentRef<global::LithoSharp.Content.ContentEntry<{front}, {(collection.Body is null ? "string" : GeneratorModel.Display(collection.Body))}>>"
+                    : group == "Entries" ? $"global::LithoSharp.Content.ContentRef<global::LithoSharp.Content.ContentEntry<{front}, {collection.Body}>>"
                     : "global::LithoSharp.Content.ContentEntryId";
                 var value = group == "Pages" ? "new(new global::LithoSharp.Pages.PageId(" + GeneratorModel.Literal(pageId) + "), " + route + ")"
                     : group == "Entries" ? "new(Catalog.CollectionId, " + catalogEntry + ".Id, " + route + ")" : catalogEntry + ".Id";
@@ -319,7 +341,7 @@ public sealed class StaticContentGenerator : IIncrementalGenerator
             }
             text.AppendLine("}");
         }
-        text.Append(collection.Emitter.Emit(collection.Front, collection.Symbol));
+        text.Append(collection.Binder);
         return text.AppendLine("}").ToString();
     }
 
@@ -348,78 +370,20 @@ public sealed class StaticContentGenerator : IIncrementalGenerator
     private static DiagnosticDescriptor Rule(string id, string title) => new(id, title, "{0}", "LithoSharp", DiagnosticSeverity.Error, true);
     private static void Report(SourceProductionContext output, DiagnosticDescriptor rule, Location location, string message) => output.ReportDiagnostic(Diagnostic.Create(rule, location, message));
 
-    private sealed class Collection
+    private sealed record Inspection(Declaration? Model, Location Location, string? Error, Compilation? ManifestCompilation);
+    private sealed record Declaration(string Name, string QualifiedName, string? Namespace, bool Public, string Attributes,
+        string Front, string Page, string Body, string Id, string Site, string Variant, bool EmitSchema, bool EmitManifest,
+        string InputRoot, ContentInputProfile InputProfile, string Binder, string Schema, StaticYamlValidation Validation);
+    private sealed record Catalog(List<Collection> Collections, List<Diagnostic> Diagnostics, bool Complete);
+    private sealed class Collection(Declaration model)
     {
-        public Collection(INamedTypeSymbol symbol, INamedTypeSymbol front, ITypeSymbol page, string id, string site, string variant, bool emitSchema, bool emitManifest, BinderEmitter emitter, ITypeSymbol? body, string inputRoot, ContentInputProfile inputProfile)
-        {
-            Symbol = symbol;
-            Front = front;
-            Page = page;
-            Id = id;
-            Site = site;
-            Variant = variant;
-            EmitSchema = emitSchema;
-            EmitManifest = emitManifest;
-            Emitter = emitter;
-            Body = body;
-            InputRoot = inputRoot;
-            InputProfile = inputProfile;
-        }
-        public string InputRoot { get; }
-        public ContentInputProfile InputProfile { get; }
-        public string Site { get; }
-        public string Variant { get; }
-        public ITypeSymbol? Body { get; }
-        public INamedTypeSymbol Symbol { get; }
-        public INamedTypeSymbol Front { get; }
-        public ITypeSymbol Page { get; }
-        public string Id { get; }
-        public bool EmitSchema { get; }
-        public bool EmitManifest { get; }
-        public BinderEmitter Emitter { get; }
+        public Declaration Model { get; } = model;
         public List<Entry> Entries { get; } = new();
     }
-    private sealed class Entry
+
+    private sealed record Entry(string Name, string Id, string SourcePath, string Route, bool Directory, string InputPath, ContentInputKind Kind);
+    private sealed record Input(string Path, SourceText? Text, string Collection, string Id, string Route, string Site, string Variant, string ProjectDirectory)
     {
-        public Entry(string name, string id, string sourcePath, string route, bool directory, string inputPath, ContentInputKind kind)
-        {
-            Name = name;
-            Id = id;
-            SourcePath = sourcePath;
-            Route = route;
-            Directory = directory;
-            InputPath = inputPath;
-            Kind = kind;
-        }
-        public string InputPath { get; }
-        public ContentInputKind Kind { get; }
-        public string SourcePath { get; }
-        public string Name { get; }
-        public string Id { get; }
-        public string Route { get; }
-        public bool Directory { get; }
-    }
-    private sealed class Input
-    {
-        public Input(string path, SourceText? text, string collection, string id, string route, string site, string variant, string projectDirectory)
-        {
-            Path = path;
-            Text = text;
-            Collection = collection;
-            Id = id;
-            Route = route;
-            Site = site;
-            Variant = variant;
-            ProjectDirectory = projectDirectory;
-        }
-        public string Site { get; }
-        public string Variant { get; }
-        public string Path { get; }
-        public SourceText? Text { get; }
-        public string Collection { get; }
-        public string Id { get; }
-        public string Route { get; }
-        public string ProjectDirectory { get; }
         public Location Location => Location.Create(Path, default, new LinePositionSpan(default, default));
     }
 }

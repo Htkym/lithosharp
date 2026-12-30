@@ -13,8 +13,7 @@
     <PackageReference Include="Microsoft.CodeAnalysis.Common" Version="[5.0.0]" PrivateAssets="all" />
     <ProjectReference Include="..\..\src\LithoSharp\LithoSharp.csproj" />
     <_Compiler Include="../../src/LithoSharp.Compiler/LithoSharp.Compiler.csproj" />
-    <ProjectReference Include="@(_Compiler)" PrivateAssets="all" ReferenceOutputAssembly="false"
-                      SkipGetTargetFrameworkProperties="true" UndefineProperties="TargetFramework" />
+    <ProjectReference Include="@(_Compiler)" PrivateAssets="all" ReferenceOutputAssembly="false" />
     <Compile Include="../../eng/performance/BenchmarkIdentity.cs" Link="BenchmarkIdentity.cs" />
   </ItemGroup>
 
@@ -24,7 +23,7 @@
 
   <Target Name="PublishCompilerCompanion" AfterTargets="Build" Condition="'$(TargetFramework)' != ''">
     <MSBuild Projects="@(_Compiler)" Targets="Publish"
-             Properties="TargetFramework=net11.0;NoBuild=true;UseAppHost=false;PublishDir=$(TargetDir)compiler/" />
+             Properties="TargetFramework=$(TargetFramework);NoBuild=true;UseAppHost=false;PublishDir=$(TargetDir)compiler/" />
   </Target>
 
 </Project>

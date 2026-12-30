@@ -9,7 +9,7 @@ LithoSharp builds searchable documentation from Markdown, .NET projects and Open
 
 **MCP and Skills over MCP are built in.** Point an AI assistant at `dist/` to search a local copy of your docs, cite the exact section and check API signatures. The CLI includes the `lithosharp-query` skill and can answer queries before you publish the site.
 
-This guide targets **LithoSharp 6.2.0** with **Syntamark 4.0.2**. Check [installation options](https://github.com/Htkym/lithosharp/blob/main/docs/distribution.md) or upgrade from [6.1](https://github.com/Htkym/lithosharp/blob/main/docs/migration-6.2.md), [6.0](https://github.com/Htkym/lithosharp/blob/main/docs/migration-6.1.md) or [5.x](https://github.com/Htkym/lithosharp/blob/main/docs/migration-6.0.md).
+This guide targets **LithoSharp 6.2.0** with **Syntamark 4.1.0**. Check [installation options](https://github.com/Htkym/lithosharp/blob/main/docs/distribution.md) or upgrade from [6.1](https://github.com/Htkym/lithosharp/blob/main/docs/migration-6.2.md), [6.0](https://github.com/Htkym/lithosharp/blob/main/docs/migration-6.1.md) or [5.x](https://github.com/Htkym/lithosharp/blob/main/docs/migration-6.0.md).
 
 | I want to… | Start here |
 | --- | --- |
